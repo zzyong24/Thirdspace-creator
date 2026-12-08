@@ -97,8 +97,8 @@ export function ProjectStageStepper({
         data-slot="header-stage-stepper"
         data-current={currentStage}
         className={cn(
-          "relative min-w-0 flex-1 items-stretch overflow-x-auto",
-          workspaces ? "flex" : "hidden md:flex",
+          "relative min-w-0 max-w-full items-center gap-1 overflow-x-auto rounded-xl border border-border bg-surface-subtle p-1",
+          workspaces ? "inline-flex" : "hidden md:inline-flex",
           className,
         )}
       >
@@ -123,15 +123,14 @@ export function ProjectStageStepper({
           const navigableProjectId = reachable ? projectId : undefined;
           const navigable = Boolean(stage.href || navigableProjectId);
           const segmentClassName = cn(
-            "flex h-full w-full items-center justify-center gap-1 border-y border-r border-border bg-surface px-3 text-xs text-muted-foreground",
-            index === 0 && "border-l",
+            "flex h-8 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 text-xs font-medium text-muted-foreground transition-colors",
             // [T-373] 高亮跟随「正在查看的面」(isCurrent),不再跟 status(项目成熟度)。
             // 此前两套判定分叉:已发布项目(currentStage=review)打开稿面(脚本工作面)
             // 时,内容是脚本、高亮却是「复盘」。成熟度仍由左侧状态点(STATUS_INDICATOR)
             // 表达;无 currentStage 时 isCurrent 退回 in_progress,旧调用方行为不变。
-            isCurrent && "border-brand/30 bg-brand-soft font-medium text-brand",
+            isCurrent && "bg-brand-soft text-brand shadow-xs ring-1 ring-brand/25",
             navigable
-              ? "cursor-pointer transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              ? "cursor-pointer hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               : !reachable && "cursor-not-allowed opacity-70",
           );
           const inner = (
@@ -151,7 +150,7 @@ export function ProjectStageStepper({
               key={stage.id}
               data-status={stage.status}
               data-current={isCurrent ? "true" : "false"}
-              className={cn("flex h-12 flex-1 items-stretch", workspaces ? "min-w-20" : "min-w-24")}
+              className="flex shrink-0 items-stretch"
             >
               {navigable ? (
                 <Link

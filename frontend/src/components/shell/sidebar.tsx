@@ -201,6 +201,11 @@ function matchPrefix(prefix: string) {
   return (pathname: string) => pathname === prefix || pathname.startsWith(`${prefix}/`);
 }
 
+function isProjectWorkspacePath(pathname: string): boolean {
+  const m = pathname.match(/^\/projects\/([^/]+)/);
+  return Boolean(m && m[1] !== "new" && m[1] !== "create");
+}
+
 // [FE-M03] 无匹配 → null(不再错误兜底高亮「首页」)。`/accounts`、`/search` 等无导航项的
 // 路由下,不选中任何项;aria-current 也随之不落在任何链接上。
 function findActiveNav(pathname: string): string | null {
@@ -252,6 +257,7 @@ export function Sidebar({
     onMobileOpenChange?.(mobile && !collapsed);
     return () => onMobileOpenChange?.(false);
   }, [mobile, collapsed, onMobileOpenChange]);
+  const isProjectFocus = isProjectWorkspacePath(pathname);
   React.useEffect(() => {
     try {
       desktopCollapsed.current = window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "1";
@@ -259,27 +265,27 @@ export function Sidebar({
       /* storage 不可用 → 维持展开(默认),不崩 */
     }
     const narrow = window.matchMedia("(max-width: 1024px)");
-    const sync = () => setCollapsed(narrow.matches || desktopCollapsed.current);
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 挂载时同步真实视口与桌面偏好，SSR 首帧保持一致
+    const sync = () => setCollapsed(narrow.matches || desktopCollapsed.current || isProjectFocus);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 挂载与进出项目创作页时同步真实视口与桌面偏好，SSR 首帧保持一致
     sync();
-    const change = (event: MediaQueryListEvent) => setCollapsed(event.matches || desktopCollapsed.current);
+    const change = (event: MediaQueryListEvent) => setCollapsed(event.matches || desktopCollapsed.current || isProjectFocus);
     narrow.addEventListener("change", change);
     return () => narrow.removeEventListener("change", change);
-  }, []);
+  }, [isProjectFocus]);
   const handleToggle = React.useCallback(() => {
     restoreToggleFocus.current = true;
     setCollapsed((prev) => {
       const next = !prev;
-      // 自动收起不覆盖桌面偏好；窄窗口仍可由用户临时展开。
-      if (!window.matchMedia("(max-width: 1024px)").matches) desktopCollapsed.current = next;
+      // 自动收起（窄窗口或项目专注态）不覆盖桌面偏好；用户仍可临时展开。
+      if (!window.matchMedia("(max-width: 1024px)").matches && !isProjectFocus) desktopCollapsed.current = next;
       try {
-        if (!window.matchMedia("(max-width: 1024px)").matches) window.localStorage.setItem(SIDEBAR_COLLAPSED_KEY, next ? "1" : "0");
+        if (!window.matchMedia("(max-width: 1024px)").matches && !isProjectFocus) window.localStorage.setItem(SIDEBAR_COLLAPSED_KEY, next ? "1" : "0");
       } catch {
         /* 写失败(隐私模式)→ 本次会话内切换仍生效,只是不持久 */
       }
       return next;
     });
-  }, []);
+  }, [isProjectFocus]);
   return (
     <TooltipProvider delayDuration={0}>
       <aside

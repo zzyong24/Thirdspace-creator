@@ -13,6 +13,7 @@ import Link from "next/link";
 
 import { BriefWorkbench } from "@/features/project-overview/brief-workbench";
 import { copilotDeepLink } from "@/features/copilot/copilot-deeplink";
+import { useDraftChatRequest } from "./draft-chat-request";
 import type { ProjectBriefDetail } from "@/types/domain";
 import { cn } from "@/lib/utils";
 
@@ -28,6 +29,7 @@ export function TopicCard({
   briefDetail: ProjectBriefDetail | null;
 }) {
   const [open, setOpen] = React.useState(false);
+  const { openChat } = useDraftChatRequest();
   // 这里只检查字段是否填齐，不作选题价值或用户确认的判断。
   const settled = Boolean(
     briefDetail?.targetAudience?.trim() &&
@@ -108,8 +110,23 @@ export function TopicCard({
       {!settled ? (
         <div
           data-slot="draft-topic-fill-hint"
-          className="border-t border-border/60 px-4 py-2"
+          className="flex flex-wrap items-center gap-3 border-t border-border/60 px-4 py-2"
         >
+          <button
+            type="button"
+            onClick={() =>
+              openChat({
+                functionKey: "brief.fill",
+                prefill: "根据我们聊的,帮我把选题卡填了",
+                autoSend: false,
+                selection: { kind: "project", id: projectId, title },
+              })
+            }
+            data-slot="draft-topic-fill-button"
+            className="text-xs font-medium text-brand underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
+          >
+            让编导帮你填 →
+          </button>
           <Link
             href={copilotDeepLink(
               "project",
@@ -118,9 +135,9 @@ export function TopicCard({
               "根据我们聊的,帮我把选题卡填了",
             )}
             data-slot="draft-topic-fill-link"
-            className="text-xs font-medium text-brand underline-offset-2 hover:underline"
+            className="sr-only"
           >
-            让编导帮你填 →
+            在编导弹窗中填写选题卡
           </Link>
         </div>
       ) : null}

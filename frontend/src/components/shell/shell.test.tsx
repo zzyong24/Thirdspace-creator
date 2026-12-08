@@ -760,4 +760,32 @@ describe("Sidebar 折叠 (T-129)", () => {
     );
     expect(window.localStorage.getItem("creatoros:sidebar:collapsed")).toBe("0");
   });
+
+  it("进入具体项目工作台自动收拢为图标窄轨，不覆盖桌面展开偏好", async () => {
+    window.localStorage.setItem("creatoros:sidebar:collapsed", "0");
+    await renderShell({
+      pathname: "/projects/p-123",
+      headerMode: "project-workspace",
+      project: {
+        projectId: "p-123",
+        title: "专注创作项目",
+        stage: "script",
+        stageProgressPct: 40,
+        updatedLabel: "刚刚",
+        starred: false,
+      },
+    });
+    const sidebar = screen.getByRole("complementary", { name: /主侧栏/ });
+    await waitFor(() =>
+      expect(sidebar.getAttribute("data-collapsed")).toBe("true"),
+    );
+    expect(sidebar.className).toContain("w-16");
+    expect(window.localStorage.getItem("creatoros:sidebar:collapsed")).toBe("0");
+    expect(
+      screen.getByRole("link", { name: "返回项目列表" }),
+    ).toHaveAttribute("href", "/projects");
+    expect(
+      screen.getByRole("link", { name: "查看本项目全部作品" }),
+    ).toHaveAttribute("href", "/projects/p-123?view=works");
+  });
 });

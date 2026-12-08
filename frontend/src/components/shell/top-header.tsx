@@ -16,6 +16,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { ArrowLeft, Layers } from "lucide-react";
 import {AiCreditEntry} from "@/features/settings/ai-credit-entry";
 
 import { buttonVariants } from "@/components/ui/button";
@@ -259,26 +260,52 @@ function ProjectIdentityBlock({
           ) : null}
         </div>
       ) : (
-        <div className="flex w-32 min-w-0 shrink-0 flex-col lg:w-64">
-          {/* [T-089④] 超长标题(导入作品曾把整篇文案当 title)truncate + title 悬停看全名。 */}
-          <span
-            className="truncate text-sm font-medium text-foreground"
-            title={project?.title}
+        <div className="flex min-w-0 shrink-0 items-center gap-2.5">
+          <Link
+            href="/projects"
+            aria-label="返回项目列表"
+            data-slot="header-back-to-projects"
+            className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            {project?.title ?? "项目"}
-          </span>
-          <span className="truncate text-xs text-muted-foreground">
-            {project?.updatedLabel ?? "最近更新 —"}
-          </span>
+            <ArrowLeft className="size-4 shrink-0" aria-hidden="true" />
+            <span className="hidden sm:inline">项目</span>
+          </Link>
+          <span aria-hidden="true" className="hidden h-4 w-px bg-border sm:inline-block" />
+          <div className="flex w-32 min-w-0 shrink-0 flex-col lg:w-56">
+            {/* [T-089④] 超长标题(导入作品曾把整篇文案当 title)truncate + title 悬停看全名。 */}
+            <span
+              className="truncate text-sm font-semibold text-foreground"
+              title={project?.title}
+            >
+              {project?.title ?? "项目"}
+            </span>
+            <span className="truncate text-[11px] text-muted-foreground">
+              {project?.updatedLabel ?? "最近更新 —"}
+            </span>
+          </div>
         </div>
       )}
       {mode === "project-workspace" ? (
-        <ProjectStageStepper
-          variant="segmented"
-          stages={stages}
-          currentStage={currentStage}
-          projectId={routeProjectId}
-        />
+        <div className="flex min-w-0 flex-1 items-center justify-center gap-2">
+          <ProjectStageStepper
+            variant="segmented"
+            stages={stages}
+            currentStage={currentStage}
+            projectId={routeProjectId}
+          />
+          {routeProjectId ? (
+            <Link
+              href={`/projects/${encodeURIComponent(routeProjectId)}?view=works`}
+              aria-label="查看本项目全部作品"
+              title="查看本项目全部作品"
+              data-slot="header-project-works-link"
+              className="hidden h-8 shrink-0 items-center gap-1 rounded-lg border border-border bg-surface px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:border-brand/40 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:inline-flex"
+            >
+              <Layers className="size-3.5" aria-hidden="true" />
+              <span>作品</span>
+            </Link>
+          ) : null}
+        </div>
       ) : null}
     </div>
   );

@@ -114,13 +114,14 @@
 [data-design="manuscript"] [data-page="search"] { max-width:1000px; margin-inline:auto; }
 
 /* Manuscript editors: quiet surrounding desk, readable paper, separate assistant. */
-[data-design="manuscript"] [data-slot="studio-editor-split"] { gap:16px; }
-[data-design="manuscript"] [data-slot="draft-pane"] { background:var(--creatoros-surface); border:1px solid var(--creatoros-border); border-radius:10px; padding:24px; gap:20px; }
-[data-design="manuscript"] [data-slot="draft-script-section"] { padding-bottom:24px; border-bottom:1px solid var(--creatoros-border); }
-[data-design="manuscript"] [data-slot="draft-chat-rail"] { border:1px solid var(--creatoros-border); border-radius:10px; overflow:hidden; background:var(--creatoros-surface); }
-[data-design="manuscript"] [data-studio-layout="document"] { max-width:1080px; padding:0; }
+[data-design="manuscript"] [data-slot="studio-editor-split"] { gap:14px; }
+[data-design="manuscript"] [data-slot="draft-pane"] { background:var(--creatoros-surface); border:1px solid var(--creatoros-border); border-radius:14px; padding:28px 32px 20px; gap:16px; }
+[data-design="manuscript"] [data-slot="draft-studio-canvas"] { width:100%; }
+[data-design="manuscript"] [data-slot="draft-script-section"] { padding-bottom:16px; border-bottom:0; }
+[data-design="manuscript"] [data-slot="draft-chat-rail"] { border:1px solid var(--creatoros-border); border-radius:14px; overflow:hidden; background:var(--creatoros-surface); }
+[data-design="manuscript"] [data-studio-layout="document"] { max-width:1080px; margin-inline:auto; padding:0; }
 [data-design="manuscript"] [data-studio-layout="document"] > header { padding:0 0 16px; border-bottom:1px solid var(--creatoros-border); }
-[data-design="manuscript"] [data-studio-layout="document"] > [aria-label="NoteRelay 排版预览"] { background:var(--creatoros-surface); border:1px solid var(--creatoros-border); border-radius:10px; padding:20px; }
+[data-design="manuscript"] [data-studio-layout="document"] > [aria-label="NoteRelay 排版预览"] { background:var(--creatoros-surface); border:1px solid var(--creatoros-border); border-radius:14px; padding:20px; }
 [data-design="manuscript"] [data-page="canvas-editor"] > header { background:var(--creatoros-surface); border-bottom:1px solid var(--creatoros-border); }
 
 /* Settings uses an independent dialog portal, outside AppShell. */
