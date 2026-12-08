@@ -13,7 +13,7 @@ import { formatLocalDay } from "@/lib/date-time";
 
 import * as React from "react";
 import Link from "next/link";
-import {ArrowUpRight,Images,Video} from "lucide-react";
+import { ArrowUpRight, Images } from "lucide-react";
 
 import { CoverThumb } from "@/components/resources/cover-thumb";
 import { ScriptRichEditor } from "@/features/script/script-rich-editor";
@@ -24,8 +24,9 @@ import { ContentDirectionActions } from "./content-direction-actions";
 import { TopicCard } from "./topic-card";
 import { DraftChatRail } from "./draft-chat-rail";
 import { DraftChatRequestProvider } from "./draft-chat-request";
-import {ProjectPreparationProvider} from "./project-preparation-context";
+import { ProjectPreparationProvider } from "./project-preparation-context";
 import { DraftResizableLayout } from "./draft-resizable-layout";
+import { DraftStudioCanvas } from "./draft-studio-canvas";
 import { CreationFlowCtas, WorkCreationCta } from "./creation-flow-ctas";
 import { ThesisSkeletonPanel } from "./thesis-skeleton-panel";
 import { AmmoNoteForm } from "./ammo-note-form";
@@ -50,9 +51,38 @@ import {DeferredReadError} from './draft-workbench-deferred';
 export function DraftWorkbenchPage({ vm, deferred }: { vm: DraftWorkbenchVm; deferred?: DraftWorkbenchDeferred }) {
   const { project, script, scriptArtifactId, thesis, outputId, publishPack, projectCoverAssetId, publishUnlocked, blindPrediction, ammo, scriptReview } = vm;
   const isPublished = publishPack?.outputPublished ?? publishPack?.status === "published";
-  // 转写入口已移入下方「项目准备」流水线；顶条只保留导入标记与发布后主行动。
+  // 顶栏状态徽标/发布后复盘入口：内嵌进白纸顶栏，不再单占一条全宽顶条。
   const hasTopbarContent = project.imported || isPublished;
-  const initialHtml=script.editorHtml??(script.sections.length>0?sectionsToHtml(script.sections):"");
+  const initialHtml = script.editorHtml ?? (script.sections.length > 0 ? sectionsToHtml(script.sections) : "");
+  const missingMaterials = collectMissingMaterials(script.sections);
+  const briefSummary = [
+    project.briefDetail?.targetAudience ? `给 ${project.briefDetail.targetAudience}` : null,
+    project.briefDetail?.coreMessage ? project.briefDetail.coreMessage : null,
+  ]
+    .filter(Boolean)
+    .join(" · ") || project.brief;
+  const reviewStale = Boolean(scriptReview && scriptReview.artifactVersion < script.versionCount);
+
+  const topbarActionSlot = deferred ? (
+    <React.Suspense fallback={project.imported ? <DraftTopbar project={project} published={false} /> : null}>
+      <DeferredTopbar project={project} publication={deferred.publication} />
+    </React.Suspense>
+  ) : hasTopbarContent ? (
+    <DraftTopbar project={project} published={isPublished} />
+  ) : null;
+
+  const publishSummarySlot = deferred ? (
+    <React.Suspense fallback={null}>
+      <DeferredPublishSummary vm={vm} data={deferred.publication} />
+    </React.Suspense>
+  ) : publishPack ? (
+    <PublishSummaryBar
+      publishPack={publishPack}
+      projectId={project.id}
+      projectTitle={project.title}
+      outputId={outputId}
+    />
+  ) : null;
 
   return (
     <main
@@ -61,143 +91,184 @@ export function DraftWorkbenchPage({ vm, deferred }: { vm: DraftWorkbenchVm; def
       data-project-id={project.id}
       className="flex h-full min-h-0 flex-col"
     >
-      {/* ── 顶条(T-075 收窄:标题与阶段条由 shell project-workspace header 统一提供;
-          [T-076] 阶段条两段化「脚本|复盘」,主行动按发布态收敛)。 ── */}
-      {deferred ? <React.Suspense fallback={project.imported ? <DraftTopbar project={project} published={false}/> : null}>
-        <DeferredTopbar project={project} publication={deferred.publication}/>
-      </React.Suspense> : hasTopbarContent ? <DraftTopbar project={project} published={isPublished}/> : null}
-
-      {/* ── 主体:左稿面 + 右对话位 ──
-          [T-108] DraftChatRequestProvider 包住左稿面 + 右 rail:左稿面的 AI 按钮(盲预测/审核)
+      {/* ── 主体:极简白纸主稿面 + 右侧常驻编导 ──
+          [T-108] DraftChatRequestProvider 包住左稿面 + 右 rail:左稿面的 AI 按钮(盲预测/审核/快捷指令)
           通过 context 直接预填右栏常驻 rail(方案 A),不再走 `?copilot=open` 深链开全局弹层。 */}
       <ProjectPreparationProvider projectId={project.id} initialPreparation={vm.preparation} initialError={vm.preparationReadError}>
       <DraftChatRequestProvider>
       {/* [T-130] 可拖拽分栏:左稿面(flex-1)| 右编导栏(可拖拽调宽 + localStorage 持久)。 */}
       <DraftResizableLayout
         left={
-          <>
-          {/* 项目准备:雷达/选题移交过来的转写、补全资料、初稿步骤,在原有稿面之前集中展示。 */}
-          <ProjectPipelinePanel projectId={project.id} title={project.title} origin={project.source??"manual"} />
-
-          {/* 成熟度轨(装饰,随区块态着色由各区块节点体现) */}
-          <TopicCard
-            projectId={project.id}
-            title={project.title}
-            brief={project.brief}
-            briefDetail={project.briefDetail}
-          />
-
-          {/* [T-726] 写稿前的准备入口:上传素材 / 联网找资料 / 可选梳理观点。
-              [T-146] 传 projectId:「＋上传素材」把资料上传进「当前项目」弹药库。 */}
-          <CreationFlowCtas projectId={project.id} />
-
-          {/* [T-146/T-726] 弹药上移:用户先看到手里有哪些素材/资料，再直接写稿。 */}
-          {deferred ? <React.Suspense fallback={<DeferredSectionLoading label="创作素材与资料"/>}>
-            <DeferredMaterials projectId={project.id} thesis={thesis} data={deferred.materials}/>
-          </React.Suspense> : <>
-            <AmmoDrawer ammo={ammo} projectId={project.id} readError={vm.ammoReadError}/>
-            <ThesisSkeletonPanel thesis={thesis} ammo={ammo.map(item=>({id:item.id,title:item.title,kind:item.kind}))}/>
-          </>}
-
-          {/* [T-387b] 缺素材清单:采纳整稿的「分镜凝固 pass」把各段 visual.missing 汇总到这
-              (弹药区下,离补料入口最近)。无缺项 → 不渲(零回归)。 */}
-          <MissingMaterialsNote sections={script.sections} />
-
-          {/* ── 脚本区(活跃) ── */}
-          <section
-            id="script"
-            data-slot="draft-script-section"
-            className="scroll-mt-20"
-          >
-            {/* [T-054 组B] 区头 = 编辑器唯一的用户视角标题(编辑器卡内不再叠「主脚本/
-                实现描述」双头);副行合并版本提示,一句话说清「写-存-回滚」。 */}
-            <div className="mb-1.5 flex flex-wrap items-center gap-2 px-0.5">
-              <h2 className="text-[13.5px] font-semibold text-foreground">口播脚本</h2>
-              <span className="text-xs text-text-subtle">
-                {/* [Bug-8 T-021] imported 项目没跑逐字稿 → 提示去跑(而非「直接开写」误导)。 */}
-                {script.versionCount > 0
-                  ? `v${script.versionCount} · 写你的口播稿——保存即新版本,可回滚`
-                  : project.imported
-                    // 用户视角文案不暴露内部队列术语；未配云端 ASR 时仍走本地 Whisper。
-                    ? "系统会从抖音逐步补齐逐字稿；未配置云端 ASR 时会使用本地 Whisper，处理可能较慢。着急的话也可让右侧编导先起草"
-                    : "写你的口播稿——直接开写,或在右侧让编导起草"}
-              </span>
-              {scriptArtifactId && (script.versions?.length ?? 0) > 0 ? (
-                <span className="ml-auto">
-                  <ScriptVersionMenu
-                    artifactId={scriptArtifactId}
-                    currentVersionId={script.currentVersionId ?? null}
-                    versions={script.versions ?? []}
-                  />
-                </span>
-              ) : null}
-            </div>
-            {/* 批次2-3：空稿面（无版本、无正文、非导入、无项目准备流水线）进入即自动起草初稿。 */}
-            {script.versionCount === 0 && !initialHtml.trim() && !project.imported && vm.preparation?.registration !== "registered" ? (
-              <AutoFirstDraft enabled projectId={project.id} projectTitle={project.title} outputId={outputId} />
-            ) : null}
-            {/* [T-070→T-072] 编辑|结构 双视图:结构 = **可编辑**分段卡(段型徽章内联,
-                保存产新 ArtifactVersion);有分段时默认进结构编辑(用户目标形态)。 */}
-            <ScriptStructureToggle
-              sections={script.sections}
-              artifactId={scriptArtifactId}
-              projectId={project.id}
-              currentVersionId={script.currentVersionId ?? null}
-              assetLabelsRead={deferred?.materials.then(data=>({labels:Object.fromEntries(data.ammo.filter(item=>item.kind==='asset').map(item=>[item.id,item.title])),error:data.ammoReadError}))}
-              assetLabels={Object.fromEntries(
-                ammo
-                  .filter((item) => item.kind === "asset")
-                  .map((item) => [item.id, item.title]),
-              )}
-            >
-              {/* 编辑器自身处理版本回流；不可按版本数重挂而丢失在途编辑。 */}
-              <ScriptRichEditor
-                initialHtml={initialHtml}
-                artifactId={scriptArtifactId}
-                currentVersionId={script.currentVersionId ?? null}
-                projectId={project.id}
-              />
-            </ScriptStructureToggle>
-            {/* [T-086 SPEC §3] 编导文案审核门(软门):审核按钮 + 结构化报告 + 命中列表。
-                硬门切换点见 blind-predict-row / PublishPackSection 的软门提示注释。 */}
-            <ContentDirectionActions projectId={project.id} projectTitle={project.title} />
-            {deferred ? <React.Suspense fallback={<DeferredSectionLoading label="脚本审阅"/>}>
-              <DeferredReview vm={vm} report={deferred.review}/>
-            </React.Suspense> : vm.scriptReviewReadError ? <DeferredReadError message={vm.scriptReviewReadError} label="脚本审阅"/> : <ScriptReviewGate
-              projectId={project.id}
-              projectTitle={project.title}
-              outputId={outputId}
-              currentVersion={script.versionCount}
-              initialReport={scriptReview}
-            />}
-          </section>
-
-          {/* [T-1070] 脚本保存确认、审阅之后才由脚本一键生成文章和图文，再进入发布。 */}
-          <WorkCreationCta projectId={project.id} primary={!isPublished} />
-
-          {/* ── 发布包区 ── */}
-          {deferred ? <React.Suspense fallback={<DeferredSectionLoading label="发布信息"/>}>
-            <DeferredPublication vm={vm} data={deferred.publication} report={deferred.review}/>
-          </React.Suspense> : <PublishPackSection
-            publishPack={publishPack}
-            projectCoverAssetId={projectCoverAssetId}
-            unlocked={publishUnlocked}
+          <DraftStudioCanvas
             projectId={project.id}
             projectTitle={project.title}
-            outputId={outputId}
-            blindPrediction={blindPrediction}
-            scriptReview={scriptReview}
-            scriptVersion={script.versionCount}
-            publicationReadError={vm.publicationReadError}
-            predictionReadError={vm.predictionReadError}
-            scriptReviewReadError={vm.scriptReviewReadError}
-          />}
-          {/* [T-146] 弹药抽屉已上移至 CreationFlowCtas 之后(论点/脚本之上)。 */}
-          </>
+            origin={project.source ?? "manual"}
+            briefSummary={briefSummary}
+            isPublished={isPublished}
+            isEmptyScript={script.versionCount === 0 && !initialHtml.trim()}
+            ammoCount={ammo.length}
+            missingMaterialCount={missingMaterials.length}
+            hasThesis={thesis?.scriptBasisStatus === "adopted"}
+            reviewVerdict={scriptReview?.verdict ?? null}
+            reviewStale={reviewStale}
+            topbarActionSlot={topbarActionSlot}
+            publishSummarySlot={publishSummarySlot}
+            topicSlot={
+              <TopicCard
+                projectId={project.id}
+                title={project.title}
+                brief={project.brief}
+                briefDetail={project.briefDetail}
+              />
+            }
+            materialsSlot={
+              <>
+                {/* [T-726] 写稿前的准备入口:上传素材 / 联网找资料 / 可选梳理观点。
+                    [T-146] 传 projectId:「＋上传素材」把资料上传进「当前项目」弹药库。 */}
+                <CreationFlowCtas projectId={project.id} />
+
+                {/* [T-146/T-726] 创作素材与可选论点骨架（流式 Suspense 保持常驻挂载）。 */}
+                {deferred ? (
+                  <React.Suspense fallback={<DeferredSectionLoading label="创作素材与资料" />}>
+                    <DeferredMaterials projectId={project.id} thesis={thesis} data={deferred.materials} />
+                  </React.Suspense>
+                ) : (
+                  <>
+                    <AmmoDrawer ammo={ammo} projectId={project.id} readError={vm.ammoReadError} />
+                    <ThesisSkeletonPanel
+                      thesis={thesis}
+                      ammo={ammo.map((item) => ({ id: item.id, title: item.title, kind: item.kind }))}
+                    />
+                  </>
+                )}
+
+                {/* [T-387b] 缺素材清单:采纳整稿的「分镜凝固 pass」把各段 visual.missing 汇总到这。 */}
+                <MissingMaterialsNote sections={script.sections} />
+              </>
+            }
+            pipelineSlot={
+              /* 项目准备详情:雷达/选题移交过来的转写、补全资料、初稿步骤（完整控制与状态仍保留在此面板中）。 */
+              <ProjectPipelinePanel
+                projectId={project.id}
+                title={project.title}
+                origin={project.source ?? "manual"}
+              />
+            }
+            reviewToolsSlot={
+              <>
+                <ContentDirectionActions projectId={project.id} projectTitle={project.title} />
+                {deferred ? (
+                  <React.Suspense fallback={<DeferredSectionLoading label="脚本审阅" />}>
+                    <DeferredReview vm={vm} report={deferred.review} />
+                  </React.Suspense>
+                ) : vm.scriptReviewReadError ? (
+                  <DeferredReadError message={vm.scriptReviewReadError} label="脚本审阅" />
+                ) : (
+                  <ScriptReviewGate
+                    projectId={project.id}
+                    projectTitle={project.title}
+                    outputId={outputId}
+                    currentVersion={script.versionCount}
+                    initialReport={scriptReview}
+                  />
+                )}
+              </>
+            }
+            scriptSlot={
+              /* ── 核心主脚本区(进门第一眼即达) ── */
+              <section
+                id="script"
+                data-slot="draft-script-section"
+                className="scroll-mt-20"
+              >
+                {/* [T-054 组B] 区头 = 编辑器唯一的用户视角标题;副行合并版本提示。 */}
+                <div className="mb-2 flex flex-wrap items-center gap-2 px-0.5">
+                  <h2 className="text-[13.5px] font-semibold text-foreground">口播脚本</h2>
+                  <span className="text-xs text-text-subtle">
+                    {/* [Bug-8 T-021] imported 项目没跑逐字稿 → 提示去跑(而非「直接开写」误导)。 */}
+                    {script.versionCount > 0
+                      ? `v${script.versionCount} · 写你的口播稿——保存即新版本,可回滚`
+                      : project.imported
+                        // 用户视角文案不暴露内部队列术语；未配云端 ASR 时仍走本地 Whisper。
+                        ? "系统会从抖音逐步补齐逐字稿；未配置云端 ASR 时会使用本地 Whisper，处理可能较慢。着急的话也可让右侧编导先起草"
+                        : "写你的口播稿——直接开写,或在右侧让编导起草"}
+                  </span>
+                  {scriptArtifactId && (script.versions?.length ?? 0) > 0 ? (
+                    <span className="ml-auto">
+                      <ScriptVersionMenu
+                        artifactId={scriptArtifactId}
+                        currentVersionId={script.currentVersionId ?? null}
+                        versions={script.versions ?? []}
+                      />
+                    </span>
+                  ) : null}
+                </div>
+                {/* 批次2-3：空稿面（无版本、无正文、非导入、无项目准备流水线）进入即自动起草初稿。 */}
+                {script.versionCount === 0 && !initialHtml.trim() && !project.imported && vm.preparation?.registration !== "registered" ? (
+                  <AutoFirstDraft enabled projectId={project.id} projectTitle={project.title} outputId={outputId} />
+                ) : null}
+                {/* [T-070→T-072] 编辑|结构 双视图 */}
+                <ScriptStructureToggle
+                  sections={script.sections}
+                  artifactId={scriptArtifactId}
+                  projectId={project.id}
+                  currentVersionId={script.currentVersionId ?? null}
+                  assetLabelsRead={deferred?.materials.then((data) => ({
+                    labels: Object.fromEntries(
+                      data.ammo.filter((item) => item.kind === "asset").map((item) => [item.id, item.title]),
+                    ),
+                    error: data.ammoReadError,
+                  }))}
+                  assetLabels={Object.fromEntries(
+                    ammo
+                      .filter((item) => item.kind === "asset")
+                      .map((item) => [item.id, item.title]),
+                  )}
+                >
+                  {/* 编辑器自身处理版本回流；不可按版本数重挂而丢失在途编辑。 */}
+                  <ScriptRichEditor
+                    initialHtml={initialHtml}
+                    artifactId={scriptArtifactId}
+                    currentVersionId={script.currentVersionId ?? null}
+                    projectId={project.id}
+                  />
+                </ScriptStructureToggle>
+              </section>
+            }
+            workCreationSlot={
+              /* [T-1070] 脚本保存确认之后由脚本一键生成文章和图文，再进入发布。 */
+              <WorkCreationCta projectId={project.id} primary={!isPublished} />
+            }
+            publishSlot={
+              /* ── 发布包区 ── */
+              deferred ? (
+                <React.Suspense fallback={<DeferredSectionLoading label="发布信息" />}>
+                  <DeferredPublication vm={vm} data={deferred.publication} report={deferred.review} />
+                </React.Suspense>
+              ) : (
+                <PublishPackSection
+                  publishPack={publishPack}
+                  projectCoverAssetId={projectCoverAssetId}
+                  unlocked={publishUnlocked}
+                  projectId={project.id}
+                  projectTitle={project.title}
+                  outputId={outputId}
+                  blindPrediction={blindPrediction}
+                  scriptReview={scriptReview}
+                  scriptVersion={script.versionCount}
+                  publicationReadError={vm.publicationReadError}
+                  predictionReadError={vm.predictionReadError}
+                  scriptReviewReadError={vm.scriptReviewReadError}
+                  hideSummaryControls={Boolean(publishPack)}
+                />
+              )
+            }
+          />
         }
         right={
           /* 右栏:编导对话(T-055b)—— 全局 ChatBox 内嵌常驻,上下文 chip = 当前项目。 */
-          <DraftChatRail currentBrief={project.briefDetail?{...project.briefDetail}:null}
+          <DraftChatRail
+            currentBrief={project.briefDetail ? { ...project.briefDetail } : null}
             projectId={project.id}
             projectTitle={project.title}
             outputId={outputId}
@@ -210,48 +281,113 @@ export function DraftWorkbenchPage({ vm, deferred }: { vm: DraftWorkbenchVm; def
   );
 }
 
-function DraftTopbar({project,published}:{project:DraftWorkbenchVm['project'];published:boolean}) {
-  return <header
-        data-slot="draft-topbar"
-        className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-border bg-surface px-5 py-2"
-      >
-        <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center gap-2.5">
-          {project.imported ? (
-            <span
-              data-slot="draft-imported-badge"
-              className="rounded-full border border-border bg-surface-subtle px-2.5 py-1 text-[11px] text-muted-foreground"
-            >
-              真实导入作品
-            </span>
-          ) : null}
-          {/* [T-076 gate-F1] 未发布 → null(顶条只剩 Finder);已发布 → 「看复盘 →」。 */}
-          <DraftPrimaryAction
-            projectId={project.id}
-            published={published}
-          />
-        </div>
-      </header>;
+function DraftTopbar({ project, published }: { project: DraftWorkbenchVm["project"]; published: boolean }) {
+  return (
+    <div
+      data-slot="draft-topbar"
+      className="inline-flex flex-wrap items-center gap-2"
+    >
+      {project.imported ? (
+        <span
+          data-slot="draft-imported-badge"
+          className="rounded-full border border-border bg-surface-subtle px-2.5 py-1 text-[11px] text-muted-foreground"
+        >
+          真实导入作品
+        </span>
+      ) : null}
+      {/* [T-076 gate-F1] 未发布 → null;已发布 → 「看复盘 →」。 */}
+      <DraftPrimaryAction
+        projectId={project.id}
+        published={published}
+      />
+    </div>
+  );
 }
 
-function DeferredSectionLoading({label}:{label:string}) {
+function PublishSummaryBar({
+  publishPack,
+  projectId,
+  projectTitle,
+  outputId,
+}: {
+  publishPack: NonNullable<DraftWorkbenchVm["publishPack"]>;
+  projectId: string;
+  projectTitle: string;
+  outputId: string | null;
+}) {
+  const outputPublished =
+    publishPack.outputPublished ?? publishPack.status === "published";
+  const publishedAt =
+    publishPack.latestPublishedAt ?? publishPack.publishedAt ?? null;
+  return (
+    <div
+      data-slot="studio-publish-summary"
+      className="flex flex-wrap items-center gap-2"
+    >
+      <span
+        data-slot="publish-pack-status"
+        className={cn(
+          "rounded-full px-2.5 py-1 text-[11px] font-medium",
+          outputPublished
+            ? "bg-success-soft text-success"
+            : "bg-surface-subtle text-muted-foreground",
+        )}
+      >
+        {outputPublished
+          ? `已发布${publishedAt ? ` · ${formatLocalDay(publishedAt)}` : ""}`
+          : publishPack.status}
+      </span>
+      <PublishPackageCta
+        projectId={projectId}
+        projectTitle={projectTitle}
+        outputId={outputId}
+        publishPack={publishPack}
+      />
+    </div>
+  );
+}
+
+function DeferredSectionLoading({ label }: { label: string }) {
   return <section role="status" aria-label={`正在读取${label}`} className="rounded-xl border border-border/70 bg-surface p-3 text-sm text-muted-foreground">正在读取{label}…</section>;
 }
-async function DeferredTopbar({project,publication}:{project:DraftWorkbenchVm['project'];publication:DraftWorkbenchDeferred['publication']}) {
-  const {publishPack}=await publication;
-  const published=publishPack?.outputPublished??publishPack?.status==='published';
-  return project.imported||published ? <DraftTopbar project={project} published={published}/> : null;
+async function DeferredTopbar({ project, publication }: { project: DraftWorkbenchVm["project"]; publication: DraftWorkbenchDeferred["publication"] }) {
+  const { publishPack } = await publication;
+  const published = publishPack?.outputPublished ?? publishPack?.status === "published";
+  return project.imported || published ? <DraftTopbar project={project} published={published} /> : null;
 }
-async function DeferredMaterials({projectId,thesis,data}:{projectId:string;thesis:DraftWorkbenchVm['thesis'];data:DraftWorkbenchDeferred['materials']}) {
-  const {ammo,ammoReadError}=await data;
-  return <><AmmoDrawer projectId={projectId} ammo={ammo} readError={ammoReadError}/><ThesisSkeletonPanel thesis={thesis} ammo={ammo.map(item=>({id:item.id,title:item.title,kind:item.kind}))}/></>;
+async function DeferredPublishSummary({ vm, data }: { vm: DraftWorkbenchVm; data: DraftWorkbenchDeferred["publication"] }) {
+  const { publishPack } = await data;
+  return publishPack ? (
+    <PublishSummaryBar
+      publishPack={publishPack}
+      projectId={vm.project.id}
+      projectTitle={vm.project.title}
+      outputId={vm.outputId}
+    />
+  ) : null;
 }
-async function DeferredReview({vm,report}:{vm:DraftWorkbenchVm;report:DraftWorkbenchDeferred['review']}) {
-  const {scriptReview,scriptReviewReadError}=await report;
-  return scriptReviewReadError ? <DeferredReadError message={scriptReviewReadError} label="脚本审阅"/> : <ScriptReviewGate projectId={vm.project.id} projectTitle={vm.project.title} outputId={vm.outputId} currentVersion={vm.script.versionCount} initialReport={scriptReview}/>;
+async function DeferredMaterials({ projectId, thesis, data }: { projectId: string; thesis: DraftWorkbenchVm["thesis"]; data: DraftWorkbenchDeferred["materials"] }) {
+  const { ammo, ammoReadError } = await data;
+  return <><AmmoDrawer projectId={projectId} ammo={ammo} readError={ammoReadError} /><ThesisSkeletonPanel thesis={thesis} ammo={ammo.map((item) => ({ id: item.id, title: item.title, kind: item.kind }))} /></>;
 }
-async function DeferredPublication({vm,data,report}:{vm:DraftWorkbenchVm;data:DraftWorkbenchDeferred['publication'];report:DraftWorkbenchDeferred['review']}) {
-  const [publication,review]=await Promise.all([data,report]);
-  return <PublishPackSection {...publication} {...review} unlocked={vm.publishUnlocked} projectId={vm.project.id} projectTitle={vm.project.title} outputId={vm.outputId} scriptVersion={vm.script.versionCount}/>;
+async function DeferredReview({ vm, report }: { vm: DraftWorkbenchVm; report: DraftWorkbenchDeferred["review"] }) {
+  const { scriptReview, scriptReviewReadError } = await report;
+  return scriptReviewReadError ? <DeferredReadError message={scriptReviewReadError} label="脚本审阅" /> : <ScriptReviewGate projectId={vm.project.id} projectTitle={vm.project.title} outputId={vm.outputId} currentVersion={vm.script.versionCount} initialReport={scriptReview} />;
+}
+async function DeferredPublication({ vm, data, report }: { vm: DraftWorkbenchVm; data: DraftWorkbenchDeferred["publication"]; report: DraftWorkbenchDeferred["review"] }) {
+  const [publication, review] = await Promise.all([data, report]);
+  return (
+    <PublishPackSection
+      {...publication}
+      {...review}
+      unlocked={vm.publishUnlocked}
+      projectId={vm.project.id}
+      projectTitle={vm.project.title}
+      outputId={vm.outputId}
+      scriptVersion={vm.script.versionCount}
+      hideSummaryControls={Boolean(publication.publishPack)}
+    />
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -271,6 +407,7 @@ function PublishPackSection({
   publicationReadError,
   predictionReadError,
   scriptReviewReadError,
+  hideSummaryControls = false,
 }: {
   publishPack: DraftWorkbenchVm["publishPack"];
   projectCoverAssetId: string | null;
@@ -284,6 +421,7 @@ function PublishPackSection({
   publicationReadError?: string | null;
   predictionReadError?: string | null;
   scriptReviewReadError?: string | null;
+  hideSummaryControls?: boolean;
 }) {
   if(publicationReadError)return <section id="publish" data-slot="draft-publish-pack" className="rounded-xl border border-border/70 bg-surface p-3"><h2 className="mb-2 font-semibold">发布信息</h2><DeferredReadError message={publicationReadError}/></section>;
   const outputPublished =
@@ -343,19 +481,21 @@ function PublishPackSection({
         </div>
         <div className="shrink-0 text-right">
           {publishPack ? (
-            <span
-              data-slot="publish-pack-status"
-              className={cn(
-                "rounded-full px-2.5 py-1 text-[11px] font-medium",
-                outputPublished
-                  ? "bg-success-soft text-success"
-                  : "bg-surface-subtle text-muted-foreground",
-              )}
-            >
-              {outputPublished
-                ? `已发布${publishedAt ? ` · ${formatLocalDay(publishedAt)}` : ""}`
-                : publishPack.status}
-            </span>
+            hideSummaryControls ? null : (
+              <span
+                data-slot="publish-pack-status"
+                className={cn(
+                  "rounded-full px-2.5 py-1 text-[11px] font-medium",
+                  outputPublished
+                    ? "bg-success-soft text-success"
+                    : "bg-surface-subtle text-muted-foreground",
+                )}
+              >
+                {outputPublished
+                  ? `已发布${publishedAt ? ` · ${formatLocalDay(publishedAt)}` : ""}`
+                  : publishPack.status}
+              </span>
+            )
           ) : unlocked ? (
             <span className="text-xs text-text-subtle">发布时创建发布行</span>
           ) : (
@@ -363,9 +503,8 @@ function PublishPackSection({
           )}
         </div>
       </div>
-      {/* [T-350b/T-738] 无发布物料时生成；已有持久化物料时原位查看。
-          发布中心只负责排期，不承担发布物料查看。 */}
-      {unlocked || publishPack ? (
+      {/* [T-350b/T-738] 无发布物料时生成；已有持久化物料时在顶栏原位外露查看入口，避免面板内重复渲染。 */}
+      {(unlocked || publishPack) && !hideSummaryControls ? (
         <PublishPackageCta
           projectId={projectId}
           projectTitle={projectTitle}
@@ -480,7 +619,7 @@ function AmmoDrawer({
         <div className="min-w-0 flex-1">
           <h2 className="text-[13.5px] font-semibold text-foreground">创作素材</h2>
           <p className="mt-0.5 text-xs leading-5 text-text-subtle">
-            收集资料、上传文件，也可以用画布制作图片和视频。选中的结果会出现在这件作品里。
+            收集资料、上传文件，也可以用画布制作封面和配图。选中的结果会出现在这件作品里。
           </p>
         </div>
         <Link
@@ -489,7 +628,6 @@ function AmmoDrawer({
         >
           <Images className="size-4" aria-hidden="true" />
           打开创作画布
-          <Video className="size-3.5" aria-hidden="true" />
           <ArrowUpRight className="size-3.5" aria-hidden="true" />
         </Link>
         {/* [T-055g SPEC §8.1] 知识库可写:稿面就地记一条,存入即挂本项目。 */}

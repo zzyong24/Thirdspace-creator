@@ -473,7 +473,7 @@ function ArticleWorkbenchSession({ projectId, projectTitle, accountId, initialOu
     </section>
   );
 
-  return <main data-page="article-workbench" data-studio-layout="document" className="mx-auto w-full max-w-[1200px] @container space-y-4 px-3 py-4 text-sm sm:px-5 md:px-8">
+  return <main data-page="article-workbench" data-studio-layout="document" className="mx-auto w-full max-w-[980px] @container space-y-4 px-3 py-4 text-sm sm:px-5 md:px-6">
     {showArticleControls && articleControls}
     {pendingSwitch && <section role="alertdialog" aria-label="当前文章有未保存修改" className="space-y-3 rounded-xl border border-border bg-surface p-4">
       <p>当前文章有未保存的修改。保存后继续，或明确放弃这些修改。</p>
@@ -491,14 +491,16 @@ function ArticleWorkbenchSession({ projectId, projectTitle, accountId, initialOu
     {message && <p role="status" className="rounded-md bg-success-soft p-3 text-sm text-success">{message}</p>}
     {busy === "load" && <p className="text-sm text-muted-foreground">正在读取已保存的文章…</p>}
     {state && draft && <>
-      <header className="flex flex-wrap items-start justify-between gap-4 py-2">
-        <div><h1 className="text-lg font-semibold">公众号成稿</h1></div>
-        <Button className="min-h-11 px-5" disabled={Boolean(busy)||reorganizing||!writingReady||!state.scriptContext?.scriptText.trim()||state.scriptContext.state!=="ready"} onClick={()=>void reorganize()}>{reorganizing?"正在准备…":"重新组织内容"}</Button>
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border/80 pb-3.5">
+        <div className="min-w-0 space-y-1">
+          <h1 className="font-heading text-xl font-semibold tracking-tight text-foreground">公众号成稿</h1>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+            <span>{dirty?"已承接脚本，开始对话或导出时保存":"当前成稿已保存"}</span>
+            <Link href={`/projects/${projectId}`} className="font-medium text-brand underline-offset-4 hover:underline">{state.scriptContext?.state==="ready"?"查看脚本原稿":"前往脚本撰写原稿"}</Link>
+          </div>
+        </div>
+        <Button className="h-9 px-4" disabled={Boolean(busy)||reorganizing||!writingReady||!state.scriptContext?.scriptText.trim()||state.scriptContext.state!=="ready"} onClick={()=>void reorganize()}>{reorganizing?"正在准备…":"重新组织内容"}</Button>
       </header>
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-        <span>{dirty?"已承接脚本，开始对话或导出时保存":"当前成稿已保存"}</span>
-        <Link href={`/projects/${projectId}`} className="underline underline-offset-4">{state.scriptContext?.state==="ready"?"查看脚本原稿":"前往脚本撰写原稿"}</Link>
-      </div>
       {!writingReady&&<p role="status" className="text-xs text-muted-foreground">正在读取当前定位，正文可先查看和导出。</p>}
       {state.scriptContext?.message&&<p role="status" className="text-sm text-muted-foreground">{state.scriptContext.message}</p>}
       {draft.imageMatchWarnings?.map((warning,index)=><p key={index} role="status" className="text-sm text-muted-foreground">{warning}</p>)}
@@ -530,7 +532,7 @@ function ArticleWorkbenchSession({ projectId, projectTitle, accountId, initialOu
         {dirty && <Button className="mt-3" variant="outline" disabled={Boolean(busy)} onClick={()=>void save()}>保存承接稿后审阅候选</Button>}
         <Button className="mt-4" onClick={() => void adopt()} disabled={Boolean(busy) || dirty || (!selectedSections.length && !selectedMetadata.length)}>确认采纳所选内容</Button>
       </section>}
-      <details className="rounded-xl border p-4"><summary className="cursor-pointer text-sm font-medium">历史版本</summary><ol className="mt-3 space-y-2 text-sm text-muted-foreground">
+      <details className="rounded-2xl border border-border bg-surface p-4"><summary className="cursor-pointer text-sm font-medium">历史版本</summary><ol className="mt-3 space-y-2 text-sm text-muted-foreground">
         {state.versions.map((version) => <li key={version.id} className="flex flex-wrap items-center gap-3">v{version.versionNumber} · {new Date(version.createdAt).toLocaleString("zh-CN")} · {version.changeSummary}
           <Button variant="outline" size="sm" onClick={() => void previewVersion(version.id)}>查看此版</Button></li>)}
       </ol>
