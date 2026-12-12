@@ -12,6 +12,13 @@ vi.mock("@/features/daily-report/report-date-range",()=>({ReportDateRange:({onCh
 export const workspace:GroupWorkspace={groupId:"g1",groupName:"月明账号组",status:"active",platform:"douyin",accountId:"a1",startDate:"2026-09-01",endDate:"2026-09-30",generatedAt:"2026-10-01T01:00:00Z",contentCount:2,publicationCount:3,pendingCount:1,collectedAccounts:1,totalAccounts:2,videoViews:90,articleReads:20,followers:null,latestCapturedAt:null,coverage:"1 / 2 个账号已采集",metricMode:"published_in_period_cumulative",accounts:[{id:"a1",name:"月明视频",platform:"douyin",historical:false,archived:false},{id:"a2",name:"月明文章",platform:"wechatOfficial",historical:true,archived:false}],platforms:[{platform:"douyin",publicationCount:2,sampleCount:2,views:90,reads:null,likes:2,shares:null,capturedAt:null},{platform:"wechatOfficial",publicationCount:1,sampleCount:1,views:null,reads:20,likes:null,shares:null,capturedAt:null}]};
 afterEach(()=>{cleanup();push.mockClear();queryString="platform=douyin&accountId=a1&copilot=open";});
 describe("账号组筛选真实行为",()=>{
+ it("总览的覆盖说明只显示一次，独立渲染也保留",()=>{
+   const data:GroupWorkspace={...workspace,coverage:"13 条作品中有 8 条有数据",collected:{state:"ready",catalogWorkCount:13,unattributableWorkCount:0,deduplicatedWorkCount:0,metrics:[]}};
+   const view=render(<GroupOverview workspace={data} filters={<GroupWorkspaceFilters workspace={data}/>}/>);
+   expect(screen.getAllByText(data.coverage)).toHaveLength(1);
+   view.rerender(<GroupOverview workspace={data}/>);
+   expect(screen.getByText(data.coverage)).toBeVisible();
+ });
  it("五平台可见，切平台清具体账号而保留其他查询",async()=>{render(<GroupWorkspaceFilters workspace={workspace}/>);await userEvent.click(screen.getByRole("button",{name:"公众号"}));expect(push).toHaveBeenCalledWith("/overview?platform=wechatOfficial&copilot=open",{scroll:false});expect(screen.getByRole("button",{name:"快手"})).toBeVisible();});
  it("同平台多账号与历史成员用真实ID局部选择",async()=>{queryString="";render(<GroupWorkspaceFilters workspace={{...workspace,platform:null,accountId:null}}/>);await userEvent.click(screen.getByRole("combobox",{name:"平台账号"}));await userEvent.click(screen.getByRole("option",{name:"公众号 · 月明文章 · 历史归属"}));expect(push).toHaveBeenCalledWith("/overview?accountId=a2",{scroll:false});expect(window.localStorage.getItem("creatoros:current-account")).toBeNull();});
  it("日期变更保留平台账号",async()=>{render(<GroupWorkspaceFilters workspace={workspace}/>);await userEvent.click(screen.getByRole("button",{name:"改日期"}));expect(push.mock.calls[0]?.[0]).toContain("accountId=a1");expect(push.mock.calls[0]?.[0]).toContain("startDate=2026-09-01");});

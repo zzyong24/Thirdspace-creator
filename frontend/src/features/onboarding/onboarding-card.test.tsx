@@ -13,6 +13,12 @@ let preferences= pref();
 beforeEach(()=>{vi.clearAllMocks();groupCurrent.mockReturnValue(null);current.mockReturnValue('a');preferences=pref();loadState.mockImplementation(async()=>({accountId:current(),origin:preferences.origin,preferences,completedSteps:preferences.completedSteps,hasImportedWorks:true,hasPositioningProfile:true}));saveOnboarding.mockImplementation(async(_id,patch)=>{preferences={...preferences,...patch,completedSteps:[...new Set([...preferences.completedSteps,...(patch.completedSteps??[])])]};return preferences;});});
 afterEach(cleanup);
 describe('T-964 引导确认与退出',()=>{
+ it('首次挂载重放只读取一份引导状态',async()=>{
+  render(<React.StrictMode><OnboardingCard/></React.StrictMode>);
+  await screen.findByText('已完成 2 / 6');
+  expect(loadState).toHaveBeenCalledOnce();
+  expect(saveOnboarding).not.toHaveBeenCalled();
+ });
  it('显示已完成计数，默认仅展示下一步，查看链接不冒充确认',async()=>{
   render(<OnboardingCard/>);await screen.findByText('已完成 2 / 6');expect(document.querySelectorAll('[data-slot="onboarding-step"]')).toHaveLength(1);
   const link=screen.getByRole('link',{name:'查看历史作品'});expect(link.getAttribute('href')).toBe('/projects');fireEvent.click(link);expect(saveOnboarding).not.toHaveBeenCalled();
@@ -36,7 +42,7 @@ describe('T-964 引导确认与退出',()=>{
   finish({...pref(),hidden:false});await waitFor(()=>expect(screen.queryByText('上手引导')).toBeNull());
  });
  it('切号后旧请求晚到不能把旧引导显示在新账号',async()=>{
-  let resolve!:(v:unknown)=>void;loadState.mockReturnValueOnce(new Promise(r=>resolve=r));render(<OnboardingCard/>);current.mockReturnValue('b');loadState.mockResolvedValue({accountId:'b',origin:'fresh',preferences:{...pref(),accountId:'b',hidden:true}});window.dispatchEvent(new CustomEvent('creatoros:accounts-changed'));await waitFor(()=>expect(loadState).toHaveBeenCalledTimes(2));resolve({accountId:'a',origin:'existing',preferences:pref()});await waitFor(()=>expect(screen.queryByText('上手引导')).toBeNull());
+  let resolve!:(v:unknown)=>void;loadState.mockReturnValueOnce(new Promise(r=>resolve=r));render(<OnboardingCard/>);await waitFor(()=>expect(loadState).toHaveBeenCalledOnce());current.mockReturnValue('b');loadState.mockResolvedValue({accountId:'b',origin:'fresh',preferences:{...pref(),accountId:'b',hidden:true}});window.dispatchEvent(new CustomEvent('creatoros:accounts-changed'));await waitFor(()=>expect(loadState).toHaveBeenCalledTimes(2));resolve({accountId:'a',origin:'existing',preferences:pref()});await waitFor(()=>expect(screen.queryByText('上手引导')).toBeNull());
  });
 });
 

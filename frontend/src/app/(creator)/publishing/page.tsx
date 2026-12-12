@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { PreviewSamples } from "@/features/preview/preview-samples";
 import { hasPreviewSamples } from "@/features/preview/preview-mode.server";
 import { PublishingCenterPage } from "@/features/publishing-center/publishing-center-page";
@@ -30,14 +31,21 @@ export default async function PublishingCenterRoutePage({
   }
 
   const { projection, workspace } = await queryPublishingSchedule(session.ctx, params);
+  const resetHref = projection.calendar.state === "ready"
+    ? `/publishing?month=${encodeURIComponent(projection.calendar.viewModel.month)}`
+    : "/publishing";
+  // 仅显式重置才允许清掉筛选。保留重复值，避免预取或翻月时把无效筛选扩大为全组。
+  const calendarQuery = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (typeof value === "string") calendarQuery.append(key, value);
+    else if (Array.isArray(value)) for (const item of value) calendarQuery.append(key, item);
+  }
   const calendar =
     projection.calendar.state === "ready" ? (
       <ContentCalendarView
         key={session.ctx.groupId ?? session.ctx.accountId}
         viewModel={projection.calendar.viewModel}
-        navigationQuery={new URLSearchParams(
-          Object.entries(params).flatMap(([key, value]) => (typeof value === "string" ? [[key, value]] : [])),
-        ).toString()}
+        navigationQuery={calendarQuery.toString()}
       />
     ) : (
       <ErrorState
@@ -56,7 +64,11 @@ export default async function PublishingCenterRoutePage({
       showPageHeading={!preview}
       viewModel={projection.performance}
       calendar={calendar}
-      filters={workspace ? <GroupWorkspaceFilters workspace={workspace} /> : undefined}
+      filters={workspace ? <GroupWorkspaceFilters workspace={workspace} /> : session.ctx.groupId ? (
+        <Link href={resetHref} prefetch={false} className="self-start text-sm font-medium text-brand underline underline-offset-4">
+          重置筛选
+        </Link>
+      ) : undefined}
       groupMode={Boolean(session.ctx.groupId)}
       navigationQuery={
         workspace

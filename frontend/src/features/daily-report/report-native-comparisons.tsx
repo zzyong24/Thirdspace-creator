@@ -47,45 +47,49 @@ export function ReportNativeComparisons({
       .flatMap((row) => (row.capturedAt ? [row.capturedAt] : []))
       .sort()
       .at(-1);
-    const empty = !report.works.length
-      ? "所选期间暂无发布记录"
-      : eligible.length
-        ? `尚未采集${metric.title}指标`
-        : `当前筛选作品不含${metric.title}指标`;
-    return { ...metric, rows, latest, empty, expected: eligible.length };
+    return { ...metric, rows, latest, expected: eligible.length };
   });
+  const applicable = charts.filter((chart) => chart.expected > 0);
+  const unsupported = charts.filter((chart) => chart.expected === 0);
   return (
     <section aria-label="平台原生指标比较">
       <div className={styles.sectionHead}>
         <h2>作品表现比较</h2>
         <span className={styles.muted}>所选期间发布作品的累计表现 · 次</span>
       </div>
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,280px),1fr))] gap-5">
-        {charts.map(({ key, title, rows, latest, empty, expected }) => (
-          <section className={styles.panel} key={key}>
-            <h3 className="mb-2 text-sm font-semibold">{title}比较</h3>
-            {expected > 0 && (
+      {applicable.length === 0 ? (
+        <p className={styles.muted}>所选期间暂无发布记录</p>
+      ) : (
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,280px),1fr))] gap-5">
+          {applicable.map(({ key, title, rows, latest, expected }) => (
+            <section className={styles.panel} key={key}>
+              <h3 className="mb-2 text-sm font-semibold">{title}比较</h3>
               <p className="mb-3 text-xs text-muted-foreground">
                 {rows.length}/{expected} 条有数据{latest ? ` · 最近采集 ${beijingTime(latest)}` : ""}
               </p>
-            )}
-            <HorizontalBarsChart
-              slot={`report-${key}`}
-              ariaLabel={`${title}比较`}
-              shape={key}
-              unit="次"
-              data={rows}
-              emptyMessage={empty}
-              summary={
-                rows.length
-                  ? `${title}比较，${rows.map((row) => `${row.label} ${row.value} 次`).join("，")}`
-                  : `${title}比较暂无数据`
-              }
-            />
-          </section>
-        ))}
-      </div>
-      <p className="mt-3 text-xs text-muted-foreground">指标截至各作品采集时刻，各账号时间见下方发布记录。</p>
+              <HorizontalBarsChart
+                slot={`report-${key}`}
+                ariaLabel={`${title}比较`}
+                shape={key}
+                unit="次"
+                data={rows}
+                emptyMessage={`尚未采集${title}指标`}
+                summary={
+                  rows.length
+                    ? `${title}比较，${rows.map((row) => `${row.label} ${row.value} 次`).join("，")}`
+                    : `${title}比较暂无数据`
+                }
+              />
+            </section>
+          ))}
+        </div>
+      )}
+      {applicable.length > 0 && (
+        <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+          <span>指标截至各作品采集时刻，各账号时间见下方发布记录。</span>
+          {unsupported.map(({ key, title }) => <span key={key}>当前筛选作品不含{title}指标</span>)}
+        </p>
+      )}
       {showReviewLinks && (
         <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2">
           {projects.map((work) => (

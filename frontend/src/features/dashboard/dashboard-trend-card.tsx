@@ -43,7 +43,13 @@ export function DashboardTrendCard({source,publications,dateRange}:Props){
    }catch{if(current()){retryable.current=true;setState({key,phase:'error'});}}
    finally{window.clearTimeout(slowTimer);}
   }
-  void read();
+  // 同一轮卸载或切组时不发旧请求。实际已发送的读取仍由 cleanup 取消。
+  queueMicrotask(()=>{
+   if(controller.signal.aborted||ticket!==generation.current)return;
+   if(!current()){window.clearTimeout(slowTimer);setInvalidScope(true);return;}
+   setInvalidScope(false);
+   void read();
+  });
   return()=>{window.clearTimeout(slowTimer);controller.abort();};
  // 请求scope按完整key冻结；父对象重建不重复读取。
  },[key,revision,requestScope]);

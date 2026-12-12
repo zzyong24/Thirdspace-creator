@@ -670,6 +670,8 @@ const FAVORITES_PROMOTE_PER_RUN = 50;
 // module-level singleton would be a SEPARATE in-memory pglite per entry — island
 // writes (via the route) would never be visible to page reads. globalThis is
 // per-process, shared across all module graphs, so both see one store.
+type PublishingScheduleOptions = Parameters<typeof buildPublishingScheduleProjection>[3];
+
 // The persistence bundle cached on globalThis: the composite-backing
 // persistence transport AND the identity service, BOTH bound to the SAME pglite
 // db. Task 9's dispatch + auth routes resolve `RequestContext` from the session
@@ -737,6 +739,7 @@ interface PersistenceBundle {
   publishingScheduleProjection: (
     ctx: RequestContext,
     month?: string,
+    options?: PublishingScheduleOptions,
   ) => Promise<PublishingScheduleProjection>;
   materialLinks: Transport;
   // [T-212a] 对标源 CRUD transport(选题/对标强化)。
@@ -7466,7 +7469,7 @@ getArticleForImage: (ctx, {outputId}) => articlesService.getArticle(ctx, outputI
     scheduling: schedulingWithRunNow, // wrap:透传 CRUD + 拦 scheduledJobs.runNow(D5)
     contentCalendar,
     contentCalendarService,
-    publishingScheduleProjection: (ctx, month) =>
+    publishingScheduleProjection: (ctx, month, options) =>
       buildPublishingScheduleProjection(
         {
           calendar: contentCalendarService,
@@ -7477,6 +7480,7 @@ getArticleForImage: (ctx, {outputId}) => articlesService.getArticle(ctx, outputI
         },
         ctx,
         month,
+        options,
       ),
     materialLinks,
     benchmark: benchmarkWithTranscribe, // wrap:透传 CRUD + 拦 benchmark.works.transcribe(T-349)
@@ -7570,9 +7574,10 @@ export async function getContentCalendarService(): Promise<ContentCalendarServic
 export async function getPublishingScheduleProjection(
   ctx: RequestContext,
   month?: string,
+  options?: PublishingScheduleOptions,
 ): Promise<PublishingScheduleProjection> {
   const started = performance.now();
-  try { return await (await getBundle()).publishingScheduleProjection(ctx, month); }
+  try { return await (await getBundle()).publishingScheduleProjection(ctx, month, options); }
   finally {
     const durationMs = Math.round(performance.now() - started);
     if (durationMs >= 200) console.info(`[page-read] projection=publishing durationMs=${durationMs}`);

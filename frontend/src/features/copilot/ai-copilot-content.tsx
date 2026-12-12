@@ -2263,6 +2263,9 @@ export function AICopilotContent({
     setConversationId(stored);
     if (stored) prefilledRef.current = true;
     void (async () => {
+      // 保留同步绑定的会话指针，挂载重放或用户已改变选择时不发旧查询。
+      await Promise.resolve();
+      if (!ownsHistoryRead(read)) return;
       if (stored) {
         const ok = await loadConversation(stored, read);
         if (!ownsHistoryRead(read)) return;
@@ -2482,7 +2485,10 @@ export function AICopilotContent({
     })();
   }, []);
   React.useEffect(() => {
-    refreshRecentTasks();
+    const epoch = tasksFetchEpochRef.current;
+    queueMicrotask(() => {
+      if (epoch === tasksFetchEpochRef.current) refreshRecentTasks();
+    });
     return () => {
       // 卸载后推进 epoch,使在途请求的 setState 失效(等价于原 active 标记)。
       tasksFetchEpochRef.current += 1;

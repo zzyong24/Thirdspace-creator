@@ -14,6 +14,42 @@ export function workspaceQueryFromSearch(search:Record<string,string|string[]|un
  if(startDate&&endDate&&groupWorkspaceQuery.safeParse({startDate,endDate}).success){query.startDate=startDate;query.endDate=endDate;}
  return query;
 }
+type WorkspaceSearch = Record<string, string | string[] | undefined>;
+
+/** SEMANTIC_BOUNDARY_ALLOW: 读数据时整组校验 URL 范围，不能丢弃无效字段后查询更大范围。 */
+export function strictWorkspaceQueryFromSearch(search: WorkspaceSearch): GroupWorkspaceQuery | null {
+  if (search.date !== undefined && (search.startDate !== undefined || search.endDate !== undefined)) return null;
+  const accountId = typeof search.accountId === "string" ? search.accountId.trim() : search.accountId;
+  const parsed = groupWorkspaceQuery.safeParse({
+    platform: search.platform,
+    accountId,
+    startDate: search.startDate ?? search.date,
+    endDate: search.endDate ?? search.date,
+  });
+  return parsed.success ? parsed.data : null;
+}
+
+export function workspaceMatchesQuery(workspace: GroupWorkspace, groupId: string, query: GroupWorkspaceQuery) {
+  return workspace.groupId === groupId &&
+    (workspace.platform ?? null) === (query.platform ?? null) &&
+    (workspace.accountId ?? null) === (query.accountId ?? null) &&
+    Boolean(workspace.startDate && workspace.endDate) &&
+    groupWorkspaceQuery.safeParse({ startDate: workspace.startDate, endDate: workspace.endDate }).success &&
+    (!query.startDate || (workspace.startDate === query.startDate && workspace.endDate === query.endDate));
+}
+
+type ReportScope = Pick<typeof ENDPOINTS.getDailyReport.response["_output"],
+  "groupId" | "platform" | "selectedAccountId" | "startDate" | "endDate">;
+
+// 旧日报可缺少范围标签。只要服务返回了标签，就必须与发起读取时的范围一致。
+export function reportMatchesQuery(report: ReportScope, groupId: string, query: GroupWorkspaceQuery) {
+  return (report.groupId === undefined || report.groupId === groupId) &&
+    (report.platform === undefined || report.platform === (query.platform ?? null)) &&
+    (report.selectedAccountId === undefined || report.selectedAccountId === (query.accountId ?? null)) &&
+    (report.startDate === undefined || report.startDate === query.startDate) &&
+    (report.endDate === undefined || report.endDate === query.endDate);
+}
+
 export function workspaceFilterHref(path:string,current:URLSearchParams,change:{platform?:string|null;accountId?:string|null;startDate?:string;endDate?:string}){
  const query=new URLSearchParams(current);
  if("platform" in change){if(change.platform)query.set("platform",change.platform);else query.delete("platform");query.delete("accountId");}

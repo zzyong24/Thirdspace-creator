@@ -65,6 +65,33 @@ beforeEach(() => {
   ]);
 });
 
+it.each([
+  { platform: ["xiaohongshu", "douyin"] },
+  { date: "2026-02-30" },
+  { accountId: ["account", "other"] },
+  { startDate: "2026-12-01" },
+])("筛选无效时只保留项目历史与手动复盘 %j", async search => {
+  const { props } = await ReviewPage({ ...input, searchParams: Promise.resolve(search) });
+  expect(api.getGroupWorkspace).not.toHaveBeenCalled();
+  expect(api.getDailyReport).not.toHaveBeenCalled();
+  expect(api.getProjectAnalytics).not.toHaveBeenCalled();
+  expect(api.listPublicationComments).not.toHaveBeenCalled();
+  expect(props.publicationIds).toEqual([]);
+  expect(props.viewModel.reviewHistory[0]?.id).toBe("history");
+  expect(props.metricsContent.props.resetHref).toBe("/projects/project/review");
+});
+
+it("范围回执错位时不读日报，日报标签错位时不读评论", async () => {
+  api.getGroupWorkspace.mockResolvedValueOnce({ workspace: { ...filters, groupId: "group", accountId: null } });
+  expect((await ReviewPage(input)).props.publicationIds).toEqual([]);
+  expect(api.getDailyReport).not.toHaveBeenCalled();
+  api.getDailyReport.mockResolvedValueOnce({
+    groupId: "group", selectedAccountId: "other", works: [work], recentWorks: [], warnings: [],
+  });
+  expect((await ReviewPage(input)).props.publicationIds).toEqual([]);
+  expect(api.listPublicationComments).not.toHaveBeenCalled();
+});
+
 it("组复盘用所选期间项目的发布范围读评论和导出指标，跨期采集的读数仍有效", async () => {
   const { props } = await ReviewPage(input);
   expect(api.getGroupWorkspace).toHaveBeenCalledWith({

@@ -132,7 +132,7 @@ export function DraftWorkbenchPage({ vm, deferred }: { vm: DraftWorkbenchVm; def
               />
             }
             materialsSlot={
-              <>
+              <React.Fragment key="materials">
                 {/* [T-726] 写稿前的准备入口:上传素材 / 联网找资料 / 可选梳理观点。
                     [T-146] 传 projectId:「＋上传素材」把资料上传进「当前项目」弹药库。 */}
                 <CreationFlowCtas projectId={project.id} />
@@ -154,7 +154,7 @@ export function DraftWorkbenchPage({ vm, deferred }: { vm: DraftWorkbenchVm; def
 
                 {/* [T-387b] 缺素材清单:采纳整稿的「分镜凝固 pass」把各段 visual.missing 汇总到这。 */}
                 <MissingMaterialsNote sections={script.sections} />
-              </>
+              </React.Fragment>
             }
             pipelineSlot={
               /* 项目准备详情:雷达/选题移交过来的转写、补全资料、初稿步骤（完整控制与状态仍保留在此面板中）。 */
@@ -165,7 +165,7 @@ export function DraftWorkbenchPage({ vm, deferred }: { vm: DraftWorkbenchVm; def
               />
             }
             reviewToolsSlot={
-              <>
+              <React.Fragment key="review-tools">
                 <ContentDirectionActions projectId={project.id} projectTitle={project.title} />
                 {deferred ? (
                   <React.Suspense fallback={<DeferredSectionLoading label="脚本审阅" />}>
@@ -183,7 +183,7 @@ export function DraftWorkbenchPage({ vm, deferred }: { vm: DraftWorkbenchVm; def
                     initialReport={scriptReview}
                   />
                 )}
-              </>
+              </React.Fragment>
             }
             scriptSlot={
               /* ── 核心主脚本区(进门第一眼即达) ── */
@@ -254,7 +254,7 @@ export function DraftWorkbenchPage({ vm, deferred }: { vm: DraftWorkbenchVm; def
             publishSlot={
               /* ── 发布包区 ── */
               deferred ? (
-                <React.Suspense fallback={<DeferredSectionLoading label="发布信息" />}>
+                <React.Suspense key="publication" fallback={<DeferredSectionLoading label="发布信息" />}>
                   <DeferredPublication vm={vm} data={deferred.publication} report={deferred.review} />
                 </React.Suspense>
               ) : (

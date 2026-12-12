@@ -2,7 +2,7 @@ import {consumeReconstructionSettlement,type ReconstructionTransaction,type Reco
 import {withWorkspaceParentWrite,type WorkspaceWriteParent} from '../../workspace-write';
 import {projects,contentOutputs} from '../../schema/projects';
 import {workspaceKey,workspaceFilter,workspaceStamp,assertWritableWorkspace} from "@creatoros/backend";
-import { and, asc, eq, desc, isNull, type Db } from "@creatoros/backend";
+import { and, asc, count, eq, desc, isNull, sql, type Db } from "@creatoros/backend";
 import {
   artifacts,
   artifactVersions,
@@ -102,6 +102,11 @@ export interface ArtifactRepository {
     },
   ): Promise<ArtifactVersionRow>;
   listVersions(artifactId: string): Promise<ArtifactVersionRow[]>;
+  listVersionPage(
+    artifactId: string,
+    page: number,
+    pageSize: number,
+  ): Promise<{ rows: ArtifactVersionRow[]; total: number }>;
   getVersionByAdoptionKey(artifactId: string, adoptionKey: string): Promise<ArtifactVersionRow | null>;
   getVersion(versionId: string): Promise<ArtifactVersionRow>;
   restore(
@@ -188,10 +193,11 @@ function artifactRepository(db:Db,deps:RepoDeps,locked:boolean):ArtifactReposito
   // Allocate the next version number for an artifact (max+1, starting at 1).
   async function nextVersionNumber(artifactId: string): Promise<number> {
     const existing = await db
-      .select()
+      .select({ versionNumber: artifactVersions.versionNumber })
       .from(artifactVersions)
       .where(eq(artifactVersions.artifactId, artifactId))
-      .orderBy(desc(artifactVersions.versionNumber));
+      .orderBy(desc(artifactVersions.versionNumber))
+      .limit(1);
     return (existing[0]?.versionNumber ?? 0) + 1;
   }
 
@@ -367,10 +373,11 @@ function artifactRepository(db:Db,deps:RepoDeps,locked:boolean):ArtifactReposito
         }
 
         const existing = await tx
-          .select()
+          .select({ versionNumber: artifactVersions.versionNumber })
           .from(artifactVersions)
           .where(eq(artifactVersions.artifactId, artifactId))
-          .orderBy(desc(artifactVersions.versionNumber));
+          .orderBy(desc(artifactVersions.versionNumber))
+          .limit(1);
         const versionNumber = (existing[0]?.versionNumber ?? 0) + 1;
         const now = deps.now();
         const versionId = deps.nextId("artifactversion");
@@ -432,6 +439,24 @@ function artifactRepository(db:Db,deps:RepoDeps,locked:boolean):ArtifactReposito
         .from(artifactVersions)
         .where(eq(artifactVersions.artifactId, artifactId))
         .orderBy(asc(artifactVersions.versionNumber));
+    },
+
+    async listVersionPage(artifactId, page, pageSize) {
+      await requireArtifact(artifactId);
+      const scope = eq(artifactVersions.artifactId, artifactId);
+      // 只向应用传输这一页的正文。总数和窗口使用同一条语句的快照，越过末页也能读到总数。
+      const totals = db.select({ total: count().as("total") })
+        .from(artifactVersions).where(scope).as("totals");
+      const versions = db.select().from(artifactVersions).where(scope)
+        .orderBy(desc(artifactVersions.versionNumber))
+        .limit(pageSize).offset(Math.min(Number.MAX_SAFE_INTEGER, (page - 1) * pageSize))
+        .as("versions");
+      const results = await db.select().from(totals)
+        .leftJoin(versions, sql`true`).orderBy(desc(versions.versionNumber));
+      return {
+        total: results[0]?.totals.total ?? 0,
+        rows: results.flatMap(({ versions: version }) => version ? [version] : []),
+      };
     },
 
     async getVersionByAdoptionKey(artifactId, adoptionKey) {

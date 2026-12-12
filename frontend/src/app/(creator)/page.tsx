@@ -19,7 +19,8 @@ import { createServerClient } from "@/lib/contract-client.server";
 import { isAccountRequiredError } from "@/lib/http-transport";
 import type { DashboardViewModel } from "@/types/view-models";
 import {GroupWorkspaceFilters} from "@/features/group-workspace/group-workspace-filters";
-import {workspaceQueryFromSearch} from "@/features/group-workspace/workspace-query";
+import {strictWorkspaceQueryFromSearch, workspaceMatchesQuery} from "@/features/group-workspace/workspace-query";
+import {WorkspaceError} from "@/features/group-workspace/workspace-error";
 
 import {hasPreviewSamples} from "@/features/preview/preview-mode.server";
 import {PreviewRecentPublications} from "@/features/preview/preview-samples";
@@ -33,9 +34,16 @@ export default async function Page({searchParams}: {searchParams?:Promise<Record
   }
 
   if(session.ctx.groupId){
-    const data=await createServerClient(session.ctx).getGroupOverview({body:undefined,params:{groupId:session.ctx.groupId},query:workspaceQueryFromSearch(await searchParams??{})});
+    const filters = strictWorkspaceQueryFromSearch(await searchParams ?? {});
+    if (!filters) return <WorkspaceError resetHref="/" invalid />;
+    const data = await createServerClient(session.ctx).getGroupOverview({
+      body: undefined, params: {groupId: session.ctx.groupId}, query: filters,
+    }).catch(() => null);
+    if (!data || !workspaceMatchesQuery(data.workspace, session.ctx.groupId, filters)) {
+      return <WorkspaceError resetHref="/" />;
+    }
     const w=data.workspace;
-    const query={...workspaceQueryFromSearch(await searchParams??{}),startDate:w.startDate,endDate:w.endDate};
+    const query={...filters,startDate:w.startDate,endDate:w.endDate};
     return <DashboardPage previewRecent={hasPreviewSamples(session.ctx.groupId)?<PreviewRecentPublications/>:undefined} viewModel={data} greetingName={session.user.displayName} dateRange={{startDate:w.startDate,endDate:w.endDate}} trendSource={{groupId:w.groupId,query,latestCapturedAt:w.latestCapturedAt}} filters={<GroupWorkspaceFilters workspace={w}/>}/>;
   }
 

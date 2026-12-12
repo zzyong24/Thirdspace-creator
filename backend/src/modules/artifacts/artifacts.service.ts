@@ -149,6 +149,12 @@ export interface ArtifactsService {
     ctx: RequestContext,
     artifactId: string,
   ): Promise<ArtifactVersionRow[]>;
+  listVersionPage(
+    ctx: RequestContext,
+    artifactId: string,
+    page: number,
+    pageSize: number,
+  ): Promise<{ rows: ArtifactVersionRow[]; total: number }>;
   /** Account-scoped idempotency receipt for callers that must replay before revalidating mutable sources. */
   getVersionByAdoptionReceipt(
     ctx: RequestContext,
@@ -317,6 +323,10 @@ export function createArtifactsService(deps: ServiceDeps): ArtifactsService {
 
     async listVersions(ctx, artifactId) {
       return repoFor(ctx, "artifacts.listVersions").listVersions(artifactId);
+    },
+
+    async listVersionPage(ctx, artifactId, page, pageSize) {
+      return repoFor(ctx, "artifacts.listVersions").listVersionPage(artifactId, page, pageSize);
     },
 
     async getVersionByAdoptionReceipt(ctx, artifactId, adoptionKey, adoptionSourceDigest, expectedAiTaskId = null) {

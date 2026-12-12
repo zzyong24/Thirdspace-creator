@@ -85,9 +85,12 @@ export function ProjectPreparationProvider({projectId,initialPreparation=null,in
     invalidate();
     // 旧工作区的未完成请求不占新工作区的槽，也不能将旧响应写回来。
     flight.current=null;controlObservation.current=null;setWatchingControl(false);
-    void read();
+    // 等本轮挂载稳定。立即卸载、切组或严格模式重放时，过期的读取不会发到服务端。
+    const turn=epoch.current;
+    setBusy(true);
+    queueMicrotask(()=>{if(isCurrent(turn))void read();});
     return invalidate;
-  },[read]);
+  },[read,isCurrent]);
   const visible=snapshot.projectId===projectId&&snapshot.scopeKey===scopeKey?snapshot:null;
   React.useEffect(()=>{
     const observe=()=>{if(!document.hidden)void read();};

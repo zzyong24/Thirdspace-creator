@@ -677,7 +677,7 @@ it('选题立项回执INSERT失败，候选状态和原项目同行回滚，同�
 
 const readPageSchema=z.object({text:z.string(),total:z.number().nullable(),nextOffset:z.number().nullable(),nextInput:assistantReadInputSchema.nullable(),meta:z.unknown()});
 async function readPage(f:Awaited<ReturnType<typeof fixture>>,input:AssistantReadInput){return readPageSchema.parse(await f.root.host.read(f.ctx,input,f.frozen));}
-it.each(['knowledge.list','projects.list','artifacts.list','artifacts.versions.list'] as const)('真实model/tool账本→%s原全量reader按原page/pageSize分页，原手工API保持兼容',async kind=>{
+it.each(['knowledge.list','projects.list','artifacts.list','artifacts.versions.list'] as const)('真实工具调用按 %s 的传输层分页方式读取连续页面',async kind=>{
  const f=await fixture(true,false,{readKind:kind});
  expect(f.output.status).toBe('ok');
  const first=f.output.data as {text:string;total:number;nextOffset:number;nextInput:AssistantReadInput};
@@ -686,7 +686,22 @@ it.each(['knowledge.list','projects.list','artifacts.list','artifacts.versions.l
  const second=await readPage(f,first.nextInput);expect(JSON.parse(second.text)).toHaveLength(1);expect(JSON.parse(second.text)[0].id).not.toBe(rows[0].id);expect(second.meta).toMatchObject({page:2,pageSize:1,total:3});
  const final=await readPage(f,{...f.readInput!,request:{...f.readInput!.request,query:{page:4,pageSize:1}}});expect(JSON.parse(final.text)).toEqual([]);expect(final.nextOffset).toBeNull();expect(final.nextInput).toBeNull();
  const services=f.actionServices(db),transport=kind==='knowledge.list'?services.writes.knowledge:kind==='projects.list'?services.writes.projects:services.writes.artifacts;
- const legacy=z.object({data:z.array(z.unknown())}).parse(await transport.request(assistantReadEndpoints[kind]!,{params:f.readInput!.request.params,query:{page:2,pageSize:1},body:undefined} as never,f.ctx));expect(legacy.data).toHaveLength(3);
+ const direct=await transport.request(assistantReadEndpoints[kind]!,{params:f.readInput!.request.params,query:{page:2,pageSize:1},body:undefined} as never,f.ctx);
+ if(kind==='artifacts.versions.list'){
+  expect(rows[0].versionNumber).toBe(3);
+  expect(JSON.parse(second.text)[0].versionNumber).toBe(2);
+  expect(direct).toMatchObject({data:JSON.parse(second.text),meta:{page:2,pageSize:1,total:3}});
+  expect(second.nextOffset).toBe(2);
+  const third=await readPage(f,second.nextInput!);
+  expect(JSON.parse(third.text)).toMatchObject([{versionNumber:1}]);
+  expect(third).toMatchObject({total:3,nextOffset:null,nextInput:null,meta:{page:3,pageSize:1,total:3}});
+  expect(final).toMatchObject({total:3,meta:{page:4,pageSize:1,total:3}});
+  const defaults=await readPage(f,{...f.readInput!,request:{kind,params:f.readInput!.request.params}} as AssistantReadInput);
+  expect(defaults.meta).toMatchObject({page:1,pageSize:20,total:3});
+  expect(JSON.parse(defaults.text).map((row:{versionNumber:number})=>row.versionNumber)).toEqual([3,2,1]);
+ }else{
+  expect(z.object({data:z.array(z.unknown())}).parse(direct).data).toHaveLength(3);
+ }
 });
 it.each(['candidates.list','outputs.publications.list','publications.revisions.list'] as const)('真实model/tool账本→%s原分页reader不二次裁切，本页total不冒充全库总数',async kind=>{
  const f=await fixture(true,false,{readKind:kind});expect(f.output.status).toBe('ok');

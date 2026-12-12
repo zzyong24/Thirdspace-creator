@@ -21,6 +21,10 @@ import * as React from "react";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
+import { AppShell } from "@/components/shell/app-shell";
+import { DashboardPage } from "./dashboard-page";
+import { GroupWorkspaceFilters } from "@/features/group-workspace/group-workspace-filters";
+import { buildDashboardViewModel } from "@/fixtures/selectors";
 
 // Stub `next/navigation` so the NotificationPopover island (rendered inside the
 // AppShell's TopHeader) can call `useRouter()` outside an App Router context
@@ -55,17 +59,12 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-type DashboardPageProps = React.ComponentProps<
-  typeof import("./dashboard-page").DashboardPage
->;
+type DashboardPageProps = React.ComponentProps<typeof DashboardPage>;
 
 // The (creator)/layout already mounts the shared AppShell. For the unit
 // test we replicate that wrapper so the "Home active in sidebar" check
 // runs against the same DOM shape a real page render would produce.
 async function renderDashboard(overrides: Partial<DashboardPageProps> = {}) {
-  const { AppShell } = await import("@/components/shell/app-shell");
-  const { DashboardPage } = await import("./dashboard-page");
-  const { buildDashboardViewModel } = await import("@/fixtures/selectors");
   // `DashboardPage` is an async Server Component (it `await`s the client in
   // production). The unit test drives it through the `viewModel?` override seam
   // with the fixture-composed view model — the same deterministic data the mock
@@ -100,16 +99,20 @@ describe("DashboardPage", () => {
   });
 
   it("组首页展示采集作品与适用指标，系统发布和全组项目分别标明", async () => {
-    const { buildDashboardViewModel } = await import("@/fixtures/selectors");
-    const workspace:import('../group-workspace/workspace-query').GroupWorkspace={groupId:'g',groupName:'本人账号组',status:'active',platform:'xiaohongshu',accountId:null,startDate:'2026-09-25',endDate:'2026-10-24',generatedAt:'2026-10-24T12:00:00Z',contentCount:2,publicationCount:3,pendingCount:1,collectedAccounts:1,totalAccounts:1,videoViews:null,articleReads:null,browseViews:3692,followers:null,latestCapturedAt:null,coverage:'',metricMode:'published_and_collected_in_period_cumulative',accounts:[{id:'x',name:'本人',platform:'xiaohongshu',historical:false,archived:false}],platforms:[],collected:{state:'ready',catalogWorkCount:13,unattributableWorkCount:0,deduplicatedWorkCount:0,metrics:[]}};
+    const workspace:import('../group-workspace/workspace-query').GroupWorkspace={groupId:'g',groupName:'本人账号组',status:'active',platform:'xiaohongshu',accountId:null,startDate:'2026-09-25',endDate:'2026-10-24',generatedAt:'2026-10-24T12:00:00Z',contentCount:2,publicationCount:3,pendingCount:1,collectedAccounts:1,totalAccounts:1,videoViews:null,articleReads:null,browseViews:3692,followers:null,latestCapturedAt:null,coverage:'13 条作品中有 8 条有数据',metricMode:'published_and_collected_in_period_cumulative',accounts:[{id:'x',name:'本人',platform:'xiaohongshu',historical:false,archived:false}],platforms:[],collected:{state:'ready',catalogWorkCount:13,unattributableWorkCount:0,deduplicatedWorkCount:0,metrics:[]}};
     const viewModel={...buildDashboardViewModel(),workspace,metrics:[{id:'g-content',label:'独立内容数',value:'65',delta:'',trend:'flat' as const,tone:'neutral' as const},{id:'g-likes',label:'点赞（次）',value:'57',delta:'',trend:'flat' as const,tone:'neutral' as const}]};
     const {container}=await renderDashboard({viewModel});
     const summary=container.querySelector('[data-slot="dashboard-summary-metrics"]')!;
     expect(within(summary as HTMLElement).getByText('已采集作品（条）').closest('[data-slot="metric-card"]')).toHaveTextContent('13');
     expect(within(summary as HTMLElement).getByText('累计浏览（次）').closest('[data-slot="metric-card"]')).toHaveTextContent('3,692');
     expect(summary).not.toHaveTextContent('文章阅读');expect(summary).toHaveTextContent('57');
+    expect(screen.getByText(/13 条作品中有 8 条有数据/)).toBeInTheDocument();
+    expect(screen.queryByText(/已拿到数据的作品/)).toBeNull();
     expect(screen.getByText(/CreatorOS 已发布内容：2 期/)).toBeInTheDocument();
     expect(screen.getByText(/CreatorOS 全组项目数：65/)).toBeInTheDocument();
+    cleanup();
+    await renderDashboard({viewModel,filters:<GroupWorkspaceFilters workspace={workspace}/>});
+    expect(screen.getAllByText(/13 条作品中有 8 条有数据/)).toHaveLength(1);
   });
 
   it("renders exactly five metric cards in a single summary row", async () => {
@@ -250,7 +253,6 @@ describe("DashboardPage", () => {
 
   // [FE-M04] 副标题聚合真实待办;有待办时不谎报「全部处理完」。
   it("有待办但无建议时,副标题反映真实待办,不谎报「所有任务都已处理完」", async () => {
-    const { buildDashboardViewModel } = await import("@/fixtures/selectors");
     const base = buildDashboardViewModel();
     // todos 非空(fixture 有),suggestions 置空 —— 命中原 bug 场景。
     const viewModel = { ...base, suggestions: [] };
@@ -263,7 +265,6 @@ describe("DashboardPage", () => {
   });
 
   it("待办与建议都为空时,副标题诚实显示「暂无」,不伪造", async () => {
-    const { buildDashboardViewModel } = await import("@/fixtures/selectors");
     const base = buildDashboardViewModel();
     const viewModel = { ...base, todos: [], suggestions: [] };
     const { container } = await renderDashboard({ viewModel });
@@ -273,7 +274,6 @@ describe("DashboardPage", () => {
 
   // [FE-M04] 缺平台值显示「未设置」,不伪造「多平台」。
   it("继续创作项目无目标平台时显示「未设置」而非伪造的「多平台」", async () => {
-    const { buildDashboardViewModel } = await import("@/fixtures/selectors");
     const base = buildDashboardViewModel();
     const viewModel = {
       ...base,
@@ -341,8 +341,6 @@ describe("[T-348] DashboardPage — 0 号降级(未绑号,诚实空态)", () => 
 it("运营分析迁入独立导航，首页不再重复展示入口",async()=>{await renderDashboard();expect(document.querySelector('[data-slot="daily-report-entry"]')).toBeNull();expect(screen.getAllByRole("link",{name:"运营分析"})).toHaveLength(1);expect(within(screen.getByRole("navigation",{name:"主要导航"})).getByRole("link",{name:"运营分析"})).toBeInTheDocument();});
 
 it('T1347首页没有原生日元数据时不把采集差分画成每日趋势，并保单卡和累计比较',async()=>{
- const {DashboardPage}=await import('./dashboard-page');
- const {buildDashboardViewModel}=await import('@/fixtures/selectors');
  const vm=buildDashboardViewModel();
  const {container}=render(await DashboardPage({viewModel:{...vm,dataOverview:{metrics:[],trend:[{label:'2026-10-02',value:9999}]},recentPublications:[{id:'pub-zero',title:'真实零作品',platform:'douyin',status:'published',views:0,engagement:null,publishedAt:'2026-10-02T00:00:00Z'},{id:'pub-unknown',title:'尚无指标作品',platform:'douyin',status:'published',views:null,engagement:null,publishedAt:'2026-10-03T00:00:00Z'}]}}));
  const card=container.querySelector('[data-slot="data-overview-card"]')!;
@@ -355,7 +353,7 @@ it('T1347首页没有原生日元数据时不把采集差分画成每日趋势�
 });
 
 it('T1356保留原五项总览并独立显示第六项浏览，六项按三列/六列响应',async()=>{
- const {buildDashboardViewModel}=await import('@/fixtures/selectors');const vm=buildDashboardViewModel();
+ const vm=buildDashboardViewModel();
  const browse={id:'g-browse',label:'浏览合计（次）',value:'123',delta:'',trend:'flat' as const,tone:'neutral' as const};
  const {container}=await renderDashboard({viewModel:{...vm,metrics:[...vm.metrics,browse]}});
  const summary=container.querySelector('[data-slot="dashboard-summary-metrics"]')!;
@@ -363,7 +361,7 @@ it('T1356保留原五项总览并独立显示第六项浏览，六项按三列/�
  expect(summary).toHaveClass('lg:grid-cols-3','xl:grid-cols-6');
 });
 it('T1356真实发布行的小红书浏览不标作视频播放，真实零仍可见',async()=>{
- const {buildDashboardViewModel}=await import('@/fixtures/selectors');const vm=buildDashboardViewModel();
+ const vm=buildDashboardViewModel();
  await renderDashboard({viewModel:{...vm,recentPublications:[{id:'owned-xhs-publication',title:'小红书原发布记录',platform:'xiaohongshu',status:'published',views:0,engagement:null,publishedAt:'2026-10-01T00:00:00Z'}]}});
  const region=screen.getByRole('region',{name:'最近发布'});expect(within(region).getByText('0 次浏览')).toBeVisible();expect(within(region).queryByText('0 次播放')).toBeNull();
 });

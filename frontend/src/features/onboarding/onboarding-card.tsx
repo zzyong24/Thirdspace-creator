@@ -43,7 +43,13 @@ export function OnboardingCard() {
       if(mounted.current&&reloadWanted.current){reloadWanted.current=false;reload();}
     });
   },[]);
-  React.useEffect(() => {mounted.current=true;refresh(); return () => {mounted.current=false;generation.current += 1;};}, [refresh]);
+  React.useEffect(() => {
+    mounted.current=true;
+    const ticket=generation.current;
+    // 已卸载或已收到更新事件时，首次挂载不再启动整批引导查询。
+    queueMicrotask(()=>{if(mounted.current&&ticket===generation.current)refresh();});
+    return () => {mounted.current=false;generation.current += 1;};
+  }, [refresh]);
   React.useEffect(() => {
     window.addEventListener(ONBOARDING_REOPEN_EVENT, refresh);
     return () => window.removeEventListener(ONBOARDING_REOPEN_EVENT, refresh);

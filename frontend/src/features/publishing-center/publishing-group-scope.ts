@@ -107,7 +107,8 @@ export function scopeGroupPublishingProjection(
     publications: rows,
     metrics,
     showVideoCharts: kinds.some((kind) => kind === "views"),
-    coverage: [w.coverage, coverageTime(w.latestCapturedAt), "热门内容只统计有指标的发布记录"]
+    // 账号组筛选栏已展示作品覆盖情况，发布区只补充采集时间和榜单口径。
+    coverage: [coverageTime(w.latestCapturedAt), "热门内容只统计有指标的发布记录"]
       .filter(Boolean)
       .join(" · "),
     contentTypeTabs: (base.contentTypeTabs ?? []).map((tab) => ({

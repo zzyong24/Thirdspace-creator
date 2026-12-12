@@ -10,6 +10,8 @@ const query = vi.hoisted(() => ({
   workspace: vi.fn(),
   overview: vi.fn(),
   base: vi.fn(),
+  prefetch: vi.fn(),
+  push: vi.fn(),
 }));
 vi.mock("@/lib/session.server", () => ({ resolveSession: async () => ({ ctx }) }));
 vi.mock("@/server/persistence-client", () => ({ getPublishingScheduleProjection: query.base }));
@@ -17,8 +19,10 @@ vi.mock("@/lib/contract-client.server", () => ({
   createServerClient: () => ({ getGroupWorkspace: query.workspace, getGroupOverview: query.overview }),
 }));
 vi.mock("@/features/preview/preview-mode.server", () => ({ hasPreviewSamples: () => false }));
-vi.mock("@/features/group-workspace/group-workspace-filters", () => ({ GroupWorkspaceFilters: () => null }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), prefetch: vi.fn() }) }));
+vi.mock("next/navigation", () => {
+  const router = { push: query.push, prefetch: query.prefetch };
+  return { useRouter: () => router, usePathname: () => "/publishing", useSearchParams: () => new URLSearchParams(filters) };
+});
 afterEach(cleanup);
 
 const ctx = { userId: "user", groupId: "group", accountId: null, source: "user" as const, requestId: "req" };
@@ -100,9 +104,9 @@ const deps = {
 } as unknown as PublishingScheduleProjectionDeps;
 beforeEach(() => {
   vi.clearAllMocks();
-  // 显式验证组投影延迟读取模式，前端只读取通过筛选的账号。
-  query.base.mockImplementation(() =>
-    buildPublishingScheduleProjection(deps, ctx, "2026-12", { deferGroupTrend: true }),
+  // 原样透传页面请求。若路由忘了延后组查询，测试必须能观测到多余的全组读取。
+  query.base.mockImplementation((context, month, options) =>
+    buildPublishingScheduleProjection(deps, context, month ?? "2026-12", options),
   );
   query.workspace.mockResolvedValue({ workspace });
   query.overview.mockRejectedValue(new Error("首页待办不可用"));
@@ -116,6 +120,7 @@ it("不依赖首页，按所选账号、平台与北京时间发布范围查询�
     query: filters,
   });
   expect(query.overview).not.toHaveBeenCalled();
+  expect(query.base).toHaveBeenCalledWith(ctx, undefined, { deferGroupTrend: true });
   expect(getDailyPlayTrend).toHaveBeenCalledTimes(1);
   expect(getDailyPlayTrend).toHaveBeenLastCalledWith(ctx, {
     publicationIds: ["selected"],
@@ -133,7 +138,8 @@ it("不依赖首页，按所选账号、平台与北京时间发布范围查询�
   render(page);
   expect(screen.getByRole("figure", { name: "视频每日新增播放" })).toHaveTextContent("2026-12-07 未知");
   expect(screen.queryByText("other")).toBeNull();
-  expect(screen.getByText(/1\/1 个账号有作品指标/)).toBeVisible();
+  expect(screen.getAllByText(/1\/1 个账号有作品指标/)).toHaveLength(1);
+  expect(screen.getByText(/最近采集.*热门内容只统计有指标的发布记录/)).toBeVisible();
 });
 
 it("小红书总卡、热门内容、记录、月历和抽屉一致标浏览，不进入视频比较", async () => {
@@ -191,11 +197,34 @@ it.each(["失败", "错组", "错账号", "非法日期"])(
   },
 );
 
+it("重复账号导致范围无效时，翻月和预取不能悄悄去掉筛选", async () => {
+  const search = { ...filters, accountId: ["a", "b"], month: "2026-12" };
+  render(await Page({ searchParams: Promise.resolve(search) }));
+  expect(getDailyPlayTrend).not.toHaveBeenCalled();
+  expect(query.workspace).not.toHaveBeenCalled();
+  expect(query.prefetch).toHaveBeenCalledTimes(2);
+  fireEvent.click(screen.getByRole("button", { name: "下一月" }));
+  expect(query.push).toHaveBeenCalledTimes(1);
+  const targets = [...query.prefetch.mock.calls, ...query.push.mock.calls].map(
+    ([href]) => new URL(href, "http://localhost").searchParams,
+  );
+  expect(targets.map(params => params.get("month"))).toEqual(["2026-11", "2027-01", "2027-01"]);
+  for (const params of targets) expect(params.getAll("accountId")).toEqual(["a", "b"]);
+});
+
+it("重置发布中心筛选保留查看中的月份，仍可查看共享排期", async () => {
+  const search = { ...filters, startDate: "2026-02-30", month: "2026-12" };
+  render(await Page({ searchParams: Promise.resolve(search) }));
+  expect(screen.getByRole("link", { name: "重置筛选" })).toHaveAttribute("href", "/publishing?month=2026-12");
+  expect(screen.getByTestId("calendar-month-summary")).toHaveTextContent(/发布.*暂时.*排期 1 条/);
+  expect(getDailyPlayTrend).not.toHaveBeenCalled();
+});
+
 it.each(["快照", "摘要", "趋势"])("%s失败只提示该项，筛选内的记录和排期仍可查看", async (failure) => {
   const unavailable = async () => {
     throw new Error("内部错误不应透传");
   };
-  query.base.mockImplementationOnce(() =>
+  query.base.mockImplementationOnce((context, month, options) =>
     buildPublishingScheduleProjection(
       {
         ...deps,
@@ -209,9 +238,9 @@ it.each(["快照", "摘要", "趋势"])("%s失败只提示该项，筛选内的�
           ...(failure === "趋势" ? { getDailyPlayTrend: unavailable } : {}),
         },
       },
-      ctx,
-      "2026-12",
-      { deferGroupTrend: true },
+      context,
+      month ?? "2026-12",
+      options,
     ),
   );
   const page = await Page({ searchParams: Promise.resolve(filters) });

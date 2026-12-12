@@ -62,6 +62,7 @@ const protocol = vi.hoisted(() => ({
   setMessages: vi.fn(),
   listMessages: vi.fn(async (..._args: unknown[]):Promise<any[]> => []),
   listConversations: vi.fn(async (..._args: unknown[]):Promise<any[]> => []),
+  listAITasks: vi.fn<(...args: unknown[]) => Promise<unknown[]>>(async () => []),
   sessionRegistry: null as Map<string,any>|null,
   fetch: vi.fn(),
   upload: vi.fn(),
@@ -79,7 +80,7 @@ const protocol = vi.hoisted(() => ({
 vi.mock("./use-assistant-engine",()=>({useAssistantEngine:()=>({engine:protocol.engine,available:protocol.engineAvailable,checking:protocol.engineChecking})}));
 vi.mock("@/lib/contract-client", () => ({
   client: {
-    listAITasks: async () => [],
+    listAITasks: (...args: unknown[]) => protocol.listAITasks(...args),
     getTask: async ({params}: {params:{taskId:string}}) => ({
       id: params.taskId, taskType:"script.draft", projectId:"first-project", contentOutputId:"first-output", status:"awaiting_confirmation",
     }),
@@ -180,6 +181,7 @@ beforeEach(() => {
   protocol.listMessages.mockReset();
   protocol.listMessages.mockResolvedValue([]);
   protocol.listConversations.mockReset();protocol.listConversations.mockResolvedValue([]);
+  protocol.listAITasks.mockClear();
   protocol.upload.mockReset();protocol.upload.mockResolvedValue({assetId:"fixture-existing-owned-upload"});
   protocol.fetch.mockReset();
   protocol.fetch.mockResolvedValue(new Response("", { status: 200 }));
@@ -1199,6 +1201,13 @@ describe("T1308 真实SDK历史意图归属",()=>{
  async function evidence(name:string,empty:any,extra:Record<string,unknown>={}){if(screen.queryByLabelText("我能帮你做什么"))await reflectActual();const live=protocol.live;const value={name,messagesReferenceChanged:live.chat.messages!==empty,messages:live.chat.messages,conversationId:live.conversationId,pointer:localStorage.getItem(pointerKey()),prompt:(screen.queryByLabelText("我能帮你做什么") as HTMLTextAreaElement|null)?.value,reads:protocol.listMessages.mock.calls,listReads:protocol.listConversations.mock.calls,dom:document.body.innerHTML,...extra};const dir=process.env.T1308_EVIDENCE_DIR;if(dir){const allowed=path.resolve(process.cwd(),"../docs/verification/t1308/runtime");if(!path.resolve(dir).startsWith(allowed+path.sep))throw Error("T1308_EVIDENCE_PATH_REQUIRED");mkdirSync(dir,{recursive:true});writeFileSync(path.join(dir,name+".json"),JSON.stringify(value,null,2)+"\n");writeFileSync(path.join(dir,name+".html"),document.body.innerHTML);}return value;}
  async function expectSelected(id:string,empty:any,name:string){const state=await evidence(name,empty);expect.soft(state.messagesReferenceChanged).toBe(true);expect.soft(state.messages.map((x:any)=>x.id)).toEqual(rows(id).map(x=>x.id));expect.soft(state.conversationId).toBe("history-"+id);expect.soft(state.pointer).toBe("history-"+id);expect.soft(screen.queryByText("会话"+id+"的真实原话",{exact:true})).not.toBeNull();await userEvent.setup().click(screen.getByRole("button",{name:"历史记录"}));expect.soft(document.querySelector('[data-slot="copilot-history-item"][data-active="true"]')?.getAttribute("data-conversation-id")).toBe("history-"+id);await userEvent.setup().click(screen.getByRole("button",{name:"历史记录"}));}
  beforeEach(()=>actual());
+ it("首次挂载重放只读取一份会话历史和最近任务",async()=>{
+  render(<React.StrictMode><Composer/></React.StrictMode>);
+  await settle(()=>{});
+  expect(protocol.listConversations).toHaveBeenCalledOnce();
+  expect(protocol.listAITasks).toHaveBeenCalledOnce();
+  expect(protocol.fetch).not.toHaveBeenCalled();
+ });
  it("T-1408 真实SDK新对话不接纳旧流收尾时的迟到内容",async()=>{
   let finishAbort!:()=>void,lateChunk!:()=>void;
   protocol.fetch.mockImplementation(()=>Promise.resolve(new Response(new ReadableStream({start(controller){

@@ -8,12 +8,15 @@ import {
   type ReviewDataClient,
 } from "@/features/review/review-workspace-data";
 import { isOwnershipError } from "@/features/project-overview/project-overview-workspace-data";
-import { CrossAccountEmptyState, ErrorState } from "@/components/state/page-state";
+import { CrossAccountEmptyState } from "@/components/state/page-state";
+import { WorkspaceError } from "@/features/group-workspace/workspace-error";
 import { createServerClient } from "@/lib/contract-client.server";
 import { resolveSession } from "@/lib/session.server";
 import { GroupWorkspaceFilters } from "@/features/group-workspace/group-workspace-filters";
 import {
-  workspaceQueryFromSearch,
+  strictWorkspaceQueryFromSearch,
+  workspaceMatchesQuery,
+  reportMatchesQuery,
   platformName,
   type GroupWorkspace,
 } from "@/features/group-workspace/workspace-query";
@@ -75,11 +78,11 @@ export default async function AnalyticsReviewRoute({ params, searchParams }: Ana
       );
     }
   }
-  const filters = workspaceQueryFromSearch(searchParams ? await searchParams : {});
+  const filters = strictWorkspaceQueryFromSearch(searchParams ? await searchParams : {});
   let workspace: GroupWorkspace | undefined;
   let report: DailyReport | undefined;
   const groupId = session.ctx.groupId;
-  if (groupId) {
+  if (groupId && filters) {
     try {
       const groupInput = { params: { groupId }, query: filters, body: undefined };
       // 仅兼容未提供精简查询的旧客户端，已接入的查询失败时不换范围重试。
@@ -87,11 +90,11 @@ export default async function AnalyticsReviewRoute({ params, searchParams }: Ana
       const group = hasWorkspaceQuery
         ? await scoped.getGroupWorkspace(groupInput)
         : await scoped.getGroupOverview(groupInput);
-      if (group.workspace.groupId !== groupId) throw Error("账号组已切换");
+      if (!workspaceMatchesQuery(group.workspace, groupId, filters)) throw Error("账号组筛选范围已变化");
       workspace = group.workspace;
-      const query = { startDate: workspace.startDate, endDate: workspace.endDate, ...filters };
+      const query = { ...filters, startDate: workspace.startDate, endDate: workspace.endDate };
       const daily = await scoped.getDailyReport({ params: undefined, query, body: undefined });
-      if (daily.groupId && daily.groupId !== groupId) throw Error("日报账号组不匹配");
+      if (!reportMatchesQuery(daily, groupId, query)) throw Error("日报筛选范围已变化");
       report = projectEvidence(daily, resolvedId, { ...query, legacyReport: !hasWorkspaceQuery });
     } catch {
       // 日报失败时仍允许使用已读到的筛选条件和手动复盘。
@@ -106,12 +109,7 @@ export default async function AnalyticsReviewRoute({ params, searchParams }: Ana
   const metricsContent = report ? (
     <GroupProjectEvidence report={report} accountNames={accountNames} />
   ) : groupId ? (
-    <ErrorState
-      error={{
-        code: "group_review_unavailable",
-        message: "所选平台复盘数据暂时不可用，请重新读取。手动复盘记录仍可使用。",
-      }}
-    />
+    <WorkspaceError invalid={!filters} review resetHref={`/projects/${encodeURIComponent(resolvedId)}/review`} />
   ) : undefined;
   const analysisScope =
     workspace && report

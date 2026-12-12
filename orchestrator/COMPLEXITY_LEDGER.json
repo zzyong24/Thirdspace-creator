@@ -8702,7 +8702,7 @@
       "files": [
         "frontend/src/server/persistence-client.ts"
       ],
-      "file_sha256": "6e2070b4746bff46efdc3e366a20c238981dd7a611793cb37e4713bc8a31421d",
+      "file_sha256": "c8cab79820fc46f2315a7fb5f8eaeb9246f31345ca87614ca2774c4c0051e3e6",
       "categories": [
         "credential_store",
         "language_toolchain",

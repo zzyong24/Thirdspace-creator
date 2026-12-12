@@ -1,9 +1,13 @@
 import "server-only";
-import { groupWorkspaceQuery, type RequestContext } from "@creatoros/contract";
+import type { RequestContext } from "@creatoros/contract";
 import { createServerClient } from "@/lib/contract-client.server";
 import { getPublishingScheduleProjection } from "@/server/persistence-client";
 import type { PublishingScheduleProjection } from "./publishing-schedule-projection";
-import type { GroupWorkspace } from "@/features/group-workspace/workspace-query";
+import {
+  strictWorkspaceQueryFromSearch,
+  workspaceMatchesQuery,
+  type GroupWorkspace,
+} from "@/features/group-workspace/workspace-query";
 import { isPublished } from "@/features/publishing-center/publishing-metrics";
 import {
   scopeGroupPublishingProjection,
@@ -16,30 +20,14 @@ type Search = Record<string, string | string[] | undefined>;
 async function readWorkspace(ctx: RequestContext, search: Search): Promise<GroupWorkspace | null> {
   if (!ctx.groupId) return null;
   // 不能把校验失败的筛选字段静默丢掉，否则范围会扩大到全组。
-  const request = groupWorkspaceQuery.safeParse({
-    platform: search.platform,
-    accountId: search.accountId ?? ctx.accountId ?? undefined,
-    startDate: search.startDate ?? search.date,
-    endDate: search.endDate ?? search.date,
-  });
-  if (!request.success || (ctx.accountId && request.data.accountId !== ctx.accountId)) return null;
-  const query = request.data;
+  const query = strictWorkspaceQueryFromSearch({ ...search, accountId: search.accountId ?? ctx.accountId ?? undefined });
+  if (!query || (ctx.accountId && query.accountId !== ctx.accountId)) return null;
   const { workspace } = await createServerClient(ctx).getGroupWorkspace({
     params: { groupId: ctx.groupId },
     query,
     body: undefined,
   });
-  if (
-    workspace.groupId !== ctx.groupId ||
-    workspace.platform !== (query.platform ?? null) ||
-    workspace.accountId !== (query.accountId ?? null) ||
-    (query.startDate && (workspace.startDate !== query.startDate || workspace.endDate !== query.endDate)) ||
-    !workspace.startDate ||
-    !workspace.endDate ||
-    !groupWorkspaceQuery.safeParse({ startDate: workspace.startDate, endDate: workspace.endDate }).success
-  )
-    return null;
-  return workspace;
+  return workspaceMatchesQuery(workspace, ctx.groupId, query) ? workspace : null;
 }
 
 // 仓储按最近 N 个采样日取数，多取前一天作为差分基线。查询历史范围时也要跨过其后的采样日。
@@ -53,11 +41,12 @@ function trendDays(workspace: GroupWorkspace) {
 }
 
 export async function queryPublishingSchedule(ctx: RequestContext, search: Search) {
+  const month = typeof search.month === "string" ? search.month : undefined;
+  if (!ctx.groupId) return { projection: await getPublishingScheduleProjection(ctx, month), workspace: null };
   const [base, workspace] = await Promise.all([
-    getPublishingScheduleProjection(ctx, typeof search.month === "string" ? search.month : undefined),
+    getPublishingScheduleProjection(ctx, month, { deferGroupTrend: true }),
     readWorkspace(ctx, search).catch(() => null),
   ]);
-  if (!ctx.groupId) return { projection: base, workspace: null };
   if (!workspace) return { projection: unavailableGroupPublishingProjection(base), workspace: null };
 
   const projection: PublishingScheduleProjection = scopeGroupPublishingProjection(base, { workspace });

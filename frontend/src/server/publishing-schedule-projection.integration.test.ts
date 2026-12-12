@@ -106,15 +106,16 @@ it("同组两号分别采集，按真实发布归属读取相邻日差分，缺�
     const a = await createSeries("账号甲", [0, 8, 9]);
     const b = await createSeries("账号乙", [100, 102, null, 121, 121]);
     ports.workspace.mockImplementation(({ query }) => groupRead.getWorkspace(ctx, group.id, query));
-    ports.projection.mockImplementation(() =>
-      buildPublishingScheduleProjection({ calendar, projects, publishing, analytics }, ctx, "2026-12", {
-        deferGroupTrend: true,
-      }),
+    const trend = vi.spyOn(analytics, "getDailyPlayTrend");
+    ports.projection.mockImplementation((context, month, options) =>
+      buildPublishingScheduleProjection({ calendar, projects, publishing, analytics }, context, month ?? "2026-12", options),
     );
     const read = async (accountId: string, endDate = "2026-12-08") =>
       (await queryPublishingSchedule(ctx, { platform: "douyin", accountId, startDate: "2026-12-01", endDate }))
         .projection;
     const result = await read(a.accountId);
+    expect(trend).toHaveBeenCalledTimes(1);
+    expect(trend).toHaveBeenCalledWith(ctx, expect.objectContaining({ publicationIds: [a.publicationId] }));
     expect(result.performance.trend).toEqual([
       { label: "2026-12-05", value: 8 },
       { label: "2026-12-06", value: 1 },
@@ -128,7 +129,9 @@ it("同组两号分别采集，按真实发布归属读取相邻日差分，缺�
       { label: "2026-12-05", value: 8 },
     ]);
     expect((await read(b.accountId)).performance.trend.map((point) => point.value)).toEqual([2, null, null, 0]);
+    trend.mockClear();
     expect((await read("foreign-account")).performance.publications).toEqual([]);
+    expect(trend).not.toHaveBeenCalled();
   } finally {
     await client.close();
   }

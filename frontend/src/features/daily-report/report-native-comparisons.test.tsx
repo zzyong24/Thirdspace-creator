@@ -8,6 +8,24 @@ import {nativeMetric,totals} from "./report-metrics";
 import {overviewMetrics,type DailyReport} from "./report-metrics";
 const report:DailyReport={date:"2026-09-01",timeZone:"Asia/Shanghai",generatedAt:"2026-10-01T00:00:00Z",accountId:"g",accountName:"组",positioning:null,warnings:[],recentWorks:[],works:[{publicationId:"v",projectId:"pv",platform:"douyin",title:"视频作品",publishedAt:"2026-09-01T00:00:00Z",capturedAt:null,script:null,metrics:{views:0},traffic:[]},{publicationId:"a",projectId:"pa",platform:"wechatOfficial",title:"文章作品",publishedAt:"2026-09-01T00:00:00Z",capturedAt:null,script:null,metrics:{reads:20},traffic:[]},{publicationId:"missing",projectId:"pm",platform:"kuaishou",title:"未采集作品",publishedAt:"2026-09-01T00:00:00Z",capturedAt:null,script:null,metrics:{},traffic:[]}]};
 describe("原生指标与坐标",()=>{
+ it("小红书只给浏览指标绘图，保留零和其他口径的文字说明",()=>{
+  const work={...report.works[0]!,platform:"xiaohongshu",metrics:{views:0}};
+  const view=render(<ReportNativeComparisons report={{...report,works:[work]}}/>);
+  expect(screen.getAllByRole("figure")).toHaveLength(1);
+  expect(screen.getByRole("figure",{name:"浏览比较"})).toHaveTextContent("0 次");
+  expect(screen.getByText("当前筛选作品不含视频播放指标")).toBeVisible();
+  expect(screen.getByText("当前筛选作品不含文章阅读指标")).toBeVisible();
+  view.rerender(<ReportNativeComparisons report={{...report,works:[{...work,metrics:{}}]}}/>);
+  expect(screen.getByText("尚未采集浏览指标")).toBeVisible();
+  expect(screen.getByText("0/1 条有数据")).toBeVisible();
+  expect(view.container.querySelector('[data-slot="report-browses-svg"]')).toBeNull();
+ });
+ it("整期没有发布时只说明一次，不显示空图或采集时间说明",()=>{
+  render(<ReportNativeComparisons report={{...report,works:[]}}/>);
+  expect(screen.getAllByText("所选期间暂无发布记录")).toHaveLength(1);
+  expect(screen.queryByRole("figure")).toBeNull();
+  expect(screen.queryByText(/指标截至各作品采集时刻/)).toBeNull();
+ });
  it("浏览独立比较，卡片、战报、CSV 同口径，保留实测零并排除未采集读数",()=>{
   const works=[...report.works,
     {...report.works[0]!,publicationId:"note",platform:"xiaohongshu",metrics:{views:90}},

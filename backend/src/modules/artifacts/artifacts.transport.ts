@@ -171,14 +171,10 @@ export function createArtifactsTransport(
         case "artifacts.versions.list": {
           const page = q.page ?? 1;
           const pageSize = q.pageSize ?? 20;
-          const rows = await service.listVersions(ctx, p.artifactId ?? "");
+          const { rows, total } = await service.listVersionPage(ctx, p.artifactId ?? "", page, pageSize);
           return {
-            // 仓储按版本号升序返回。先取当前窗口再倒序，常用的最新稿在第一页。
-            data: rows.slice(
-              Math.max(0, rows.length - page * pageSize),
-              Math.max(0, rows.length - (page - 1) * pageSize),
-            ).reverse().map(toVersionResource),
-            meta: { requestId, page, pageSize, total: rows.length },
+            data: rows.map(toVersionResource),
+            meta: { requestId, page, pageSize, total },
           };
         }
         case "artifacts.restore": {

@@ -328,8 +328,8 @@ export async function createAssistantSystemRoot(db:Db,ports:AssistantSystemRootP
     const page=typeof query.page==='number'?query.page:1;
     const offset=typeof query.pageSize==='number'?(page-1)*pageSize:typeof query.offset==='number'?query.offset:parsed.offset;
     // SEMANTIC_BOUNDARY_ALLOW:原固定合同分页适配，仅切分页窗口，不筛选、排名或判断业务内容。
-    // 这四个原transport返回全量数组；其余真实分页页不能再次按全局offset裁切。
-    const fullArray=!('pageSize' in query||'limit' in query)||['projects.list','artifacts.list','artifacts.versions.list','knowledge.list'].includes(endpoint.id);
+    // 这三个端点仍返回全量数组。脚本历史已在仓储分页，沿用接口总数，不再二次裁切。
+    const fullArray=!('pageSize' in query||'limit' in query)||['projects.list','artifacts.list','knowledge.list'].includes(endpoint.id);
     if(fullArray){total=data.length;data=data.slice(offset,offset+pageSize);}
     else{
      data=data.slice(0,pageSize);
