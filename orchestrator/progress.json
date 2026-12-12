@@ -4,13 +4,75 @@
     "work_branch": "main"
   },
   "summary": {
-    "verticals": 327,
-    "tasks_done": 90,
-    "tasks_total": 454,
-    "tasks_pending": 364,
-    "verticals_complete": 29
+    "verticals": 328,
+    "tasks_done": 95,
+    "tasks_total": 455,
+    "tasks_pending": 360,
+    "verticals_complete": 34
   },
   "verticals": [
+    {
+      "id": "T-1501",
+      "archetype": [
+        "derived-computed"
+      ],
+      "task_id": "T-1501",
+      "tasks": [
+        {
+          "step": "integration",
+          "status": "pending"
+        }
+      ],
+      "blocked_reason": null,
+      "depends_on": [
+        "T-1496:implementation",
+        "T-1497:implementation",
+        "T-1498:implementation",
+        "T-1499:implementation"
+      ],
+      "step_depends_on": {},
+      "write_set": [
+        "backend/src/modules/artifacts/artifacts.transport.ts",
+        "backend/src/modules/artifacts/artifacts.service.ts",
+        "backend/src/modules/artifacts/artifacts.repository.ts",
+        "backend/src/modules/artifacts/artifacts.pagination.test.ts",
+        "backend/src/application/chat/assistant-system-root.ts",
+        "backend/src/application/chat/assistant-system-root.integration.test.ts",
+        "frontend/src/app/(creator)/page.tsx",
+        "frontend/src/app/(creator)/overview/page.tsx",
+        "frontend/src/app/(creator)/daily-report/page.tsx",
+        "frontend/src/app/(creator)/projects/[projectId]/review/page.tsx",
+        "frontend/src/app/(creator)/projects/[projectId]/review/review-route.test.tsx",
+        "frontend/src/features/dashboard/dashboard-page.tsx",
+        "frontend/src/features/dashboard/dashboard-page.test.tsx",
+        "frontend/src/features/group-workspace/workspace-query.ts",
+        "frontend/src/features/group-workspace/workspace-error.tsx",
+        "frontend/src/features/group-workspace/group-page-routing.test.tsx",
+        "frontend/src/features/group-workspace/group-workspace.test.tsx",
+        "frontend/src/features/publishing-center/publishing-route.test.tsx",
+        "frontend/src/server/persistence-client.ts",
+        "frontend/src/server/publishing-schedule-query.ts",
+        "frontend/src/server/publishing-schedule-projection.integration.test.ts",
+        "docs/verification/t1501/**"
+      ],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t1501-creator-integration.md",
+        "docs/features/t1496-creator-stability.md",
+        "docs/research/t1495-creator-stability-audit.md",
+        "docs/verification/t1495/**",
+        "contract/src/**",
+        "frontend/src/features/script/**",
+        "frontend/src/features/draft-workbench/**",
+        "frontend/src/features/review/**",
+        "frontend/src/server/publishing-schedule-projection.ts"
+      ],
+      "exclusive_resources": [],
+      "step_write_set": {},
+      "step_read_set": {},
+      "step_exclusive_resources": {},
+      "commits": {}
+    },
     {
       "id": "T-1500",
       "archetype": [
@@ -20,7 +82,7 @@
       "tasks": [
         {
           "step": "repair",
-          "status": "pending"
+          "status": "done"
         }
       ],
       "blocked_reason": null,
@@ -50,7 +112,7 @@
       "tasks": [
         {
           "step": "implementation",
-          "status": "pending"
+          "status": "done"
         }
       ],
       "blocked_reason": null,
@@ -83,7 +145,9 @@
       "step_write_set": {},
       "step_read_set": {},
       "step_exclusive_resources": {},
-      "commits": {}
+      "commits": {
+        "implementation": "ef1efe680c4ebc2928e0116c0871aaaff13a6c11"
+      }
     },
     {
       "id": "T-1497",
@@ -94,7 +158,7 @@
       "tasks": [
         {
           "step": "implementation",
-          "status": "pending"
+          "status": "done"
         }
       ],
       "blocked_reason": null,
@@ -123,7 +187,9 @@
       "step_write_set": {},
       "step_read_set": {},
       "step_exclusive_resources": {},
-      "commits": {}
+      "commits": {
+        "implementation": "27177a6ab43ad7e3b3a80191ec27c7a15d3147d2"
+      }
     },
     {
       "id": "T-1498",
@@ -134,7 +200,7 @@
       "tasks": [
         {
           "step": "implementation",
-          "status": "pending"
+          "status": "done"
         }
       ],
       "blocked_reason": null,
@@ -161,7 +227,9 @@
       "step_write_set": {},
       "step_read_set": {},
       "step_exclusive_resources": {},
-      "commits": {}
+      "commits": {
+        "implementation": "809040434c922ce62ed5e5494a683d3476133bb5"
+      }
     },
     {
       "id": "T-1499",
@@ -172,7 +240,7 @@
       "tasks": [
         {
           "step": "implementation",
-          "status": "pending"
+          "status": "done"
         }
       ],
       "blocked_reason": null,
@@ -214,7 +282,9 @@
       "step_write_set": {},
       "step_read_set": {},
       "step_exclusive_resources": {},
-      "commits": {}
+      "commits": {
+        "implementation": "9dac53e062ff12c60eda49f0339fb39e83cdb542"
+      }
     },
     {
       "id": "T-1495",

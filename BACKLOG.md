@@ -6,7 +6,8 @@
 
 |ID|任务|状态|审核|验收|文档|一句话|
 |---|---|---|---|---|---|---|
-|T-1500|修复并行任务查询|🔨|—|—|[SPEC](docs/features/t1500-parallel-lookup.md)|隔离选择与验证按本批任务查找，仍拒绝目标歧义和冲突。|
+|T-1501|创作与看板联调|🔨|—|—|[SPEC](docs/features/t1501-creator-integration.md)|核对助手版本分页、组筛选与趋势装配，复验四个并行任务。|
+|T-1500|修复并行任务查询|✅|—|—|[SPEC](docs/features/t1500-parallel-lookup.md)|隔离选择与验证按本批任务查找，仍拒绝目标歧义和冲突。|
 |T-1496|脚本采纳、起草与恢复|🔨|—|—|[SPEC](docs/features/t1496-creator-stability.md#script)|保护本地输入，校正首次起草、重试、审核和版本。|
 |T-1497|复盘范围与平台指标|🔨|—|—|[SPEC](docs/features/t1496-creator-stability.md#review)|按发布汇总和筛选，区分零、未知及单位。|
 |T-1498|月历、排期与发布中心|🔨|—|—|[SPEC](docs/features/t1496-creator-stability.md#calendar)|修正跨月、分页、故障过滤、分组趋势和浏览口径。|

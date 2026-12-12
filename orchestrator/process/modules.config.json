@@ -18,6 +18,68 @@
     ]
   },
   "modules": {
+    "T-1501": {
+      "task_id": "T-1501",
+      "archetype": [
+        "derived-computed"
+      ],
+      "tasks": [
+        "integration"
+      ],
+      "depends_on": [
+        "T-1496:implementation",
+        "T-1497:implementation",
+        "T-1498:implementation",
+        "T-1499:implementation"
+      ],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t1501-creator-integration.md",
+        "docs/features/t1496-creator-stability.md",
+        "docs/research/t1495-creator-stability-audit.md",
+        "docs/verification/t1495/**",
+        "contract/src/**",
+        "frontend/src/features/script/**",
+        "frontend/src/features/draft-workbench/**",
+        "frontend/src/features/review/**",
+        "frontend/src/server/publishing-schedule-projection.ts"
+      ],
+      "write_set": [
+        "backend/src/modules/artifacts/artifacts.transport.ts",
+        "backend/src/modules/artifacts/artifacts.service.ts",
+        "backend/src/modules/artifacts/artifacts.repository.ts",
+        "backend/src/modules/artifacts/artifacts.pagination.test.ts",
+        "backend/src/application/chat/assistant-system-root.ts",
+        "backend/src/application/chat/assistant-system-root.integration.test.ts",
+        "frontend/src/app/(creator)/page.tsx",
+        "frontend/src/app/(creator)/overview/page.tsx",
+        "frontend/src/app/(creator)/daily-report/page.tsx",
+        "frontend/src/app/(creator)/projects/[projectId]/review/page.tsx",
+        "frontend/src/app/(creator)/projects/[projectId]/review/review-route.test.tsx",
+        "frontend/src/features/dashboard/dashboard-page.tsx",
+        "frontend/src/features/dashboard/dashboard-page.test.tsx",
+        "frontend/src/features/group-workspace/workspace-query.ts",
+        "frontend/src/features/group-workspace/workspace-error.tsx",
+        "frontend/src/features/group-workspace/group-page-routing.test.tsx",
+        "frontend/src/features/group-workspace/group-workspace.test.tsx",
+        "frontend/src/features/publishing-center/publishing-route.test.tsx",
+        "frontend/src/server/persistence-client.ts",
+        "frontend/src/server/publishing-schedule-query.ts",
+        "frontend/src/server/publishing-schedule-projection.integration.test.ts",
+        "docs/verification/t1501/**"
+      ],
+      "verify_commands": {
+        "integration": [
+          "pnpm --dir frontend exec vitest run --config ../docs/verification/t1495/vitest.config.mts --maxWorkers=1 --retry=0",
+          "pnpm --dir backend exec tsx --tsconfig ../frontend/tsconfig.json ../docs/verification/t1495/dashboard.mts | node docs/verification/t1501/check-dashboard.mjs",
+          "pnpm --dir frontend exec vitest run src/features/group-workspace/ src/features/dashboard/ src/features/publishing-center/publishing-route.test.tsx src/server/publishing-schedule-projection.integration.test.ts 'src/app/(creator)/projects/[projectId]/review/review-route.test.tsx' --maxWorkers=1 --retry=0",
+          "env -u CREATOROS_T1074_ISOLATED_PG_URL -u CREATOROS_TEST_POSTGRES_URL DATABASE_URL='' pnpm --dir backend exec vitest run src/application/chat/assistant-system-root.integration.test.ts src/modules/artifacts/ --maxWorkers=1 --retry=0",
+          "node tools/timeout-policy/verify.mjs",
+          "node orchestrator/process/boundary-scan.mjs",
+          "git diff --check"
+        ]
+      }
+    },
     "T-1500": {
       "task_id": "T-1500",
       "archetype": ["orchestration"],
