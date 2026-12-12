@@ -1,0 +1,628 @@
+{
+  "source": "CreatorOS T-1501 · Ego Lite · ego-browser · 本机 Next.js 开发服务 · PGlite 隔离合成样本",
+  "scope": "仅汇总页面实际测量。CSS 像素。viewport 为窗口宽高，main 和 document 为可见宽与滚动宽。位置数组为左、上、宽、高。overlap 是两个矩形在可见区域的重叠高度。chartInView 只表示图表顶部已进入窗口。",
+  "baseline": "../t1495/layout.json",
+  "overview": [
+    {
+      "tag": "overview",
+      "viewport": [
+        1440,
+        850
+      ],
+      "document": [
+        1440,
+        1440
+      ],
+      "main": [
+        1152,
+        1152
+      ],
+      "metrics": [
+        256,
+        318,
+        1152,
+        195.66
+      ],
+      "charts": [
+        256,
+        537.66,
+        1152,
+        204.9
+      ],
+      "chartInView": true,
+      "chartTitle": "浏览 · 平台比较",
+      "hitTest": null
+    },
+    {
+      "tag": "overview-small",
+      "viewport": [
+        1024,
+        690
+      ],
+      "document": [
+        1024,
+        1024
+      ],
+      "main": [
+        912,
+        912
+      ],
+      "metrics": [
+        88,
+        362,
+        912,
+        179.66
+      ],
+      "charts": [
+        88,
+        565.66,
+        912,
+        204.9
+      ],
+      "chartInView": true,
+      "chartTitle": "浏览 · 平台比较",
+      "hitTest": null
+    }
+  ],
+  "group": {
+    "metricText": "已采集作品（条）\n\n3\n\n按发布日期统计，含指标暂缺的作品\n\n累计浏览（次）\n\n10\n\n视频累计播放（次）\n\n—\n\n当前筛选内暂无视频播放指标\n\n文章累计阅读（次）\n\n—\n\n当前账号组尚未绑定公众号\n账号粉丝合计（人，未去重）：123",
+    "chart": "浏览 · 平台比较\n发布至今的累计次数\n数值（次）\n小红书\n10 次\n0\n2.5\n5\n7.5\n10\n\n各平台的累计数据；没有数据的平台不画条形。",
+    "coverageAppears": 1,
+    "coverage": "当前账号组\n\n数据核对\n\n共 2 条作品有数据 · 2 条有浏览读数 · 1 条作品暂无可用指标 · 数字是发布至今的累计值 · 重复指标优先采用发布记录 · 部分数据平台暂未提供 · 另有 1 条作品还没确认属于哪个账号组",
+    "overflow": false,
+    "platforms": [
+      {
+        "platform": "xiaohongshu",
+        "title": "浏览 · 平台比较",
+        "readings": "已采集作品（条）\n\n3\n\n按发布日期统计，含指标暂缺的作品\n\n累计浏览（次）\n\n10\n\n账号粉丝合计（人，未去重）：123"
+      },
+      {
+        "platform": "all",
+        "title": "浏览 · 平台比较",
+        "readings": "已采集作品（条）\n\n3\n\n按发布日期统计，含指标暂缺的作品\n\n累计浏览（次）\n\n10\n\n视频累计播放（次）\n\n—\n\n当前筛选内暂无视频播放指标\n\n文章累计阅读（次）\n\n—\n\n当前账号组尚未绑定公众号\n账号粉丝"
+      }
+    ]
+  },
+  "coverageOccurrences": [
+    {
+      "page": "首页",
+      "before": 2,
+      "after": 1
+    },
+    {
+      "page": "创作者总览",
+      "before": 2,
+      "after": 1
+    },
+    {
+      "page": "发布中心",
+      "before": 2,
+      "after": 1
+    }
+  ],
+  "selectedDays": [
+    {
+      "day": "2026-12-04",
+      "works": 1,
+      "browses": "10",
+      "chartShowsZero": true,
+      "coverage": "共 1 条作品有数据 · 1 条有浏览读数 · 数字是发布至今的累计值 · 重复指标优先采用发布记录 · 部分数据平台暂未提供",
+      "overflow": false
+    },
+    {
+      "day": "2026-12-05",
+      "works": 1,
+      "browses": "0",
+      "chartShowsZero": true,
+      "coverage": "共 1 条作品有数据 · 1 条有浏览读数 · 数字是发布至今的累计值 · 部分数据平台暂未提供",
+      "overflow": false
+    },
+    {
+      "day": "2026-12-06",
+      "works": 1,
+      "browses": "—",
+      "chartShowsZero": false,
+      "coverage": "1 条作品暂无可用指标",
+      "overflow": false
+    },
+    {
+      "day": "2026-12-07",
+      "works": 0,
+      "browses": "—",
+      "chartShowsZero": false,
+      "coverage": "尚无可用的作品指标 · 另有 1 条作品还没确认属于哪个账号组",
+      "overflow": false
+    },
+    {
+      "day": "2026-12-08",
+      "works": 0,
+      "browses": "—",
+      "chartShowsZero": false,
+      "coverage": "尚无可用的作品指标",
+      "overflow": false
+    }
+  ],
+  "nativeComparison": {
+    "note": "charts 为图名、距窗口顶边、图表卡片宽度。首个日期为 12 月 4 日，复盘为 30 天同一项目。",
+    "before": {
+      "page": "运营分析",
+      "viewport": [
+        1024,
+        690
+      ],
+      "charts": [
+        [
+          "视频播放比较",
+          782,
+          291
+        ],
+        [
+          "文章阅读比较",
+          782,
+          291
+        ],
+        [
+          "浏览比较",
+          782,
+          291
+        ]
+      ],
+      "text": "作品表现比较\n所选期间发布作品的累计表现 · 次\n视频播放比较\n数值（次）\n—\n0\n\n当前筛选作品不含视频播放指标\n\n视频播放比较暂无数据\n\n文章阅读比较\n数值（次）\n—\n0\n\n当前筛选作品不含文章阅读指标\n\n文章阅读比较暂无数据\n\n浏览比较\n\n1/1 条有数据 · 最近采集 12/10 08:00\n\n数值（次）\n小红书 · 审计样本\n10 次\n0\n2.5\n5\n7.5\n10\n\n浏览比较，小红书 · 审计样本 10 次\n\n指标截至各作品采集时刻，各账号时间见下方发布记录。\n\n导入作品与采集对账 · 复盘 →",
+      "overflow": 0
+    },
+    "after": [
+      {
+        "page": "运营分析",
+        "viewport": [
+          1024,
+          690
+        ],
+        "charts": [
+          [
+            "浏览比较",
+            782,
+            912
+          ]
+        ],
+        "text": "作品表现比较\n所选期间发布作品的累计表现 · 次\n浏览比较\n\n1/1 条有数据 · 最近采集 12/10 08:00\n\n数值（次）\n小红书 · 审计样本\n10 次\n0\n2.5\n5\n7.5\n10\n\n浏览比较，小红书 · 审计样本 10 次\n\n指标截至各作品采集时刻，各账号时间见下方发布记录。\n当前筛选作品不含视频播放指标\n当前筛选作品不含文章阅读指标\n\n导入作品与采集对账 · 复盘 →",
+        "overflow": 0
+      },
+      {
+        "page": "项目复盘",
+        "viewport": [
+          1024,
+          690
+        ],
+        "charts": [
+          [
+            "浏览比较",
+            431,
+            912
+          ]
+        ],
+        "text": "作品表现比较\n所选期间发布作品的累计表现 · 次\n浏览比较\n\n1/1 条有数据 · 最近采集 12/10 08:00\n\n数值（次）\n小红书 · 审计样本\n10 次\n0\n2.5\n5\n7.5\n10\n\n浏览比较，小红书 · 审计样本 10 次\n\n指标截至各作品采集时刻，各账号时间见下方发布记录。\n当前筛选作品不含视频播放指标\n当前筛选作品不含文章阅读指标",
+        "overflow": 0
+      }
+    ]
+  },
+  "calendar": [
+    {
+      "filters": {
+        "month": "2027-01",
+        "platform": "xiaohongshu",
+        "startDate": "2026-11-13",
+        "endDate": "2026-12-12"
+      },
+      "metrics": "累计浏览（次）\n10\n期间已发布（条）\n1\n期间内容（期）\n1\n\n最近采集 2026/12/11 08:00 · 热门内容只统计有指标的发布记录",
+      "overflow": 0
+    },
+    {
+      "filters": {
+        "month": "2026-12",
+        "platform": "xiaohongshu",
+        "startDate": "2026-11-13",
+        "endDate": "2026-12-12"
+      },
+      "metrics": "累计浏览（次）\n10\n期间已发布（条）\n1\n期间内容（期）\n1\n\n最近采集 2026/12/11 08:00 · 热门内容只统计有指标的发布记录",
+      "overflow": 0
+    }
+  ],
+  "invalid": {
+    "publishing": {
+      "reset": "/publishing?month=2026-12",
+      "alert": "!\n\n暂时无法核实发布范围，请检查筛选条件或刷新后重试。",
+      "metrics": false,
+      "aggregate": false
+    },
+    "afterPublishingReset": {
+      "path": "/publishing?month=2026-12",
+      "heading": "发布中心",
+      "verifiedGroup": true,
+      "alert": null
+    },
+    "overview": {
+      "reset": "/overview",
+      "alert": "筛选条件无效。请重置后重新选择平台、账号和日期。\n\n重置筛选",
+      "metrics": false,
+      "aggregate": false
+    },
+    "afterOverviewReset": {
+      "path": "/overview",
+      "heading": "创作者总览",
+      "verifiedGroup": true,
+      "alert": null
+    },
+    "reviewDailyHome": [
+      {
+        "reset": "/projects/{id}/review",
+        "alert": "筛选条件无效。请重置后重新选择平台、账号和日期。手动复盘和历史记录仍可使用。\n\n重置筛选",
+        "page": "项目复盘",
+        "aggregate": false,
+        "hasComparison": false,
+        "manual": true
+      },
+      {
+        "reset": "/daily-report",
+        "alert": "筛选条件无效。请重置后重新选择平台、账号和日期。\n\n重置筛选",
+        "aggregate": false,
+        "hasComparison": false,
+        "manual": false
+      },
+      {
+        "reset": "/",
+        "alert": "筛选条件无效。请重置后重新选择平台、账号和日期。\n\n重置筛选",
+        "aggregate": false,
+        "hasComparison": false,
+        "manual": false
+      }
+    ]
+  },
+  "editor": {
+    "layout": [
+      {
+        "tag": "project",
+        "viewport": [
+          1440,
+          850
+        ],
+        "main": [
+          1328,
+          1328
+        ],
+        "editor": [
+          167,
+          414.26,
+          756,
+          280
+        ],
+        "bar": [
+          195,
+          705.41,
+          700,
+          87.59
+        ],
+        "barPosition": "sticky",
+        "focused": false,
+        "overlap": 0,
+        "hitBar": false
+      },
+      {
+        "tag": "project-small",
+        "viewport": [
+          1024,
+          690
+        ],
+        "main": [
+          912,
+          912
+        ],
+        "editor": [
+          166,
+          414.26,
+          756,
+          280
+        ],
+        "bar": [
+          194,
+          873.26,
+          700,
+          87.59
+        ],
+        "barPosition": "static",
+        "focused": false,
+        "overlap": 0,
+        "hitBar": false
+      },
+      {
+        "tag": "focused-small",
+        "viewport": [
+          1024,
+          690
+        ],
+        "main": [
+          912,
+          912
+        ],
+        "editor": [
+          166,
+          414.26,
+          756,
+          280
+        ],
+        "bar": [
+          194,
+          873.26,
+          700,
+          87.59
+        ],
+        "barPosition": "static",
+        "focused": true,
+        "overlap": 0,
+        "hitBar": false
+      },
+      {
+        "tag": "focused",
+        "viewport": [
+          1440,
+          850
+        ],
+        "main": [
+          1328,
+          1328
+        ],
+        "editor": [
+          167,
+          414.26,
+          756,
+          280
+        ],
+        "bar": [
+          195,
+          873.26,
+          700,
+          87.59
+        ],
+        "barPosition": "static",
+        "focused": true,
+        "overlap": 0,
+        "hitBar": false
+      },
+      {
+        "tag": "long-small",
+        "viewport": [
+          1024,
+          690
+        ],
+        "main": [
+          912,
+          912
+        ],
+        "editor": [
+          166,
+          -7.24,
+          756,
+          369.5
+        ],
+        "bar": [
+          194,
+          541.26,
+          700,
+          87.59
+        ],
+        "barPosition": "static",
+        "focused": true,
+        "overlap": 0,
+        "hitBar": false
+      },
+      {
+        "tag": "long",
+        "viewport": [
+          1440,
+          850
+        ],
+        "main": [
+          1328,
+          1328
+        ],
+        "editor": [
+          167,
+          72.76,
+          756,
+          369.5
+        ],
+        "bar": [
+          195,
+          621.26,
+          700,
+          87.59
+        ],
+        "barPosition": "static",
+        "focused": true,
+        "overlap": 0,
+        "hitBar": false
+      },
+      {
+        "tag": "saved-wide",
+        "viewport": [
+          1440,
+          850
+        ],
+        "main": [
+          1328,
+          1328
+        ],
+        "editor": [
+          167,
+          72.66,
+          756,
+          369.5
+        ],
+        "bar": [
+          195,
+          621.16,
+          700,
+          87.59
+        ],
+        "barPosition": "static",
+        "focused": false,
+        "overlap": 0,
+        "hitBar": false
+      },
+      {
+        "tag": "saved-small",
+        "viewport": [
+          1024,
+          690
+        ],
+        "main": [
+          912,
+          912
+        ],
+        "editor": [
+          166,
+          -7.34,
+          756,
+          369.5
+        ],
+        "bar": [
+          194,
+          541.16,
+          700,
+          87.59
+        ],
+        "barPosition": "static",
+        "focused": false,
+        "overlap": 0,
+        "hitBar": false
+      }
+    ],
+    "endOfText": [
+      {
+        "width": 1024,
+        "height": 690,
+        "lastCharBottom": 361,
+        "lastCharTop": 341,
+        "scrollTop": 421.5,
+        "lastCharVisible": true
+      },
+      {
+        "width": 1440,
+        "height": 850,
+        "lastCharBottom": 441,
+        "lastCharTop": 421,
+        "scrollTop": 341.5,
+        "lastCharVisible": true
+      },
+      {
+        "width": 1440,
+        "height": 850,
+        "lastCharBottom": 441,
+        "lastCharTop": 421,
+        "scrollTop": 348,
+        "lastCharVisible": true
+      },
+      {
+        "width": 1024,
+        "height": 690,
+        "lastCharBottom": 361,
+        "lastCharTop": 341,
+        "scrollTop": 428,
+        "lastCharVisible": true
+      }
+    ],
+    "beforeSave": {
+      "characters": 817,
+      "same": true,
+      "state": "字数 817\n有未保存的修改",
+      "disabled": false
+    },
+    "afterOneSave": {
+      "characters": 817,
+      "same": true,
+      "state": "字数 817\n已保存",
+      "disabled": true
+    },
+    "reopen": {
+      "version": "v2",
+      "firstSection": [
+        "第 1 段正文",
+        817,
+        true
+      ],
+      "plainText": {
+        "characters": 817,
+        "same": true,
+        "state": "字数 817\n已保存",
+        "disabled": true
+      }
+    }
+  },
+  "requests": {
+    "note": "仅本地开发模式的首次挂载样本，记录取消与成功，不据此推断安装态请求数。局部观测请求在收到 200 后客户端主动取消读取响应体，未算业务失败。",
+    "project": [
+      {
+        "operation": "projects.preparation.get",
+        "before": {
+          "ok": 1,
+          "aborted": 1,
+          "pending": 0
+        },
+        "after": {
+          "ok": 1,
+          "aborted": 0,
+          "pending": 0
+        }
+      },
+      {
+        "operation": "ai.conversations.list",
+        "before": {
+          "ok": 2,
+          "aborted": 0,
+          "pending": 0
+        },
+        "after": {
+          "ok": 1,
+          "aborted": 0,
+          "pending": 0
+        }
+      },
+      {
+        "operation": "ai.tasks.list",
+        "before": {
+          "ok": 2,
+          "aborted": 0,
+          "pending": 0
+        },
+        "after": {
+          "ok": 1,
+          "aborted": 0,
+          "pending": 0
+        }
+      }
+    ],
+    "dashboard": {
+      "operation": "pages.groupTrend.get",
+      "before": {
+        "ok": 1,
+        "aborted": 1,
+        "pending": 0
+      },
+      "after": {
+        "ok": 1,
+        "aborted": 0,
+        "pending": 0
+      },
+      "finalSuccess": [
+        "accountGroups.list:200",
+        "settings.onboarding.group.get:200",
+        "pages.groupTrend.get:200",
+        "projects.list:200",
+        "intelligence.workspace.get:200",
+        "accountGroups.get:200",
+        "pages.positioning.get:200"
+      ]
+    },
+    "projectIssues": null,
+    "overviewIssues": false
+  }
+}

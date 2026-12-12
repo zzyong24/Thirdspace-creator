@@ -1,0 +1,155 @@
+{
+  "baseline": "b5e211d9e",
+  "tests": [
+    {
+      "file": "calendar-month.test.tsx",
+      "scenario": "按月统计排期时，次月首日只应出现在次月",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "file": "calendar-month.test.tsx",
+      "scenario": "同月有 501 条排期，不能只取第一批 500 条就显示完整结果",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "file": "calendar.test.tsx",
+      "scenario": "辅助读取为 daily 时，只保留筛选内已知的发布记录，不误标整月零发布",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "file": "calendar.test.tsx",
+      "scenario": "辅助读取为 none 时，只保留筛选内已知的发布记录，不误标整月零发布",
+      "before": "passed",
+      "after": "passed"
+    },
+    {
+      "file": "calendar.test.tsx",
+      "scenario": "辅助读取为 revision 时，只保留筛选内已知的发布记录，不误标整月零发布",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "file": "calendar.test.tsx",
+      "scenario": "辅助读取为 snapshot 时，只保留筛选内已知的发布记录，不误标整月零发布",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "file": "comment-scope.test.tsx",
+      "scenario": "前一条发布已有 100 条低赞评论，项目热榜仍应纳入另一发布的最高赞评论",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "file": "comment-scope.test.tsx",
+      "scenario": "同一项目过滤到 A 的发布，复盘热榜不应混入另一平台 B 的评论",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "file": "draft.test.tsx",
+      "scenario": "对照组，正常保存后退出未保存状态",
+      "before": "passed",
+      "after": "passed"
+    },
+    {
+      "file": "draft.test.tsx",
+      "scenario": "服务端明确拒绝且没有创建版本，修正内容后能在原编辑器再次保存",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "file": "draft.test.tsx",
+      "scenario": "甲的采纳卡已卸载，旧回执不能把甲的脚本灌进乙项目",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "file": "draft.test.tsx",
+      "scenario": "空稿起草还未拿到新任务 ID，同项目另一张旧卡不能自动提交确认",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "file": "draft.test.tsx",
+      "scenario": "首次创建输出时离页，回到空项目仍能请求第一版草稿",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "file": "draft.test.tsx",
+      "scenario": "同一项目等待整稿采纳时继续输入，回执不能覆盖未保存正文",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "file": "draft.test.tsx",
+      "scenario": "已有 v1 的稿面保存时要带上原版本号，不能悄悄替代另一窗口的新版本",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "file": "review.test.tsx",
+      "scenario": "项目复盘读 101 条快照时，第二个发布的最新一条和该发布的评论必须保留",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "file": "review.test.tsx",
+      "scenario": "小红书的浏览不能在发布榜和复盘表中改称视频播放",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "file": "review.test.tsx",
+      "scenario": "只有播放时，不把未知评论量、收藏量、新增粉丝和空点击率显示成测得的零",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "file": "workbench.test.tsx",
+      "scenario": "恢复到 v1 后，v1 的阻断报告应显示为 blocked",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "file": "workbench.test.tsx",
+      "scenario": "恢复到 v1 后，v3 的阻断报告应显示为 warn",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "file": "workbench.test.tsx",
+      "scenario": "已登记准备流程的空项目不重复请求编导",
+      "before": "passed",
+      "after": "passed"
+    },
+    {
+      "file": "workbench.test.tsx",
+      "scenario": "已有三版，恢复到 v1 后，标题应与当前选项和实际正文一致",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "file": "workbench.test.tsx",
+      "scenario": "准备状态读取失败，不能将未知状态当成未登记，不能按空项目自动发起生成",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "file": "works.test.tsx",
+      "scenario": "图文明确返回版本冲突后，重新读取最新稿件再次操作，不应反复发送已遭拒绝的旧版本请求",
+      "before": "failed",
+      "after": "passed"
+    },
+    {
+      "file": "works.test.tsx",
+      "scenario": "文章明确返回版本冲突后，重新读取最新稿件再次操作，不应反复发送已遭拒绝的旧版本请求",
+      "before": "failed",
+      "after": "passed"
+    }
+  ]
+}

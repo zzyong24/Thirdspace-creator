@@ -1,0 +1,229 @@
+{
+  "scope": "各批有交集，不能相加。使用项目本地依赖，Vitest 不自动重试。命令在仓库根用 zsh 或 bash 执行。后端默认空 DATABASE_URL，移除测试 PostgreSQL 环境变量，查询计划输出 T1418_QUERY_PLAN_OUTPUT 指向临时目录。",
+  "tests": [
+    {
+      "label": "契约测试",
+      "files": 92,
+      "passed": 599,
+      "skipped": 0,
+      "command": "pnpm --dir contract exec vitest run --maxWorkers=1 --retry=0"
+    },
+    {
+      "label": "创作 Worker",
+      "files": 13,
+      "passed": 124,
+      "skipped": 0,
+      "command": "pnpm --dir ai-worker exec vitest run src/execution/{durable-generation-model,external-chat-recovery,generation-replay,structured-worker-generation,chat-generation-worker}.test.ts src/runtime/{wechat-article-candidate,graphic-post-text,graphic-card-plan,transcript-postprocess}.test.ts src/prompt/creative-output-recovery.test.ts src/prompt/templates/{video-decisions,graphic-post-text,graphic-card-brief}.test.ts --retry=0 --maxWorkers=1"
+    },
+    {
+      "label": "版本、归属及助手工具",
+      "files": 12,
+      "passed": 168,
+      "skipped": 5,
+      "command": "env -u CREATOROS_T1074_ISOLATED_PG_URL -u CREATOROS_TEST_POSTGRES_URL DATABASE_URL='' pnpm --dir backend exec vitest run src/application/chat/assistant-system-root.integration.test.ts src/modules/artifacts/ --maxWorkers=1 --retry=0"
+    },
+    {
+      "label": "制作、文章、图文与转写",
+      "files": 14,
+      "passed": 258,
+      "skipped": 2,
+      "command": "pnpm --dir backend exec vitest run src/modules/articles/ src/modules/graphic-posts/graphic-posts.integration.test.ts src/modules/creative-results/graphic-series.integration.test.ts src/modules/production/{material-export,production-v2-compile}.test.ts src/modules/execution/video-render/ src/modules/ai/project-transcription-submission.test.ts src/modules/intelligence/transcript-{runner,source-recovery.service}.test.ts src/modules/artifacts/artifacts.service.t730.test.ts --maxWorkers=1 --retry=0"
+    },
+    {
+      "label": "临时 PostgreSQL 专项",
+      "files": 4,
+      "passed": 11,
+      "excludedByPattern": 139,
+      "note": "只执行选定的 11 项，覆盖两批常规运行跳过的 7 项真实 PostgreSQL 条件测试。使用临时本地库，结束后已释放。",
+      "pattern": "T1062 真实PG项目归档先提交|真实PG迁移先校验|真实PG公共作品版本子项写先提交|PG T1074|真实工具调用按",
+      "filesSelected": [
+        "src/application/chat/assistant-system-root.integration.test.ts",
+        "src/modules/graphic-posts/graphic-posts.integration.test.ts",
+        "src/modules/articles/articles.integration.test.ts",
+        "src/modules/artifacts/workspace-parent-write.integration.test.ts"
+      ]
+    },
+    {
+      "label": "采集、聚合、项目与发布",
+      "files": 49,
+      "passed": 595,
+      "skipped": 0,
+      "command": "pnpm --dir backend exec vitest run src/application/queries/{group-workspace,dashboard-collected-metrics,dashboard-native-trend,dashboard-read-performance}.test.ts src/modules/{analytics,ingestion,platform-collection,projects,publishing}/ src/modules/execution/persistent-task.service.test.ts --maxWorkers=1 --retry=0"
+    },
+    {
+      "label": "前端联合回归",
+      "files": 214,
+      "passed": 2354,
+      "skipped": 0,
+      "command": "pnpm --dir frontend exec vitest run src/features/{draft-workbench,group-workspace,dashboard,project-overview,article,projects,production,publishing-center,review,topics,content-calendar,reference-editors,script,intelligence,assets,creative-canvas,daily-report,onboarding} src/components/{analytics,shell} src/features/copilot/{ai-copilot-content,chat-hook-card,chat-script-draft-card,work-candidate-adoption.ui.integration}.test.tsx src/lib/editor-save-errors.test.ts src/server/publishing-schedule-projection{,.integration}.test.ts 'src/app/(creator)/projects/[projectId]/review/review-route.test.tsx' --maxWorkers=1 --retry=0",
+      "modifiedTests": 37,
+      "includedChangedTests": 37
+    },
+    {
+      "label": "组路由、趋势、首页和发布投影",
+      "files": 12,
+      "passed": 148,
+      "skipped": 0,
+      "command": "pnpm --dir frontend exec vitest run src/features/group-workspace/ src/features/dashboard/ src/features/publishing-center/publishing-route.test.tsx src/server/publishing-schedule-projection.integration.test.ts 'src/app/(creator)/projects/[projectId]/review/review-route.test.tsx' --maxWorkers=1 --retry=0"
+    },
+    {
+      "label": "日报、分镜和准备状态",
+      "files": 17,
+      "passed": 121,
+      "skipped": 0,
+      "command": "pnpm --dir frontend exec vitest run src/features/daily-report/ src/features/draft-workbench/project-pipeline-panel.test.tsx src/features/draft-workbench/draft-workbench-page.performance.test.tsx src/features/draft-workbench/draft-studio-canvas.test.tsx src/features/draft-workbench/auto-first-draft.test.tsx --maxWorkers=1 --retry=0"
+    },
+    {
+      "label": "编导及引导",
+      "files": 6,
+      "passed": 221,
+      "skipped": 0,
+      "command": "pnpm --dir frontend exec vitest run src/features/copilot/ai-copilot-content.test.tsx src/features/onboarding/ --maxWorkers=1 --retry=0"
+    },
+    {
+      "label": "版本恢复、复盘、候选与助手",
+      "files": 5,
+      "passed": 235,
+      "skipped": 0,
+      "command": "pnpm --dir frontend exec vitest run src/features/script/script-version-restore.test.tsx src/features/review/analytics-review-page.test.tsx src/features/copilot/chat-script-draft-card.test.tsx src/features/copilot/ai-copilot-content.test.tsx src/features/copilot/work-candidate-adoption.ui.integration.test.tsx --maxWorkers=1 --retry=0"
+    },
+    {
+      "label": "路由和导航等",
+      "files": 23,
+      "passed": 300,
+      "skipped": 0,
+      "command": "pnpm --dir frontend exec vitest run src/features/copilot/ai-copilot-interactions.test.tsx src/features/knowledge/knowledge-dump-zone.test.tsx src/features/topics/topics-interactions.test.tsx src/components/overlays/overlay-routing.test.tsx src/lib/copilot-navigation.test.ts src/features/copilot/chat-tool-trace.test.tsx src/features/automations/run-controls.test.tsx src/features/automations/cadence.test.ts src/server/publishing-schedule-projection.test.ts src/features/daily-report/ src/features/draft-workbench/draft-workbench-page.bug8.test.tsx --maxWorkers=1 --retry=0"
+    },
+    {
+      "label": "LED-047",
+      "files": 8,
+      "passed": 195,
+      "skipped": 0,
+      "command": "pnpm --dir frontend exec vitest run src/features/copilot/ai-copilot-interactions.test.tsx src/features/knowledge/knowledge-dump-zone.test.tsx src/features/topics/topics-interactions.test.tsx src/components/overlays/overlay-routing.test.tsx src/lib/copilot-navigation.test.ts src/features/copilot/chat-tool-trace.test.tsx src/features/automations/run-controls.test.tsx src/features/automations/cadence.test.ts --retry=0 --maxWorkers=1"
+    }
+  ],
+  "scenarios": {
+    "passed": 25,
+    "total": 25,
+    "command": "pnpm --dir frontend exec vitest run --config ../docs/verification/t1495/vitest.config.mts --maxWorkers=1 --retry=0",
+    "details": "component-comparison.json"
+  },
+  "repeatedDatabaseCheck": {
+    "identical": true,
+    "command": "pnpm --dir backend exec tsx --tsconfig ../frontend/tsconfig.json ../docs/verification/t1495/dashboard.mts | node docs/verification/t1501/check-dashboard.mjs",
+    "details": "sql-after.json"
+  },
+  "eslint": {
+    "baseline": "0e8316ad4",
+    "description": "受影响前端 TypeScript 文件。[错误数，警告数]。按文件、严重度、规则和消息首行比对，保留相同消息的出现次数。",
+    "files": 112,
+    "before": [
+      210,
+      76
+    ],
+    "after": [
+      204,
+      73
+    ],
+    "added": 0
+  },
+  "timeout": {
+    "command": "node tools/timeout-policy/verify.mjs",
+    "scannedFiles": 2980,
+    "skipped": [
+      "Windows真实cmd入口保留固定pnpm参数与退出码"
+    ]
+  },
+  "boundary": {
+    "command": "node orchestrator/process/boundary-scan.mjs",
+    "baseline": 5,
+    "added": 0
+  },
+  "typecheck": {
+    "command": "NODE_OPTIONS=--max-old-space-size=6144 pnpm --workspace-concurrency=1 -r typecheck",
+    "packages": [
+      "@creatoros/contract",
+      "@creatoros/ai-worker",
+      "@creatoros/mcp-server",
+      "@creatoros/backend",
+      "creatoros-frontend"
+    ]
+  },
+  "build": {
+    "command": "pnpm --dir frontend build",
+    "environment": "使用临时数据路径，禁用调度，未配置生产数据库或平台凭据。",
+    "warnings": {
+      "prebuildImportMeta": 14,
+      "turbopack": 57,
+      "unexpectedFileTrace": 55,
+      "broadPathPattern": 2
+    }
+  },
+  "development": {
+    "scope": "联调阶段补充的回归。记录修前批次中的失败数，修后列为覆盖原场景的测试组通过数量。批次范围不同，不能直接当作新增缺陷统计。",
+    "comparisons": [
+      {
+        "label": "脚本版本按页读取、页外保留总数",
+        "selectedBefore": 2,
+        "failedBefore": 2,
+        "passedInRerunGroup": 168
+      },
+      {
+        "label": "组趋势按筛选后的发布查询一次、拒绝错范围",
+        "selectedBefore": 10,
+        "failedBefore": 7,
+        "passedInRerunGroup": 148
+      },
+      {
+        "label": "翻月保留无效筛选、重置时保留月份",
+        "selectedBefore": 11,
+        "failedBefore": 2,
+        "passedInRerunGroup": 148
+      },
+      {
+        "label": "非法或重复筛选、范围回执与首页",
+        "selectedBefore": 49,
+        "failedBefore": 20,
+        "passedInRerunGroup": 148,
+        "note": "含 4 个首次导入超时。单独修正测试导入后，首页只有覆盖说明一项失败，见下一行。"
+      },
+      {
+        "label": "首页覆盖文案单独复验",
+        "selectedBefore": 23,
+        "failedBefore": 1,
+        "passedInRerunGroup": 148
+      },
+      {
+        "label": "首页、总览、发布中心避免重复覆盖说明",
+        "selectedBefore": 47,
+        "failedBefore": 3,
+        "passedInRerunGroup": 47
+      },
+      {
+        "label": "项目准备挂载重放、同步卸载",
+        "selectedBefore": 2,
+        "failedBefore": 2,
+        "passedInRerunGroup": 52
+      },
+      {
+        "label": "单平台只显示适用图、无发布保留一个空态",
+        "selectedBefore": 8,
+        "failedBefore": 2,
+        "passedInRerunGroup": 8
+      },
+      {
+        "label": "日趋势重复挂载、组切换",
+        "selectedBefore": 11,
+        "failedBefore": 2,
+        "passedInRerunGroup": 11
+      },
+      {
+        "label": "助手及引导挂载重放",
+        "selectedBefore": 2,
+        "failedBefore": 2,
+        "passedInRerunGroup": 221,
+        "note": "首次运行全批次时有 1 个旧组时序测试在初始读取发出前切组。保留旧请求在途的场景并补上同轮切组用例。"
+      }
+    ]
+  }
+}

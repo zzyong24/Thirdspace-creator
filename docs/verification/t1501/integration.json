@@ -1,0 +1,208 @@
+[
+  {
+    "task": "T-1498",
+    "base": "0e8316ad46235dd2d4060f19d16e4ccafd8fa060",
+    "candidate": "07d13c796392c137744fce9ac199ba158b204863",
+    "head": "809040434c922ce62ed5e5494a683d3476133bb5",
+    "patch": "aab44b60e5214d55ac10da62e81b7f21511e6e93",
+    "paths": [
+      "frontend/src/app/(creator)/publishing/page.tsx",
+      "frontend/src/features/content-calendar/calendar-entries.ts",
+      "frontend/src/features/content-calendar/calendar-month.ts",
+      "frontend/src/features/content-calendar/content-calendar-page.tsx",
+      "frontend/src/features/content-calendar/content-calendar-readonly.test.tsx",
+      "frontend/src/features/content-calendar/content-calendar-view.tsx",
+      "frontend/src/features/publishing-center/publishing-center-data.ts",
+      "frontend/src/features/publishing-center/publishing-center-interactive-region.tsx",
+      "frontend/src/features/publishing-center/publishing-center-page.tsx",
+      "frontend/src/features/publishing-center/publishing-center-rail-real.test.tsx",
+      "frontend/src/features/publishing-center/publishing-center-view-model.ts",
+      "frontend/src/features/publishing-center/publishing-content-list.tsx",
+      "frontend/src/features/publishing-center/publishing-group-scope.test.tsx",
+      "frontend/src/features/publishing-center/publishing-group-scope.ts",
+      "frontend/src/features/publishing-center/publishing-metrics.ts",
+      "frontend/src/features/publishing-center/publishing-route.test.tsx",
+      "frontend/src/server/publishing-schedule-projection.integration.test.ts",
+      "frontend/src/server/publishing-schedule-projection.test.ts",
+      "frontend/src/server/publishing-schedule-projection.ts",
+      "frontend/src/server/publishing-schedule-query.ts"
+    ],
+    "tests": [
+      {
+        "command": "pnpm --dir frontend exec vitest run --config ../docs/verification/t1495/vitest.config.mts --maxWorkers=1 --retry=0 calendar.test.tsx calendar-month.test.tsx",
+        "passed": 6
+      },
+      {
+        "command": "pnpm --dir frontend exec vitest run src/features/publishing-center/ src/features/content-calendar/ src/server/publishing-schedule-projection.test.ts --maxWorkers=1 --retry=0",
+        "passed": 78
+      },
+      {
+        "command": "pnpm --dir frontend exec vitest run src/server/publishing-schedule-projection.integration.test.ts --maxWorkers=1 --retry=0",
+        "passed": 1
+      }
+    ]
+  },
+  {
+    "task": "T-1497",
+    "base": "0e8316ad46235dd2d4060f19d16e4ccafd8fa060",
+    "candidate": "ed783781ba2127827d4f90535210faafdabbc2a6",
+    "head": "27177a6ab43ad7e3b3a80191ec27c7a15d3147d2",
+    "patch": "3eff4e1d6e11de2a1b0cfa3f85fcb0cc950219dc",
+    "paths": [
+      "frontend/src/app/(creator)/daily-report/page.tsx",
+      "frontend/src/app/(creator)/projects/[projectId]/review/page.tsx",
+      "frontend/src/app/(creator)/projects/[projectId]/review/review-route.test.tsx",
+      "frontend/src/components/analytics/conversion-funnel-chart.tsx",
+      "frontend/src/features/daily-report/analysis-protocol.ts",
+      "frontend/src/features/daily-report/report-details.tsx",
+      "frontend/src/features/daily-report/report-export.ts",
+      "frontend/src/features/daily-report/report-metrics.ts",
+      "frontend/src/features/daily-report/report-native-comparisons.test.tsx",
+      "frontend/src/features/daily-report/report-native-comparisons.tsx",
+      "frontend/src/features/daily-report/report-period.ts",
+      "frontend/src/features/daily-report/report-share.tsx",
+      "frontend/src/features/daily-report/share-model.ts",
+      "frontend/src/features/daily-report/share-poster.ts",
+      "frontend/src/features/review/analytics-review-interactive-region.tsx",
+      "frontend/src/features/review/analytics-review-page.test.tsx",
+      "frontend/src/features/review/analytics-review-page.tsx",
+      "frontend/src/features/review/analytics-review-view-model.ts",
+      "frontend/src/features/review/group-project-evidence.tsx",
+      "frontend/src/features/review/review-metric-card.tsx",
+      "frontend/src/features/review/review-report-export.ts",
+      "frontend/src/features/review/review-scope.test.ts",
+      "frontend/src/features/review/review-workspace-data.test.ts",
+      "frontend/src/features/review/review-workspace-data.ts"
+    ],
+    "tests": [
+      {
+        "command": "pnpm --dir frontend exec vitest run --config ../docs/verification/t1495/vitest.config.mts --maxWorkers=1 --retry=0 review.test.tsx comment-scope.test.tsx",
+        "passed": 5
+      },
+      {
+        "command": "pnpm --dir frontend exec vitest run src/features/review/ src/features/daily-report/ --maxWorkers=1 --retry=0",
+        "passed": 194
+      },
+      {
+        "command": "pnpm --dir frontend exec vitest run review-route.test.tsx src/components/analytics/conversion-funnel-chart --maxWorkers=1 --retry=0",
+        "passed": 5
+      }
+    ]
+  },
+  {
+    "task": "T-1496",
+    "base": "0e8316ad46235dd2d4060f19d16e4ccafd8fa060",
+    "candidate": "1f0abfcbca17c8ebeb725269bbb33db7d9b36976",
+    "head": "ef1efe680c4ebc2928e0116c0871aaaff13a6c11",
+    "patch": "e75b2e01e03990d5e73564d4dfb4b72fd8db91e9",
+    "paths": [
+      "backend/src/modules/artifacts/artifacts.pagination.test.ts",
+      "backend/src/modules/artifacts/artifacts.transport.ts",
+      "frontend/src/features/copilot/ai-copilot-content.test.tsx",
+      "frontend/src/features/copilot/ai-copilot-content.tsx",
+      "frontend/src/features/copilot/chat-hook-card.test.tsx",
+      "frontend/src/features/copilot/chat-hook-card.tsx",
+      "frontend/src/features/copilot/chat-review-report-card.tsx",
+      "frontend/src/features/copilot/chat-script-draft-card.test.tsx",
+      "frontend/src/features/copilot/chat-script-draft-card.tsx",
+      "frontend/src/features/draft-workbench/adopted-script-creation.test.tsx",
+      "frontend/src/features/draft-workbench/auto-first-draft-signal.ts",
+      "frontend/src/features/draft-workbench/auto-first-draft.test.tsx",
+      "frontend/src/features/draft-workbench/auto-first-draft.tsx",
+      "frontend/src/features/draft-workbench/blind-predict-row.test.tsx",
+      "frontend/src/features/draft-workbench/draft-chat-request.tsx",
+      "frontend/src/features/draft-workbench/draft-studio-canvas.test.tsx",
+      "frontend/src/features/draft-workbench/draft-studio-canvas.tsx",
+      "frontend/src/features/draft-workbench/draft-workbench-data.ts",
+      "frontend/src/features/draft-workbench/draft-workbench-page.bug8.test.tsx",
+      "frontend/src/features/draft-workbench/draft-workbench-page.tsx",
+      "frontend/src/features/draft-workbench/project-preparation-context.tsx",
+      "frontend/src/features/draft-workbench/register-published-form.tsx",
+      "frontend/src/features/draft-workbench/review-publish-gate.test.ts",
+      "frontend/src/features/draft-workbench/review-publish-gate.ts",
+      "frontend/src/features/draft-workbench/script-review-gate.test.tsx",
+      "frontend/src/features/draft-workbench/script-review-gate.tsx",
+      "frontend/src/features/draft-workbench/use-latest-script-review.ts",
+      "frontend/src/features/production/use-production-material-inventory.ts",
+      "frontend/src/features/projects/video-output-workbench.tsx",
+      "frontend/src/features/script/ensure-script-artifact.ts",
+      "frontend/src/features/script/script-editor-data.test.ts",
+      "frontend/src/features/script/script-editor-data.ts",
+      "frontend/src/features/script/script-rich-editor.test.tsx",
+      "frontend/src/features/script/script-rich-editor.tsx",
+      "frontend/src/features/script/script-save-feedback.tsx",
+      "frontend/src/features/script/script-structure-view.test.tsx",
+      "frontend/src/features/script/script-structure-view.tsx",
+      "frontend/src/features/script/script-version-reader.ts",
+      "frontend/src/features/script/script-version-restore.test.tsx",
+      "frontend/src/features/script/script-version-restore.tsx",
+      "frontend/src/features/script/script-write-signal.ts",
+      "frontend/src/features/script/use-older-versions.ts",
+      "frontend/src/lib/script-review-status.ts",
+      "frontend/src/server/project-transcript-artifact.ts"
+    ],
+    "tests": [
+      {
+        "command": "pnpm --dir frontend exec vitest run --config ../docs/verification/t1495/vitest.config.mts --maxWorkers=1 --retry=0 draft.test.tsx workbench.test.tsx",
+        "passed": 12
+      },
+      {
+        "command": "pnpm --dir frontend exec vitest run src/features/script/ src/features/draft-workbench/ src/features/copilot/chat-script-draft-card.test.tsx --maxWorkers=1 --retry=0",
+        "passed": 425
+      },
+      {
+        "command": "pnpm --dir backend exec vitest run src/modules/artifacts/artifacts.pagination.test.ts --maxWorkers=1 --retry=0",
+        "passed": 1
+      },
+      {
+        "command": "pnpm --dir frontend exec vitest run src/features/copilot/ai-copilot-content.test.tsx src/features/copilot/chat-review-report-card.test.tsx src/features/copilot/chat-hook-card.test.tsx src/lib/script-review-status.test.ts --maxWorkers=1 --retry=0",
+        "passed": 157
+      }
+    ]
+  },
+  {
+    "task": "T-1499",
+    "base": "0e8316ad46235dd2d4060f19d16e4ccafd8fa060",
+    "candidate": "55888b59862572fa5bb092a765ec30920f53ecd5",
+    "head": "9dac53e062ff12c60eda49f0339fb39e83cdb542",
+    "patch": "e7333a31a6b4f5683a2f5a8910732e894626c3f1",
+    "paths": [
+      "backend/src/application/queries/dashboard-collected-metrics.test.ts",
+      "backend/src/application/queries/dashboard-collected-metrics.ts",
+      "backend/src/application/queries/group-workspace.ts",
+      "backend/src/modules/platform-collection/platform-collection.service.ts",
+      "frontend/src/features/article/article-workbench.test.tsx",
+      "frontend/src/features/article/article-workbench.tsx",
+      "frontend/src/features/group-workspace/group-overview.tsx",
+      "frontend/src/features/group-workspace/group-page-routing.test.tsx",
+      "frontend/src/features/group-workspace/group-platform-data.test.tsx",
+      "frontend/src/features/group-workspace/group-platform-data.tsx",
+      "frontend/src/features/group-workspace/group-workspace.test.tsx",
+      "frontend/src/features/group-workspace/platform-metrics.test.tsx",
+      "frontend/src/features/group-workspace/platform-metrics.ts",
+      "frontend/src/features/projects/graphic-post-workbench.test.tsx",
+      "frontend/src/features/projects/graphic-post-workbench.tsx",
+      "frontend/src/lib/editor-save-errors.test.ts",
+      "frontend/src/lib/editor-save-errors.ts",
+      "frontend/src/styles/creatoros-studio.css"
+    ],
+    "tests": [
+      {
+        "command": "pnpm --dir frontend exec vitest run --config ../docs/verification/t1495/vitest.config.mts --maxWorkers=1 --retry=0 works.test.tsx",
+        "passed": 2
+      },
+      {
+        "command": "pnpm --dir frontend exec vitest run src/features/group-workspace/ src/features/article/ src/features/projects/graphic-post-workbench.test.tsx --maxWorkers=1 --retry=0",
+        "passed": 166
+      },
+      {
+        "command": "pnpm --dir backend exec vitest run src/application/queries/group-workspace.test.ts src/application/queries/dashboard-collected-metrics.test.ts --maxWorkers=1 --retry=0",
+        "passed": 42
+      },
+      {
+        "command": "pnpm --dir frontend exec vitest run src/lib/editor-save-errors.test.ts --maxWorkers=1 --retry=0",
+        "passed": 2
+      }
+    ]
+  }
+]

@@ -6,12 +6,12 @@
 
 |ID|任务|状态|审核|验收|文档|一句话|
 |---|---|---|---|---|---|---|
-|T-1501|创作与看板联调|🔨|—|—|[SPEC](docs/features/t1501-creator-integration.md)|核对助手版本分页、组筛选与趋势装配，复验四个并行任务。|
+|T-1501|创作与看板联调|✅|—|—|[SPEC](docs/features/t1501-creator-integration.md)|核对助手版本分页、组筛选与趋势装配，复验四个并行任务。|
 |T-1500|修复并行任务查询|✅|—|—|[SPEC](docs/features/t1500-parallel-lookup.md)|隔离选择与验证按本批任务查找，仍拒绝目标歧义和冲突。|
-|T-1496|脚本采纳、起草与恢复|🔨|—|—|[SPEC](docs/features/t1496-creator-stability.md#script)|保护本地输入，校正首次起草、重试、审核和版本。|
-|T-1497|复盘范围与平台指标|🔨|—|—|[SPEC](docs/features/t1496-creator-stability.md#review)|按发布汇总和筛选，区分零、未知及单位。|
-|T-1498|月历、排期与发布中心|🔨|—|—|[SPEC](docs/features/t1496-creator-stability.md#calendar)|修正跨月、分页、故障过滤、分组趋势和浏览口径。|
-|T-1499|作品聚合与创作体验|🔨|—|—|[SPEC](docs/features/t1496-creator-stability.md#workspace)|核对跨来源作品和覆盖，修复成稿冲突与工作台遮挡，统一集成验收。|
+|T-1496|脚本采纳、起草与恢复|✅|—|—|[SPEC](docs/features/t1496-creator-stability.md#script)|保护本地输入，校正首次起草、重试、审核和版本。|
+|T-1497|复盘范围与平台指标|✅|—|—|[SPEC](docs/features/t1496-creator-stability.md#review)|按发布汇总和筛选，区分零、未知及单位。|
+|T-1498|月历、排期与发布中心|✅|—|—|[SPEC](docs/features/t1496-creator-stability.md#calendar)|修正跨月、分页、故障过滤、分组趋势和浏览口径。|
+|T-1499|作品聚合与创作体验|✅|—|—|[SPEC](docs/features/t1496-creator-stability.md#workspace)|核对跨来源作品和覆盖，修复成稿冲突与工作台遮挡，统一集成验收。|
 |T-1495|内容创作与数据看板稳定性审计|✅|—|—|[SPEC](docs/features/t1495-creator-stability-audit.md)|[9 组发现](docs/research/t1495-creator-stability-audit.md#findings)涵盖整稿采纳、起草、保存、恢复、作品计数、复盘、单位、月历、稿面，已复现并登记，未改产品。|
 |T-1494|万有引擎替换 RedFox|✅|—|—|[SPEC](docs/features/t1494-everyinfra.md)|按确认的四期交付抖音、小红书、视频号查询、加入雷达、手动转写和历史兼容，真实 Key 由用户验收。|
 |T-1493|本地打包并替换当前 macOS 安装|✅|—|—|[SPEC](docs/features/t1493-local-macos-preview.md)|跳过官网验收，从当前源码出本机预览包，移除旧应用并用新包启动，保留用户数据。|

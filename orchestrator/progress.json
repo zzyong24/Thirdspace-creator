@@ -20,7 +20,7 @@
       "tasks": [
         {
           "step": "integration",
-          "status": "pending"
+          "status": "done"
         }
       ],
       "blocked_reason": null,
@@ -86,7 +86,9 @@
       "step_write_set": {},
       "step_read_set": {},
       "step_exclusive_resources": {},
-      "commits": {}
+      "commits": {
+        "integration": "f43837814ababa2b6e63852885ba77142725ad65"
+      }
     },
     {
       "id": "T-1500",

@@ -1,0 +1,56 @@
+{
+  "source": "backend/src/application/queries/dashboard-collected-metrics.test.ts",
+  "case": "T1418 历史指标按作品索引查找，不反复扫描全账号目录",
+  "note": "隔离样本。新增 300 条作品，每条 20 条历史读数。仅记录本轮实测，elapsedMs 总时间包含 EXPLAIN ANALYZE 等检查开销，不作线上性能推断。",
+  "works": 301,
+  "elapsedMs": 300.151,
+  "queries": [
+    {
+      "elapsedMs": 26.862,
+      "nodes": [
+        {
+          "relation": "platform_works",
+          "type": "Index Scan",
+          "index": "platform_works_catalog_ix",
+          "loops": 1
+        },
+        {
+          "relation": "platform_work_metric_snapshots",
+          "type": "Index Scan",
+          "index": "platform_work_metrics_evidence_ux",
+          "loops": 301,
+          "byWorkId": true
+        }
+      ]
+    },
+    {
+      "elapsedMs": 86.1,
+      "nodes": [
+        {
+          "relation": "platform_works",
+          "type": "Index Scan",
+          "index": "platform_works_catalog_ix",
+          "loops": 1
+        },
+        {
+          "relation": "platform_work_metric_snapshots",
+          "type": "Index Scan",
+          "index": "platform_work_metrics_evidence_ux",
+          "loops": 301,
+          "byWorkId": true
+        }
+      ]
+    },
+    {
+      "elapsedMs": 2.29,
+      "nodes": [
+        {
+          "relation": "platform_account_metric_snapshots",
+          "type": "Index Scan",
+          "index": "platform_account_metrics_evidence_ux",
+          "loops": 1
+        }
+      ]
+    }
+  ]
+}
