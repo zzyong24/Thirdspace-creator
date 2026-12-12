@@ -1,0 +1,20 @@
+{
+  "extends": "../../../frontend/tsconfig.json",
+  "compilerOptions": {
+    "target": "ES2022",
+    "incremental": false,
+    "allowImportingTsExtensions": true,
+    "types": ["node", "react"],
+    "typeRoots": ["../../../frontend/node_modules/@types"],
+    "paths": {
+      "@/*": ["../../../frontend/src/*"],
+      "react": ["../../../frontend/node_modules/@types/react/index.d.ts"],
+      "react/*": ["../../../frontend/node_modules/@types/react/*"],
+      "react-dom/*": ["../../../frontend/node_modules/@types/react-dom/*"],
+      "vitest": ["../../../frontend/node_modules/vitest"],
+      "@testing-library/react": ["../../../frontend/node_modules/@testing-library/react"],
+      "@tiptap/react": ["../../../frontend/node_modules/@tiptap/react"]
+    }
+  },
+  "include": ["./*.tsx", "./*.mts", "../../../frontend/next-env.d.ts", "../../../frontend/src/**/*.d.ts"]
+}

@@ -4,13 +4,225 @@
     "work_branch": "main"
   },
   "summary": {
-    "verticals": 320,
-    "tasks_done": 89,
-    "tasks_total": 447,
-    "tasks_pending": 358,
-    "verticals_complete": 28
+    "verticals": 326,
+    "tasks_done": 90,
+    "tasks_total": 453,
+    "tasks_pending": 363,
+    "verticals_complete": 29
   },
   "verticals": [
+    {
+      "id": "T-1496",
+      "archetype": [
+        "derived-computed"
+      ],
+      "task_id": "T-1496",
+      "tasks": [
+        {
+          "step": "implementation",
+          "status": "pending"
+        }
+      ],
+      "blocked_reason": null,
+      "depends_on": [],
+      "step_depends_on": {},
+      "write_set": [
+        "frontend/src/features/script/**",
+        "frontend/src/features/copilot/**",
+        "frontend/src/features/draft-workbench/**",
+        "frontend/src/features/projects/video-output-workbench.tsx",
+        "frontend/src/features/production/use-production-material-inventory.ts",
+        "frontend/src/server/project-transcript-artifact.ts",
+        "frontend/src/lib/script-review-status.ts",
+        "backend/src/modules/artifacts/artifacts.transport.ts",
+        "backend/src/modules/artifacts/artifacts.transport.test.ts",
+        "backend/src/modules/artifacts/artifacts.pagination.test.ts",
+        "frontend/src/lib/copilot-navigation.ts",
+        "frontend/src/lib/copilot-navigation.test.ts",
+        "frontend/src/lib/foreground-activity.ts",
+        "frontend/src/lib/foreground-activity.test.ts"
+      ],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t1496-creator-stability.md",
+        "docs/research/t1495-creator-stability-audit.md",
+        "docs/verification/t1495/**",
+        "contract/src/**"
+      ],
+      "exclusive_resources": [],
+      "step_write_set": {},
+      "step_read_set": {},
+      "step_exclusive_resources": {},
+      "commits": {}
+    },
+    {
+      "id": "T-1497",
+      "archetype": [
+        "derived-computed"
+      ],
+      "task_id": "T-1497",
+      "tasks": [
+        {
+          "step": "implementation",
+          "status": "pending"
+        }
+      ],
+      "blocked_reason": null,
+      "depends_on": [],
+      "step_depends_on": {},
+      "write_set": [
+        "frontend/src/features/review/**",
+        "frontend/src/features/daily-report/**",
+        "frontend/src/app/(creator)/projects/[projectId]/review/page.tsx",
+        "frontend/src/app/(creator)/projects/[projectId]/review/page.test.tsx",
+        "frontend/src/app/(creator)/projects/[projectId]/review/review-route.test.tsx",
+        "frontend/src/app/(creator)/daily-report/**",
+        "frontend/src/components/analytics/conversion-funnel-chart.tsx",
+        "frontend/src/components/analytics/conversion-funnel-chart.test.tsx",
+        "backend/src/modules/analytics/analytics.transport.ts",
+        "backend/src/modules/analytics/analytics.transport.test.ts"
+      ],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t1496-creator-stability.md",
+        "docs/research/t1495-creator-stability-audit.md",
+        "docs/verification/t1495/**",
+        "contract/src/**"
+      ],
+      "exclusive_resources": [],
+      "step_write_set": {},
+      "step_read_set": {},
+      "step_exclusive_resources": {},
+      "commits": {}
+    },
+    {
+      "id": "T-1498",
+      "archetype": [
+        "derived-computed"
+      ],
+      "task_id": "T-1498",
+      "tasks": [
+        {
+          "step": "implementation",
+          "status": "pending"
+        }
+      ],
+      "blocked_reason": null,
+      "depends_on": [],
+      "step_depends_on": {},
+      "write_set": [
+        "frontend/src/features/publishing-center/**",
+        "frontend/src/features/content-calendar/**",
+        "frontend/src/server/publishing-schedule-projection.ts",
+        "frontend/src/server/publishing-schedule-projection.test.ts",
+        "frontend/src/server/publishing-schedule-projection.integration.test.ts",
+        "frontend/src/app/(creator)/publishing/**",
+        "frontend/src/server/publishing-schedule-query.ts",
+        "frontend/src/server/publishing-schedule-query.test.ts"
+      ],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t1496-creator-stability.md",
+        "docs/research/t1495-creator-stability-audit.md",
+        "docs/verification/t1495/**",
+        "contract/src/**"
+      ],
+      "exclusive_resources": [],
+      "step_write_set": {},
+      "step_read_set": {},
+      "step_exclusive_resources": {},
+      "commits": {}
+    },
+    {
+      "id": "T-1499",
+      "archetype": [
+        "derived-computed"
+      ],
+      "task_id": "T-1499",
+      "tasks": [
+        {
+          "step": "implementation",
+          "status": "pending"
+        }
+      ],
+      "blocked_reason": null,
+      "depends_on": [],
+      "step_depends_on": {},
+      "write_set": [
+        "frontend/src/features/group-workspace/**",
+        "frontend/src/features/article/article-workbench.tsx",
+        "frontend/src/features/article/article-workbench.test.tsx",
+        "frontend/src/features/article/article-workbench-conflict.test.tsx",
+        "frontend/src/features/projects/graphic-post-workbench.tsx",
+        "frontend/src/features/projects/graphic-post-workbench.test.tsx",
+        "frontend/src/features/projects/graphic-post-workbench-conflict.test.tsx",
+        "frontend/src/lib/editor-save-errors.ts",
+        "frontend/src/lib/editor-save-errors.test.ts",
+        "frontend/src/styles/creatoros-studio.css",
+        "frontend/src/styles/creatoros-system.css",
+        "backend/src/application/queries/dashboard-collected-metrics.ts",
+        "backend/src/application/queries/dashboard-collected-metrics.test.ts",
+        "backend/src/application/queries/group-workspace.ts",
+        "backend/src/application/queries/group-workspace.test.ts",
+        "backend/src/application/queries/group-workspace-coverage.test.ts",
+        "backend/src/modules/platform-collection/platform-collection.service.ts",
+        "backend/src/modules/platform-collection/platform-collection.service.test.ts",
+        "backend/src/modules/platform-collection/platform-collection.types.ts",
+        "backend/src/modules/publishing/publishing.service.ts",
+        "backend/src/modules/publishing/publishing.repository.ts",
+        "backend/src/modules/publishing/publishing.service.test.ts",
+        "docs/verification/t1499/**"
+      ],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t1496-creator-stability.md",
+        "docs/research/t1495-creator-stability-audit.md",
+        "docs/verification/t1495/**",
+        "contract/src/**"
+      ],
+      "exclusive_resources": [],
+      "step_write_set": {},
+      "step_read_set": {},
+      "step_exclusive_resources": {},
+      "commits": {}
+    },
+    {
+      "id": "T-1495",
+      "archetype": [
+        "orchestration"
+      ],
+      "task_id": "T-1495",
+      "tasks": [
+        {
+          "step": "audit",
+          "status": "done"
+        }
+      ],
+      "blocked_reason": null,
+      "depends_on": [],
+      "step_depends_on": {},
+      "write_set": [
+        "docs/features/t1495-creator-stability-audit.md",
+        "docs/research/t1495-creator-stability-audit.md",
+        "docs/verification/t1495/**",
+        "BACKLOG.md",
+        "orchestrator/process/modules.config.json",
+        "orchestrator/context/T-1495.md",
+        "orchestrator/events.ndjson",
+        "orchestrator/progress.json"
+      ],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t1495-creator-stability-audit.md",
+        "docs/features/t1418-creator-overview-read-performance.md",
+        "docs/features/t1419-article-workbench-style-restoration.md"
+      ],
+      "exclusive_resources": [],
+      "step_write_set": {},
+      "step_read_set": {},
+      "step_exclusive_resources": {},
+      "commits": {}
+    },
     {
       "id": "T-1310",
       "archetype": [

@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>四个容易看错的数 · CreatorOS 审计</title>
+  <style>
+    *{box-sizing:border-box}
+    body{--ink:#162938;--muted:#4f6270;--line:#d8e2e3;--ok:#0c665c;--alert:#963b16;--paper:#fff;
+      margin:0;background:#f5f7f6;color:var(--ink);font:16px/1.65 system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
+    main{max-width:1040px;margin:auto;padding:clamp(20px,5vw,60px) clamp(16px,4vw,42px)}
+    header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;font-size:.86rem;color:var(--muted)}
+    header b{color:var(--ok);letter-spacing:.04em}
+    h1,h2,h3,p,figure,fieldset{margin:0}
+    h1{margin-top:26px;font-size:clamp(1.9rem,4vw,2.85rem);line-height:1.22;letter-spacing:-.02em}
+    h2{font-size:clamp(1.25rem,2.6vw,1.65rem);line-height:1.4}
+    h3{font-size:1rem}
+    p,figcaption,footer{color:var(--muted)}
+    .intro{margin:10px 0 22px}
+    .choices{border:0;min-width:0;padding:0;display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+    .hidden,.choices input{position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+    label{cursor:pointer;display:block;border:1px solid var(--line);padding:12px 8px;border-radius:9px;text-align:center;font-weight:600;background:#fff}
+    label:hover{border-color:var(--ok)}
+    input:checked+label{background:var(--ink);border-color:var(--ink);color:white}
+    input:focus-visible+label{outline:3px solid #268574;outline-offset:2px}
+    article{grid-column:1/-1;display:none;min-width:0;border:1px solid var(--line);border-radius:16px;padding:clamp(18px,3vw,32px);margin-top:10px;background:var(--paper)}
+    #dedup:checked~#dedup-view,#empty:checked~#empty-view,#scope:checked~#scope-view,#calendar:checked~#calendar-view{display:block}
+    .context{margin:8px 0 20px}
+    .compare{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+    .compare>div{padding:18px;border-radius:12px;background:#fff3e9;color:var(--alert)}
+    .compare>div+div{background:#edf8f4;color:var(--ok)}
+    .value{display:block;font-size:clamp(1.42rem,3vw,2.1rem);font-variant-numeric:tabular-nums;font-weight:700;line-height:1.25;margin:8px 0}
+    .compare p{color:var(--ink);font-size:.94rem}
+    figure{margin:22px 0 0}
+    .bar{display:flex;min-height:38px;border-radius:6px;overflow:hidden;gap:2px;background:#eff3f4}
+    .bar span{display:flex;align-items:center;justify-content:center;min-width:0;color:#fff;background:#315d82;font-weight:600}
+    .bar span+span{background:#0e7163}
+    .bar .miss{background:#a84921}
+    figcaption{font-size:.92rem;margin-top:10px}
+    .facts{margin-top:18px;padding-top:15px;border-top:1px solid var(--line);font-size:.94rem}
+    .facts strong{color:var(--ink)}
+    .days{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+    .days div{padding:12px;border:1px solid var(--line);border-radius:8px}
+    .days b{display:block;color:var(--ok);font-size:1.12rem}
+    .days small{color:var(--muted)}
+    .tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;text-align:center}
+    .tiles div{background:#fff3e9;border:1px solid #eed8c8;border-radius:8px;padding:12px 6px;font-size:.93rem}
+    .tiles div:first-child{background:#edf8f4;border-color:#cbe3d9}
+    .tiles strong{display:block;color:var(--alert);font-size:1.22rem}
+    .tiles div:first-child strong{color:var(--ok)}
+    a{color:var(--ok);text-underline-offset:3px}
+    footer{margin-top:18px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;font-size:.88rem}
+    @media(max-width:690px){.choices,.days,.tiles{grid-template-columns:repeat(2,1fr)}.compare{grid-template-columns:1fr}label{font-size:.94rem}}
+    @media print{body{background:white;font-size:11pt}main{padding:0}.choices{display:block}.choices input,.choices label{display:none}
+      .choices article{display:block;break-inside:avoid}.bar span{color:#111!important;border:1px solid #555}footer{display:block}}
+  </style>
+</head>
+<body>
+<main>
+  <header><b>CreatorOS &nbsp; / &nbsp; T-1495</b><span>隔离样本 · 2026 年 12 月 12 日 · 产品未改动</span></header>
+  <h1>四个容易看错的数</h1>
+  <p class="intro">选一个场景，查看页面给出的结果、原始记录和判断依据。这里的数字来自合成数据，不能推算真实账号的误差比例。</p>
+  <fieldset class="choices">
+    <legend class="hidden">选择看板场景</legend>
+    <input name="case" type="radio" id="dedup" aria-controls="dedup-view" checked><label for="dedup">01　作品重复</label>
+    <input name="case" type="radio" id="empty" aria-controls="empty-view"><label for="empty">02　零与未知</label>
+    <input name="case" type="radio" id="scope" aria-controls="scope-view"><label for="scope">03　复盘漏算</label>
+    <input name="case" type="radio" id="calendar" aria-controls="calendar-view"><label for="calendar">04　月历清零</label>
+    <article id="dedup-view" aria-labelledby="dedup-title">
+      <h2 id="dedup-title">一篇小红书笔记，两次采集</h2>
+      <p class="context">12 月 4 日发布。同账号、同平台作品 ID，历史发布与采集目录之间缺少内部关联。</p>
+      <div class="compare">
+        <div><h3>当前汇总</h3><span class="value">2 篇 · 100 浏览</span><p>10 + 90，点赞也相加成了 9。数据库中只登记过一次发布。</p></div>
+        <div><h3>样本可确认</h3><span class="value">1 篇 · 数值待核</span><p>两份都是累计记录。应先确认关联和取值规则，保留两次观测及各自时间。</p></div>
+      </div>
+      <figure>
+        <div class="bar" role="img" aria-label="当前错误加总的组成，历史快照十次，目录采集九十次"><span style="flex:10">10</span><span style="flex:90">90</span></div>
+        <figcaption>上图拆开了错误的合计。12 月 10 日历史快照是 10 浏览、1 赞，12 月 11 日目录采集是 90 浏览、8 赞。不能据此给两次观测分配流量贡献。</figcaption>
+      </figure>
+      <p class="facts"><strong>验收办法</strong>　同一作品只计一次。补上关联后，总数不因导入与采集的先后顺序发生变化。<a href="sql-baseline.json">核对 before、typed 和 after</a></p>
+    </article>
+    <article id="empty-view" aria-labelledby="empty-title">
+      <h2 id="empty-title">“有这篇作品”和“知道浏览数”分开看</h2>
+      <p class="context">分别按四个发布日期查询。账号粉丝样本固定为 123 人，不能用来判断作品当天有没有指标。</p>
+      <div class="compare">
+        <div><h3>12 月 6 日当前提示</h3><span class="value">1 条作品有数据</span><p>采集源明确标记缺值。浏览数为空，覆盖计数为 0。</p></div>
+        <div><h3>建议提示</h3><span class="value">1 篇 · 浏览未知</span><p>有浏览读数的作品为 0 / 1。保留来源缺值的原因和上次检查时间。</p></div>
+      </div>
+      <figure>
+        <div class="days">
+          <div>12 月 5 日<b>0 浏览</b><small>确认读到零</small></div>
+          <div>12 月 6 日<b>—</b><small>来源缺值</small></div>
+          <div>12 月 7 日<b>仅目录</b><small>没有采样记录</small></div>
+          <div>12 月 8 日<b>无作品</b><small>没有作品记录</small></div>
+        </div>
+        <figcaption>“0 浏览”只用于第一天。第三天的现有提示还把未采样归为账号组待确认，应另核对归属依据。</figcaption>
+      </figure>
+      <p class="facts"><strong>验收办法</strong>　切换日期后，总数、覆盖数、未知原因能逐条对回作品。<a href="sql-baseline.json">核对 after 的四个日期</a></p>
+    </article>
+    <article id="scope-view" aria-labelledby="scope-title">
+      <h2 id="scope-title">101 条快照，第一页只读到了发布 A</h2>
+      <p class="context">同一项目、同一账号有两条发布。A 有 100 次较新采样，B 只有 1 次较早采样，快照按时间倒序排列。</p>
+      <div class="compare">
+        <div><h3>单账号项目复盘</h3><span class="value">40 次</span><p>第 1 页全部属于 A，先截取 100 条再找最新值，B 消失。</p></div>
+        <div><h3>按每条发布取最新值</h3><span class="value">100 次</span><p>A 的最新读数为 40，B 的最新读数为 60，两份读数属于不同作品。</p></div>
+      </div>
+      <figure>
+        <div class="bar" role="img" aria-label="应汇总一百次，当中已计入四十次，遗漏六十次"><span style="flex:40">已计 40</span><span class="miss" style="flex:60">漏计 60</span></div>
+        <figcaption>40 和 60 是作品指标。100 和 1 是各自的采样次数。这里不推断账号组日报图表也有同样的缺口。</figcaption>
+      </figure>
+      <p class="facts"><strong>验收办法</strong>　增加 A 的历史快照，不应让 B 的最新值或评论消失。<a href="sql-baseline.json">核对 review</a> · <a href="review.test.tsx">查看复盘断言</a></p>
+    </article>
+    <article id="calendar-view" aria-labelledby="calendar-title">
+      <h2 id="calendar-title">读不到表现时，已发布的作品还在</h2>
+      <p class="context">组内两条发布，筛选后只有 A 属于当前范围。保持组概览可用，依次模拟三种读取故障。</p>
+      <div class="compare">
+        <div><h3>故障时月历</h3><span class="value">本月发布 0 条</span><p>发布本身读到了，表现列表为空，按列表过滤后连发布事件也消失。</p></div>
+        <div><h3>范围已核实时</h3><span class="value">1 条 · 表现待更新</span><p>保留已确认在筛选内的 A。若无法判断归属，应提示范围未核实，不能展示组内全部作品。</p></div>
+      </div>
+      <figure>
+        <div class="tiles">
+          <div>正常对照<strong>1 条</strong></div>
+          <div>日趋势失败<strong>0 条</strong></div>
+          <div>快照失败<strong>0 条</strong></div>
+          <div>版本摘要失败<strong>0 条</strong></div>
+        </div>
+        <figcaption>三个故障分别注入。没有删除或修改发布记录。</figcaption>
+      </figure>
+      <p class="facts"><strong>验收办法</strong>　断开任一辅助读取，已核实的发布仍能找到，筛选外的 B 始终不可见。<a href="calendar.test.tsx">查看月历断言</a></p>
+      <p class="facts"><strong>另查排期</strong>　12 月 31 日和 1 月 1 日各排一条，12 月统计了两条，1 月又统计一条。另一个 501 条排期的分页样本只显示了 500 条。<a href="calendar-month.test.tsx">查看跨月与分页断言</a></p>
+    </article>
+  </fieldset>
+  <footer><span>源码 b5e211d9e · 独立演示，离线可用</span><span><a href="README.md">复现步骤</a> · <a href="../../research/t1495-creator-stability-audit.md">完整审计</a></span></footer>
+</main>
+</body>
+</html>

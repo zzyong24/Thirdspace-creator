@@ -1,0 +1,169 @@
+{
+  "before": {
+    "day": "2026-12-04",
+    "works": 1,
+    "browses": 10,
+    "likes": 1,
+    "followers": null,
+    "published": 1,
+    "covered": 1,
+    "latest": "2026-12-10T00:00:00.000Z",
+    "coverage": "共 1 条作品有数据 · 数字是发布至今的累计值；部分数据平台暂未提供"
+  },
+  "linked": false,
+  "typed": [
+    [
+      "like_count",
+      8
+    ],
+    [
+      "view_count",
+      90
+    ]
+  ],
+  "after": [
+    {
+      "day": "2026-12-04",
+      "works": 2,
+      "browses": 100,
+      "likes": 9,
+      "followers": 123,
+      "published": 1,
+      "covered": 1,
+      "latest": "2026-12-11T00:00:00.000Z",
+      "coverage": "共 2 条作品有数据 · 数字是发布至今的累计值；部分数据平台暂未提供"
+    },
+    {
+      "day": "2026-12-05",
+      "works": 1,
+      "browses": 0,
+      "likes": null,
+      "followers": 123,
+      "published": 0,
+      "covered": 1,
+      "latest": "2026-12-11T00:00:00.000Z",
+      "coverage": "共 1 条作品有数据 · 数字是发布至今的累计值；部分数据平台暂未提供"
+    },
+    {
+      "day": "2026-12-06",
+      "works": 1,
+      "browses": null,
+      "likes": null,
+      "followers": 123,
+      "published": 0,
+      "covered": 0,
+      "latest": "2026-12-11T00:00:00.000Z",
+      "coverage": "共 1 条作品有数据 · 数字是发布至今的累计值；部分数据平台暂未提供"
+    },
+    {
+      "day": "2026-12-07",
+      "works": 0,
+      "browses": null,
+      "likes": null,
+      "followers": 123,
+      "published": 0,
+      "covered": 0,
+      "latest": "2026-12-11T00:00:00.000Z",
+      "coverage": "共 0 条作品有数据 · 数字是发布至今的累计值；另有 1 条作品还没确认属于哪个账号组"
+    },
+    {
+      "day": "2026-12-08",
+      "works": 0,
+      "browses": null,
+      "likes": null,
+      "followers": 123,
+      "published": 0,
+      "covered": 0,
+      "latest": "2026-12-11T00:00:00.000Z",
+      "coverage": "共 0 条作品有数据 · 数字是发布至今的累计值"
+    }
+  ],
+  "outage": {
+    "day": "2026-12-04",
+    "works": null,
+    "browses": 10,
+    "likes": 1,
+    "followers": null,
+    "published": 1,
+    "covered": 1,
+    "latest": "2026-12-10T00:00:00.000Z",
+    "coverage": "1/1 个账号有作品指标；期间发布作品截至采集时的累计表现；平台数据暂时读不到，先显示已有的发布数据"
+  },
+  "recovered": {
+    "day": "2026-12-04",
+    "works": 2,
+    "browses": 100,
+    "likes": 9,
+    "followers": 123,
+    "published": 1,
+    "covered": 1,
+    "latest": "2026-12-11T00:00:00.000Z",
+    "coverage": "共 2 条作品有数据 · 数字是发布至今的累计值；部分数据平台暂未提供"
+  },
+  "fullOverviewBlockedByDashboard": true,
+  "editing": {
+    "checkedConflict": true,
+    "withoutCheckLatestIsStale": true,
+    "otherVersionPreserved": true,
+    "restoredVersion": 1,
+    "versionCount": 3,
+    "pages": [
+      {
+        "page": 1,
+        "pageSize": 1,
+        "returned": [
+          1,
+          2,
+          3
+        ]
+      },
+      {
+        "page": 2,
+        "pageSize": 1,
+        "returned": [
+          1,
+          2,
+          3
+        ]
+      }
+    ]
+  },
+  "review": {
+    "total": 101,
+    "first": {
+      "rows": 100,
+      "publications": 1,
+      "firstReading": 40
+    },
+    "next": {
+      "rows": 1,
+      "publications": 1,
+      "firstReading": 60
+    },
+    "latest": [
+      40,
+      60
+    ]
+  },
+  "publishingTrend": {
+    "cumulative": [
+      0,
+      8,
+      9
+    ],
+    "daily": [
+      {
+        "day": "2026-12-05",
+        "plays": 8
+      },
+      {
+        "day": "2026-12-06",
+        "plays": 1
+      }
+    ],
+    "overviewTrend": [],
+    "scopedTrend": [],
+    "publicationCount": 1,
+    "total": 9
+  }
+}

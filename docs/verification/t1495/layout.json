@@ -1,0 +1,268 @@
+{
+  "source": "CreatorOS b5e211d9e · Ego Lite · 本机开发服务 · 隔离合成样本",
+  "case": "四个小红书目录作品，一条历史发布。用户真实账号未连接。",
+  "scope": "仅保留已完成的页面和实际测量。没有安装态性能结论，第二次流程的保存和恢复未完成，不用于判定。",
+  "units": "CSS 像素。main 是可见宽、滚动宽。boxes 是左、上、宽、高。hitTest 中 editor 和 bar 是左、上、宽、下边界。obscured 是纵向重叠像素，hitBar 是操作条中央的命中测试。",
+  "layout": [
+    {
+      "tag": "overview",
+      "w": 1440,
+      "h": 850,
+      "width": 1440,
+      "main": [
+        1152,
+        1152
+      ],
+      "boxes": {
+        "studio-overview-metrics": [
+          256,
+          318,
+          1152,
+          196
+        ],
+        "studio-overview-charts": [
+          256,
+          861,
+          1152,
+          506
+        ],
+        "studio-scope": [
+          256,
+          158,
+          1152,
+          136
+        ],
+        "studio-publishing-summary": [
+          256,
+          538,
+          1152,
+          20
+        ]
+      },
+      "found": true
+    },
+    {
+      "tag": "overview-small",
+      "w": 1024,
+      "h": 690,
+      "width": 1024,
+      "main": [
+        752,
+        752
+      ],
+      "boxes": {
+        "studio-overview-metrics": [
+          248,
+          372,
+          752,
+          196
+        ],
+        "studio-overview-charts": [
+          248,
+          935,
+          752,
+          807
+        ],
+        "studio-scope": [
+          248,
+          158,
+          752,
+          190
+        ],
+        "studio-publishing-summary": [
+          248,
+          592,
+          752,
+          40
+        ]
+      },
+      "found": true
+    },
+    {
+      "tag": "project",
+      "w": 1440,
+      "h": 850,
+      "width": 1440,
+      "main": [
+        1328,
+        1328
+      ],
+      "boxes": {
+        "draft-studio-header": [
+          135,
+          117,
+          820,
+          134
+        ],
+        "studio-primary-script": [
+          135,
+          267,
+          820,
+          513
+        ],
+        "studio-floating-ai-bar": [
+          195,
+          705,
+          700,
+          88
+        ],
+        "script-prosemirror": [
+          167,
+          414,
+          756,
+          280
+        ]
+      },
+      "found": true
+    },
+    {
+      "tag": "project-small",
+      "w": 1024,
+      "h": 690,
+      "width": 1024,
+      "main": [
+        912,
+        912
+      ],
+      "boxes": {
+        "draft-studio-header": [
+          134,
+          117,
+          820,
+          134
+        ],
+        "studio-primary-script": [
+          134,
+          267,
+          820,
+          513
+        ],
+        "studio-floating-ai-bar": [
+          194,
+          545,
+          700,
+          88
+        ],
+        "script-prosemirror": [
+          166,
+          414,
+          756,
+          280
+        ]
+      },
+      "found": true
+    },
+    {
+      "tag": "publishing",
+      "w": 1440,
+      "h": 850,
+      "width": 1440,
+      "main": [
+        1152,
+        1152
+      ],
+      "boxes": {},
+      "found": true
+    },
+    {
+      "tag": "review",
+      "w": 1440,
+      "h": 850,
+      "width": 1440,
+      "main": [
+        720,
+        720
+      ],
+      "boxes": {},
+      "found": true
+    }
+  ],
+  "hitTest": [
+    {
+      "w": 1440,
+      "h": 850,
+      "editor": [
+        167,
+        414.2578125,
+        756,
+        694.2578125
+      ],
+      "bar": [
+        195,
+        705.40625,
+        700,
+        793
+      ],
+      "obscured": 0,
+      "hitBar": true
+    },
+    {
+      "w": 1024,
+      "h": 690,
+      "editor": [
+        166,
+        414.2578125,
+        756,
+        694.2578125
+      ],
+      "bar": [
+        194,
+        545.40625,
+        700,
+        633
+      ],
+      "obscured": 87.59375,
+      "hitBar": true
+    }
+  ],
+  "selectedText": {
+    "project": [
+      "方向 资料 审阅 发布",
+      "真实导入作品 看复盘 → 已发布 · 2026-12-04",
+      "系统会从抖音逐步补齐逐字稿"
+    ],
+    "overview": [
+      "共 4 条作品有数据",
+      "视频播放 · 平台比较",
+      "文章阅读 · 平台比较",
+      "浏览 · 平台比较",
+      "小红书 100 次"
+    ],
+    "publishing": [
+      "视频累计播放（次） —",
+      "文章累计阅读（次） —",
+      "小红书 · 10 播放",
+      "暂无趋势数据"
+    ],
+    "review": [
+      "视频播放比较",
+      "小红书 · 审计样本 10 次"
+    ]
+  },
+  "panels": [
+    {
+      "button": "资料",
+      "open": true
+    },
+    {
+      "button": "审阅",
+      "open": true
+    },
+    {
+      "button": "发布",
+      "open": true
+    }
+  ],
+  "filters": [
+    {
+      "name": "小红书",
+      "changed": true,
+      "metrics": "已采集作品（条） 4 所选日期内发布、已拿到数据的作品 累计浏览（次） 100 账号粉丝合计（人，未去重）：123"
+    },
+    {
+      "name": "全部平台",
+      "changed": true,
+      "metrics": "已采集作品（条） 4 所选日期内发布、已拿到数据的作品 视频累计播放（次） — 当前筛选内暂无视频播放指标 文章累计阅读（次） — 当前账号组尚未绑定公众号 累计浏览（次） 100 账号粉丝合计（人，未去重）：123"
+    }
+  ]
+}
