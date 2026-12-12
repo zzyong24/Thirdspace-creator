@@ -1,18 +1,18 @@
 import {QrCode,Ecc} from '@rc-component/qrcode/lib/libs/qrcodegen';
 import {buildShareModel} from './share-model';
-import {displayNumber,beijingTime,type DailyReport} from './report-metrics';
+import {displayNumber,beijingTime,NATIVE_METRICS,type DailyReport} from './report-metrics';
 import {PURCHASE_URL} from './purchase-qr';
 export const WORKS_PER_POSTER=24;
 const GROUP_SIZE=12;
 const ink='#171a25',muted='#667085',purple='#6d4aff',green='#169b70';
-// SEMANTIC_BOUNDARY_ALLOW: 只按真实作品数分页并计算共同零起点坐标，播放与阅读各用自己的轴。
+// SEMANTIC_BOUNDARY_ALLOW: 只按真实作品数分页并计算共同零起点坐标，播放、阅读和浏览各用自己的轴。
 export function posterCount(report:DailyReport){return Math.max(1,Math.ceil(report.works.length/WORKS_PER_POSTER));}
 export function chartMaximum(values:Array<number|null>){const max=Math.max(0,...values.filter((x):x is number=>x!==null));return max>0?Math.ceil(max/(10**Math.floor(Math.log10(max))))*(10**Math.floor(Math.log10(max))):1;}
 export async function drawSharePoster(report:DailyReport,page=0){
  await document.fonts.ready;
  const model=buildShareModel(report),works=model.highlights.slice(page*WORKS_PER_POSTER,(page+1)*WORKS_PER_POSTER);
  if(page<0||page>=posterCount(report))throw Error('战报页码无效');
- const groups=(['views','reads'] as const).flatMap(metric=>{const rows=works.filter(w=>w.metric===metric);return Array.from({length:Math.ceil(rows.length/GROUP_SIZE)},(_,i)=>({metric,rows:rows.slice(i*GROUP_SIZE,(i+1)*GROUP_SIZE)}));});
+ const groups=NATIVE_METRICS.flatMap(({key:metric,title})=>{const rows=works.filter(w=>w.metric===metric);return Array.from({length:Math.ceil(rows.length/GROUP_SIZE)},(_,i)=>({metric,title,rows:rows.slice(i*GROUP_SIZE,(i+1)*GROUP_SIZE)}));});
  const groupHeight=(size:number)=>370+Math.ceil(size/2)*80;
  const height=600+groups.reduce((n,g)=>n+groupHeight(g.rows.length)+24,0)+(groups.length?0:110)+204;
  const canvas=document.createElement('canvas');canvas.width=2160;canvas.height=height*3;
@@ -28,12 +28,18 @@ export async function drawSharePoster(report:DailyReport,page=0){
  text(model.period.replaceAll('-','.'),40,281,16,muted);
  if(model.profileUrl){const size=qr(model.profileUrl,556,84,132);text(model.profilePlatform?`扫码关注我的${model.profilePlatform}`:'扫码查看创作主页',556,84+size+21,13,muted);}
  const compact=(value:number|null)=>value===null?'—':value>=10000?`${(value/10000).toFixed(2)}万`:value.toLocaleString('zh-CN');
- for(const [i,metric]of (['views','reads'] as const).entries()){const x=40+i*340,aggregate=model[metric];text(metric==='views'?'视频累计播放（次）':'文章累计阅读（次）',x,337,18,ink,600);text(compact(aggregate.value),x,415,54,purple,750);text(`已有 ${aggregate.coverage}/${aggregate.expected} 条${metric==='views'?'视频':'文章'}数据`,x,456,14,muted);}
+ const columns=NATIVE_METRICS.filter(({key})=>model[key].expected>0);
+ for(const [i,{key,total}] of columns.entries()){
+  const x=40+i*660/columns.length,aggregate=model[key];
+  text(`${total}（次）`,x,337,18,ink,600);
+  text(compact(aggregate.value),x,415,columns.length===3?36:54,purple,750);
+  text(`已有 ${aggregate.coverage}/${aggregate.expected} 条作品数据`,x,456,14,muted);
+ }
  const stats=[['发布作品',displayNumber(model.count),ink],['作品带来关注',displayNumber(model.followers.value),green],['累计互动',displayNumber(model.interactions.value),ink]];
  stats.forEach(([label,value,color],i)=>{const x=42+i*222;text(value!,x,524,35,color,700);text(label!,x,555,16,muted);if(i<2)stroke(x+194,493,x+194,558,'#e4e7ec');});
  let y=590,index=page*WORKS_PER_POSTER;
- for(const {metric,rows:group}of groups){
-  const h=groupHeight(group.length),title=metric==='views'?'视频播放':'文章阅读';rect(24,y,672,h,'#ffffff',16);
+ for(const {metric,title,rows:group}of groups){
+  const h=groupHeight(group.length);rect(24,y,672,h,'#ffffff',16);
   text(`${title} · 作品比较`,45,y+40,23,ink,650);text(`累计值（次） · 按同一指标排列 · 作品编号为横轴`,45,y+70,14,muted);
   const left=90,top=y+142,w=544,hChart=180,step=w/group.length;
   const hasMeasured=group.some(work=>work[metric]!==null),max=Math.max(4,chartMaximum(model.highlights.filter(work=>work.metric===metric).map(work=>work[metric])));

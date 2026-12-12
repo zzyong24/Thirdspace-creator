@@ -35,7 +35,7 @@ import {
   resolvePageState,
 } from "@/components/state/page-state";
 import { buildAnalyticsReviewViewModel } from "@/fixtures/selectors";
-import type { AnalyticsViewModel } from "@/types/view-models";
+import type { ReviewWorkspaceModel } from "./analytics-review-view-model";
 import {
   AnalyticsReviewInteractiveRegion,
   type ReviewsWiring,
@@ -56,7 +56,7 @@ export interface AnalyticsReviewPageProps {
   /** The id of the project to render. */
   readonly projectId: string;
   /** Override hook for tests; defaults to the production selector. */
-  readonly viewModel?: AnalyticsViewModel;
+  readonly viewModel?: ReviewWorkspaceModel;
   /**
    * Server-resolved Reviews wiring (module 13 Step 5). Optional → the authoring
    * panel + history drill degrade to inert local affordances (so the fixture-only
@@ -98,13 +98,14 @@ export function AnalyticsReviewPage({
   analysisScope,
   publicationIds,
 }: AnalyticsReviewPageProps) {
-  const vm = viewModel ?? buildAnalyticsReviewViewModel(projectId);
+  const vm: ReviewWorkspaceModel = viewModel ?? buildAnalyticsReviewViewModel(projectId);
   const metricsEmpty =
     vm.metrics.length === 0 &&
     vm.viewsTrend.length === 0 &&
     vm.conversionFunnel.length === 0;
   const reviewEvidenceReady =
-    !metricsEmpty || (vm.comments?.length ?? 0) > 0;
+    vm.metrics.some(metric => metric.value !== "暂无" && metric.value !== "—") ||
+    vm.viewsTrend.length > 0 || vm.conversionFunnel.length > 0 || (vm.comments?.length ?? 0) > 0;
   const state = resolvePageState(vm, metricsEmpty);
   // [T-329] 拆掉 isEmpty 吞噬门:指标空 ≠ 整页空。此前空指标把整个 interactive region
   // (含复盘编辑面板/复盘记录 —— 与指标采集无依赖的真 op 面)整体吞掉,用户在没跑
@@ -127,8 +128,9 @@ export function AnalyticsReviewPage({
       ) : (
         <>
           {metricsContent}
+          {vm.readWarnings?.map(warning => <p key={warning} role="status" className="text-sm text-warning">{warning}</p>)}
           <ReviewAnalyzeIsland projectId={vm.projectId} analysisScope={analysisScope}/>
-          {reviewsWiring ? <TrafficSourcesPanel projectId={vm.projectId} publicationIds={publicationIds}/> : null}
+          {reviewsWiring ? <TrafficSourcesPanel key={JSON.stringify([vm.projectId, publicationIds])} projectId={vm.projectId} publicationIds={publicationIds}/> : null}
           {/* [T-063e] 预测 vs 实际 对照(校准飞轮对照步并入复盘)。空指标态也照渲 ——
               已锁定盲预测、数据还没回流,正是「等待回流」该被看见的时刻。 */}
           {predictionComparison !== undefined ? (

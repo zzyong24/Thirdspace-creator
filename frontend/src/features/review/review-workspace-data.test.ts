@@ -379,7 +379,7 @@ describe("热门作品真标题装配 (T-329)", () => {
       },
       async listPublications(input: { params: { outputId: string } }) {
         expect(input.params.outputId).toBe("out-1");
-        return [{ id: "pub-1", title: "真标题·作品一", platform: "douyin" }];
+        return [{ id: "pub-1", title: "真标题·作品一", status: "published", platform: "douyin" }];
       },
       async listPublicationComments() {
         return [];
@@ -394,7 +394,7 @@ describe("热门作品真标题装配 (T-329)", () => {
     });
   });
 
-  it("labels 读失败 → topPublished 回退稳定占位(诚实降级,不炸)", async () => {
+  it("列表读取失败，按 ID 核实发布可见且标题缺失时回退稳定占位", async () => {
     const client = {
       async getProjectAnalytics() {
         return [
@@ -406,6 +406,9 @@ describe("热门作品真标题装配 (T-329)", () => {
             rawMetrics: { views: 100 },
           },
         ];
+      },
+      async getPublication({params}: {params: {publicationId: string}}) {
+        return {id:params.publicationId, status:"published", platform:"douyin"};
       },
       async listOutputs() {
         throw new Error("boom");

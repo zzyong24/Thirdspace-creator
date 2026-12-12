@@ -14,7 +14,7 @@
 import * as React from "react";
 
 import { cn } from "@/lib/utils";
-import type { MetricCard as MetricCardVm } from "@/types/view-models";
+import type { ReviewMetric as MetricCardVm } from "./analytics-review-view-model";
 
 const TONE_TEXT: Record<MetricCardVm["tone"], string> = {
   neutral: "text-foreground",
@@ -73,6 +73,9 @@ export function ReviewMetricCard({
           </span>
         ) : null}
       </div>
+      {metric.coverage && (
+        <span className="text-[10px] leading-tight text-muted-foreground">{metric.coverage}</span>
+      )}
       {/* [T-329] 卡内小字副标签(如「待采集」)——诚实标注数据缺口,不撑长 label。 */}
       {metric.note ? (
         <span

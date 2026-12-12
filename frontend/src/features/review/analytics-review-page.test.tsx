@@ -331,7 +331,8 @@ describe("AnalyticsReviewPage", () => {
     const nav = screen.getByRole("navigation", { name: "主要导航" });
     const active = within(nav).getByRole("link", { current: "page" });
     expect(active).toHaveAttribute("href", "/projects");
-    expect(active.textContent?.trim()).toBe("项目");
+    expect(active).toHaveAccessibleName("项目");
+    expect(active).toHaveAttribute("data-active", "true");
   });
 
   // 复盘每作品评论 (T-030 §10 / D6) — 评论区渲染 + 空态诚实。
@@ -441,6 +442,19 @@ describe("AnalyticsReviewPage ECharts (T-035b)", () => {
     const { buildAnalyticsReviewViewModel } = await import("@/fixtures/selectors");
     return buildAnalyticsReviewViewModel("project-podcast-launch");
   }
+
+  it("漏斗保留阶段顺序，无障碍说明只读出实际阶段，不推断转化率", async () => {
+    const stages = [{label:"播放",value:8},{label:"互动",value:10},{label:"收藏",value:0}];
+    const {container} = await renderWorkspace("project-podcast-launch", {
+      viewModel:{...(await baseVm()),conversionFunnel:stages},
+    });
+    const funnel = container.querySelector('[data-slot="conversion-funnel"]')!;
+    const summary = funnel.querySelector('[data-slot="chart-summary"]');
+    expect(summary).toHaveTextContent("播放 8 → 互动 10 → 收藏 0");
+    expect(summary).not.toHaveTextContent(/点击|曝光|转化率/);
+    const option = readOption(funnel.querySelector('[data-echart-mock="true"]'));
+    expect(option).toMatchObject({series:[{sort:"none"}]});
+  });
 
   it("播放趋势 renders via ECharts (data-shape=line) inside the primary charts", async () => {
     const { container } = await renderWorkspace();

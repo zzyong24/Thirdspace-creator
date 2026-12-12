@@ -2,9 +2,35 @@ import {describe,it,expect} from "vitest";
 import {render,screen} from "@testing-library/react";
 import {ReportNativeComparisons} from "./report-native-comparisons";
 import {ReportBar} from "./report-details";
+import {dailyReportCsv} from "./report-export";
+import {buildShareModel} from "./share-model";
+import {nativeMetric,totals} from "./report-metrics";
 import {overviewMetrics,type DailyReport} from "./report-metrics";
 const report:DailyReport={date:"2026-09-01",timeZone:"Asia/Shanghai",generatedAt:"2026-10-01T00:00:00Z",accountId:"g",accountName:"组",positioning:null,warnings:[],recentWorks:[],works:[{publicationId:"v",projectId:"pv",platform:"douyin",title:"视频作品",publishedAt:"2026-09-01T00:00:00Z",capturedAt:null,script:null,metrics:{views:0},traffic:[]},{publicationId:"a",projectId:"pa",platform:"wechatOfficial",title:"文章作品",publishedAt:"2026-09-01T00:00:00Z",capturedAt:null,script:null,metrics:{reads:20},traffic:[]},{publicationId:"missing",projectId:"pm",platform:"kuaishou",title:"未采集作品",publishedAt:"2026-09-01T00:00:00Z",capturedAt:null,script:null,metrics:{},traffic:[]}]};
 describe("原生指标与坐标",()=>{
+ it("浏览独立比较，卡片、战报、CSV 同口径，保留实测零并排除未采集读数",()=>{
+  const works=[...report.works,
+    {...report.works[0]!,publicationId:"note",platform:"xiaohongshu",metrics:{views:90}},
+    {...report.works[0]!,publicationId:"x",platform:"x",metrics:{views:0}},
+    {...report.works[0]!,publicationId:"missing-x",platform:"x",metrics:{}},
+    {...report.works[0]!,publicationId:"wx",platform:"wechatOfficialAccount",metrics:{views:5}},
+  ];
+  const mixed={...report,works};
+  expect(nativeMetric(works[3]!,"views")).toBeNull();
+  expect(nativeMetric(works[4]!,"browses")).toBe(0);
+  expect(totals(mixed).find(m=>m.key==="views")?.value).toBe(0);
+  expect(overviewMetrics(mixed,works[3]).find(m=>m.label==="累计浏览")).toMatchObject({value:"90",note:expect.stringContaining("2/3")});
+  expect(buildShareModel(mixed)).toMatchObject({
+   views:{value:0,coverage:1,expected:2},reads:{value:25,coverage:2,expected:2},
+   browses:{value:90,coverage:2,expected:3},
+  });
+  const csv=dailyReportCsv(mixed);
+  expect(csv).toContain('"累计播放","累计阅读","累计浏览"');
+  expect(csv.split("\r\n").find(row=>row.includes("小红书"))).toContain('"","","90"');
+  const {container}=render(<ReportNativeComparisons report={mixed}/>);
+  expect(container.querySelector('[data-slot="report-views"]')).not.toHaveTextContent("小红书");
+  expect(container.querySelector('[data-slot="report-browses"]')).toHaveTextContent("90 次");
+ });
  it("同一期同平台的两个账号可以辨认，并共用内容复盘入口",()=>{
   const works=[{...report.works[0]!,publicationId:"pub-a",projectId:"one-content",accountId:"account-a"},{...report.works[0]!,publicationId:"pub-b",projectId:"one-content",accountId:"account-b",metrics:{views:300}}];
   render(<ReportNativeComparisons report={{...report,works}} accountNames={{"account-a":"主账号","account-b":"品牌账号"}}/>);

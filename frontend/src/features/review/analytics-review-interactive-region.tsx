@@ -51,6 +51,7 @@ import {
   AdjudicationQueue,
   type AdjudicationQueueProps,
 } from "@/features/experience/experience-interactive-region";
+import type { ReviewTrend, ReviewWorkspaceModel } from "./analytics-review-view-model";
 import type {
   AnalyticsViewModel,
   MetricCard as MetricCardVm,
@@ -139,7 +140,7 @@ export function AnalyticsReviewInteractiveRegion({
   metricsContent,
   analysisScope,
 }: {
-  readonly viewModel: AnalyticsViewModel;
+  readonly viewModel: ReviewWorkspaceModel;
   readonly reviewsWiring?: ReviewsWiring;
   /**
    * [T-329] 指标/图表区空态(该作品还没拉到明细快照)。true → 主列的指标卡 + 主图
@@ -259,6 +260,7 @@ export function AnalyticsReviewInteractiveRegion({
           <>
             <CoreMetricsRow metrics={viewModel.metrics} />
             <PrimaryCharts
+              nativeTrends={viewModel.nativeTrends}
               viewsTrend={viewModel.viewsTrend}
               viewsTrendMode={
                 viewModel.viewsTrendMode ??
@@ -272,7 +274,7 @@ export function AnalyticsReviewInteractiveRegion({
             均无数据源 op(需单视频采集 T-100),真项目恒空占位。待 T-100 做了再加回。 */}
         {/* [T-356②] 热门作品发布列表已下架:单项目复盘页拉账号级全作品列表=凑数
             (聚焦单作品 surface 不挂宽域列表,同 chatbox-scope-tools-to-task 教训)。 */}
-        <CommentsSection comments={viewModel.comments ?? []} />
+        <CommentsSection comments={viewModel.comments ?? []} notice={viewModel.commentNotice} />
       </div>
       <div
         data-slot="analytics-right-rail"
@@ -339,31 +341,42 @@ function CoreMetricsRow({ metrics }: { metrics: ReadonlyArray<MetricCardVm> }) {
 // ---------------------------------------------------------------------------
 
 function PrimaryCharts({
+  nativeTrends,
   viewsTrend,
   viewsTrendMode,
   conversionFunnel,
 }: {
+  nativeTrends?: readonly ReviewTrend[];
   viewsTrend: ReadonlyArray<{ readonly label: string; readonly value: number }>;
   viewsTrendMode: "daily" | "single" | "empty";
   conversionFunnel: ReadonlyArray<{ readonly label: string; readonly value: number }>;
 }) {
+  const trends = nativeTrends ?? [{key:"views",label:"播放",points:viewsTrend,mode:viewsTrendMode}];
+  const stages = conversionFunnel.map(row => `${row.label} ${row.value.toLocaleString("zh-CN")}`).join(" → ");
+  if (!trends.length && !stages) return null;
   return (
     <div data-slot="primary-charts" className="flex flex-col gap-card-gap">
-      <div className="grid grid-cols-1 gap-card-gap lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        <SectionCard
-          title="播放趋势"
-          description={viewsTrendMode === "single" ? "单次采集快照" : "按采集日"}
-          className="[--card-spacing:--spacing(3)]"
-        >
-          <ViewsTrendChart
-            data={viewsTrend}
-            mode={viewsTrendMode}
-            summary={buildTrendSummary(viewsTrend, viewsTrendMode)}
-            slot="views-trend-chart"
-            testId="views-trend-chart-echarts"
-          />
-        </SectionCard>
-        <article
+      <div className={stages && trends.length ? "grid grid-cols-1 gap-card-gap lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]" : "grid min-w-0 gap-card-gap"}>
+        {trends.length > 0 && <div className="grid min-w-0 gap-card-gap">
+          {trends.map(({key,label,points,mode}) => (
+            <SectionCard
+              key={key}
+              title={`${label}趋势`}
+              description={mode === "single" ? "单次采集快照" : "按采集日汇总当日已采集的累计值"}
+              className="[--card-spacing:--spacing(3)]"
+            >
+              <ViewsTrendChart
+                data={points}
+                mode={mode}
+                valueLabel={`${label}量`}
+                summary={`${label}趋势，${points.map(p => `${p.label} ${p.value === null ? "暂无" : p.value.toLocaleString("zh-CN") + " 次"}`).join("，")}`}
+                slot={`${key}-trend-chart`}
+                testId={`${key}-trend-chart-echarts`}
+              />
+            </SectionCard>
+          ))}
+        </div>}
+        {stages && <article
           data-slot="conversion-funnel"
           data-shape="funnel"
           data-testid="conversion-funnel"
@@ -371,7 +384,11 @@ function PrimaryCharts({
         >
           <header className="flex flex-col gap-1">
             <h3 className="text-md font-semibold text-foreground">转化漏斗</h3>
-            <p className="text-xs text-muted-foreground">从曝光到转化的逐级流失</p>
+            <p className="text-xs text-muted-foreground">
+              仅统计有播放量的视频，按已采集的指标展示。
+              {conversionFunnel.some(row => row.label === "估算曝光") && "缺少曝光读数时，按每条视频的播放量和封面点击率估算。"}
+              {conversionFunnel.some(row => row.label === "互动") && "互动包括点赞、评论、分享和收藏。"}
+            </p>
           </header>
           <ConversionFunnelChart data={conversionFunnel} />
           <ul
@@ -388,51 +405,19 @@ function PrimaryCharts({
               >
                 <span className="text-muted-foreground">{row.label}</span>
                 <span className="font-medium tabular-nums text-foreground">
-                  {row.value.toLocaleString()}
+                  {row.value.toLocaleString("zh-CN")}
                 </span>
               </li>
             ))}
           </ul>
           <p data-slot="chart-summary" className="sr-only">
-            转化漏斗：曝光 {conversionFunnel[0]?.value.toLocaleString() ?? ""} → 点击 {conversionFunnel[1]?.value.toLocaleString() ?? ""} → 播放 {conversionFunnel[2]?.value.toLocaleString() ?? ""} → 互动 {conversionFunnel[3]?.value.toLocaleString() ?? ""} → 转化 {conversionFunnel[4]?.value.toLocaleString() ?? ""}，整体转化率 {funnelConversionRate(conversionFunnel)}%。
+            转化漏斗，{stages}。
           </p>
-        </article>
+        </article>}
       </div>
     </div>
   );
 }
-
-// 播放趋势 sr-only 摘要 (D-007): 诚实反映数据形态 —— 单快照说单点,多日说日级折线,
-// 绝不在文案里编造「整体上升」这类不存在的趋势结论。
-function buildTrendSummary(
-  data: ReadonlyArray<{ readonly label: string; readonly value: number }>,
-  mode: "daily" | "single" | "empty",
-): string {
-  if (mode === "empty" || data.length === 0) return "播放趋势：暂无数据。";
-  if (mode === "single" || data.length === 1) {
-    const p = data[data.length - 1]!;
-    return `播放趋势：仅 1 次采集(${p.label}），播放量 ${p.value.toLocaleString()}。需多次采集积累日趋势。`;
-  }
-  const first = data[0]!;
-  const last = data[data.length - 1]!;
-  const rising = last.value >= first.value;
-  return `播放趋势(按采集日）：${first.label} ${first.value.toLocaleString()} 到 ${last.label} ${last.value.toLocaleString()}，${rising ? "整体上升" : "整体回落"}。`;
-}
-
-function funnelConversionRate(
-  data: ReadonlyArray<{ readonly label: string; readonly value: number }>,
-): string {
-  const first = data[0]?.value ?? 0;
-  const last = data[data.length - 1]?.value ?? 0;
-  if (first === 0) return "0";
-  return ((last / first) * 100).toFixed(1);
-}
-
-// ---------------------------------------------------------------------------
-// TopPublishedList — band of 4 publication cards at the bottom of the
-// main column.
-// ---------------------------------------------------------------------------
-
 
 // ---------------------------------------------------------------------------
 // CommentsSection — 复盘每作品评论 (T-030 §10 / D6)
@@ -444,7 +429,9 @@ function funnelConversionRate(
 
 function CommentsSection({
   comments,
+  notice,
 }: {
+  notice?: string;
   comments: ReadonlyArray<CommentItem>;
 }) {
   const isEmpty = comments.length === 0;
@@ -481,7 +468,7 @@ function CommentsSection({
             knowledgeType: "qa",
             content: "",
             sourceType: "import",
-            sourceNote: `抖音评论,赞 ${comment.likeCount ?? 0}`,
+            sourceNote: `作品评论，赞 ${comment.likeCount ?? "未知"}`,
             sourceMetadata: {
               origin: "comment_backflow",
               signalIds: [comment.id],
@@ -526,11 +513,11 @@ function CommentsSection({
           className="flex flex-col items-start gap-1 rounded-lg border border-dashed border-border bg-surface-subtle px-3 py-4"
         >
           <p className="text-[12px] font-medium text-foreground">
-            未采集该作品评论
+            {notice ?? "未采集该作品评论"}
           </p>
-          <p className="text-[11px] text-muted-foreground">
+          {!notice && <p className="text-[11px] text-muted-foreground">
             去自动化配「抓我作品评论」采集，评论回收后会显示在这里。
-          </p>
+          </p>}
         </div>
       ) : (
         <ul

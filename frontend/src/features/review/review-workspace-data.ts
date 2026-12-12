@@ -1,6 +1,5 @@
 import "server-only";
 
-import { client as defaultClient } from "@/lib/contract-client.server";
 import type {
   AnalyticsViewModel,
   ReviewCommentItem,
@@ -8,40 +7,11 @@ import type {
 import {
   buildAnalyticsReviewViewModelFromOp,
   type MetricSnapshotDto,
+  type ReviewWorkspaceModel,
 } from "./analytics-review-view-model";
 import type { LearningVm } from "@/features/experience/experience-data";
 
-/**
- * Analytics & Review Workspace READ-side data assembly ("工作台读侧做真").
- *
- * Assembles a REAL `AnalyticsViewModel` for the Review stage. Only ONE region of
- * this page has an owned read op this wave — the AI 洞察/经验 card (rendered from
- * `viewModel.aiAnalysis`). Everything else (core metrics, the views/conversion/
- * audience/retention charts, key moments, review history) has NO owned read op,
- * so it stays the deterministic fixture/mock shape — we do NOT fake those as
- * "real". The honest split:
- *
- *   REAL  → `aiAnalysis` = 本条视频(projectId)最近一次 `review.analyze` 复盘分析
- *           结果的 learning_list items(T-116c 真·本期专属)。经 ai.tasks.list
- *           (additive projectId+taskType 读过滤)+ ai.tasks.results.list 取。
- *           无本项目结果 → 空(诚实空态 + 「帮我复盘」CTA),绝不回退全站 learnings。
- *   REAL  → `comparison` (REV-2 对比分析) derived in the pure view-model builder
- *           by grouping the SAME `analytics.projects.get` snapshots by
- *           publicationId (zero new backend op). Honest empty <2 publications.
- *   EMPTY → metrics / viewsTrend / conversionFunnel / audience* / retentionCurve
- *           / keyMoments / topPublished / reviewHistory — no owned read path →
- *           honest empty ([T-050] demo fixture 兜底退役)。
- *
- * Degrades gracefully:
- *   - The metrics/chart base is built via `buildAnalyticsReviewViewModelFromOp`
- *     over the real `analytics.projects.get` payload; a failure runs the SAME
- *     builder over an empty snapshot list (honest empty metrics, never demo).
- *   - The AI 分析 read is independent: if it throws (or the client lacks the task
- *     ops), `aiAnalysis` stays empty (honest empty card, never fabricated).
- *
- * The contract client is injected so this helper is unit-testable without the
- * real in-process backend.
- */
+import type { ReportWork } from "@/features/daily-report/report-metrics";
 
 // [T-116c] AI 分析卡真本期读侧的两个结构 DTO(ai.tasks.list / ai.tasks.results.list)。
 // AITask:本项目最近一次 review.analyze 任务(projectId + taskType 已在服务端窄化过滤)。
@@ -218,6 +188,11 @@ export interface ReviewDataClient {
     query: undefined;
     body: undefined;
   }): Promise<unknown>;
+  getPublication?(input: {
+    params: { publicationId: string };
+    query: undefined;
+    body: undefined;
+  }): Promise<unknown>;
   listPublications?(input: {
     params: { outputId: string };
     query: { page: number; pageSize: number };
@@ -225,50 +200,108 @@ export interface ReviewDataClient {
   }): Promise<unknown>;
 }
 
-/**
- * [T-329] 装配 publicationId → { title, platform } 标签(真标题;outputs→publications
- * 两跳)。任一读失败 → 已装配的部分保留(诚实局部);全失败 → {}(读侧回退占位)。
- */
-async function readPublicationLabels(
-  client: ReviewDataClient,
-  projectId: string,
-): Promise<Record<string, { title: string; platform: string }>> {
-  if (!client.listOutputs || !client.listPublications) return {};
-  const labels: Record<string, { title: string; platform: string }> = {};
+const PAGE_SIZE = 100;
+
+// 列表客户端只返回 data，恰好满一页时要读下一页才能判定结束。
+// 同一页被重复返回时中断并提示，避免死循环或把前几页当作全量。
+async function readPages<Row extends {id:string}>(
+  read: (query: {page:number;pageSize:number}) => Promise<unknown>,
+) {
+  const rows = new Map<string,Row>();
   try {
-    const outputsRaw = await client.listOutputs({
-      params: { projectId },
-      query: undefined,
-      body: undefined,
-    });
-    const outputs = (Array.isArray(outputsRaw) ? outputsRaw : []) as Array<{
-      id: string;
-    }>;
-    for (const o of outputs) {
-      try {
-        const pubsRaw = await client.listPublications({
-          params: { outputId: o.id },
-          query: { page: 1, pageSize: 20 },
-          body: undefined,
-        });
-        for (const p of (Array.isArray(pubsRaw) ? pubsRaw : []) as Array<{
-          id: string;
-          title?: string;
-          platform?: string;
-        }>) {
-          labels[p.id] = {
-            title: typeof p.title === "string" ? p.title : "",
-            platform: typeof p.platform === "string" ? p.platform : "",
-          };
-        }
-      } catch {
-        // 单产出读失败 → 跳过,不沉整批标签。
-      }
+    for (let page = 1; ; page++) {
+      const batch = await read({page, pageSize:PAGE_SIZE});
+      if (!Array.isArray(batch)) break;
+      const previous = rows.size;
+      for (const row of batch as Row[]) rows.set(row.id, row);
+      if (batch.length < PAGE_SIZE) return {rows:[...rows.values()], complete:true};
+      if (previous === rows.size) break;
     }
   } catch {
-    return {};
+    // 只保留已经读到的记录；上层给出对应区域的缺口说明。
   }
-  return labels;
+  return {rows:[...rows.values()], complete:false};
+}
+
+interface Publication {
+  id: string;
+  title?: string;
+  platform?: string;
+  status: string;
+  hiddenAt?: string | null;
+  removedAt?: string | null;
+}
+
+function visiblePublication(row: Publication) {
+  return !!row.id && row.status === "published" && !row.hiddenAt && !row.removedAt;
+}
+
+type Labels = Record<string, {title:string; platform:string}>;
+
+async function readProjectEvidence(client: ReviewDataClient, projectId: string, warnings: string[]) {
+  const labels: Labels = Object.create(null);
+  const canList = !!(client.listOutputs && client.listPublications);
+  let complete = true;
+  if (client.listOutputs && client.listPublications) {
+    try {
+      const outputs = await client.listOutputs({params:{projectId},query:undefined,body:undefined});
+      if (!Array.isArray(outputs)) throw Error("无法核实项目作品");
+      const list = client.listPublications.bind(client);
+      for (const output of outputs) {
+        const pubs = await readPages<Publication>(query =>
+          list({params:{outputId:output.id},query,body:undefined}));
+        if (!pubs.complete) complete = false;
+        for (const row of pubs.rows) {
+          if (visiblePublication(row)) labels[row.id] = {title:row.title ?? "", platform:row.platform ?? ""};
+        }
+      }
+    } catch {
+      complete = false;
+    }
+  }
+  if (canList && complete && !Object.keys(labels).length) {
+    return {labels, snapshots:[], publicationIds:[]};
+  }
+  const history = await readPages<MetricSnapshotDto>(query =>
+    client.getProjectAnalytics({params:{projectId},query,body:undefined}));
+  if (!history.complete) warnings.push("部分指标读取失败，仅显示已读取的采集记录。请刷新重试。");
+  if (!complete) {
+    warnings.push("发布列表读取不完整，仅显示已核实的作品。请刷新重试。");
+    // 标签读取中断时，只能按项目快照中的真实 ID 再核对该发布的可见性。
+    if (client.getPublication) {
+      for (const publicationId of publicationIdsFromSnapshots(history.rows)) {
+        if (labels[publicationId]) continue;
+        try {
+          const row = await client.getPublication({params:{publicationId},query:undefined,body:undefined}) as Publication;
+          if (row.id === publicationId && visiblePublication(row)) {
+            labels[row.id] = {title:row.title ?? "", platform:row.platform ?? ""};
+          }
+        } catch {
+          // 无法核实的发布不参与指标和评论。
+        }
+      }
+    }
+  }
+  // 不提供发布列表的旧客户端仍由项目指标端口执行用户及账号归属校验。
+  const snapshots = canList ? history.rows.filter(row => labels[row.publicationId]) : history.rows;
+  const publicationIds = canList ? Object.keys(labels) : publicationIdsFromSnapshots(snapshots);
+  return {labels,snapshots,publicationIds};
+}
+
+// 组日报已按账号、平台和发布日期筛选，并由后端逐发布选最新快照。
+// 图表、复盘依据、导出和评论共用这批 ID，不能从未筛选的项目历史补回。
+function selectedEvidence(works: readonly ReportWork[]) {
+  const labels: Labels = Object.create(null);
+  const snapshots: MetricSnapshotDto[] = [];
+  for (const work of works) {
+    labels[work.publicationId] = {title:work.title, platform:work.platform ?? ""};
+    if (!work.capturedAt && !Object.values(work.metrics ?? {}).some(Number.isFinite)) continue;
+    snapshots.push({
+      id:work.publicationId, publicationId:work.publicationId, capturedAt:work.capturedAt ?? "",
+      source:"daily-report", rawMetrics:work.metrics,
+    });
+  }
+  return {labels,snapshots,publicationIds:Object.keys(labels)};
 }
 
 // Subset of `reviewResource` (reviews.list).
@@ -405,71 +438,26 @@ async function readProjectReviewInsights(
 // [T-052 裁决③] FUNNEL_STAGE_LABEL 与 buildRevenueTab(REV-1 收益分析纯构建器)
 // 随变现中心物理删除。
 
-/**
- * Build the REAL Review ViewModel, degrading to the fixture VM on failure.
- *
- * @param projectId  the (already canonical-resolved) route project id.
- * @param client     the contract client (server-bound). Injected for tests.
- */
 export async function buildReviewWorkspaceViewModel(
   projectId: string,
-  client: ReviewDataClient = defaultClient as unknown as ReviewDataClient,
-): Promise<AnalyticsViewModel> {
-  // --- Metrics / charts base (real op) -------------------------------------
-  // [T-050] snapshots 读失败不再回退 fixture 聚合(canonicalDataset demo 指标已
-  // 退役)——用空快照走同一个 op 版构造,渲染诚实空指标,页面不炸。
-  let base: AnalyticsViewModel;
-  // Retain the real snapshots — they carry the project's publicationId(s), which the
-  // 复盘每作品评论 read (T-030 D6) needs to scope comments to the current 作品.
-  let snapshots: ReadonlyArray<MetricSnapshotDto> = [];
-  try {
-    snapshots = (await client.getProjectAnalytics({
-      params: { projectId },
-      query: { page: 1, pageSize: 100 },
-      body: undefined,
-    })) as ReadonlyArray<MetricSnapshotDto>;
-    // [T-329] 真标题/平台标签(outputs→publications 两跳)——热门作品发布列表 +
-    // REV-2 对比行显真标题;读失败 → {}(读侧回退稳定占位,诚实降级)。
-    const labels = await readPublicationLabels(client, projectId);
-    base = buildAnalyticsReviewViewModelFromOp(projectId, snapshots, labels);
-  } catch {
-    base = buildAnalyticsReviewViewModelFromOp(projectId, []);
-  }
-
-  // --- AI 分析 region (REAL·真本期专属 via review.analyze 任务结果, T-116c) -----
-  // 停止读全站 learnings 挂本项目(那在全站数据上撒谎「基于本期复盘数据」)。改读本条
-  // 视频(projectId)最近一次 review.analyze 复盘分析的 learning_list 结果。无结果 → 空
-  // (页面渲诚实空态 + 「帮我复盘」CTA),绝不回退全站 learnings 假充本期(宪法 §8)。
-  const aiAnalysis = await readProjectReviewInsights(client, projectId);
-
-  // [T-052 裁决③] REV-1 收益分析装配段(getFunnel + outputs→products 三跳读)
-  // 随变现中心物理删除;AnalyticsViewModel 不再携带 revenue 字段。
-
-  // --- 复盘每作品评论 region (REAL via publications.comments.list, T-030 D6) --------
-  // The current 作品 的真实评论 (前 100 条). Scope to the project's publication(s), read
-  // from the analytics snapshots' publicationId. F3 边界:存量评论无 aweme_id 锚未回填,
-  // publication_id 空 → 查不到 → 诚实空态(去自动化配「抓我作品评论」重采)。绝不摆假评论。
-  const comments = await fetchReviewComments(client, snapshots);
-
-  // [T-053 断点③] 复盘记录接真(reviews.list):完成/进行中的真 review 都列出;空就空。
-  const reviewHistory = await readReviewHistory(client, projectId);
-
-  // [T-118a §A] 本作品的经验候选(candidate learnings)——「本期经验」裁决区。读失败/空 → []
-  // (页面渲诚实空态 + 「帮我复盘」CTA),绝不 fixture 兜底、绝不回退全站 learnings。
-  const candidateLearnings = await readProjectCandidateLearnings(
-    client,
-    projectId,
-  );
-
-  return {
-    ...base,
-    aiAnalysis,
-    reviewHistory,
-    // 复盘每作品评论 (T-030 D6) — 前 100 条真实评论;空 → 页面渲染诚实空态。
-    comments,
-    // [T-118a §A] 本作品经验候选;空 → 本期经验区渲诚实空态 + CTA。
-    candidateLearnings,
-  };
+  client: ReviewDataClient,
+  selectedWorks?: readonly ReportWork[],
+): Promise<ReviewWorkspaceModel> {
+  const readWarnings: string[] = [];
+  const evidence = selectedWorks === undefined
+    ? await readProjectEvidence(client, projectId, readWarnings)
+    : selectedEvidence(selectedWorks.filter(work => work.projectId === projectId));
+  const base = buildAnalyticsReviewViewModelFromOp(projectId, evidence.snapshots, evidence.labels, {persisted:true});
+  const [aiAnalysis, reviewHistory, candidateLearnings, {comments,missing}] = await Promise.all([
+    readProjectReviewInsights(client, projectId),
+    readReviewHistory(client, projectId),
+    readProjectCandidateLearnings(client, projectId),
+    readCommentsForPublications(client, evidence.publicationIds),
+  ]);
+  if (missing) readWarnings.push(`有 ${missing}/${evidence.publicationIds.length} 条发布的评论读取失败，热榜仅包含已读取的评论。请刷新重试。`);
+  const commentNotice = missing ? "部分评论暂时读不到，请刷新重试。"
+    : selectedWorks && !selectedWorks.length ? "当前范围内没有可核实的发布记录。" : undefined;
+  return {...base, aiAnalysis, reviewHistory, comments, candidateLearnings, readWarnings, commentNotice};
 }
 
 // ---------------------------------------------------------------------------
@@ -595,6 +583,7 @@ export async function buildPredictionComparison(
   client: PredictionComparisonClient,
   scope?: {publicationIds:readonly string[]},
 ): Promise<PredictionComparisonVm | null> {
+  if (scope && !scope.publicationIds.length) return null;
   // 1. 本项目的 subject 集合:content_output ids + 其下 publication ids。
   const subjectIds = new Set<string>();
   try {
@@ -610,14 +599,9 @@ export async function buildPredictionComparison(
       // 组复盘仅消费当前真实发布版本的预测，不用平台不限的稿件分冒充跨平台实绩。
       if(!scope)subjectIds.add(o.id);
       try {
-        const pubsRaw = await client.listPublications({
-          params: { outputId: o.id },
-          query: { page: 1, pageSize: 20 },
-          body: undefined,
-        });
-        for (const p of (Array.isArray(pubsRaw) ? pubsRaw : []) as Array<{
-          id: string;
-        }>) {
+        const pubs = await readPages<Publication>(query =>
+          client.listPublications({params:{outputId:o.id},query,body:undefined}));
+        for (const p of pubs.rows) {
           if(!scope||scope.publicationIds.includes(p.id))subjectIds.add(p.id);
         }
       } catch {
@@ -696,44 +680,38 @@ function publicationIdsFromSnapshots(
   return Array.from(seen);
 }
 
-/**
- * 复盘每作品评论 (T-030 D6) — fetch the current 作品 的评论 (前 100 条, newest first).
- * Reads `publications.comments.list` for each of the project's publications and merges,
- * capped at 100. Each read is isolated: one failing publication never sinks the region.
- * Returns `[]` on no publications / no comments (honest empty state — the page shows the
- * "去自动化配采集" guidance, never fake comments).
- */
 export async function fetchReviewComments(
   client: ReviewDataClient,
   snapshots: ReadonlyArray<MetricSnapshotDto>,
 ): Promise<ReadonlyArray<ReviewCommentItem>> {
-  const publicationIds = publicationIdsFromSnapshots(snapshots);
-  if (publicationIds.length === 0) return [];
+  return (await readCommentsForPublications(client, publicationIdsFromSnapshots(snapshots))).comments;
+}
+
+async function readCommentsForPublications(
+  client: ReviewDataClient,
+  publicationIds: readonly string[],
+): Promise<{comments: readonly ReviewCommentItem[]; missing:number}> {
   const merged: CommentSignalDto[] = [];
+  let missing = 0;
   for (const publicationId of publicationIds) {
-    if (merged.length >= 100) break;
     try {
-      const rows = (await client.listPublicationComments({
-        params: { publicationId },
-        query: { limit: 100 },
-        body: undefined,
-      })) as ReadonlyArray<CommentSignalDto>;
+      const rows = await client.listPublicationComments({
+        params: {publicationId}, query:{limit:100}, body:undefined,
+      }) as CommentSignalDto[];
       merged.push(...rows);
     } catch {
-      // One publication's read failed — skip it, keep the rest (honest partial).
-      continue;
+      missing++;
     }
   }
   // 热榜排序 (T-042):跨作品合并后按点赞数降序,同赞数再按 created_at 降序兜底,封顶前 100 条
   // (SPEC §10「热榜100」)。后端每作品已按点赞排,但多作品合并需在此重排出全局热榜。
   // likeCount null(存量 0014 前采集)按 -1 计,沉到榜尾不抢前列。
   const rank = (c: CommentSignalDto) => c.likeCount ?? -1;
-  return merged
-    .slice()
+  const comments = merged
     .sort((a, b) => {
       const byLike = rank(b) - rank(a);
       if (byLike !== 0) return byLike;
-      return a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0;
+      return Date.parse(b.createdAt) - Date.parse(a.createdAt) || a.id.localeCompare(b.id);
     })
     .slice(0, 100)
     .map((c) => ({
@@ -745,4 +723,5 @@ export async function fetchReviewComments(
       externalId: c.externalId ?? null,
       createdAt: c.createdAt,
     }));
+  return {comments,missing};
 }

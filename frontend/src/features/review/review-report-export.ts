@@ -13,7 +13,7 @@
  * 无已发布 vm(空态页未挂内容区)→ 返回 false,调用方据此提示「暂无可导出的复盘数据」。
  */
 
-import type { AnalyticsViewModel } from "@/types/view-models";
+import type { ReviewWorkspaceModel as AnalyticsViewModel } from "./analytics-review-view-model";
 
 export const REVIEW_EXPORT_LABEL = "导出报告";
 
@@ -83,7 +83,7 @@ export function buildReviewReportHtml(
               m.label,
             )}</div><div class="metric-value">${escapeHtml(
               String(m.value),
-            )}</div>${
+            )}</div>${m.coverage ? `<div class="muted">${escapeHtml(m.coverage)}</div>` : ""}${
               delta
                 ? `<div class="metric-delta t-${m.trend ?? "flat"}">${trend} ${delta}</div>`
                 : ""
@@ -181,8 +181,9 @@ export function buildReviewReportHtml(
 <main>
   <header class="report-head">
     <h1>复盘报告 · ${escapeHtml(title)}</h1>
-    <div class="meta">项目 ${escapeHtml(vm.projectId)} · 数据截至 ${escapeHtml(timeStamp(now))}</div>
+    <div class="meta">项目 ${escapeHtml(vm.projectId)} · 导出于 ${escapeHtml(timeStamp(now))}</div>
   </header>
+  ${(vm.readWarnings ?? []).map(text => `<p class="muted">${escapeHtml(text)}</p>`).join("")}
   <section><h2>核心指标</h2>${metricsBlock}</section>
   ${funnelBlock}
   ${aiBlock}
