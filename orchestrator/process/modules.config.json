@@ -18,6 +18,15 @@
     ]
   },
   "modules": {
+    "T-1500": {
+      "task_id": "T-1500",
+      "archetype": ["orchestration"],
+      "tasks": ["repair"],
+      "depends_on": [],
+      "read_set": ["AGENTS.md", "docs/features/t1500-parallel-lookup.md", "orchestrator/process/rule-bundle/rules/parallel-collab-rules.md"],
+      "write_set": ["orchestrator/process/parallel-isolation.mjs", "orchestrator/process/parallel-isolation.test.mjs"],
+      "verify_commands": {"repair": ["node --test orchestrator/process/parallel-isolation.test.mjs", "git diff --check"]}
+    },
     "T-1496": {
       "task_id": "T-1496",
       "archetype": [

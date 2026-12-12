@@ -156,6 +156,24 @@ function writeParallelLease(root, taskId, workspace, branch, base, isolation = "
   }, null, 2)}\n`);
 }
 
+test("旧任务的多模块绑定不阻断新任务，选择和验证时仍拒绝目标歧义", (t) => {
+  const f = fixture(t);
+  const file = "orchestrator/process/modules.config.json";
+  const doc = JSON.parse(fs.readFileSync(path.join(f.root, file), "utf8"));
+  doc.modules.legacy = { ...doc.modules.frontend, tasks: ["review"] };
+  doc.modules.oldSchema = { task_id: "T-OLD", tasks: ["read"], read_set: ["a", "a"] };
+  write(f.root, file, JSON.stringify(doc));
+  assert.equal(select(f.root, ["T-READ-A", "T-READ-B"], "shared").selected_mode, "shared");
+  for (const [task, expected] of [["T-FRONTEND", "DUPLICATE_TASK_ID"], ["T-OLD", "MODULE_CONFIG_INVALID"]]) {
+    const pick = run(f.root, ["select", "--root", f.root, "--tasks", task, "--requested", "auto", "--json"]);
+    assert.equal(rejection(pick).error.code, expected);
+    const verify = run(f.root, ["validate-candidate", "--root", f.root, "--task", task, "--json"]);
+    assert.equal(rejection(verify).error.code, expected);
+  }
+  const missing = run(f.root, ["validate-candidate", "--root", f.root, "--task", "T-NEW", "--json"]);
+  assert.equal(rejection(missing).error.code, "TASK_NOT_FOUND");
+});
+
 test("isolation selector distinguishes shared, real branch workspace, worktree, and serial", (t) => {
   const f = fixture(t);
 

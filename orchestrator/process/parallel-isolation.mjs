@@ -227,7 +227,7 @@ function stringArray(value, label, { paths = false, resources = false, ignoreCas
   });
 }
 
-function loadModules(root) {
+function loadModules(root, requestedIds) {
   const doc = readJson(moduleConfigFile(root));
   if (!doc || typeof doc !== "object" || Array.isArray(doc) || !doc.modules || typeof doc.modules !== "object" || Array.isArray(doc.modules)) {
     fail("MODULE_CONFIG_INVALID", "modules.config.json 缺少 modules object");
@@ -243,6 +243,9 @@ function loadModules(root) {
     if (typeof taskId !== "string" || !taskId || taskId !== taskId.trim()) {
       fail("MODULE_CONFIG_INVALID", `modules.${moduleId}.task_id 必须是非空 string`);
     }
+    // 旧任务可能按多个模块分工。仅本次选择的任务需要解析成唯一、可执行的边界。
+    // 遍历整个配置，确保后出现的同名绑定仍会被拒绝。
+    if (!requestedIds.has(taskId)) continue;
     if (byTask.has(taskId)) fail("DUPLICATE_TASK_ID", `task_id 重复: ${taskId}`);
     const declaredSteps = stringArray(config.tasks, `modules.${moduleId}.tasks`);
     const step = steps.get(moduleId) ?? null;
@@ -463,8 +466,9 @@ function integrationBusinessDirty(root) {
 }
 
 function select(root, values, workspaceEntries) {
-  const modules = loadModules(root);
-  const tasks = requestedTasks(requireValue(values, "tasks"), modules);
+  const raw = requireValue(values, "tasks");
+  const modules = loadModules(root, new Set(raw.split(",")));
+  const tasks = requestedTasks(raw, modules);
   const requested = requireValue(values, "requested");
   if (!MODES.has(requested)) fail("ISOLATION_MODE_INVALID", `不支持隔离方式: ${requested}`);
   const bindings = workspaceBindings(workspaceEntries, tasks);
@@ -584,8 +588,8 @@ function moduleConfigMatchesBase(root, base) {
 function validateCandidate(root, values) {
   const dirtyRoot = integrationBusinessDirty(root);
   if (dirtyRoot.length) fail("INTEGRATION_DIRTY", "integration workspace 含未提交业务改动", { dirty_paths: dirtyRoot });
-  const modules = loadModules(root);
   const taskId = requireValue(values, "task");
+  const modules = loadModules(root, new Set([taskId]));
   const task = modules.get(taskId);
   if (!task) fail("TASK_NOT_FOUND", `模块配置中不存在 task_id: ${taskId}`);
   const { lease } = coordinatorLease(root, task);

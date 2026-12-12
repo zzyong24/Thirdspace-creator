@@ -4,13 +4,43 @@
     "work_branch": "main"
   },
   "summary": {
-    "verticals": 326,
+    "verticals": 327,
     "tasks_done": 90,
-    "tasks_total": 453,
-    "tasks_pending": 363,
+    "tasks_total": 454,
+    "tasks_pending": 364,
     "verticals_complete": 29
   },
   "verticals": [
+    {
+      "id": "T-1500",
+      "archetype": [
+        "orchestration"
+      ],
+      "task_id": "T-1500",
+      "tasks": [
+        {
+          "step": "repair",
+          "status": "pending"
+        }
+      ],
+      "blocked_reason": null,
+      "depends_on": [],
+      "step_depends_on": {},
+      "write_set": [
+        "orchestrator/process/parallel-isolation.mjs",
+        "orchestrator/process/parallel-isolation.test.mjs"
+      ],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t1500-parallel-lookup.md",
+        "orchestrator/process/rule-bundle/rules/parallel-collab-rules.md"
+      ],
+      "exclusive_resources": [],
+      "step_write_set": {},
+      "step_read_set": {},
+      "step_exclusive_resources": {},
+      "commits": {}
+    },
     {
       "id": "T-1496",
       "archetype": [
