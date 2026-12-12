@@ -44,6 +44,16 @@ export function nextMonthOf(month: string): string {
   return shiftMonth(month, 1);
 }
 
+/** 排期按 plannedDate 查询，首日和尾日都包含在内。 */
+export function calendarMonthWindow(month: string) {
+  const last = new Date(`${month}-01T23:59:59.999Z`);
+  last.setUTCMonth(last.getUTCMonth() + 1, 0);
+  return {
+    from: `${month}-01T00:00:00.000Z`,
+    to: last.toISOString(),
+  };
+}
+
 /** "YYYY-MM" → 上一个月。 */
 export function prevMonthOf(month: string): string {
   return shiftMonth(month, -1);

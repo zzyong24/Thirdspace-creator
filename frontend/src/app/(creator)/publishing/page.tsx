@@ -1,39 +1,17 @@
 import { PreviewSamples } from "@/features/preview/preview-samples";
 import { hasPreviewSamples } from "@/features/preview/preview-mode.server";
-/**
- * Publishing Center route entrypoint.
- *
- * The (creator) layout supplies the shared AppShell (Sidebar + TopHeader) and the
- * global Header is configured for `/publishing` with title "发布中心", description
- * "已发布内容、表现与排期" and the approved `assistant` contextual-card variant in
- * `shell-router.tsx` (D-003, page-specs §13). The page is a Server Component.
- *
- * READ side made real ("发布中心读侧做真"): the publication table is assembled from
- * the user's REAL publications by walking `projects.list` → `projects.outputs.list`
- * → `outputs.publications.list` (see `publishing-center-data.ts`). A 一稿多平台
- * fan-out — one output published to N platforms — surfaces N rows here. The
- * analytics rail (PublishingMetrics / PlatformComparisonChart / TrendChart /
- * TopContentList) aggregates the same REAL snapshots.
- *
- * The assembly is bound to the request session's `ctx` so reads stay user-scoped.
- * [T-231⑤] 诚实降级:读失败 → 错误态 VM(页面渲 ErrorState,不再回退 fixture 假数据);
- * 零条真实发布 → 诚实空态(publications:[],页面渲 EmptyState)。
- */
 import { PublishingCenterPage } from "@/features/publishing-center/publishing-center-page";
 import { ContentCalendarView } from "@/features/content-calendar/content-calendar-view";
 import { ErrorState } from "@/components/state/page-state";
 import { resolveSession } from "@/lib/session.server";
 import { ZeroAccountGuidance } from "@/components/shell/zero-account-guidance";
-import { getPublishingScheduleProjection } from "@/server/persistence-client";
-import {createServerClient} from "@/lib/contract-client.server";
-import {GroupWorkspaceFilters} from "@/features/group-workspace/group-workspace-filters";
-import {workspaceQueryFromSearch} from "@/features/group-workspace/workspace-query";
-import {scopeGroupPublishingProjection} from "@/features/publishing-center/publishing-group-scope";
+import { queryPublishingSchedule } from "@/server/publishing-schedule-query";
+import { GroupWorkspaceFilters } from "@/features/group-workspace/group-workspace-filters";
 
 export default async function PublishingCenterRoutePage({
   searchParams,
 }: {
-  searchParams: Promise<Record<string,string|string[]|undefined>>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const session = await resolveSession();
   // T-595：旧 hidden URL 参数只做兼容吞掉，不参与下游筛选。
@@ -51,14 +29,16 @@ export default async function PublishingCenterRoutePage({
     return <ZeroAccountGuidance />;
   }
 
-  const [baseProjection, groupData] = await Promise.all([
-    getPublishingScheduleProjection(session.ctx, typeof params.month === "string" ? params.month : undefined),
-    session.ctx.groupId ? createServerClient(session.ctx).getGroupOverview({params:{groupId:session.ctx.groupId},query:workspaceQueryFromSearch(params),body:undefined}) : Promise.resolve(null),
-  ]);
-  const projection = groupData ? scopeGroupPublishingProjection(baseProjection,groupData) : baseProjection;
+  const { projection, workspace } = await queryPublishingSchedule(session.ctx, params);
   const calendar =
     projection.calendar.state === "ready" ? (
-      <ContentCalendarView key={session.ctx.groupId ?? session.ctx.accountId} viewModel={projection.calendar.viewModel} navigationQuery={new URLSearchParams(Object.entries(params).flatMap(([key,value])=>typeof value==="string"?[[key,value]]:[])).toString()} />
+      <ContentCalendarView
+        key={session.ctx.groupId ?? session.ctx.accountId}
+        viewModel={projection.calendar.viewModel}
+        navigationQuery={new URLSearchParams(
+          Object.entries(params).flatMap(([key, value]) => (typeof value === "string" ? [[key, value]] : [])),
+        ).toString()}
+      />
     ) : (
       <ErrorState
         error={{
@@ -67,14 +47,41 @@ export default async function PublishingCenterRoutePage({
         }}
       />
     );
-  if(hasPreviewSamples(session.ctx.groupId)&&projection.performance.publications.length===0)return <main data-page="preview-publishing" className="flex min-w-0 flex-col gap-5"><header><h1 className="text-2xl font-semibold">发布中心</h1></header><PreviewSamples kind="publishing"/><details data-slot="preview-real-data"><summary>打开实际内容日历、筛选与发布记录</summary><PublishingCenterPage showPageHeading={false} viewModel={projection.performance} calendar={calendar} filters={groupData?<GroupWorkspaceFilters workspace={groupData.workspace}/>:undefined} groupMode={Boolean(groupData)}/></details></main>;
-  return (
+  const preview =
+    hasPreviewSamples(session.ctx.groupId) &&
+    !projection.performance.error &&
+    projection.performance.publications.length === 0;
+  const content = (
     <PublishingCenterPage
+      showPageHeading={!preview}
       viewModel={projection.performance}
       calendar={calendar}
-      filters={groupData ? <GroupWorkspaceFilters workspace={groupData.workspace}/> : undefined}
-      groupMode={Boolean(groupData)}
-      navigationQuery={groupData?new URLSearchParams({startDate:groupData.workspace.startDate,endDate:groupData.workspace.endDate,...(groupData.workspace.platform?{platform:groupData.workspace.platform}:{}),...(groupData.workspace.accountId?{accountId:groupData.workspace.accountId}:{})}).toString():undefined}
+      filters={workspace ? <GroupWorkspaceFilters workspace={workspace} /> : undefined}
+      groupMode={Boolean(session.ctx.groupId)}
+      navigationQuery={
+        workspace
+          ? new URLSearchParams({
+              startDate: workspace.startDate,
+              endDate: workspace.endDate,
+              ...(workspace.platform ? { platform: workspace.platform } : {}),
+              ...(workspace.accountId ? { accountId: workspace.accountId } : {}),
+            }).toString()
+          : undefined
+      }
     />
+  );
+  return preview ? (
+    <main data-page="preview-publishing" className="flex min-w-0 flex-col gap-5">
+      <header>
+        <h1 className="text-2xl font-semibold">发布中心</h1>
+      </header>
+      <PreviewSamples kind="publishing" />
+      <details data-slot="preview-real-data">
+        <summary>打开实际内容日历、筛选与发布记录</summary>
+        {content}
+      </details>
+    </main>
+  ) : (
+    content
   );
 }

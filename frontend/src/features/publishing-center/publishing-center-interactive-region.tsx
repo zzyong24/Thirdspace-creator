@@ -15,6 +15,7 @@ import { MetricCard } from "@/components/project/metric-card";
 import { SectionCard } from "@/components/project/section-card";
 import { PlatformIcon } from "@/components/publishing/platform-icon";
 import { CoverThumb } from "@/components/resources/cover-thumb";
+import { units } from "./publishing-metrics";
 import type { MetricCard as MetricCardVm } from "@/types/view-models";
 import type {
   PlatformShare,
@@ -39,7 +40,10 @@ export function PublishingCenterSummaryRail({
   viewModel,
   nativeMode = false,
 }: {
-  readonly viewModel: Pick<PublishingCenterViewModel, "metrics" | "platformComparison" | "trend">;
+  readonly viewModel: Pick<
+    PublishingCenterViewModel,
+    "metrics" | "platformComparison" | "trend" | "coverage" | "showVideoCharts"
+  >;
   readonly nativeMode?: boolean;
 }) {
   return (
@@ -49,8 +53,37 @@ export function PublishingCenterSummaryRail({
       className="flex min-w-0 flex-col gap-card-gap"
     >
       <PublishingMetrics metrics={viewModel.metrics} />
-      {nativeMode ? <SectionCard title="视频播放 · 平台比较" description="同一期间作品的累计播放（次）"><HorizontalBarsChart slot="publishing-platform-comparison" shape="platform-views" data={viewModel.platformComparison.map(row=>({label:row.platformLabel,value:row.share}))} emptyMessage="当前筛选内暂无视频播放指标" unit="次" summary="按相同播放口径比较各平台，文章阅读另列统计。"/><p className="mt-3 text-xs text-muted-foreground">各账号采集时间见下方发布记录</p></SectionCard> : <PlatformComparisonChart shares={viewModel.platformComparison} />}
-      <TrendChart trend={viewModel.trend} nativeMode={nativeMode} />
+      {viewModel.coverage ? (
+        <p className="text-xs text-muted-foreground">{viewModel.coverage}</p>
+      ) : null}
+      {viewModel.showVideoCharts !== false && (
+        <>
+          {nativeMode ? (
+            <SectionCard
+              title="视频播放 · 平台比较"
+              description="同一期间作品的累计播放（次）"
+            >
+              <HorizontalBarsChart
+                slot="publishing-platform-comparison"
+                shape="platform-views"
+                data={viewModel.platformComparison.map((row) => ({
+                  label: row.platformLabel,
+                  value: row.share,
+                }))}
+                emptyMessage="当前筛选内暂无视频播放指标"
+                unit="次"
+                summary="按相同播放口径比较各平台，阅读和浏览另列统计。"
+              />
+              <p className="mt-3 text-xs text-muted-foreground">
+                各账号采集时间见下方发布记录
+              </p>
+            </SectionCard>
+          ) : (
+            <PlatformComparisonChart shares={viewModel.platformComparison} />
+          )}
+          <TrendChart trend={viewModel.trend} nativeMode={nativeMode} />
+        </>
+      )}
     </aside>
   );
 }
@@ -119,7 +152,10 @@ function PlatformComparisonChart({
 
   return (
     <SectionCard title="平台对比" description="按平台播放量占比">
-      <div data-slot="platform-comparison-chart" className="flex flex-col gap-2">
+      <div
+        data-slot="platform-comparison-chart"
+        className="flex flex-col gap-2"
+      >
         <ul
           data-slot="platform-comparison-list"
           className="flex flex-col gap-2"
@@ -178,13 +214,30 @@ function TrendChart({
   trend,
   nativeMode = false,
 }: {
-  trend: ReadonlyArray<{ readonly label: string; readonly value: number|null }>;
+  trend: ReadonlyArray<{
+    readonly label: string;
+    readonly value: number | null;
+  }>;
   nativeMode?: boolean;
 }) {
-  if (nativeMode) return <ChartFrame title="视频每日新增播放" description="相邻采集日实测差分（次）；缺失日期留空" summary={`视频每日新增播放：${trend.map(point=>`${point.label} ${point.value===null?"未知":point.value.toLocaleString()+"次"}`).join("；") || "尚无可比较的逐日采集"}`} trend={trend} slot="trend-chart" shape="line" testId="publishing-trend-chart" />;
+  if (nativeMode)
+    return (
+      <ChartFrame
+        title="视频每日新增播放"
+        description="相邻采集日实测差分（次）；缺失日期留空"
+        summary={`视频每日新增播放：${trend.map((point) => `${point.label} ${point.value === null ? "未知" : point.value.toLocaleString() + "次"}`).join("；") || "尚无可比较的逐日采集"}`}
+        trend={trend}
+        slot="trend-chart"
+        shape="line"
+        testId="publishing-trend-chart"
+      />
+    );
   if (trend.length === 0) {
     return (
-      <SectionCard title={nativeMode ? "视频每日新增播放" : "发布趋势"} description={nativeMode ? "相邻采集日实测差分（次）" : "按日播放量"}>
+      <SectionCard
+        title={nativeMode ? "视频每日新增播放" : "发布趋势"}
+        description={nativeMode ? "相邻采集日实测差分（次）" : "按日播放量"}
+      >
         <p
           data-slot="trend-chart-empty"
           className="py-6 text-center text-xs text-muted-foreground"
@@ -205,7 +258,7 @@ function TrendChart({
         >
           <div className="flex flex-col gap-1">
             <span className="text-2xl font-semibold tabular-nums text-foreground">
-              {only.value?.toLocaleString()??"—"}
+              {only.value?.toLocaleString() ?? "—"}
             </span>
             <span className="text-xs text-muted-foreground">{only.label}</span>
           </div>
@@ -220,17 +273,21 @@ function TrendChart({
   const first = trend[0];
   const last = trend[trend.length - 1];
   const direction =
-    first?.value===null||last?.value===null?"暂无可比较端点":(last?.value ?? 0) > (first?.value ?? 0)
-      ? "上升"
-      : (last?.value ?? 0) < (first?.value ?? 0)
-        ? "下降"
-        : "持平";
+    first?.value === null || last?.value === null
+      ? "暂无可比较端点"
+      : (last?.value ?? 0) > (first?.value ?? 0)
+        ? "上升"
+        : (last?.value ?? 0) < (first?.value ?? 0)
+          ? "下降"
+          : "持平";
   const summary = `发布趋势：${first?.label ?? ""} ${first?.value?.toLocaleString() ?? ""}，${last?.label ?? ""} ${last?.value?.toLocaleString() ?? ""}，整体${direction}。`;
 
   return (
     <ChartFrame
       title={nativeMode ? "视频每日新增播放" : "发布趋势"}
-      description={nativeMode ? "相邻采集日实测差分（次）；缺失日期留空" : "按日播放量"}
+      description={
+        nativeMode ? "相邻采集日实测差分（次）；缺失日期留空" : "按日播放量"
+      }
       summary={summary}
       trend={trend}
       slot="trend-chart"
@@ -240,14 +297,10 @@ function TrendChart({
   );
 }
 
-function TopContentList({
-  items,
-}: {
-  items: ReadonlyArray<TopContentRow>;
-}) {
+function TopContentList({ items }: { items: ReadonlyArray<TopContentRow> }) {
   if (items.length === 0) {
     return (
-      <SectionCard title="热门内容" description="播放量最高">
+      <SectionCard title="热门内容" description="按播放、阅读和浏览分别排名">
         <p
           data-slot="top-content-empty"
           className="py-6 text-center text-xs text-muted-foreground"
@@ -259,43 +312,62 @@ function TopContentList({
   }
 
   return (
-    <SectionCard title="热门内容" description="播放量最高">
-      <ul
-        data-slot="top-content-list"
-        className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4"
-        aria-label="热门内容列表"
-      >
-        {items.map((item) => (
-          <li
-            key={item.id}
-            data-slot="top-content-row"
-            data-top-content-id={item.id}
-            className="flex min-w-0 items-center gap-3 rounded-md border border-border bg-surface-subtle px-3 py-2 text-sm"
-          >
-            <CoverThumb
-              assetId={item.coverAssetId ?? null}
-              alt={item.title}
-              className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface object-cover"
-              fallback={
-                <span
-                  aria-hidden="true"
-                  className="flex h-9 w-16 shrink-0 items-center justify-center rounded-md border border-border bg-brand-soft text-[10px] font-medium text-brand"
+    <SectionCard
+      title="热门内容"
+      description="各项按累计次数分别排名，最多各显示 5 条"
+    >
+      {(["views", "reads", "browses"] as const).map((kind) => {
+        const ranked = items.filter(
+          (item) => (item.metricKind ?? "views") === kind,
+        );
+        if (!ranked.length) return null;
+        const multiple = ranked.length < items.length;
+        return (
+          <div key={kind} className="flex flex-col gap-2">
+            {multiple ? (
+              <h3 className="text-sm font-medium">{units[kind]}榜</h3>
+            ) : null}
+            <ul
+              data-slot="top-content-list"
+              className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4"
+              aria-label={multiple ? `${units[kind]}榜` : "热门内容列表"}
+            >
+              {ranked.map((item) => (
+                <li
+                  key={item.id}
+                  data-slot="top-content-row"
+                  data-top-content-id={item.id}
+                  className="flex min-w-0 items-center gap-3 rounded-md border border-border bg-surface-subtle px-3 py-2 text-sm"
                 >
-                  16:9
-                </span>
-              }
-            />
-            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span className="truncate text-foreground">{item.title}</span>
-              <span className="truncate text-xs text-muted-foreground">
-                {[item.platformLabel, item.views, item.engagement]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </span>
-            </div>
-          </li>
-        ))}
-      </ul>
+                  <CoverThumb
+                    assetId={item.coverAssetId ?? null}
+                    alt={item.title}
+                    className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface object-cover"
+                    fallback={
+                      <span
+                        aria-hidden="true"
+                        className="flex h-9 w-16 shrink-0 items-center justify-center rounded-md border border-border bg-brand-soft text-[10px] font-medium text-brand"
+                      >
+                        16:9
+                      </span>
+                    }
+                  />
+                  <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="truncate text-foreground">
+                      {item.title}
+                    </span>
+                    <span className="truncate text-xs text-muted-foreground">
+                      {[item.platformLabel, item.views, item.engagement]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        );
+      })}
     </SectionCard>
   );
 }

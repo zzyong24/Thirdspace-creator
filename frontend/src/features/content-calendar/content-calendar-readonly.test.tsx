@@ -164,3 +164,17 @@ it('T1022 切月只替换月份，保留平台、实际账号和数据日期窗�
  const previous=new URL(routerPush.mock.calls.at(-1)![0],'http://localhost');expect(previous.searchParams.get('month')).toBe('2026-07');expect(previous.searchParams.get('platform')).toBe('douyin');expect(previous.searchParams.get('accountId')).toBe('a2');expect(previous.searchParams.get('startDate')).toBe('2026-09-28');expect(previous.searchParams.get('endDate')).toBe('2026-10-04');
  fireEvent.click(screen.getByTestId('calendar-next-month'));expect(new URL(routerPush.mock.calls.at(-1)![0],'http://localhost').searchParams.get('month')).toBe('2026-09');
 });
+
+it("分页不完整时只显示已确认的本月排期，抽屉与辅助文字不误报完整或零条", () => {
+  const plan = entry({ id: "plan", plannedDate: "2026-08-31", projectId: "project-1" });
+  const next = entry({ id: "next", plannedDate: "2026-09-01", projectId: "project-1" });
+  const { rerender } = render(<ContentCalendarView viewModel={vm({
+    entries: [plan, next], entriesIncomplete: true, publicationsUnavailable: true,
+  })} />);
+  expect(screen.getByTestId("calendar-month-summary")).toHaveTextContent("排期已加载 1 条，数据不完整");
+  expect(screen.getByTestId("calendar-day-2026-08-31")).toHaveAccessibleName(/排期已加载 1 条，数据不完整/);
+  expect(screen.getByTestId("calendar-day-2026-08-02")).not.toHaveAttribute("data-gap");
+  rerender(<ContentCalendarView viewModel={vm({ entries: [], entriesIncomplete: true })} />);
+  expect(screen.getByTestId("calendar-month-summary")).toHaveTextContent("排期暂时无法核实");
+  expect(screen.getByTestId("calendar-month-summary")).not.toHaveTextContent("排期 0 条");
+});

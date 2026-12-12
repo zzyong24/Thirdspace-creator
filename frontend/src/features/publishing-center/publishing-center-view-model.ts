@@ -1,4 +1,5 @@
 import { formatLocalDay } from "@/lib/date-time";
+import { publicationMetricKind, units } from "./publishing-metrics";
 /**
  * Adapter: contract `publishingCenterPage` DTO → the rich `PublishingCenterViewModel`
  * the PublishingCenterPage renders (Task 5 server-read switch, module Q decision (a)).
@@ -44,6 +45,8 @@ const PLATFORM_LABELS: Record<string, string> = {
   bilibili: "哔哩哔哩",
   douyin: "抖音",
   xiaohongshu: "小红书",
+  wechatOfficial: "公众号",
+  wechatOfficialAccount: "公众号",
   wechatVideo: "微信视频号",
   x: "X",
 };
@@ -92,6 +95,7 @@ export function publishingCenterPageToViewModel(
 ): PublishingCenterViewModel {
   const publications: ReadonlyArray<PublicationRow> = page.rows.map((r) => {
     const status = mapStatus(r.status);
+    const metricKind = publicationMetricKind(r.platform);
     const engagementTone: PublicationRow["engagementTone"] =
       r.views > 10000 ? "positive" : r.views > 1000 ? "neutral" : "warning";
     return {
@@ -109,8 +113,10 @@ export function publishingCenterPageToViewModel(
       // [T-073] lean 页面 DTO 不携带可见性 → 诚实缺省 false(真值链路在
       // publishing-center-data.ts 的 hiddenAt 映射)。
       hidden: false,
-      views: formatNumber(r.views),
-      engagementLabel: `${r.engagement.toLocaleString()} 互动 · ${formatNumber(r.views)} 播放`,
+      metricKind,
+      metricValue: r.views,
+      views: `${formatNumber(r.views)} ${units[metricKind]}`,
+      engagementLabel: `${r.engagement.toLocaleString()} 互动 · ${formatNumber(r.views)} ${units[metricKind]}`,
       engagementTone,
       thumbnailToken: `pub-${r.id}`,
     };
@@ -128,12 +134,14 @@ export function publishingCenterPageToViewModel(
   );
 
   const platformComparison: ReadonlyArray<PlatformShare> =
-    page.platformComparison.map((p) => ({
-      platform: p.platform,
-      platformLabel: platformLabel(p.platform),
-      share: p.value,
-      views: formatNumber(p.value),
-    }));
+    page.platformComparison
+      .filter((p) => publicationMetricKind(p.platform) === "views")
+      .map((p) => ({
+        platform: p.platform,
+        platformLabel: platformLabel(p.platform),
+        share: p.value,
+        views: formatNumber(p.value),
+      }));
 
   const topContent: ReadonlyArray<TopContentRow> = page.topContent.map((t) => ({
     id: t.id,

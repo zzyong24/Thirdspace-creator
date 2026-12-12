@@ -373,3 +373,20 @@ describe("GAP-PUBC-1 rail 接真 + 诚实空态", () => {
     expect(vm.metrics.find((m) => m.id === "pubc-total-plays")?.value).toBe("3,000");
   });
 });
+
+it("兼容单账号查询为小红书展示浏览，浏览量不参与视频总量和趋势", async () => {
+  const snapshot = { capturedAt: "2026-07-03T00:00:00.000Z", plays: 10, viewsKey: true };
+  const vm = await buildPublishingCenterViewModelReal(makeClient([{
+    id: "project", title: "作品",
+    pubs: [
+      { id: "browse", outputId: "note", platform: "xiaohongshu", status: "published", title: "图文", snapshot },
+      { id: "video", outputId: "clip", platform: "douyin", status: "published", title: "视频",
+        snapshot: { ...snapshot, plays: 0 } },
+    ],
+  }]));
+  expect(vm.publications.find(row => row.id === "browse")?.views).toBe("10 浏览");
+  expect(vm.metrics.find(row => row.id === "pubc-total-plays")?.value).toBe("0");
+  expect(vm.metrics.find(row => row.id === "pubc-total-browses")?.value).toBe("10");
+  expect(vm.topContent.map(row => row.views)).toEqual(["0 播放", "10 浏览"]);
+  expect(vm.trend.map(point => point.value)).toEqual([0]);
+});

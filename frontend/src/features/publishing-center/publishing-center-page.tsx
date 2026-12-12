@@ -46,13 +46,22 @@ export interface PublishingCenterPageProps {
 
 export interface PublishingCenterViewModel extends BasePageViewModel {
   readonly kind: "publishing-center";
+  readonly coverage?: string;
+  readonly warnings?: readonly string[];
+  readonly showVideoCharts?: boolean;
   readonly contentTypeTabs: ReadonlyArray<ContentTypeTab>;
   readonly publications: ReadonlyArray<PublicationRow>;
   readonly metrics: ReadonlyArray<MetricCardVm>;
   readonly platformComparison: ReadonlyArray<PlatformShare>;
-  readonly trend: ReadonlyArray<{ readonly label: string; readonly value: number|null }>;
+  readonly trend: ReadonlyArray<{
+    readonly label: string;
+    readonly value: number | null;
+  }>;
   readonly topContent: ReadonlyArray<TopContentRow>;
-  readonly pagination: { readonly currentPage: number; readonly totalPages: number };
+  readonly pagination: {
+    readonly currentPage: number;
+    readonly totalPages: number;
+  };
 }
 
 export interface ContentTypeTab {
@@ -71,7 +80,10 @@ export interface PublicationRow {
   readonly capturedAt?: string | null;
   readonly dateKind?: "published" | "scheduled" | "created";
   readonly metricValue?: number | null;
-  readonly metricKind?: "views" | "reads";
+  readonly metricKind?: "views" | "reads" | "browses";
+  readonly interactions?: number | null;
+  readonly snapshotUnavailable?: boolean;
+  readonly removedAt?: string | null;
   readonly likes?: number | null;
   readonly comments?: number | null;
   readonly shares?: number | null;
@@ -106,6 +118,7 @@ export interface PlatformShare {
 }
 
 export interface TopContentRow {
+  readonly metricKind?: PublicationRow["metricKind"];
   readonly id: string;
   readonly title: string;
   readonly platform: string;
@@ -147,19 +160,24 @@ export function PublishingCenterPage({
   const performanceState =
     vm.loading || vm.scenario === "loading"
       ? "loading"
-      : vm.error || vm.scenario === "error"
+      : (vm.error || vm.scenario === "error") && !vm.warnings?.length
         ? "error"
         : "ready";
 
   return (
     <main
       data-app="creatoros"
-      data-page="publishing-center" data-studio-layout="calendar"
+      data-page="publishing-center"
+      data-studio-layout="calendar"
       data-publishing-center-id="publishing-center-root"
       data-page-state={performanceState}
       className="min-w-0"
     >
-      {showPageHeading && <header className="mb-4"><h1 className="text-2xl font-semibold">发布中心</h1></header>}
+      {showPageHeading && (
+        <header className="mb-4">
+          <h1 className="text-2xl font-semibold">发布中心</h1>
+        </header>
+      )}
       <div
         data-slot="publishing-center-layout"
         data-layout="calendar-70-performance-30"
@@ -175,7 +193,11 @@ export function PublishingCenterPage({
             aria-label="内容日历"
             className="min-w-0 rounded-card border border-border bg-surface p-4 shadow-sm"
           >
-            {groupMode && <p className="mb-4 text-sm text-muted-foreground">账号组创作排期 · 平台筛选仅影响发布记录</p>}
+            {groupMode && (
+              <p className="mb-4 text-sm text-muted-foreground">
+                账号组创作排期 · 平台筛选仅影响发布记录
+              </p>
+            )}
             {calendar ?? <ErrorState error={CALENDAR_NOT_COMPOSED} />}
           </section>
 
@@ -187,14 +209,42 @@ export function PublishingCenterPage({
             {performanceState === "loading" ? (
               <LoadingState label="正在加载发布表现…" rows={4} />
             ) : performanceState === "error" ? (
-              <ErrorState error={vm.error} />
+              <ErrorState
+                error={
+                  vm.error ? { code: "", message: vm.error.message } : null
+                }
+              />
             ) : (
-              <PublishingCenterSummaryRail viewModel={{ metrics: vm.metrics, platformComparison: vm.platformComparison, trend: vm.trend }} nativeMode={groupMode} />
+              <>
+                {vm.warnings?.length ? (
+                  <p
+                    role="status"
+                    className="mb-3 text-sm text-muted-foreground"
+                  >
+                    {vm.warnings.join(" ")} 请刷新后重试。
+                  </p>
+                ) : null}
+                <PublishingCenterSummaryRail
+                  viewModel={{
+                    metrics: vm.metrics,
+                    platformComparison: vm.platformComparison,
+                    trend: vm.trend,
+                    coverage: vm.coverage,
+                    showVideoCharts: vm.showVideoCharts,
+                  }}
+                  nativeMode={groupMode}
+                />
+              </>
             )}
           </section>
         </div>
 
-        {groupMode && performanceState === "ready" && <PublishingContentList rows={vm.publications} navigationQuery={navigationQuery}/>}
+        {groupMode && performanceState === "ready" && (
+          <PublishingContentList
+            rows={vm.publications}
+            navigationQuery={navigationQuery}
+          />
+        )}
 
         <section
           data-slot="publishing-center-details"
@@ -203,10 +253,10 @@ export function PublishingCenterPage({
         >
           {performanceState === "loading" ? (
             <LoadingState label="正在加载热门内容…" rows={2} />
-          ) : performanceState === "error" ? (
-            null
-          ) : (
-            <PublishingCenterTopContent viewModel={{ topContent: vm.topContent }} />
+          ) : performanceState === "error" ? null : (
+            <PublishingCenterTopContent
+              viewModel={{ topContent: vm.topContent }}
+            />
           )}
         </section>
       </div>

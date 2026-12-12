@@ -37,7 +37,7 @@ import type {
 } from "./content-calendar-page";
 import type { ContentCalendarEntryResource } from "@creatoros/backend/modules/content-calendar";
 
-import {GroupCalendarPlanningControl} from "./group-calendar-planning-control";
+import { GroupCalendarPlanningControl } from "./group-calendar-planning-control";
 
 const WEEKDAY_LABELS = ["一", "二", "三", "四", "五", "六", "日"];
 
@@ -60,6 +60,15 @@ const ENTRY_STATUS_LABELS: Record<string, string> = {
   missed: "逾期",
 };
 
+function publicationCount(count: number, unavailable?: boolean) {
+  return unavailable ? "发布记录暂时无法核实" : `发布 ${count} 条`;
+}
+
+function scheduleCount(count: number, incomplete?: boolean) {
+  if (!incomplete) return `排期 ${count} 条`;
+  return count ? `排期已加载 ${count} 条，数据不完整` : "排期暂时无法核实";
+}
+
 // ---------------------------------------------------------------------------
 // 视图
 // ---------------------------------------------------------------------------
@@ -71,8 +80,19 @@ export function ContentCalendarView({
   readonly viewModel: ContentCalendarViewModel;
   readonly navigationQuery?: string;
 }) {
-  const { accountId, groupId, month, referenceDateKey, publications, entries, projects } =
-    viewModel;
+  const {
+    accountId,
+    groupId,
+    month,
+    referenceDateKey,
+    entries,
+    projects,
+    publicationsUnavailable,
+    entriesIncomplete,
+  } = viewModel;
+  const publications = viewModel.publications.filter((pub) =>
+    pub.dateKey.startsWith(month + "-"),
+  );
   const router = useRouter();
   const [isMonthPending, startMonthTransition] = React.useTransition();
   const [selectedDay, setSelectedDay] = React.useState<string | null>(null);
@@ -136,7 +156,8 @@ export function ContentCalendarView({
   // calendar `published` 不是发布事实，不能在过去月份冒充真实 publication。
   // 项目排期与无法补链的旧计划都只读；日期只认 contract 的 plannedDate。
   const visibleEntries = entries.filter(
-    (entry) => entry.status !== "published",
+    (entry) =>
+      entry.status !== "published" && entry.plannedDate.startsWith(month + "-"),
   );
   const entriesByDay = new Map<string, ContentCalendarEntryResource[]>();
   for (const entry of visibleEntries) {
@@ -173,8 +194,28 @@ export function ContentCalendarView({
       aria-busy={isMonthPending}
       className="flex flex-col gap-section-gap"
     >
-      {groupId ? <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-muted-foreground">共享创作计划 · 未选平台目标也可安排日期</p><GroupCalendarPlanningControl key={groupId} groupId={groupId} projects={projects} today={referenceDateKey}/></div> : null}
-      {groupId ? <p className="text-xs text-muted-foreground">{viewModel.cadenceUnavailable ? "组创作节奏暂时不可用" : viewModel.cadence ? `组创作节奏：${({daily:"每天",weekly:"每周",biweekly:"每两周",monthly:"每月",custom:"自定义"} as Record<string,string>)[viewModel.cadence.frequency] ?? viewModel.cadence.frequency}` : "尚未设置组创作节奏，可先安排具体日期"}</p> : null}
+      {groupId ? (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-muted-foreground">
+            共享创作计划 · 未选平台目标也可安排日期
+          </p>
+          <GroupCalendarPlanningControl
+            key={groupId}
+            groupId={groupId}
+            projects={projects}
+            today={referenceDateKey}
+          />
+        </div>
+      ) : null}
+      {groupId ? (
+        <p className="text-xs text-muted-foreground">
+          {viewModel.cadenceUnavailable
+            ? "组创作节奏暂时不可用"
+            : viewModel.cadence
+              ? `组创作节奏：${({ daily: "每天", weekly: "每周", biweekly: "每两周", monthly: "每月", custom: "自定义" } as Record<string, string>)[viewModel.cadence.frequency] ?? viewModel.cadence.frequency}`
+              : "尚未设置组创作节奏，可先安排具体日期"}
+        </p>
+      ) : null}
       {/* 月份头：客户端路由保留当前月历直到新月份读回，避免 Tauri WebView 整页白屏。 */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
@@ -218,7 +259,8 @@ export function ContentCalendarView({
           data-testid="calendar-month-summary"
           className="text-sm text-muted-foreground"
         >
-          {viewModel.publicationsUnavailable ? "发布记录暂时不可用" : `本月发布 ${publications.length} 条`} · 排期 {visibleEntries.length} 条
+          本月{publicationCount(publications.length, publicationsUnavailable)} ·{" "}
+          {scheduleCount(visibleEntries.length, entriesIncomplete)}
         </p>
       </div>
 
@@ -247,6 +289,8 @@ export function ContentCalendarView({
                   referenceDateKey={referenceDateKey}
                   pubs={pubsByDay.get(cell.dateKey) ?? []}
                   entries={entriesByDay.get(cell.dateKey) ?? []}
+                  publicationsUnavailable={publicationsUnavailable}
+                  entriesIncomplete={entriesIncomplete}
                   projectTitleById={projectTitleById}
                   onOpen={() => setSelectedDay(cell.dateKey)}
                 />
@@ -257,16 +301,22 @@ export function ContentCalendarView({
       </div>
 
       {/* 图例:空窗淡色可辨 */}
-      <div className="flex items-center gap-4 text-xs text-muted-foreground">
-        <span className="flex items-center gap-1.5">
-          <span className="inline-block h-3 w-3 rounded-sm bg-muted" />
-          过去无发布(空窗)
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="inline-block h-3 w-3 rounded-sm border border-border bg-background" />
-          有发布 / 未来
-        </span>
-      </div>
+      {publicationsUnavailable || entriesIncomplete ? (
+        <p role="status" className="text-xs text-muted-foreground">
+          月历仅显示已核实的记录，请刷新后重试。
+        </p>
+      ) : (
+        <div className="flex items-center gap-4 text-xs text-muted-foreground">
+          <span className="flex items-center gap-1.5">
+            <span className="inline-block h-3 w-3 rounded-sm bg-muted" />
+            过去无发布(空窗)
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="inline-block h-3 w-3 rounded-sm border border-border bg-background" />
+            有发布 / 未来
+          </span>
+        </div>
+      )}
 
       {/* 日详情抽屉(只读,T-083a):当天发布列表 + 跳稿面。
           [FE-M01] Sheet 底座 = Radix Dialog:focus trap + Escape 关闭 + 关闭回焦触发格。 */}
@@ -284,17 +334,20 @@ export function ContentCalendarView({
         >
           <SheetHeader className="p-0">
             <SheetTitle>
-              {selectedDay ? dayTitle(selectedDay) : ""} · 发布{" "}
-              {selectedPubs.length} 条
+              {selectedDay ? dayTitle(selectedDay) : ""} ·{" "}
+              {publicationCount(selectedPubs.length, publicationsUnavailable)}
             </SheetTitle>
             <SheetDescription>
-              发布 {selectedPubs.length} 条 · 排期 {selectedEntries.length} 条
+              {publicationCount(selectedPubs.length, publicationsUnavailable)} ·{" "}
+              {scheduleCount(selectedEntries.length, entriesIncomplete)}
             </SheetDescription>
           </SheetHeader>
 
           {selectedPubs.length === 0 && selectedEntries.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              {viewModel.publicationsUnavailable ? "发布记录暂时不可用，这一天暂无排期。" : "这一天没有发布记录，也没有排期。"}
+              {publicationsUnavailable || entriesIncomplete
+                ? "这一天的记录暂时无法核实。"
+                : "这一天没有发布记录，也没有排期。"}
             </p>
           ) : null}
 
@@ -320,7 +373,9 @@ export function ContentCalendarView({
                   </p>
                 </div>
                 <a
-                  href={pub.projectId ? `/projects/${pub.projectId}` : "/projects"}
+                  href={
+                    pub.projectId ? `/projects/${pub.projectId}` : "/projects"
+                  }
                   data-testid="calendar-drawer-pub-link"
                   className="shrink-0 text-xs text-primary underline-offset-2 hover:underline"
                 >
@@ -363,6 +418,8 @@ function CalendarDayCell({
   referenceDateKey,
   pubs,
   entries,
+  publicationsUnavailable,
+  entriesIncomplete,
   projectTitleById,
   onOpen,
 }: {
@@ -370,6 +427,8 @@ function CalendarDayCell({
   readonly referenceDateKey: string;
   readonly pubs: CalendarPublicationItem[];
   readonly entries: ContentCalendarEntryResource[];
+  readonly publicationsUnavailable?: boolean;
+  readonly entriesIncomplete?: boolean;
   readonly projectTitleById: ReadonlyMap<string, string>;
   readonly onOpen: () => void;
 }) {
@@ -377,7 +436,12 @@ function CalendarDayCell({
   const isPast = cell.dateKey < referenceDateKey;
   const isToday = cell.dateKey === referenceDateKey;
   // 断更空窗:过去的本月格且当天 0 条 → 淡色。
-  const isGap = cell.inMonth && isPast && total === 0;
+  const isGap =
+    cell.inMonth &&
+    isPast &&
+    total === 0 &&
+    !publicationsUnavailable &&
+    !entriesIncomplete;
   // 日历已收口为只读：只有存在发布或排期的本月格可打开。
   const openable = cell.inMonth && total > 0;
   const visiblePubs = pubs.slice(0, MAX_CHIPS_PER_CELL);
@@ -486,7 +550,7 @@ function CalendarDayCell({
         type="button"
         {...dataProps}
         onClick={onOpen}
-        aria-label={`${cell.dateKey}${isToday ? " 今天" : ""}，发布 ${pubs.length} 条，排期 ${entries.length} 条，查看当天详情`}
+        aria-label={`${cell.dateKey}${isToday ? " 今天" : ""}，${publicationCount(pubs.length, publicationsUnavailable)}，${scheduleCount(entries.length, entriesIncomplete)}，查看当天详情`}
         className={className}
       >
         {inner}
@@ -526,11 +590,23 @@ function CalendarEntryReadonlyRow({
         <p className="truncate text-xs text-muted-foreground">
           {ENTRY_STATUS_LABELS[entry.status] ?? entry.status} ·{" "}
           {dayTitle(entry.plannedDate)}
-          {entry.targetStatus === "needs_reselection" ? " · 平台账号已转出，需重新选择目标" : entry.targetStatus === "unassigned" ? " · 未选平台目标" : ""}
+          {entry.targetStatus === "needs_reselection"
+            ? " · 平台账号已转出，需重新选择目标"
+            : entry.targetStatus === "unassigned"
+              ? " · 未选平台目标"
+              : ""}
           {legacy && entry.note ? ` · ${entry.note}` : ""}
         </p>
       </div>
-      {groupId && entry.targetStatus === "needs_reselection" ? <GroupCalendarPlanningControl key={`${groupId}:${entry.id}`} groupId={groupId} projects={[]} today={today??entry.plannedDate} entryId={entry.id}/> : null}
+      {groupId && entry.targetStatus === "needs_reselection" ? (
+        <GroupCalendarPlanningControl
+          key={`${groupId}:${entry.id}`}
+          groupId={groupId}
+          projects={[]}
+          today={today ?? entry.plannedDate}
+          entryId={entry.id}
+        />
+      ) : null}
       {entry.projectId ? (
         <a
           href={`/projects/${entry.projectId}`}

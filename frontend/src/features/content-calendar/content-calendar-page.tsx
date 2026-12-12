@@ -18,10 +18,11 @@
 
 import { formatLocalDay } from "@/lib/date-time";
 import { ContentCalendarView } from "./content-calendar-view";
+import { readCalendarEntries } from "./calendar-entries";
 import {
+  calendarMonthWindow,
   localDateKey,
   localMonthKey,
-  nextMonthOf,
   normalizeMonth,
 } from "./calendar-month";
 import { client as defaultClient } from "@/lib/contract-client.server";
@@ -64,7 +65,7 @@ export interface CalendarPublicationItem {
   /** 归属项目(跳稿面);行未携带项目时为 null → 链接回退项目列表。 */
   readonly projectId: string | null;
   readonly platformLabel: string;
-  /** 表现字符串("N 播放" / "暂无数据"),T-082 views 口径照实透传,不造假。 */
+  /** 按原平台口径显示播放、阅读或浏览。 */
   readonly views: string;
   /** 真封面 assetId(T-078 渲染链);null → 渐变占位。 */
   readonly coverAssetId: string | null;
@@ -90,6 +91,7 @@ export interface ContentCalendarViewModel {
   readonly publicationsUnavailable?: boolean;
   /** 本月排期 entries(content_calendar_entries;现 0 行 → 诚实空)。 */
   readonly entries: ContentCalendarEntryResource[];
+  readonly entriesIncomplete?: boolean;
   /** 项目标题投影；读失败时项目排期显示通用标签，不猜标题。 */
   readonly projects: CalendarProjectOption[];
   readonly cadence: PublishingCadenceResource | null;
@@ -145,11 +147,7 @@ async function loadViewModel(
   // [FE-H04] 参考日/缺省月都从真实 now 派生(本地日历日/月),不再写死 2026-07-03。
   const referenceDateKey = localDateKey(now);
   const month = normalizeMonth(monthParam) ?? localMonthKey(now);
-  // 月窗 [本月 1 号, 下月 1 号) — entries/attainment 都按这个窗读。
-  const window = {
-    from: `${month}-01T00:00:00.000Z`,
-    to: `${nextMonthOf(month)}-01T00:00:00.000Z`,
-  };
+  const window = calendarMonthWindow(month);
 
   const accounts = (await client.listAccounts({
     params: undefined,
@@ -182,14 +180,15 @@ async function loadViewModel(
 
   // 过去格真相:publications(复用发布中心已有装配——revision 真标题/真封面 +
   // T-082 views 口径的表现字符串),再按月过滤到本月已发布行。
-  // 读失败 → 装配器返回 error VM(publications:[]),日历诚实渲空,不抛不造假。
+  // 发布读取失败时单独标记，避免把未知数量当作零条。
   const publishingVm = await buildPublishingCenterViewModelReal(
     client as unknown as PublishingCenterDataClient,
   );
   const publications: CalendarPublicationItem[] = publishingVm.publications
     .filter(
       (row) =>
-        row.status === "published" && formatLocalDay(row.publishedAt).slice(0, 7) === month,
+        row.status === "published" &&
+        formatLocalDay(row.publishedAt).slice(0, 7) === month,
     )
     .map((row) => ({
       id: row.id,
@@ -201,11 +200,16 @@ async function loadViewModel(
       coverAssetId: row.coverAssetId ?? null,
     }));
 
-  const entries = (await client.listCalendar({
-    params: { accountId: active.id },
-    query: { from: window.from, to: window.to, page: 1, pageSize: 100 },
-    body: undefined,
-  })) as unknown as ContentCalendarEntryResource[];
+  const { entries, entriesIncomplete } = await readCalendarEntries(
+    100,
+    async ({ limit, offset }) => ({
+      rows: (await client.listCalendar({
+        params: { accountId: active.id },
+        query: { ...window, page: 1 + offset / limit, pageSize: limit },
+        body: undefined,
+      })) as unknown as ContentCalendarEntryResource[],
+    }),
+  );
 
   // 只读排期的项目标题投影。读失败 → 诚实空，日历显示“项目排期”通用标签；
   // 不用 note/标题相似度猜项目，也不在日历提供自由排期写入口。
@@ -239,7 +243,9 @@ async function loadViewModel(
     month,
     referenceDateKey,
     publications,
+    publicationsUnavailable: Boolean(publishingVm.error),
     entries,
+    entriesIncomplete,
     projects,
     cadence,
     attainment,
