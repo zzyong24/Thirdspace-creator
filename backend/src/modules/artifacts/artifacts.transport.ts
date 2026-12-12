@@ -173,7 +173,11 @@ export function createArtifactsTransport(
           const pageSize = q.pageSize ?? 20;
           const rows = await service.listVersions(ctx, p.artifactId ?? "");
           return {
-            data: rows.map(toVersionResource),
+            // 仓储按版本号升序返回。先取当前窗口再倒序，常用的最新稿在第一页。
+            data: rows.slice(
+              Math.max(0, rows.length - page * pageSize),
+              Math.max(0, rows.length - (page - 1) * pageSize),
+            ).reverse().map(toVersionResource),
             meta: { requestId, page, pageSize, total: rows.length },
           };
         }

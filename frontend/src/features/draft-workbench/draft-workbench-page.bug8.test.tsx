@@ -135,7 +135,7 @@ describe("DraftWorkbenchPage — Bug-8 T-021 口播脚本副行文案", () => {
     expect(hint).not.toContain("本作品从抖音导入");
   });
 
-  it("[Bug-8 T-021 二次] imported + versionCount=0 → 用户视角,透明「系统会处理」+「不想等就现在 AI 起草」,不暴露内部", () => {
+  it("[Bug-8 T-021 二次] 抖音导入且有作品标识 + versionCount=0 → 用户视角,透明「系统会处理」+「不想等就现在 AI 起草」,不暴露内部", () => {
     render(
       <DraftWorkbenchPage
         vm={baseVm({
@@ -146,7 +146,7 @@ describe("DraftWorkbenchPage — Bug-8 T-021 口播脚本副行文案", () => {
             briefDetail: null,
             currentStage: "review",
             imported: true,
-            douyinExternalId: null,
+            douyinExternalId: "douyin-1",
             transcriptState: "idle",
           },
         })}
@@ -513,4 +513,11 @@ it("一键生成文章和图文在脚本区之后、发布区之前，准备入�
   expect(script.contains(generate)).toBe(false);
   expect(script.compareDocumentPosition(generate) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(generate.compareDocumentPosition(publish) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+it("非抖音导入空稿不承诺从抖音转写，仍然有手动起草入口", () => {
+  render(<DraftWorkbenchPage vm={baseVm({project:{...baseVm().project, imported:true}})} />);
+  const hint = screen.getByText(/口播脚本/).parentElement?.textContent;
+  expect(hint).not.toContain("抖音");
+  expect(hint).toContain("编导起草");
 });

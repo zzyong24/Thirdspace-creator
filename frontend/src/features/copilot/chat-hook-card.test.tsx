@@ -118,7 +118,7 @@ describe("ChatHookCard", () => {
       expect(restoreArtifact).toHaveBeenCalledWith(
         expect.objectContaining({
           params: { artifactId: "art-1" },
-          body: { versionId: "v-2" },
+          body: { versionId: "v-2", expectedCurrentVersionId: "v-3" },
         }),
       );
     });

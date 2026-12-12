@@ -15,6 +15,8 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 
 import { client } from "@/lib/contract-client";
+import { useOlderVersions } from "./use-older-versions";
+import { toScriptVersionPreview } from "./script-version-reader";
 import { listForegroundActivities } from "@/lib/foreground-activity";
 import type { ScriptViewModel } from "@/types/view-models";
 
@@ -48,13 +50,14 @@ export function ScriptVersionMenu({
   versions: ScriptViewModel["versions"];
 }) {
   const router = useRouter();
+  const older = useOlderVersions(artifactId, currentVersionId, versions);
   const orderedVersions = React.useMemo(
     () =>
-      versions.slice().sort((a, b) => {
+      [...versions, ...older.rows.map(toScriptVersionPreview)].sort((a, b) => {
         const byVersion = (b.versionNumber ?? 0) - (a.versionNumber ?? 0);
         return byVersion || b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id);
       }),
-    [versions],
+    [versions, older.rows],
   );
   const current =
     orderedVersions.find((version) => version.id === currentVersionId) ??
@@ -76,7 +79,7 @@ export function ScriptVersionMenu({
   );
 
   const restore = React.useCallback(() => {
-    if (!selected || !canRestore) return;
+    if (!selected || !canRestore || !currentVersionId) return;
     setError(null);
     setRestoredLabel(null);
     // 稿面还有未保存/保存中的修改时，失焦自动保存会在恢复后再追加一版旧稿，把恢复盖掉。
@@ -90,15 +93,15 @@ export function ScriptVersionMenu({
         await client.restoreArtifact({
           params: { artifactId },
           query: undefined,
-          body: { versionId: selected.id },
+          body: { versionId: selected.id, expectedCurrentVersionId: currentVersionId },
         });
         setRestoredLabel(label);
         router.refresh();
       } catch {
-        setError("恢复失败，当前稿件没有被修改，请稍后重试。");
+        setError("未能确认恢复结果，请先刷新核对当前版本。");
       }
     });
-  }, [artifactId, canRestore, router, selected]);
+  }, [artifactId, currentVersionId, canRestore, router, selected]);
 
   if (versions.length === 0) return null;
 
@@ -121,6 +124,12 @@ export function ScriptVersionMenu({
           </option>
         ))}
       </select>
+      {older.hasMore ? (
+        <button type="button" className="text-xs text-brand" disabled={older.pending || pending} onClick={older.loadMore}>
+          {older.pending ? "正在读取…" : "加载更早版本"}
+        </button>
+      ) : null}
+      {older.error ? <span role="alert" className="text-xs text-destructive">{older.error}</span> : null}
       {canRestore ? (
         <button
           type="button"

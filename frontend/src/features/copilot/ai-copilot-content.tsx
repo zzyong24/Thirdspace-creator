@@ -46,6 +46,7 @@ import {
   type ChatScriptPatchCandidate,
 } from "./chat-script-patch-card";
 import { ChatScriptDraftCard } from "./chat-script-draft-card";
+import { canSendAutoFirstDraft, submitAutoFirstDraft, type AutoFirstDraftTask, type AutoFirstDraftTicket } from "@/features/draft-workbench/auto-first-draft-signal";
 import { ChatVideoEditCard, type ChatVideoEditCandidate } from "./chat-video-edit-card";
 import { ChatPublishPackageCard } from "./chat-publish-package-card";
 import { ChatGatherCard, type ChatGatherItem } from "./chat-gather-card";
@@ -356,6 +357,7 @@ export interface AICopilotContentProps {
       readonly functionKey?: string;
       readonly prefill: string;
       readonly autoSend?: boolean;
+      readonly firstDraft?: AutoFirstDraftTicket;
       readonly selection?: {
         readonly kind: string;
         readonly id: string;
@@ -1165,6 +1167,7 @@ export function AICopilotContent({
   React.useEffect(()=>()=>draftEditor.discardPreparedEditorTurn(embed?.request?.preparedEditorTurn),[draftEditor.discardPreparedEditorTurn,embed?.request?.preparedEditorTurn,liveSessionKey]);
   const preparedTargets=React.useRef<{editorTarget?:WorkEditorTarget;creationTarget?:WorkCreationTarget}>({});
   const workMessageSources=React.useRef(new Map<string,{conversationId:string;sourceMessageId:string;toolCallId?:string}>());
+  const firstDraftTurn = React.useRef<{ ticket: AutoFirstDraftTicket; session: typeof liveSession; epoch: number } | null>(null);
   const workSourceTurn=React.useRef<{conversationId:string;sourceMessageId:string;clientUserId:string;session:typeof liveSession;epoch:number}|null>(null);
   const preparedReceipt=React.useRef<{sourceMessageId?:string;conversationId?:string;sourceText?:string;attachmentIds?:string[];chatContext:Record<string,unknown>;executionEngine?:string}|null>(null);
   const receiptStorageKey=`creatoros:t1070:turn:${liveSessionKey}`;
@@ -1275,6 +1278,16 @@ export function AICopilotContent({
         fetch: async (input, init) => {
           const epoch = liveSession.epoch;
           const attempt=submissionAttempt.current;
+          if (attempt?.request?.firstDraft && !attempt.networkStarted) {
+            const ticket = attempt.request.firstDraft;
+            const wire = typeof init?.body === "string" ? JSON.parse(init.body) : null;
+            const source = wire?.messages?.at(-1);
+            if (!ownsSubmissionAttempt(attempt) || attempt.session !== liveSession || wire?.trigger !== "submit-message"
+              || source?.role !== "user" || !submitAutoFirstDraft(ticket, source.id, wire.chatContext)) {
+              throw Error("首次起草的项目、输出或稿面已变化，未发送。");
+            }
+            firstDraftTurn.current = { ticket, session: liveSession, epoch };
+          }
           if(attempt&&attempt.session===liveSession&&attempt.epoch===epoch&&liveSessionRef.current===liveSession&&conversationStorageOwner()===sessionOwner&&!attempt.networkStarted){attempt.networkStarted=true;submittedDraft.current=true;attempt.request?.onCreationSubmission?.("submitted-unknown");}
           const sourceHeaders=new Headers(init?.headers);
           const clientUserId=liveSession.chat.messages.filter(message=>message.role==='user').at(-1)?.id;
@@ -1335,6 +1348,29 @@ export function AICopilotContent({
     chat: liveSession.chat,
     experimental_throttle: 50,
   });
+  // 只绑定本轮用户消息之后的第一份整稿任务。历史消息、其他输出和新一轮对话均不能借用。
+  function firstDraftTask(): AutoFirstDraftTask | undefined {
+    const turn = firstDraftTurn.current;
+    if (!turn || turn.session !== liveSession || turn.epoch !== liveSession.epoch) return;
+    const {ticket} = turn;
+    const sourceId = ticket.sourceId;
+    if (!sourceId) return;
+    const start = messages.findIndex(message => message.role === "user" && message.id === sourceId);
+    if (start < 0) return;
+    for (let i = start + 1; i < messages.length; i++) {
+      const message = messages[i]!;
+      if (message.role === "user") break;
+      if (message.role !== "assistant") continue;
+      for (const part of message.parts) {
+        if (!isToolUIPart(part) || getToolName(part) !== "script.draft" || part.state !== "output-available") continue;
+        const outcome = readChatToolOutcome(part.output);
+        const out = outcome.data as {kind?:string; taskId?:string; projectId?:string; error?:string} | undefined;
+        if (outcome.blocksData || out?.kind !== "script.draft" || out.error || out.projectId !== ticket.projectId || !out.taskId) return;
+        return { ticket, sourceId, taskId: out.taskId };
+      }
+    }
+  }
+  const automaticDraft = firstDraftTask();
   function workSourceLocation(message:(typeof messages)[number],toolCallId:string){
     const metadata=message.metadata as {sourceMessageId?:unknown}|undefined;
     if(typeof metadata?.sourceMessageId==='string'&&conversationId)return {conversationId,sourceMessageId:metadata.sourceMessageId,toolCallId};
@@ -2000,6 +2036,12 @@ export function AICopilotContent({
       // effect 重跑(依赖 streaming)再发,不丢这条请求。functionKey/selection 已随 request 重算进
       // chatContextBody → transport 本次求值带最新上下文,模型据 functionKey 优先调专用工具。
       if (streaming || assistantEngine.checking) return;
+      if (req.firstDraft && !canSendAutoFirstDraft(req.firstDraft)) {
+        handledRequestNonceRef.current = req.nonce;
+        req.onCreationSubmission?.("not-submitted");
+        finishComposerRequest(req.nonce);
+        return;
+      }
       handledRequestNonceRef.current = req.nonce;
       beginComposerRequest(req);
       quickFunctionKeyRef.current = req.functionKey ?? null;
@@ -3180,6 +3222,7 @@ export function AICopilotContent({
                         <React.Fragment key={key}>
                           {traceRow}
                           <ChatScriptDraftCard
+                            firstDraft={automaticDraft && automaticDraft.taskId === o.taskId ? automaticDraft : undefined}
                             draftMode={o.draftMode}
                             taskId={o.taskId ?? null}
                             projectId={o.projectId ?? activeProjectChip?.id ?? null}

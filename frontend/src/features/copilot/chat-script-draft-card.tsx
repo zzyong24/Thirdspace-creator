@@ -11,24 +11,25 @@
  *   awaiting_confirmation → 拉 candidate 渲整稿分镜候选 +「采纳写入稿面」
  *     (T-512:只消费服务端 validationStatus/validationErrors/canAdopt；旧候选缺字段
  *      fail-closed，前端不按段数或 CTA 自行判断)
- *     (client.confirmTask → artifact_version 分支 append 进项目 output_script 当前版本 →
- *      **发 SCRIPT_WRITE 局部刷新信号**把新整稿直接推给稿面编辑器 setContent,不整页 router.refresh);
+ *     (client.confirmTask → 核对原任务的落库版本 → 发 SCRIPT_WRITE 局部刷新信号，
+ *      同步稿面后刷新版本列表和审阅状态)；
  *   cancelled/failed → 失败(含未配 script.draft 模型)→ 卡内诚实「去设置 / 重试」。
  *
  * dispatch 本身失败 / 无项目上下文(error 非 null)→ 直接渲错误态(诚实提示去项目稿面写脚本)。
  * 整稿生成吃波1接地(brief 硬锚 + 素材可溯 + anti-fabrication),不凭空编数字。
  */
 
-import { consumeAutoFirstDraft, scriptEditorBusy } from "@/features/draft-workbench/auto-first-draft-signal";
+import { consumeAutoFirstDraft, type AutoFirstDraftTask } from "@/features/draft-workbench/auto-first-draft-signal";
 import * as React from "react";
 import { TaskObservationNotice, useTaskObservation } from "@/components/ai/task-observation";
 import { TaskPartialNotice } from "@/components/ai/task-partial-notice";
 import { useRouter } from "next/navigation";
 
 import { client } from "@/lib/contract-client";
-import { sectionsToHtml } from "@/features/script/script-editor-bridge";
-import { emitScriptWrite } from "@/features/script/script-write-signal";
-import type { ScriptSectionView } from "@/types/view-models";
+import { scriptVersionToEditorHtml } from "@/features/script/script-editor-bridge";
+import { captureScriptWrite, emitScriptWrite, hasScriptEditor } from "@/features/script/script-write-signal";
+import { readVersionWindow } from "@/features/script/script-version-reader";
+import { creationScopeKey, readCreationScope } from "@/lib/creation-workspace-scope";
 import type {
   AITaskResultDataResource,
   AITaskResultResource,
@@ -94,32 +95,20 @@ function readAdoptionGate(resultData: AITaskResultDataResource): {
   return { canAdopt: false, errors: [LEGACY_VALIDATION_ERROR] };
 }
 
-// 采纳后局部刷新用:整稿分段 → 编辑器富文本 HTML(与稿面读侧 sectionsToHtml 同一桥,忠实往返)。
-function sectionsToEditorHtml(sections: ReadonlyArray<ChatScriptSection>): string {
-  const views: ScriptSectionView[] = sections.map((s, i) => ({
-    id: `draft-${i}`,
-    type: "body",
-    heading: s.heading,
-    body: s.body,
-    emphasis: false,
-    startSeconds: null,
-    endSeconds: null,
-  }));
-  return sectionsToHtml(views);
-}
-
-export function ChatScriptDraftCard(props:{draftMode?:"generate"|"verbatim";taskId:string|null;projectId:string|null;error:string|null;pollIntervalMs?:number;preparation?:PreparationCardProps}){
+export function ChatScriptDraftCard(props:{firstDraft?:AutoFirstDraftTask;draftMode?:"generate"|"verbatim";taskId:string|null;projectId:string|null;error:string|null;pollIntervalMs?:number;preparation?:PreparationCardProps}){
   if(props.preparation)return <ProjectPreparationCandidateCard {...props.preparation}/>;
-  return <OrdinaryChatScriptDraftCard {...props}/>;
+  return <OrdinaryChatScriptDraftCard key={JSON.stringify([props.projectId, props.taskId])} {...props}/>;
 }
 
 function OrdinaryChatScriptDraftCard({
+  firstDraft,
   draftMode: initialDraftMode = "generate",
   taskId,
   projectId,
   error,
   pollIntervalMs = POLL_INTERVAL_MS,
 }: {
+  firstDraft?: AutoFirstDraftTask;
   /** 工具 dispatch 时即返回；旧持久消息缺省为普通生成。 */
   draftMode?: "generate" | "verbatim";
   taskId: string | null;
@@ -139,6 +128,8 @@ function OrdinaryChatScriptDraftCard({
   const [sections, setSections] = React.useState<ChatScriptSection[]>([]);
   const [expanded, setExpanded] = React.useState(false);
   const [confirming, setConfirming] = React.useState(false);
+  const [candidate, setCandidate] = React.useState<{artifactId: string | null; scopeKey: string; outputId: string | null} | null>(null);
+  const [syncNotice, setSyncNotice] = React.useState<string | null>(null);
   const [canAdopt, setCanAdopt] = React.useState(false);
   const [validationErrors, setValidationErrors] = React.useState<string[]>([]);
   const [qualityWarnings, setQualityWarnings] = React.useState<string[]>([]);
@@ -155,20 +146,28 @@ function OrdinaryChatScriptDraftCard({
     if (!taskId || error) return;
     let abandoned = false;
     void (async () => {
-      const isCurrent = captureObservation();
+      const scopeKey = creationScopeKey(readCreationScope());
+      const observed = captureObservation();
+      const isCurrent = () => observed() && creationScopeKey(readCreationScope()) === scopeKey;
       for (let i = 0; ; i++) {
         if (i > 0 && i % MAX_POLLS === 0 && !await pauseObservation()) return;
         if (abandoned || !isCurrent()) return;
         await new Promise((r) => setTimeout(r, pollIntervalMs));
         if (abandoned || !isCurrent()) return;
         let status: string;
+        let outputId: string | null;
         let taskError: string | null = null;
         try {
-          const t = (await client.getTask({
+          const t = await client.getTask({
             params: { taskId },
             query: undefined,
             body: undefined,
-          })) as { status: string; errorMessage?: string | null };
+          });
+          if ((t.id && t.id !== taskId) || (t.projectId && t.projectId !== projectId) || (t.taskType && t.taskType !== "script.draft")) {
+            if (!abandoned && isCurrent()) setPhase("error");
+            return;
+          }
+          outputId = t.contentOutputId ?? null;
           if (abandoned || !isCurrent()) return;
           status = t.status;
           taskError =
@@ -198,6 +197,8 @@ function OrdinaryChatScriptDraftCard({
               ? readAdoptionGate(last.resultData)
               : { canAdopt: false, errors: [LEGACY_VALIDATION_ERROR] };
             if (abandoned || !isCurrent()) return;
+            if (last?.aiTaskId && last.aiTaskId !== taskId) { setPhase("error"); return; }
+            setCandidate({artifactId: last?.artifactId ?? null, scopeKey, outputId});
             const resultMode = last?.resultData.draftMode;
             if (resultMode === "verbatim") {
               setDraftMode("verbatim");
@@ -244,42 +245,72 @@ function OrdinaryChatScriptDraftCard({
       abandoned = true;
     };
     // taskId 稳定;错误态不轮询。
-  }, [taskId, error, pollIntervalMs, pauseObservation, captureObservation]);
+  }, [taskId, projectId, error, pollIntervalMs, pauseObservation, captureObservation]);
 
   const adopt = React.useCallback(async () => {
-    if (!taskId || !canAdopt || sections.length === 0) return;
+    if (!taskId || !projectId || !candidate || !canAdopt || confirming) return;
+    const observed = captureObservation();
+    const isCurrent = () => observed() && creationScopeKey(readCreationScope()) === candidate.scopeKey;
+    if (!isCurrent()) return;
+    const target = captureScriptWrite(projectId);
     setConfirming(true);
     try {
-      // confirmTask:artifact_version 分支 append 整稿新版本到项目 output_script(铁律②人点才落)。
-      await client.confirmTask({
-        params: { taskId },
-        query: undefined,
-        body: undefined,
-      });
-      // [T-268] 局部刷新:整稿 HTML 直接推给稿面编辑器 setContent(在稿面/脚本页时**当场生效、不重挂**)。
-      emitScriptWrite({
-        artifactId: null,
-        html: sectionsToEditorHtml(sections),
-      });
-      // [T-273] 兜底:用户在稿面**外**(copilot 覆盖选题/别的页)采纳时编辑器没挂载、事件 no-op →
-      // 看不到「已写入」。router.refresh 让服务端重读——去脚本阶段即见最新版,不再「已写入但没反应」。
-      router.refresh();
+      const receipt = await client.confirmTask({params: {taskId}, query: undefined, body: undefined});
+      if (!isCurrent()) return;
+      if (receipt.id !== taskId || receipt.status !== "succeeded" || (receipt.projectId && receipt.projectId !== projectId)) {
+        throw Error("未收到当前任务的采纳回执");
+      }
       setPhase("done");
+      const changed = "新版本已保存。当前稿面已变化，已保留你的内容，请核对版本记录。";
+      if (!target) {
+        // 全局编导可刷新无编辑器的页面。其他项目和等待期间挂载的稿面都保留原状。
+        if (hasScriptEditor()) setSyncNotice(changed);
+        else router.refresh();
+        return;
+      }
+      const {artifactId} = candidate;
+      if (!target.isCurrent() || !artifactId || (target.artifactId && target.artifactId !== artifactId)) {
+        setSyncNotice(changed);
+        return;
+      }
+      try {
+        // confirmTask 只返回任务。必须按已落库版本上的 aiTaskId 核对，不能把另一轮的当前稿当成本轮回执。
+        const artifact = await client.getArtifact({params:{artifactId}, query:undefined, body:undefined});
+        if (!isCurrent()) return;
+        if (!target.isCurrent() || artifact.id !== artifactId || artifact.projectId !== projectId
+          || (candidate.outputId && artifact.contentOutputId && candidate.outputId !== artifact.contentOutputId)) {
+          setSyncNotice(changed);
+          return;
+        }
+        const {current} = await readVersionWindow(client, artifactId, artifact.currentVersionId);
+        if (!isCurrent()) return;
+        const html = scriptVersionToEditorHtml(current);
+        if (!target.isCurrent() || current.artifactId !== artifactId || current.aiTaskId !== taskId || !html) {
+          setSyncNotice(changed);
+          return;
+        }
+        emitScriptWrite({target, artifactId, versionId: current.id, html});
+        // 同步标题、审核与版本列表。编辑器会保留回流前的新增输入。
+        router.refresh();
+      } catch {
+        if (isCurrent()) setSyncNotice("已采纳，暂时无法核对保存版本。请保留当前内容，刷新后查看。");
+      }
     } catch {
-      setPhase("error");
+      if (isCurrent()) setPhase("error");
     } finally {
-      setConfirming(false);
+      if (isCurrent()) setConfirming(false);
     }
-  }, [taskId, canAdopt, sections, router]);
+  }, [taskId, projectId, candidate, canAdopt, confirming, captureObservation, router]);
 
-  // 批次2-3：稿面自动起草的那一稿，候选可采纳时自动写入（稿面有未保存修改则保留手动采纳）。
-  const autoWriteTried = React.useRef(false);
   React.useEffect(() => {
-    if (phase !== "review" || !canAdopt || autoWriteTried.current) return;
-    autoWriteTried.current = true;
-    if (scriptEditorBusy()) return;
-    if (consumeAutoFirstDraft(projectId)) void adopt();
-  }, [phase, canAdopt, projectId, adopt]);
+    if (phase !== "review" || !canAdopt || !firstDraft || !candidate) return;
+    if (candidate.outputId && candidate.outputId !== firstDraft.ticket.outputId) return;
+    let active = true;
+    queueMicrotask(() => {
+      if (active && consumeAutoFirstDraft(firstDraft, projectId, taskId)) void adopt();
+    });
+    return () => { active = false; };
+  }, [phase, canAdopt, firstDraft, projectId, taskId, candidate, adopt]);
 
   const shown = expanded ? sections : sections.slice(0, 3);
   return (
@@ -392,7 +423,7 @@ function OrdinaryChatScriptDraftCard({
             ) : (
               <span />
             )}
-            {canAdopt ? (
+            {canAdopt && projectId ? (
               <button
                 type="button"
                 data-slot="chat-script-write"
@@ -410,8 +441,8 @@ function OrdinaryChatScriptDraftCard({
       {phase === "done" ? (
         <p data-slot="chat-script-done" className="text-[12px] text-success">
           {draftMode === "verbatim"
-            ? "✓ 原文已按校验内容写入稿面（新版本已保存，可回滚）。"
-            : "✓ 整稿已写入稿面（新版本已保存，可在编辑器里直接改；保存即新版本、可回滚）。"}
+            ? syncNotice ?? "✓ 原文已按校验内容写入稿面（新版本已保存，可回滚）。"
+            : syncNotice ?? "✓ 整稿已写入稿面（新版本已保存，可在编辑器里直接改；保存即新版本、可回滚）。"}
         </p>
       ) : null}
 

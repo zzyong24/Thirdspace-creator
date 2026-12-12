@@ -1,37 +1,82 @@
-/**
- * 批次2-3（月明 2026-11-10）：脚本页进来时稿面为空 → 自动起草初稿并自动写入稿面。
- *
- * 两端靠这个极小的信号对齐：
- *  - 稿面（AutoFirstDraft）发起 script.draft 时 mark(projectId)；
- *  - 对话里的整稿卡在候选可采纳时 consume(projectId)，命中才自动写入。
- * 只在本窗口内存里记（10 分钟内有效），历史消息重放不会自动写入。
- * 与 B6 的未保存/恢复逻辑兼容：只要稿面有未保存修改或正在保存，就既不自动起草也不自动写入，
- * 写入仍走原「采纳写入稿面」路径（confirmTask → 新版本 → 编辑器 setContent 同步已保存版本）。
- */
 import { listForegroundActivities } from "@/lib/foreground-activity";
+import { creationScopeKey, readCreationScope } from "@/lib/creation-workspace-scope";
+import { captureScriptWrite } from "@/features/script/script-write-signal";
 
 const TTL_MS = 10 * 60 * 1000;
-const pending = new Map<string, number>();
+const pending = new Map<string, AutoFirstDraftTicket>();
 
-export function markAutoFirstDraft(projectId: string, now = Date.now()): void {
-  pending.set(projectId, now);
+/** 只随编导栏内存请求传递。已发出标记只用于防重，本身不授予任何采纳资格。 */
+export type AutoFirstDraftTicket = {
+  projectId: string;
+  scopeKey: string;
+  outputId: string;
+  createdAt: number;
+  sourceId: string | null;
+  target: ReturnType<typeof captureScriptWrite>;
+  isReady(): boolean;
+};
+
+export const autoFirstDraftStorageKey = (projectId: string) =>
+  `creatoros:auto-first-draft:${projectId}`;
+
+export function alreadyStarted(projectId: string) {
+  const ticket = pending.get(projectId);
+  if (ticket && Date.now() - ticket.createdAt <= TTL_MS && ticket.scopeKey === creationScopeKey(readCreationScope())) return true;
+  try { return !!localStorage.getItem(autoFirstDraftStorageKey(projectId)); }
+  catch { return false; }
 }
 
-/** 命中且未过期才返回 true，并立即清除（每次自动起草只自动写入一次）。 */
-export function consumeAutoFirstDraft(projectId: string | null | undefined, now = Date.now()): boolean {
-  if (!projectId) return false;
-  const at = pending.get(projectId);
-  if (at === undefined) return false;
-  pending.delete(projectId);
-  return now - at <= TTL_MS;
+export function beginAutoFirstDraft(projectId: string, outputId: string, isReady: () => boolean) {
+  const ticket: AutoFirstDraftTicket = {
+    projectId, outputId, isReady, scopeKey: creationScopeKey(readCreationScope()),
+    createdAt: Date.now(), sourceId: null, target: captureScriptWrite(projectId),
+  };
+  pending.set(projectId, ticket);
+  return ticket;
 }
 
-/** 稿面是否有未保存修改或正在保存（与版本恢复的守卫同一判据）。 */
+export function cancelAutoFirstDraft(ticket: AutoFirstDraftTicket) {
+  if (pending.get(ticket.projectId) === ticket) pending.delete(ticket.projectId);
+}
+
+function eligible(ticket: AutoFirstDraftTicket) {
+  if (pending.get(ticket.projectId) !== ticket || Date.now() - ticket.createdAt > TTL_MS
+    || creationScopeKey(readCreationScope()) !== ticket.scopeKey || !ticket.isReady() || scriptEditorBusy()) return false;
+  const target = ticket.target ?? captureScriptWrite(ticket.projectId);
+  return !target || (target.isCurrent() && !target.artifactId && !target.versionId && target.generation === 0);
+}
+
+export function canSendAutoFirstDraft(ticket: AutoFirstDraftTicket) {
+  return !ticket.sourceId && eligible(ticket);
+}
+
+/** 在真正向 transport 交付的那一刻校验本轮用户消息和输出选区。 */
+export function submitAutoFirstDraft(ticket: AutoFirstDraftTicket, sourceId: string | undefined, context?: {
+  projectId?: string; functionKey?: string; selection?: { kind: string; ids: string[] };
+}) {
+  if (!sourceId || !canSendAutoFirstDraft(ticket) || context?.projectId !== ticket.projectId
+    || context.functionKey !== "script.draft" || context.selection?.kind !== "content_output"
+    || context.selection.ids.length !== 1 || context.selection.ids[0] !== ticket.outputId) return false;
+  ticket.target ??= captureScriptWrite(ticket.projectId);
+  ticket.sourceId = sourceId;
+  try { localStorage.setItem(autoFirstDraftStorageKey(ticket.projectId), new Date().toISOString()); }
+  catch { /* 无存储时仍由当前窗口的请求身份防重。 */ }
+  return true;
+}
+
+export type AutoFirstDraftTask = { ticket: AutoFirstDraftTicket; taskId: string; sourceId: string };
+
+export function consumeAutoFirstDraft(binding: AutoFirstDraftTask | undefined, projectId: string | null, taskId: string | null) {
+  if (!binding || binding.taskId !== taskId || binding.ticket.projectId !== projectId
+    || !binding.sourceId || binding.ticket.sourceId !== binding.sourceId) return false;
+  const ready = eligible(binding.ticket);
+  cancelAutoFirstDraft(binding.ticket);
+  return ready;
+}
+
 export function scriptEditorBusy(): boolean {
   return listForegroundActivities().some((label) => /(脚本|分镜脚本).*(未保存的修改|正在保存)/.test(label));
 }
-
-export const autoFirstDraftStorageKey = (projectId: string) => `creatoros:auto-first-draft:${projectId}`;
 
 export function resetAutoFirstDraftForTest(): void {
   pending.clear();

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ProjectPreparationResource } from "@creatoros/contract";
 
 const openChatMock = vi.fn();
@@ -228,5 +228,30 @@ describe("DraftStudioCanvas — 极简白纸创作台", () => {
       prefill: "帮我把开头改得更抓人",
       autoSend: true,
     });
+  });
+});
+
+it("资料、审阅和发布状态跟随各自的流式读取，正文先显示", async () => {
+  const published = Promise.withResolvers<boolean>();
+  const count = Promise.withResolvers<number>();
+  const review = Promise.withResolvers<Awaited<NonNullable<React.ComponentProps<typeof DraftStudioCanvas>["reviewRead"]>>>();
+  await act(async () => { renderCanvas({
+    currentVersion: 1, scriptArtifactId: "a", publishedRead: published.promise,
+    materialCountRead: count.promise, reviewRead: review.promise,
+  }); });
+  expect(screen.getByTestId("slot-script")).toBeVisible();
+  expect(screen.getByTestId("studio-panel-trigger-publish")).toHaveTextContent("发布…");
+  await act(async () => {
+  published.resolve(true);
+  count.resolve(14);
+  review.resolve({scriptReview: {
+    id:"review",projectId:"p-1",artifactId:"a",artifactVersion:3,verdict:"block",summary:"已完成",
+    lintFindings:[],llmFindings:[],modelLabel:"测试模型",reviewedAt:"2026-12-08T00:00:00Z",
+  }});
+  });
+  await waitFor(() => {
+    expect(screen.getByTestId("studio-panel-trigger-publish")).toHaveTextContent("已发布");
+    expect(screen.getByTestId("studio-panel-trigger-review")).toHaveTextContent("审阅已过期");
+    expect(screen.getByTestId("studio-panel-trigger-materials")).toHaveTextContent("14");
   });
 });

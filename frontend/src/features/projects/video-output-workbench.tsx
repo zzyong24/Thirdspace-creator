@@ -9,7 +9,9 @@ import Link from "next/link";
 import type { CreativeCapability, CreativeResult } from "@creatoros/contract";
 
 import { Button } from "@/components/ui/button";
-import { client } from "@/lib/contract-client";
+import { client as defaultClient } from "@/lib/contract-client";
+import { readVersionWindow } from "@/features/script/script-version-reader";
+import { useOlderVersions } from "@/features/script/use-older-versions";
 import { describeUserError } from "@/lib/ai-error-humanize";
 import { PublicationResultActions } from "./publication-result-actions";
 
@@ -36,28 +38,18 @@ function resultErrorText(error: unknown, fallback: string): string {
   return describeUserError(error, fallback);
 }
 
-export async function readOutputScript(projectId: string, outputId: string): Promise<ScriptArtifact | null> {
+export async function readOutputScript(projectId: string, outputId: string, client = defaultClient): Promise<ScriptArtifact | null> {
   let artifact: ArtifactRow | undefined;
   const seenArtifacts = new Set<string>();
   for (let page = 1; page <= 20; page++) {
     const rows = await client.listArtifacts({ params: { projectId }, query: { page, pageSize: 100 }, body: undefined }) as unknown as ArtifactRow[];
-    artifact = rows.find((row) => row.artifactType === "output_script" && row.contentOutputId === outputId);
+    artifact = rows.find((row) => row.projectId === projectId && row.artifactType === "output_script" && row.contentOutputId === outputId);
     const newRows = rows.filter((row) => !seenArtifacts.has(row.id));
     rows.forEach((row) => seenArtifacts.add(row.id));
     if (artifact || rows.length < 100 || newRows.length === 0) break;
   }
   if (!artifact) return null;
-  const versions: VersionRow[] = [];
-  const seenVersions = new Set<string>();
-  for (let page = 1; page <= 20; page++) {
-    const rows = await client.listArtifactVersions({ params: { artifactId: artifact.id }, query: { page, pageSize: 100 }, body: undefined }) as unknown as VersionRow[];
-    const newRows = rows.filter((row) => !seenVersions.has(row.id));
-    versions.push(...newRows);
-    rows.forEach((row) => seenVersions.add(row.id));
-    if (rows.length < 100 || newRows.length === 0) break;
-  }
-  const current = versions.find((version) => version.id === artifact.currentVersionId);
-  if (!current) throw new Error("当前脚本版本暂未读到，请刷新重试。");
+  const { current, rows: versions } = await readVersionWindow(client, artifact.id, artifact.currentVersionId);
   return { artifact, current, versions };
 }
 
@@ -70,7 +62,7 @@ function capabilityText(item: CreativeCapability | undefined): string {
   return "脚本生成暂不可用，仍可手写脚本";
 }
 
-export function VideoOutputWorkbench({ projectId, projectTitle, outputId, outputTitle, targetPlatform, accountId, sourceItemId, initialStartStatus }: {
+interface VideoOutputWorkbenchProps {
   projectId: string;
   projectTitle: string;
   outputId: string;
@@ -79,11 +71,24 @@ export function VideoOutputWorkbench({ projectId, projectTitle, outputId, output
   accountId:string|null;
   sourceItemId?: string;
   initialStartStatus?: string;
-}) {
- const client=useCreationClient(),workspaceSelection=useCreationScope();
+}
+
+export function VideoOutputWorkbench(props: VideoOutputWorkbenchProps) {
+  const scope = useCreationScope();
+  const key = JSON.stringify([scope.groupId, scope.accountId, props.projectId, props.outputId]);
+  return <ScopedVideoOutputWorkbench key={key} {...props}/>;
+}
+
+function ScopedVideoOutputWorkbench({
+  projectId, projectTitle, outputId, outputTitle, targetPlatform, accountId, sourceItemId, initialStartStatus,
+}: VideoOutputWorkbenchProps) {
+  const client = useCreationClient(), workspaceSelection = useCreationScope();
 
   const [script, setScript] = React.useState<ScriptArtifact | null>(null);
+  const older = useOlderVersions(script?.artifact.id, script?.current.id, script?.versions ?? [], client);
+  const versions = [...(script?.versions ?? []), ...older.rows].sort((a,b) => b.versionNumber - a.versionNumber);
   const [draft, setDraft] = React.useState("");
+  const draftRevision = React.useRef(0);
   const [capability, setCapability] = React.useState<CreativeCapability | null>(null);
   const [result, setResult] = React.useState<CreativeResult | null>(null);
   const [candidateEdit, setCandidateEdit] = React.useState<{resultId: string; value: string} | null>(null);
@@ -101,11 +106,13 @@ export function VideoOutputWorkbench({ projectId, projectTitle, outputId, output
   const candidate = result && candidateEdit?.resultId === result.resultId ? candidateEdit.value :
     typeof result?.value === "string" ? result.value : "";
 
-  const refreshScript = React.useCallback(async (replaceDraft: boolean) => {
-    const next = await readOutputScript(projectId, outputId);
+  const refreshScript = React.useCallback(async (submittedRevision?: number) => {
+    const serial = ++loadSerial.current;
+    const next = await readOutputScript(projectId, outputId, client);
+    if (serial !== loadSerial.current) return;
     setScript(next);
-    if (replaceDraft) setDraft(next?.current.contentText ?? "");
-  }, [outputId, projectId]);
+    if (submittedRevision === draftRevision.current) setDraft(next?.current.contentText ?? "");
+  }, [outputId, projectId, client]);
 
   const rememberResult = React.useCallback((next: CreativeResult) => {
     if (next.kind !== "script" || next.outputId !== outputId) return;
@@ -141,17 +148,19 @@ export function VideoOutputWorkbench({ projectId, projectTitle, outputId, output
   React.useEffect(() => {
     let active = true;
     const serial = ++loadSerial.current;
+    const revision = draftRevision.current;
     void (async () => {
       try {
-        const next = await readOutputScript(projectId, outputId);
+        const next = await readOutputScript(projectId, outputId, client);
         if (!active || serial !== loadSerial.current) return;
-        setScript(next); setDraft(next?.current.contentText ?? "");
+        setScript(next);
+        if (revision === draftRevision.current) setDraft(next?.current.contentText ?? "");
         await refreshResults();
       } catch (reason) { if (active) setError(resultErrorText(reason, "视频作品暂未读到，请刷新重试。")); }
       finally { if (active) setBusy(null); }
     })();
     return () => { active = false; loadSerial.current += 1; resultReadSerial.current += 1; };
-  }, [outputId, projectId, refreshResults]);
+  }, [outputId, projectId, refreshResults, client]);
 
   React.useEffect(() => {
     if (!result || !PENDING.includes(result.status)) return;
@@ -169,6 +178,7 @@ export function VideoOutputWorkbench({ projectId, projectTitle, outputId, output
 
   async function save() {
     if (busy || !dirty) return;
+    const revision = draftRevision.current;
     setBusy("save"); setError(null); setMessage(null);
     try {
       let target = script?.artifact;
@@ -176,12 +186,12 @@ export function VideoOutputWorkbench({ projectId, projectTitle, outputId, output
         body: { title: `${outputTitle} · 脚本`, artifactType: "output_script", stage: "script", contentOutputId: outputId } });
       await client.createArtifactVersion({ params: { artifactId: target.id }, query: undefined,
         body: { expectedCurrentVersionId: target.currentVersionId, contentText: draft, changeSummary: "编辑视频作品脚本" } });
-      await refreshScript(true);
+      await refreshScript(revision);
       setMessage("脚本已保存为这条视频作品的新版本。");
     } catch (reason) {
       setError(resultErrorText(reason, "脚本保存未完成，输入已保留。请刷新版本后重试。"));
       // A first artifact may have been created before version creation failed.
-      try { await refreshScript(false); } catch { /* Keep the unsaved input. */ }
+      try { await refreshScript(); } catch { /* Keep the unsaved input. */ }
     } finally { setBusy(null); }
   }
 
@@ -195,7 +205,7 @@ export function VideoOutputWorkbench({ projectId, projectTitle, outputId, output
         body: { kind: "script", clientRequestId: id, ...(sourceItemId ? { sourceItemId } : {}) } });
       generationId.current = null;
       rememberResult(next);
-      await refreshScript(false);
+      await refreshScript();
       setMessage("脚本候选已提交。审阅并采纳后才会写入正式稿。");
     } catch (reason) { setError(resultErrorText(reason, "脚本生成未完成，请重试。")); }
     finally { setBusy(null); }
@@ -206,13 +216,14 @@ export function VideoOutputWorkbench({ projectId, projectTitle, outputId, output
     const digest = JSON.stringify({ resultId: result.resultId, versionId: script.artifact.currentVersionId, candidate });
     const request = adoptionId.current?.digest === digest ? adoptionId.current : { digest, id: crypto.randomUUID() };
     adoptionId.current = request;
+    const revision = draftRevision.current;
     setBusy("adopt"); setError(null); setMessage(null);
     try {
       await client.adoptResult({ params: { resultId: result.resultId }, query: undefined,
         body: { expected: { owner: "output_script", versionId: script.artifact.currentVersionId }, editedValue: candidate, clientRequestId: request.id } });
       adoptionId.current = null;
       rememberResult(await client.getResult({ params: { resultId: result.resultId }, query: undefined, body: undefined }));
-      await refreshScript(true);
+      await refreshScript(revision);
       setMessage("候选已采纳到这条视频作品的脚本版本。");
     } catch (reason) { setError(resultErrorText(reason, "采纳未完成。请刷新版本并重试，正式稿未改变。")); }
     finally { setBusy(null); }
@@ -227,9 +238,9 @@ export function VideoOutputWorkbench({ projectId, projectTitle, outputId, output
     {startStatus === "source-unavailable" && <p className="rounded-md bg-surface-subtle p-3 text-sm text-muted-foreground">作品已创建，但所选来源逐字稿暂不可读取。可直接写脚本并保存。</p>}
     {startStatus === "unknown" && <p className="rounded-md bg-surface-subtle p-3 text-sm text-muted-foreground">作品已创建。首稿提交状态正在从服务端核对；手写也可继续。</p>}
     {busy === "load" && <p className="text-sm text-muted-foreground">正在读取作品脚本…</p>}
-    <section className="rounded-xl border border-border bg-surface p-5"><div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="font-semibold">正式脚本</h2><p className="mt-1 text-sm text-muted-foreground">{script ? `当前 v${script.current.versionNumber} · ${script.versions.length} 个已读取版本` : "尚无正式脚本。可直接写，保存时会为本作品创建稿件。"}</p></div>
+    <section className="rounded-xl border border-border bg-surface p-5"><div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="font-semibold">正式脚本</h2><p className="mt-1 text-sm text-muted-foreground">{script ? `当前 v${script.current.versionNumber} · ${versions.length} 个已读取版本` : "尚无正式脚本。可直接写，保存时会为本作品创建稿件。"}</p></div>
         <Button disabled={Boolean(busy) || !dirty} onClick={() => void save()}>{busy === "save" ? "保存中…" : "保存脚本"}</Button></div>
-      <textarea aria-label="视频正式脚本" value={draft} onChange={(event) => setDraft(event.target.value)} className="mt-4 min-h-72 w-full rounded-md border border-border bg-background p-3 leading-relaxed" placeholder="直接写这条视频的脚本；保存后可查看历史版本" />
+      <textarea aria-label="视频正式脚本" value={draft} onChange={(event) => { draftRevision.current++; setDraft(event.target.value); }} className="mt-4 min-h-72 w-full rounded-md border border-border bg-background p-3 leading-relaxed" placeholder="直接写这条视频的脚本；保存后可查看历史版本" />
     </section>
     {script && <OutputConversionPanel key={`${accountId}:${outputId}`} accountId={accountId} projectId={projectId} outputId={outputId}
       sourceType="video" versionId={script.current.id} dirty={dirty} fields={{script: script.current.contentText}} sections={savedScriptSections(script.current)} />}
@@ -243,7 +254,13 @@ export function VideoOutputWorkbench({ projectId, projectTitle, outputId, output
         {(result.status === "failed" || result.status === "cancelled") && <p className="text-xs text-muted-foreground">可重新生成；已有正式稿不受影响。</p>}
       </div>}
     </section>
-    {script && <section className="rounded-xl border border-border bg-surface p-5"><h2 className="font-semibold">版本历史</h2><ol className="mt-3 space-y-3 text-sm">{script.versions.map((version) => <li key={version.id} className="rounded-md border border-border p-3"><div className="flex flex-wrap items-center justify-between gap-2"><strong>v{version.versionNumber}{version.id === script.artifact.currentVersionId ? " · 当前" : ""}</strong><span className="text-xs text-muted-foreground">{version.createdAt.slice(0, 16).replace("T", " ")}</span></div><details className="mt-2"><summary className="cursor-pointer text-primary">查看这版脚本</summary><p className="mt-2 whitespace-pre-wrap text-muted-foreground">{version.contentText || "空白版本"}</p></details></li>)}</ol>
+    {script && <section className="rounded-xl border border-border bg-surface p-5"><h2 className="font-semibold">版本历史</h2><ol className="mt-3 space-y-3 text-sm">{versions.map((version) => <li key={version.id} className="rounded-md border border-border p-3"><div className="flex flex-wrap items-center justify-between gap-2"><strong>v{version.versionNumber}{version.id === script.artifact.currentVersionId ? " · 当前" : ""}</strong><span className="text-xs text-muted-foreground">{version.createdAt.slice(0, 16).replace("T", " ")}</span></div><details className="mt-2"><summary className="cursor-pointer text-primary">查看这版脚本</summary><p className="mt-2 whitespace-pre-wrap text-muted-foreground">{version.contentText || "空白版本"}</p></details></li>)}</ol>
+      {older.hasMore ? (
+        <Button className="mt-3" variant="outline" disabled={older.pending || !!busy} onClick={older.loadMore}>
+          {older.pending ? "正在读取…" : "加载更早版本"}
+        </Button>
+      ) : null}
+      {older.error ? <p role="alert" className="text-sm text-destructive">{older.error}</p> : null}
     </section>}
     <PublicationResultActions accountId={accountId} outputId={outputId} outputType="video"
       platform={targetPlatform === "xiaohongshu" || targetPlatform === "douyin" || targetPlatform === "kuaishou" ? targetPlatform : null} dirty={dirty} />

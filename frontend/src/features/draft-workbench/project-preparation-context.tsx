@@ -34,7 +34,7 @@ export function ProjectPreparationProvider({projectId,initialPreparation=null,in
 }) {
   const scope=useCreationScope(),scopeKey=creationScopeKey(scope),workspace=useCreationWorkspace(scope);
   const [snapshot,setSnapshot]=React.useState({projectId,scopeKey,preparation:initialPreparation,error:initialError});
-  const [busy,setBusy]=React.useState(false);
+  const [busy,setBusy]=React.useState(true);
   const controlObservation=React.useRef<ControlObservation|null>(null);
   const [watchingControl,setWatchingControl]=React.useState(false);
   const flight=React.useRef<Promise<unknown>|null>(null),epoch=React.useRef(0);

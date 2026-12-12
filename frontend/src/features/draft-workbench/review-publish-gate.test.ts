@@ -93,3 +93,11 @@ describe("deriveReviewPublishGate", () => {
     },
   );
 });
+
+it("回滚后仅当前项目同一稿件、同一版本的阻断生效", () => {
+  const old = report("block", 1);
+  expect(deriveReviewPublishGate(old, 1, "a1", "p1").hardBlocked).toBe(true);
+  for (const stale of [report("block", 3), {...old,artifactId:"other"}, {...old,projectId:"other"}]) {
+    expect(deriveReviewPublishGate(stale, 1, "a1", "p1")).toMatchObject({hardBlocked:false,softWarn:true});
+  }
+});

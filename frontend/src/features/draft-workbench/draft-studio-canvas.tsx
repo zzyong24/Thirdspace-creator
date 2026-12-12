@@ -11,7 +11,10 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
-import type { ProjectSource } from "@creatoros/contract";
+import type { ProjectSource, ScriptReviewReportResource } from "@creatoros/contract";
+import type { DraftWorkbenchDeferred } from "./draft-workbench-data";
+import { isLegacyIncompleteReview, matchesScriptReview } from "@/lib/script-review-status";
+import { useLatestScriptReview } from "./use-latest-script-review";
 import { cn } from "@/lib/utils";
 import * as draftChatRequestModule from "./draft-chat-request";
 import { ProjectPreparationStrip } from "./project-preparation-strip";
@@ -40,6 +43,12 @@ export interface DraftStudioCanvasProps {
   readonly hasThesis: boolean;
   readonly reviewVerdict?: "pass" | "risk" | "block" | null;
   readonly reviewStale?: boolean;
+  readonly scriptArtifactId?: string | null;
+  readonly currentVersion?: number;
+  readonly initialReport?: ScriptReviewReportResource | null;
+  readonly reviewRead?: DraftWorkbenchDeferred["review"];
+  readonly publishedRead?: Promise<boolean | null>;
+  readonly materialCountRead?: Promise<number | null>;
   readonly topbarActionSlot?: React.ReactNode;
   readonly pipelineSlot: React.ReactNode;
   readonly topicSlot: React.ReactNode;
@@ -71,6 +80,7 @@ export function DraftStudioCanvas({
   hasThesis,
   reviewVerdict,
   reviewStale,
+  scriptArtifactId, currentVersion, initialReport, reviewRead, publishedRead, materialCountRead,
   topbarActionSlot,
   pipelineSlot,
   topicSlot,
@@ -117,26 +127,6 @@ export function DraftStudioCanvas({
     },
     [openChat, quickPrompt],
   );
-
-  const reviewLabel =
-    reviewVerdict === "pass"
-      ? reviewStale
-        ? "审阅已过期"
-        : "合规通过"
-      : reviewVerdict === "risk"
-        ? "有风险"
-        : reviewVerdict === "block"
-          ? "审阅阻断"
-          : "审阅";
-
-  const reviewDotClass =
-    reviewVerdict === "pass" && !reviewStale
-      ? "bg-success"
-      : reviewVerdict === "block"
-        ? "bg-destructive"
-        : reviewVerdict === "risk" || reviewStale
-          ? "bg-warning"
-          : "bg-border-strong";
 
   return (
     <div
@@ -189,37 +179,18 @@ export function DraftStudioCanvas({
               label="方向"
               testId="studio-panel-trigger-topic"
             />
-            <PanelTriggerButton
-              active={activePanel === "materials"}
-              onClick={() => togglePanel("materials")}
-              icon={<FolderOpen className="size-3.5" aria-hidden="true" />}
-              label="资料"
-              badge={
-                missingMaterialCount > 0
-                  ? `缺 ${missingMaterialCount}`
-                  : ammoCount > 0
-                    ? String(ammoCount)
-                    : undefined
-              }
-              badgeTone={missingMaterialCount > 0 ? "warning" : "neutral"}
-              testId="studio-panel-trigger-materials"
-            />
-            <PanelTriggerButton
-              active={activePanel === "review"}
-              onClick={() => togglePanel("review")}
-              icon={<ShieldCheck className="size-3.5" aria-hidden="true" />}
-              label={reviewLabel}
-              dotClass={reviewDotClass}
-              testId="studio-panel-trigger-review"
-            />
-            <PanelTriggerButton
-              active={activePanel === "publish"}
-              onClick={() => togglePanel("publish")}
-              icon={<BookOpen className="size-3.5" aria-hidden="true" />}
-              label={isPublished ? "已发布" : "发布"}
-              dotClass={isPublished ? "bg-success" : undefined}
-              testId="studio-panel-trigger-publish"
-            />
+            <React.Suspense fallback={<PanelTriggerButton active={activePanel === "materials"} onClick={() => togglePanel("materials")} icon={null} label="资料…" testId="studio-panel-trigger-materials" />}>
+              <MaterialTrigger active={activePanel === "materials"} onClick={() => togglePanel("materials")}
+                missing={missingMaterialCount} count={ammoCount} read={materialCountRead} />
+            </React.Suspense>
+            <React.Suspense fallback={<PanelTriggerButton active={activePanel === "review"} onClick={() => togglePanel("review")} icon={null} label="审阅…" testId="studio-panel-trigger-review" />}>
+              <ReviewTrigger active={activePanel === "review"} onClick={() => togglePanel("review")}
+                projectId={projectId} scriptArtifactId={scriptArtifactId} currentVersion={currentVersion} initialReport={initialReport}
+                reviewVerdict={reviewVerdict} reviewStale={reviewStale} reviewRead={reviewRead} />
+            </React.Suspense>
+            <React.Suspense fallback={<PanelTriggerButton active={activePanel === "publish"} onClick={() => togglePanel("publish")} icon={null} label="发布…" testId="studio-panel-trigger-publish" />}>
+              <PublishTrigger active={activePanel === "publish"} onClick={() => togglePanel("publish")} published={isPublished} read={publishedRead} />
+            </React.Suspense>
             {topbarActionSlot}
           </div>
         </div>
@@ -395,6 +366,45 @@ function PanelHeader({
       </button>
     </div>
   );
+}
+
+type TriggerProps = { active: boolean; onClick(): void };
+
+function MaterialTrigger({ missing, count, read, ...props }: TriggerProps & {
+  missing: number; count: number; read?: Promise<number | null>;
+}) {
+  const total = read ? React.use(read) : count;
+  const badge = missing > 0 ? "缺 " + missing : total === null ? "待核对" : total > 0 ? String(total) : undefined;
+  return <PanelTriggerButton {...props} icon={<FolderOpen className="size-3.5" aria-hidden="true" />}
+    label="资料" badge={badge} badgeTone={missing || total === null ? "warning" : "neutral"} testId="studio-panel-trigger-materials" />;
+}
+
+function PublishTrigger({ published, read, ...props }: TriggerProps & {
+  published: boolean; read?: Promise<boolean | null>;
+}) {
+  const status = read ? React.use(read) : published;
+  return <PanelTriggerButton {...props} icon={<BookOpen className="size-3.5" aria-hidden="true" />}
+    label={status === null ? "发布待核对" : status ? "已发布" : "发布"} dotClass={status ? "bg-success" : undefined}
+    testId="studio-panel-trigger-publish" />;
+}
+
+function ReviewTrigger({
+  projectId, scriptArtifactId, currentVersion = 0, initialReport, reviewRead, reviewVerdict, reviewStale, ...props
+}: TriggerProps & Pick<DraftStudioCanvasProps, "projectId" | "scriptArtifactId" | "currentVersion" | "initialReport" | "reviewRead" | "reviewVerdict" | "reviewStale">) {
+  const data = reviewRead ? React.use(reviewRead) : null;
+  const report = useLatestScriptReview(projectId, data ? data.scriptReview : initialReport ?? null, currentVersion, scriptArtifactId);
+  const verdict = report ? report.verdict : reviewVerdict;
+  const stale = report ? !matchesScriptReview(report, currentVersion, scriptArtifactId, projectId) : reviewStale;
+  const label = data?.scriptReviewReadError ? "审阅待核对"
+    : report && isLegacyIncompleteReview(report) ? "审阅未完成"
+    : stale ? "审阅已过期"
+    : verdict === "pass" ? "合规通过"
+    : verdict === "risk" ? "有风险"
+    : verdict === "block" ? "审阅阻断" : "审阅";
+  const dotClass = data?.scriptReviewReadError || stale || (report && isLegacyIncompleteReview(report)) ? "bg-warning"
+    : verdict === "pass" ? "bg-success" : verdict === "block" ? "bg-destructive" : verdict === "risk" ? "bg-warning" : "bg-border-strong";
+  return <PanelTriggerButton {...props} icon={<ShieldCheck className="size-3.5" aria-hidden="true" />}
+    label={label} dotClass={dotClass} testId="studio-panel-trigger-review" />;
 }
 
 function PanelTriggerButton({

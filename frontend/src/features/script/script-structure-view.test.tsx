@@ -731,11 +731,20 @@ describe("T-1070 默认分镜严格确认（真实Provider与原client边界）"
     expect(mockCreateArtifact).toHaveBeenCalledOnce(); expect(mockListArtifacts).toHaveBeenCalledOnce();
     expect(screen.getByLabelText("第 1 段正文")).toHaveValue("首份当前稿");
   });
+  it("T-1496 明确校验拒绝允许在同一基准上修正分镜", async () => {
+    structureBoundary(); render(creationStructure());
+    fireEvent.change(screen.getByLabelText("第 1 段正文"), {target:{value:"待调整稿"}});
+    mockCreateArtifactVersion.mockRejectedValueOnce(new HttpTransportError("校验拒绝", {status:400, code:ErrorCode.ValidationError}));
+    await act(async () => { await expect(prepareStructure()).rejects.toThrow("校验拒绝"); });
+    fireEvent.change(screen.getByLabelText("第 1 段正文"), {target:{value:"修正后的稿"}});
+    await act(async () => expect(await prepareStructure()).toMatchObject({ versionId: "version-created-1" }));
+    expect(mockCreateArtifactVersion.mock.calls[1]![0]).toMatchObject({body:{ expectedCurrentVersionId:"version-before", contentText:expect.stringContaining("修正后的稿") }});
+  });
   it.each([
     { status: 503, code: ErrorCode.ConflictError },
     { status: 409, code: "CONFLICT" },
     { status: 409, code: null },
-    { status: 400, code: ErrorCode.ValidationError },
+    { status: 400, code: null },
   ])("非原明确CAS拒绝 $status/$code 继续保UNKNOWN意图，不再次append", async ({ status, code }) => {
     structureBoundary(); render(creationStructure());
     fireEvent.change(screen.getByLabelText("第 1 段正文"), { target: { value: "未知时保留这份稿" } });

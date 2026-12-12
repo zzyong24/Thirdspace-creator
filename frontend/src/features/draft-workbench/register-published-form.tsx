@@ -21,6 +21,7 @@ import { client } from "@/lib/contract-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { parseDouyinAwemeId, douyinVideoUrl } from "@/lib/douyin-link";
+import { useLatestScriptReview } from "./use-latest-script-review";
 import { deriveReviewPublishGate } from "./review-publish-gate";
 import {
   ErrorCode,
@@ -65,6 +66,7 @@ export function RegisterPublishedForm({
   outputId,
   scriptReview,
   scriptVersion,
+  scriptArtifactId,
 }: {
   readonly projectId: string;
   readonly projectTitle: string;
@@ -74,6 +76,7 @@ export function RegisterPublishedForm({
   readonly scriptReview: ScriptReviewReportResource | null;
   /** [T-110] 当前脚本版本号;判 stale(报告版本 < 当前 → 旧 verdict 不作数)。 */
   readonly scriptVersion: number;
+  readonly scriptArtifactId?: string | null;
 }) {
   const router = useRouter();
   const [link, setLink] = React.useState("");
@@ -85,7 +88,8 @@ export function RegisterPublishedForm({
   } | null>(null);
 
   // [T-110] 审核折中门:block(红)硬禁用登记;risk/stale 软提醒不禁用;pass/无报告放行。
-  const gate = deriveReviewPublishGate(scriptReview, scriptVersion);
+  const report = useLatestScriptReview(projectId, scriptReview, scriptVersion, scriptArtifactId);
+  const gate = deriveReviewPublishGate(report, scriptVersion, scriptArtifactId, projectId);
   const valid = link.trim().length > 0;
 
   function submit() {

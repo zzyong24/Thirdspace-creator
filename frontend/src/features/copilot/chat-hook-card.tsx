@@ -17,6 +17,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 
 import { client } from "@/lib/contract-client";
+import { readCurrentScriptVersion } from "@/features/script/script-version-reader";
 import { describeUserError } from "@/lib/ai-error-humanize";
 import { ensureScriptArtifact } from "@/features/script/ensure-script-artifact";
 
@@ -33,40 +34,6 @@ interface SectionRow {
   [k: string]: unknown;
 }
 
-interface VersionRow {
-  id: string;
-  versionNumber: number;
-  contentText?: string;
-  contentData?: { sections?: SectionRow[] } | null;
-}
-
-interface ArtifactRow {
-  id: string;
-  currentVersionId?: string | null;
-}
-
-/** 读脚本 artifact 的当前版本(currentVersionId 优先,回退最大 versionNumber)。 */
-async function readCurrentVersion(
-  artifactId: string,
-): Promise<VersionRow | null> {
-  const artifact = (await client.getArtifact({
-    params: { artifactId },
-    query: undefined,
-    body: undefined,
-  })) as unknown as ArtifactRow;
-  const versionsRaw = (await client.listArtifactVersions({
-    params: { artifactId },
-    query: { page: 1, pageSize: 100 },
-    body: undefined,
-  })) as unknown;
-  const rows = (Array.isArray(versionsRaw) ? versionsRaw : []) as VersionRow[];
-  if (rows.length === 0) return null;
-  return (
-    rows.find((v) => v.id === artifact.currentVersionId) ??
-    rows.slice().sort((a, b) => b.versionNumber - a.versionNumber)[0] ??
-    null
-  );
-}
 
 /**
  * 把选中 hook 写进 sections:已有 role=hook(或标题含「hook/开场」)的段 → 替换其正文;
@@ -96,7 +63,7 @@ type WriteState =
       phase: "written";
       index: number;
       artifactId: string;
-      previousVersionId: string | null;
+      previousVersionId: string; writtenVersionId: string;
     }
   | { phase: "undone" }
   | { phase: "error"; message: string };
@@ -122,15 +89,16 @@ export function ChatHookCard({
           artifactId: string;
         };
         const artifactId = ensured.artifactId;
-        const current = await readCurrentVersion(artifactId);
+        const current = await readCurrentScriptVersion(client, artifactId);
         const sections = applyHookToSections(
-          current?.contentData?.sections ?? [],
+          (current.contentData?.sections ?? []) as SectionRow[],
           hook.text,
         );
-        await client.createArtifactVersion({
+        const written = await client.createArtifactVersion({
           params: { artifactId },
           query: undefined,
           body: {
+            expectedCurrentVersionId: current.id,
             contentText: sections
               .map((s) => `${s.heading ?? ""}\n${s.body ?? ""}`.trim())
               .join("\n\n"),
@@ -142,7 +110,8 @@ export function ChatHookCard({
           phase: "written",
           index,
           artifactId,
-          previousVersionId: current?.id ?? null,
+          previousVersionId: current.id,
+          writtenVersionId: written.id,
         });
         router.refresh();
       } catch (err) {
@@ -162,7 +131,7 @@ export function ChatHookCard({
         await client.restoreArtifact({
           params: { artifactId: state.artifactId },
           query: undefined,
-          body: { versionId: state.previousVersionId },
+          body: { versionId: state.previousVersionId, expectedCurrentVersionId: state.writtenVersionId },
         });
       }
       setState({ phase: "undone" });

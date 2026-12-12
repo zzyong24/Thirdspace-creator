@@ -15,6 +15,7 @@ import * as React from "react";
 import type { ScriptReviewReportResource } from "@creatoros/contract";
 
 import { client } from "@/lib/contract-client";
+import { matchesScriptReview } from "@/lib/script-review-status";
 import { readCurrentAccountId, readCurrentGroupId } from "@/lib/http-transport";
 
 const POLL_MS = 8000;
@@ -47,7 +48,7 @@ function sharedRead(key: string, projectId: string): SharedReviewRead {
       entry.pending = true;
       void fetchLatest(projectId).then(report => {
         if (report) {
-          entry.report = newerReport(entry.report, report);
+          entry.report = report;
           for (const observer of entry.observers) observer.update(entry.report!);
         }
       }).finally(() => {
@@ -103,19 +104,24 @@ export function useLatestScriptReview(
   projectId: string,
   initialReport: ScriptReviewReportResource | null,
   currentVersion: number,
+  artifactId?: string | null,
 ): ScriptReviewReportResource | null {
   // T-767：轮询结果只作为第二真值保存，渲染时与 router.refresh 带回的新 props 比较真实
   // artifactVersion/reviewedAt 取较新者。这样不靠 effect 抄 props，也不会让同版本的新 report id
   // 被首屏 useState 永久冻住。
-  const key = JSON.stringify([readCurrentGroupId(), readCurrentAccountId(), projectId]);
+  const key = JSON.stringify([readCurrentGroupId(), readCurrentAccountId(), projectId, artifactId, currentVersion]);
   const [fetched, setFetched] = React.useState<{
     key: string;
     report: ScriptReviewReportResource;
   } | null>(null);
   const fetchedReport = fetched?.key === key ? fetched.report : null;
-  const report = newerReport(initialReport, fetchedReport);
+  const matches = (report: ScriptReviewReportResource) =>
+    matchesScriptReview(report, currentVersion, artifactId, artifactId === undefined ? undefined : projectId);
+  const report = initialReport && fetchedReport && matches(initialReport) !== matches(fetchedReport)
+    ? (matches(initialReport) ? initialReport : fetchedReport)
+    : newerReport(initialReport, fetchedReport);
 
-  const stale = report !== null && report.artifactVersion < currentVersion;
+  const stale = report !== null && !matches(report);
   const needsFresh = report === null || stale;
 
   React.useEffect(() => {
@@ -132,9 +138,6 @@ function newerReport(
 ): ScriptReviewReportResource | null {
   if (initial === null) return fetched;
   if (fetched === null) return initial;
-  if (fetched.artifactVersion !== initial.artifactVersion) {
-    return fetched.artifactVersion > initial.artifactVersion ? fetched : initial;
-  }
   const initialTime = Date.parse(initial.reviewedAt);
   const fetchedTime = Date.parse(fetched.reviewedAt);
   if (Number.isFinite(initialTime) && Number.isFinite(fetchedTime)) {

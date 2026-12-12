@@ -14,3 +14,15 @@ export function isLegacyIncompleteReview(
     LEGACY_INCOMPLETE_MODEL.test(report.modelLabel)
   );
 }
+
+/** 恢复历史版本不减少版本总数，报告必须与当前稿件及实际版本号相符。 */
+export function matchesScriptReview(
+  report: ScriptReviewReportResource,
+  version: number,
+  artifactId?: string | null,
+  projectId?: string,
+) {
+  return report.artifactVersion === version
+    && (artifactId === undefined || (artifactId !== null && report.artifactId === artifactId))
+    && (projectId === undefined || report.projectId === projectId);
+}

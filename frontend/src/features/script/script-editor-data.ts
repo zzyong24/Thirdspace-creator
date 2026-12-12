@@ -1,4 +1,5 @@
 import "server-only";
+import { readVersionWindow, toScriptVersionPreview, type ScriptVersion } from "./script-version-reader";
 
 import { client as defaultClient } from "@/lib/contract-client.server";
 import { canonicalizeScriptSectionRecords } from "@creatoros/backend/modules/artifacts";
@@ -117,48 +118,24 @@ function coerceSavedSections(
   return out.length > 0 ? out : null;
 }
 
-// A single version row as returned by `artifacts.versions.list`. We only read the
-// fields we map (id / versionNumber / changeSummary / createdAt / content*).
-interface VersionRow {
-  readonly id: string;
-  readonly versionNumber: number;
-  readonly changeSummary?: unknown;
-  readonly createdAt?: unknown;
-  readonly contentText?: unknown;
-  readonly contentData?: unknown;
-}
-
-// One versions fetch, shared by every Script read-side derivation (sections,
-// versions strip, outline, golden quotes). `artifacts.get` exposes only
-// `currentVersionId` (not the content), so we read the full version list once and
-// pick the CURRENT version from it. Returns null on any failure / missing artifact.
+// 按当前指针读正文并复用首屏历史，回滚到较早版本时按需翻页。
 async function fetchVersionsAndCurrent(
   client: ScriptDataClient,
   artifactId: string,
-): Promise<{ rows: VersionRow[]; current: VersionRow } | null> {
+) {
   const artifact = await client.getArtifact({
     params: { artifactId },
     query: undefined,
     body: undefined,
   });
-  const versions = await client.listArtifactVersions({
-    params: { artifactId },
-    query: { page: 1, pageSize: 100 },
-    body: undefined,
-  });
-  const rows = (Array.isArray(versions) ? versions : []) as VersionRow[];
-  if (rows.length === 0) throw new Error("当前脚本保存版本不存在");
-  const current =
-    rows.find((v) => v.id === artifact.currentVersionId);
-  if (!current) throw new Error("当前脚本版本指针不可读取");
-  return { rows, current };
+  return readVersionWindow(client, artifactId, artifact.currentVersionId);
 }
 
 // Shape the CURRENT version's content into the editor's `sections`:
 //   - contentData.sections (non-empty) → structured editor sections,
 //   - else contentText → a single "脚本正文" section,
 //   - else null.
-function sectionsFromVersion(current: VersionRow): ScriptSectionView[] | null {
+function sectionsFromVersion(current: ScriptVersion): ScriptSectionView[] | null {
   const structured = coerceSavedSections(
     (current.contentData as { sections?: unknown } | undefined)?.sections,
   );
@@ -221,10 +198,10 @@ export interface ScriptEditorData {
 
 /**
  * GAP-SCR-1 read-side做真: assemble the Script root VM's previously-fixture regions
- * (版本列表 / 大纲 / 金句) from ONE `artifacts.versions.list` fetch (shared with the
+ * (版本列表 / 大纲 / 金句) from shared `artifacts.versions.list` reads (shared with the
  * editor sections — no double read).
  *
- *   - 版本列表: every ArtifactVersion → {id, label "v<n>", changeSummary摘要, createdAt}.
+ *   - 版本列表: 第一页与当前版本 → {id, label "v<n>", changeSummary摘要, createdAt}.
  *   - 大纲:     the CURRENT version's section headings → outline rows.
  *   - 金句:     the CURRENT version's emphasis sections (golden_quote / emphasis:true)
  *               → pull-quote candidates. Empty when none — the card owns its empty state.
@@ -250,34 +227,7 @@ export async function loadScriptEditorData(
     const versions = rows
       .slice()
       .sort((a, b) => b.versionNumber - a.versionNumber)
-      .map((v) => {
-        const summary =
-          typeof v.changeSummary === "string" && v.changeSummary.trim()
-            ? v.changeSummary.trim()
-            : "";
-        const contentText =
-          typeof v.contentText === "string" ? v.contentText.trim() : "";
-        const structured = coerceSavedSections(
-          (v.contentData as { sections?: unknown } | undefined)?.sections,
-        );
-        const previewText = (
-          contentText ||
-          (structured ?? [])
-            .map((section) => [section.heading, section.body].filter(Boolean).join("\n"))
-            .join("\n\n")
-        )
-          .replace(/\s+/g, " ")
-          .slice(0, 320);
-        return {
-          id: v.id,
-          label: `脚本 · v${v.versionNumber}${summary ? ` · ${summary}` : ""}`,
-          createdAt: typeof v.createdAt === "string" ? v.createdAt : "",
-          versionNumber: v.versionNumber,
-          summary,
-          previewText,
-          isCurrent: v.id === current.id,
-        };
-      });
+      .map(v => ({ ...toScriptVersionPreview(v), isCurrent: v.id === current.id }));
 
     const outline = (sections ?? [])
       .filter((s) => s.heading.trim().length > 0)

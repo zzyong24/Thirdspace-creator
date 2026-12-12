@@ -60,6 +60,7 @@ const mockClient = {
   listTaskResults: vi.fn((_i: unknown): Promise<unknown> =>
     Promise.resolve([
       {
+        artifactId: "script",
         resultData: {
           validationStatus: "valid",
           validationErrors: [],
@@ -86,6 +87,8 @@ vi.mock("@/lib/contract-client", () => ({
     createAITask: (i: unknown) => mockClient.createAITask(i),
     lockPrediction: (i: unknown) => mockClient.lockPrediction(i),
     getPrediction: (i: unknown) => mockClient.getPrediction(i),
+    getArtifact: async () => ({id:"script",projectId:"proj-1",currentVersionId:"revision-2"}),
+    listArtifactVersions: async () => [{id:"revision-2",artifactId:"script",aiTaskId:"task-revision-1",contentText:"先说结果，再解释为什么。"}],
     getTask: (i: unknown) => mockClient.getTask(i),
     listTaskResults: (i: unknown) => mockClient.listTaskResults(i),
     confirmTask: (i: unknown) => mockClient.confirmTask(i),
@@ -94,7 +97,7 @@ vi.mock("@/lib/contract-client", () => ({
 
 import { BlindPredictRow } from "./blind-predict-row";
 import { ChatScriptDraftCard } from "../copilot/chat-script-draft-card";
-import { SCRIPT_WRITE_EVENT } from "@/features/script/script-write-signal";
+import { registerScriptTarget, SCRIPT_WRITE_EVENT } from "@/features/script/script-write-signal";
 import {
   DraftChatRequestProvider,
   useDraftChatRequest,
@@ -124,7 +127,10 @@ function ChatRequestProbe() {
   // 注册 mock flush(替编辑器)——按钮 flushSave() 会调它。
   React.useEffect(() => {
     registerFlush(flushSaveMock);
-    return () => registerFlush(null);
+    const unregister = registerScriptTarget(() => ({
+      scopeKey:"account:missing",projectId:"proj-1",artifactId:"script",versionId:"revision-1",generation:0,busy:false,
+    }));
+    return () => { unregister(); registerFlush(null); };
   }, [registerFlush]);
   // 模拟常驻 Copilot 收到 script.draft 请求后返回异步任务卡：这让本测试把
   // 「建议入口 → 候选预览 → 用户采纳写回」作为一条真实交互链验证。

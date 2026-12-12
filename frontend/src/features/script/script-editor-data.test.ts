@@ -292,3 +292,28 @@ it("公开读失败与损坏current不可冒无稿；正式空稿仍返回真实
  await expect(resolveScriptArtifactIdFromDb("owned-project",failed)).rejects.toThrow("原读失败");await expect(loadScriptEditorData("owned-artifact",failed)).rejects.toThrow("版本指针");
  const empty={...failed,getArtifact:async()=>({currentVersionId:"v1"})};expect(await loadScriptEditorData("owned-artifact",empty)).toMatchObject({currentVersionId:"v1",sections:null,editorHtml:null});
 });
+
+describe("T-1496 脚本历史分页", () => {
+  const versions = Array.from({ length: 205 }, (_, i) => ({
+    id: "v" + (205 - i), artifactId: "script", versionNumber: 205 - i, contentText: "正文" + (205 - i),
+  }));
+  it.each([["v205", 1], ["v1", 3]] as const)("只读到找到当前版 %s，菜单保留当前版入口", async (id, calls) => {
+    const list = vi.fn<ScriptDataClient["listArtifactVersions"]>(async ({query: {page, pageSize}}) =>
+      versions.slice((page - 1) * pageSize, page * pageSize));
+    const data = await loadScriptEditorData("script", {
+      getArtifact: async () => ({currentVersionId: id}), listArtifactVersions: list,
+    });
+    expect(data?.currentVersionId).toBe(id);
+    expect(data?.versions.find(row => row.isCurrent)?.id).toBe(id);
+    expect(data?.editorHtml).toContain("正文" + id.slice(1));
+    expect(data?.versions.length).toBeLessThanOrEqual(101);
+    expect(list).toHaveBeenCalledTimes(calls);
+  });
+  it("遇到重复整页停止，找不到当前版不拿其它正文冒充", async () => {
+    const list = vi.fn(async () => versions.slice(0,100));
+    await expect(loadScriptEditorData("script", {
+      getArtifact: async () => ({currentVersionId: "missing"}), listArtifactVersions: list,
+    })).rejects.toThrow();
+    expect(list).toHaveBeenCalledTimes(2);
+  });
+});

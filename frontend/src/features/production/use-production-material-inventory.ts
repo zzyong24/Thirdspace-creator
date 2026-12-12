@@ -1,7 +1,7 @@
 "use client";
 import {useCreationClient} from "@/lib/creation-workspace-scope";
 import * as React from "react";
-import {client} from "@/lib/contract-client";
+import { readCurrentScriptVersion } from "@/features/script/script-version-reader";
 import {aggregateAutoBroll,assetRefsFromScriptContentData,type AutoBrollItem} from "./production-flow";
 /** 库存失败只影响该来源；不把历史候选快照冒充当前可用素材。 */
 export function useProductionMaterialInventory(projectId:string){
@@ -70,24 +70,7 @@ export function useProductionMaterialInventory(projectId:string){
             (a) => a.artifactType === artifactType,
           );
           if (!target) return null;
-          const artifact = (await client.getArtifact({
-            params: { artifactId: target.id },
-            query: undefined,
-            body: undefined,
-          })) as unknown as { currentVersionId?: string };
-          const versions = (await client.listArtifactVersions({
-            params: { artifactId: target.id },
-            query: { page: 1, pageSize: 100 },
-            body: undefined,
-          })) as unknown as Array<{
-            id: string;
-            versionNumber: number;
-            contentData?: unknown;
-          }>;
-          const rows = Array.isArray(versions) ? versions : [];
-          const current =
-            rows.find((v) => v.id === artifact.currentVersionId) ??
-            rows.slice().sort((a, b) => b.versionNumber - a.versionNumber)[0];
+          const current = await readCurrentScriptVersion(client, target.id);
           return current?.contentData ?? null;
         } catch {
           return null;

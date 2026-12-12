@@ -5,6 +5,7 @@ import { ScriptVersionMenu } from "./script-version-restore";
 import { beginForegroundActivity } from "@/lib/foreground-activity";
 
 const refresh = vi.fn();
+const listArtifactVersions = vi.fn();
 const restoreArtifact = vi
   .fn<(input: unknown) => Promise<{ ok: boolean }>>()
   .mockResolvedValue({ ok: true });
@@ -12,6 +13,7 @@ const restoreArtifact = vi
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 vi.mock("@/lib/contract-client", () => ({
   client: {
+    listArtifactVersions: (input: unknown) => listArtifactVersions(input),
     restoreArtifact: (input: unknown) => restoreArtifact(input),
   },
 }));
@@ -84,7 +86,7 @@ describe("[T-716] ScriptVersionMenu", () => {
       expect(restoreArtifact).toHaveBeenCalledWith({
         params: { artifactId: "artifact-1" },
         query: undefined,
-        body: { versionId: "version-2" },
+        body: { versionId: "version-2", expectedCurrentVersionId: "version-3" },
       });
     });
     expect(refresh).toHaveBeenCalled();
@@ -133,4 +135,18 @@ describe("[T-716] ScriptVersionMenu", () => {
       end();
     }
   });
+});
+
+it("长历史按需加载早期版本，恢复后选中项仍指向当前版", async () => {
+  const rows = Array.from({length: 104}, (_,index) => ({
+    id: "v" + (104-index), label: "旧版", versionNumber: 104-index, createdAt: "",
+  }));
+  listArtifactVersions.mockResolvedValue(rows.slice(100));
+  render(<ScriptVersionMenu artifactId="a" currentVersionId="v1" versions={[...rows.slice(0, 100),rows[103]!]}/>);
+  expect(listArtifactVersions).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", {name: "加载更早版本"}));
+  await waitFor(() => expect(screen.getAllByRole("option")).toHaveLength(104));
+  expect(listArtifactVersions).toHaveBeenCalledWith(expect.objectContaining({query:{page:2, pageSize:100}}));
+  expect(screen.getByRole("option", {selected:true})).toHaveTextContent("v1（当前）");
+  expect(screen.queryByRole("button", {name: "加载更早版本"})).toBeNull();
 });

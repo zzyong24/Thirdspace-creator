@@ -43,11 +43,12 @@ import {
 
 import { describeUserError } from "@/lib/ai-error-humanize";
 import { client } from "@/lib/contract-client";
+import { readCurrentScriptVersion } from "@/features/script/script-version-reader";
 import { useDraftChatRequest } from "./draft-chat-request";
 import { useLatestScriptReview } from "./use-latest-script-review";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { isLegacyIncompleteReview } from "@/lib/script-review-status";
+import { isLegacyIncompleteReview, matchesScriptReview } from "@/lib/script-review-status";
 import type {
   ScriptReviewReportResource,
   LintFindingResource,
@@ -128,6 +129,7 @@ export function ScriptReviewGate({
   projectTitle,
   outputId,
   currentVersion,
+  scriptArtifactId,
   initialReport,
 }: {
   readonly projectId: string;
@@ -135,8 +137,9 @@ export function ScriptReviewGate({
   readonly projectTitle: string;
   /** 项目现有 ContentOutput 挂点(null = 还没铸;深链前先自愈铸一个,与登记表单同款)。 */
   readonly outputId: string | null;
-  /** 当前脚本版本号(script.versionCount);用于判「报告版本过期」。 */
+  /** 当前脚本版本号;用于判「报告版本过期」。 */
   readonly currentVersion: number;
+  readonly scriptArtifactId?: string | null;
   /** 服务端首屏读到的最新报告;null = 未审。 */
   readonly initialReport: ScriptReviewReportResource | null;
 }) {
@@ -144,7 +147,7 @@ export function ScriptReviewGate({
   const { openChat, flushSave } = useDraftChatRequest();
   // [T-393] 首屏真值 + client 自愈:对话内审核落库后 router.refresh 不总覆盖到(真机实测:
   // 重新审核完成后 stale 徽标不消)—— stale/未审时 hook 轻量轮询最新报告,追上即停。
-  const report = useLatestScriptReview(projectId, initialReport, currentVersion);
+  const report = useLatestScriptReview(projectId, initialReport, currentVersion, scriptArtifactId);
   const [phase, setPhase] = React.useState<Phase>("idle");
   const [error, setError] = React.useState<string | null>(null);
   // 卸载后停止在 await 链里 setState(长任务守卫)。
@@ -242,7 +245,7 @@ export function ScriptReviewGate({
   const stale =
     report !== null &&
     !legacyIncomplete &&
-    report.artifactVersion < currentVersion;
+    !matchesScriptReview(report, currentVersion, scriptArtifactId, scriptArtifactId === undefined ? undefined : projectId);
 
   return (
     <div
@@ -297,6 +300,7 @@ export function ScriptReviewGate({
       ) : (
         <ReviewReportPanel
           report={report}
+          allowRewrite={scriptArtifactId === undefined || (report.artifactId === scriptArtifactId && report.projectId === projectId)}
           stale={stale}
         />
       )}
@@ -310,17 +314,19 @@ export function ScriptReviewGate({
 
 /** 结构化报告面板:verdict + summary + modelLabel + 命中列表。 */
 function ReviewReportPanel({
+  allowRewrite,
   report,
   stale,
 }: {
   readonly report: ScriptReviewReportResource;
   readonly stale: boolean;
+  readonly allowRewrite: boolean;
 }) {
   const verdict = VERDICT_META[report.verdict];
   const VerdictIcon = verdict.Icon;
   const findingCount = report.lintFindings.length + report.llmFindings.length;
   // 改写建议应用的目标脚本 artifact(报告绑的那一版脚本;null = 无 artifact 无法改写)。
-  const artifactId = report.artifactId;
+  const artifactId = allowRewrite ? report.artifactId : null;
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
@@ -463,39 +469,6 @@ interface SectionRow {
   body?: string;
   [k: string]: unknown;
 }
-interface VersionRow {
-  id: string;
-  versionNumber: number;
-  contentText?: string;
-  contentData?: { sections?: SectionRow[] } | null;
-}
-interface ArtifactRow {
-  id: string;
-  currentVersionId?: string | null;
-}
-
-/** 读脚本 artifact 当前版本(currentVersionId 优先,回退最大 versionNumber)——与 ChatHookCard 同款。 */
-async function readCurrentVersion(
-  artifactId: string,
-): Promise<VersionRow | null> {
-  const artifact = (await client.getArtifact({
-    params: { artifactId },
-    query: undefined,
-    body: undefined,
-  })) as unknown as ArtifactRow;
-  const versionsRaw = (await client.listArtifactVersions({
-    params: { artifactId },
-    query: { page: 1, pageSize: 100 },
-    body: undefined,
-  })) as unknown;
-  const rows = (Array.isArray(versionsRaw) ? versionsRaw : []) as VersionRow[];
-  if (rows.length === 0) return null;
-  return (
-    rows.find((v) => v.id === artifact.currentVersionId) ??
-    rows.slice().sort((a, b) => b.versionNumber - a.versionNumber)[0] ??
-    null
-  );
-}
 
 /** 单点替换:首个含 quote 的段正文里把 quote 换成 suggestion(不改原数组)。 */
 export function applyRewriteToSections(
@@ -518,7 +491,7 @@ export function applyRewriteToSections(
 type RewriteState =
   | { phase: "idle" }
   | { phase: "applying" }
-  | { phase: "applied"; artifactId: string; previousVersionId: string | null }
+  | { phase: "applied"; artifactId: string; previousVersionId: string; writtenVersionId: string }
   | { phase: "error"; message: string };
 
 /**
@@ -546,8 +519,8 @@ function RewriteApplyButton({
     setState({ phase: "applying" });
     void (async () => {
       try {
-        const current = await readCurrentVersion(artifactId);
-        const baseSections = current?.contentData?.sections ?? [];
+        const current = await readCurrentScriptVersion(client, artifactId);
+        const baseSections = (current.contentData?.sections ?? []) as SectionRow[];
         const { sections, replaced } = applyRewriteToSections(
           baseSections,
           quote,
@@ -559,10 +532,11 @@ function RewriteApplyButton({
               .map((s) => `${s.heading ?? ""}\n${s.body ?? ""}`.trim())
               .join("\n\n")
           : (current?.contentText ?? "").replace(quote, suggestion);
-        await client.createArtifactVersion({
+        const written = await client.createArtifactVersion({
           params: { artifactId },
           query: undefined,
           body: {
+            expectedCurrentVersionId: current.id,
             contentText,
             changeSummary: `应用审核改写:「${quote.slice(0, 16)}」→「${suggestion.slice(0, 16)}」`,
             ...(replaced ? { contentData: { sections } } : {}),
@@ -571,7 +545,8 @@ function RewriteApplyButton({
         setState({
           phase: "applied",
           artifactId,
-          previousVersionId: current?.id ?? null,
+          previousVersionId: current.id,
+          writtenVersionId: written.id,
         });
         router.refresh();
       } catch (err) {
@@ -592,7 +567,7 @@ function RewriteApplyButton({
           await client.restoreArtifact({
             params: { artifactId: aid },
             query: undefined,
-            body: { versionId: previousVersionId },
+            body: { versionId: previousVersionId, expectedCurrentVersionId: state.writtenVersionId },
           });
         }
         setState({ phase: "idle" });
@@ -661,22 +636,24 @@ function RewriteApplyButton({
 export function ReviewSoftGateHint({
   report: initialReport,
   currentVersion,
+  scriptArtifactId,
   projectId,
 }: {
   readonly report: ScriptReviewReportResource | null;
   readonly currentVersion: number;
+  readonly scriptArtifactId?: string | null;
   readonly projectId: string;
 }) {
   // [T-393] client 自愈:对话内审核完成后 server props 不刷新(真机实测横幅不消)——
   // stale/未审时轮询最新报告,追上即消。
-  const report = useLatestScriptReview(projectId, initialReport, currentVersion);
+  const report = useLatestScriptReview(projectId, initialReport, currentVersion, scriptArtifactId);
   // [T-393 用户拍板 2026-07-18] 横幅只管「当前版本审没审过」:重新审核完成(版本追上)即消,
   // 无论 verdict、无论采纳与否。verdict=block 的后果由硬门(review-publish-gate hardBlocked
   // 禁用登记/发布)管,不在此重复提示。
   const reason =
     report === null || isLegacyIncompleteReview(report)
       ? "当前稿未过合规审核"
-      : report.artifactVersion < currentVersion
+      : !matchesScriptReview(report, currentVersion, scriptArtifactId, scriptArtifactId === undefined ? undefined : projectId)
         ? "脚本已改动,当前稿未重新审核"
         : null;
   if (reason === null) return null;

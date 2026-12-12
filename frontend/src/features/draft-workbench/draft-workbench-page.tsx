@@ -48,6 +48,11 @@ import type { DraftWorkbenchVm, DraftWorkbenchDeferred } from "./draft-workbench
 import { cn } from "@/lib/utils";
 import {DeferredReadError} from './draft-workbench-deferred';
 
+function currentScriptNumber(script: DraftWorkbenchVm["script"]) {
+  return script.currentVersionNumber ?? script.versions?.find(row => row.id === script.currentVersionId)?.versionNumber
+    ?? (script.versionCount === 1 ? 1 : 0);
+}
+
 export function DraftWorkbenchPage({ vm, deferred }: { vm: DraftWorkbenchVm; deferred?: DraftWorkbenchDeferred }) {
   const { project, script, scriptArtifactId, thesis, outputId, publishPack, projectCoverAssetId, publishUnlocked, blindPrediction, ammo, scriptReview } = vm;
   const isPublished = publishPack?.outputPublished ?? publishPack?.status === "published";
@@ -61,7 +66,7 @@ export function DraftWorkbenchPage({ vm, deferred }: { vm: DraftWorkbenchVm; def
   ]
     .filter(Boolean)
     .join(" · ") || project.brief;
-  const reviewStale = Boolean(scriptReview && scriptReview.artifactVersion < script.versionCount);
+  const currentVersion = currentScriptNumber(script);
 
   const topbarActionSlot = deferred ? (
     <React.Suspense fallback={project.imported ? <DraftTopbar project={project} published={false} /> : null}>
@@ -109,8 +114,13 @@ export function DraftWorkbenchPage({ vm, deferred }: { vm: DraftWorkbenchVm; def
             ammoCount={ammo.length}
             missingMaterialCount={missingMaterials.length}
             hasThesis={thesis?.scriptBasisStatus === "adopted"}
-            reviewVerdict={scriptReview?.verdict ?? null}
-            reviewStale={reviewStale}
+            scriptArtifactId={scriptArtifactId}
+            currentVersion={currentVersion}
+            initialReport={scriptReview}
+            reviewRead={deferred?.review}
+            materialCountRead={deferred?.materials.then(data => data.ammoReadError ? null : data.ammo.length)}
+            publishedRead={deferred?.publication.then(data => data.publicationReadError ? null :
+              (data.publishPack?.outputPublished ?? data.publishPack?.status === "published"))}
             topbarActionSlot={topbarActionSlot}
             publishSummarySlot={publishSummarySlot}
             topicSlot={
@@ -168,7 +178,8 @@ export function DraftWorkbenchPage({ vm, deferred }: { vm: DraftWorkbenchVm; def
                     projectId={project.id}
                     projectTitle={project.title}
                     outputId={outputId}
-                    currentVersion={script.versionCount}
+                    currentVersion={currentVersion}
+                    scriptArtifactId={scriptArtifactId}
                     initialReport={scriptReview}
                   />
                 )}
@@ -187,10 +198,11 @@ export function DraftWorkbenchPage({ vm, deferred }: { vm: DraftWorkbenchVm; def
                   <span className="text-xs text-text-subtle">
                     {/* [Bug-8 T-021] imported 项目没跑逐字稿 → 提示去跑(而非「直接开写」误导)。 */}
                     {script.versionCount > 0
-                      ? `v${script.versionCount} · 写你的口播稿——保存即新版本,可回滚`
+                      ? `${currentVersion ? "v" + currentVersion + " · " : ""}写你的口播稿——保存即新版本,可回滚`
                       : project.imported
-                        // 用户视角文案不暴露内部队列术语；未配云端 ASR 时仍走本地 Whisper。
-                        ? "系统会从抖音逐步补齐逐字稿；未配置云端 ASR 时会使用本地 Whisper，处理可能较慢。着急的话也可让右侧编导先起草"
+                        ? project.douyinExternalId
+                          ? "系统可从抖音提取逐字稿，进度见项目准备。也可以让右侧编导先起草。"
+                          : "这件导入作品暂无脚本。你可以粘贴原稿，或让右侧编导起草。"
                         : "写你的口播稿——直接开写,或在右侧让编导起草"}
                   </span>
                   {scriptArtifactId && (script.versions?.length ?? 0) > 0 ? (
@@ -204,7 +216,7 @@ export function DraftWorkbenchPage({ vm, deferred }: { vm: DraftWorkbenchVm; def
                   ) : null}
                 </div>
                 {/* 批次2-3：空稿面（无版本、无正文、非导入、无项目准备流水线）进入即自动起草初稿。 */}
-                {script.versionCount === 0 && !initialHtml.trim() && !project.imported && vm.preparation?.registration !== "registered" ? (
+                {script.versionCount === 0 && !initialHtml.trim() && !project.imported && !vm.preparationReadError && vm.preparation?.registration === "not_registered" ? (
                   <AutoFirstDraft enabled projectId={project.id} projectTitle={project.title} outputId={outputId} />
                 ) : null}
                 {/* [T-070→T-072] 编辑|结构 双视图 */}
@@ -255,7 +267,8 @@ export function DraftWorkbenchPage({ vm, deferred }: { vm: DraftWorkbenchVm; def
                   outputId={outputId}
                   blindPrediction={blindPrediction}
                   scriptReview={scriptReview}
-                  scriptVersion={script.versionCount}
+                  scriptVersion={currentVersion}
+                  scriptArtifactId={scriptArtifactId}
                   publicationReadError={vm.publicationReadError}
                   predictionReadError={vm.predictionReadError}
                   scriptReviewReadError={vm.scriptReviewReadError}
@@ -372,7 +385,7 @@ async function DeferredMaterials({ projectId, thesis, data }: { projectId: strin
 }
 async function DeferredReview({ vm, report }: { vm: DraftWorkbenchVm; report: DraftWorkbenchDeferred["review"] }) {
   const { scriptReview, scriptReviewReadError } = await report;
-  return scriptReviewReadError ? <DeferredReadError message={scriptReviewReadError} label="脚本审阅" /> : <ScriptReviewGate projectId={vm.project.id} projectTitle={vm.project.title} outputId={vm.outputId} currentVersion={vm.script.versionCount} initialReport={scriptReview} />;
+  return scriptReviewReadError ? <DeferredReadError message={scriptReviewReadError} label="脚本审阅" /> : <ScriptReviewGate projectId={vm.project.id} projectTitle={vm.project.title} outputId={vm.outputId} currentVersion={currentScriptNumber(vm.script)} scriptArtifactId={vm.scriptArtifactId} initialReport={scriptReview} />;
 }
 async function DeferredPublication({ vm, data, report }: { vm: DraftWorkbenchVm; data: DraftWorkbenchDeferred["publication"]; report: DraftWorkbenchDeferred["review"] }) {
   const [publication, review] = await Promise.all([data, report]);
@@ -384,7 +397,8 @@ async function DeferredPublication({ vm, data, report }: { vm: DraftWorkbenchVm;
       projectId={vm.project.id}
       projectTitle={vm.project.title}
       outputId={vm.outputId}
-      scriptVersion={vm.script.versionCount}
+      scriptVersion={currentScriptNumber(vm.script)}
+      scriptArtifactId={vm.scriptArtifactId}
       hideSummaryControls={Boolean(publication.publishPack)}
     />
   );
@@ -404,6 +418,7 @@ function PublishPackSection({
   blindPrediction,
   scriptReview,
   scriptVersion,
+  scriptArtifactId,
   publicationReadError,
   predictionReadError,
   scriptReviewReadError,
@@ -418,6 +433,7 @@ function PublishPackSection({
   blindPrediction: DraftWorkbenchVm["blindPrediction"];
   scriptReview: DraftWorkbenchVm["scriptReview"];
   scriptVersion: number;
+  scriptArtifactId: string | null;
   publicationReadError?: string | null;
   predictionReadError?: string | null;
   scriptReviewReadError?: string | null;
@@ -517,6 +533,7 @@ function PublishPackSection({
         <ReviewSoftGateHint
           report={scriptReview}
           currentVersion={scriptVersion}
+          scriptArtifactId={scriptArtifactId}
           projectId={projectId}
         />
       ) : null}
@@ -537,6 +554,7 @@ function PublishPackSection({
           outputId={outputId}
           scriptReview={scriptReview}
           scriptVersion={scriptVersion}
+          scriptArtifactId={scriptArtifactId}
         />
       ) : null}
     </section>

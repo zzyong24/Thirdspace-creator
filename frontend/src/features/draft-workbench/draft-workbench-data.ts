@@ -1,3 +1,4 @@
+import { readVersionWindow } from "@/features/script/script-version-reader";
 import { readPagedRows } from "@/features/knowledge/knowledge-library-data";
 import "server-only";
 import {ErrorCode,publicationVisualNoteSchema,type PublicationVisualNote,type ProjectSource,type ProjectPreparationResource} from "@creatoros/contract";
@@ -17,7 +18,6 @@ import { isBlindPredictionStale } from "./script-result-freshness";
 import {
   hasCurrentTranscriptForAweme,
   type TranscriptArtifactSummary,
-  type TranscriptArtifactVersion,
 } from "@/server/project-transcript-artifact";
 
 /**
@@ -242,6 +242,7 @@ export interface DraftWorkbenchVm {
     readonly editorHtml: string | null;
     readonly sections: ReadonlyArray<ScriptSectionView>;
     readonly versionCount: number;
+    readonly currentVersionNumber?: number;
     readonly currentVersionId?: string | null;
     readonly versions?: ScriptViewModel["versions"];
   };
@@ -321,7 +322,7 @@ export interface DraftWorkbenchVm {
   }>;
   /**
    * [T-086] 稿面审核门首屏报告(scriptReviews.getLatest;null = 未审)。稿面客户端岛
-   * 用它渲染 verdict/命中列表 + 软门提示(报告版本 < script.versionCount → 提示重审)。
+   * 用它渲染 verdict/命中列表 + 软门提示(报告与当前稿件或版本不一致 → 提示重审)。
    */
   readonly scriptReview: ScriptReviewReportResource | null;
 }
@@ -635,7 +636,9 @@ export async function buildDraftWorkbenchStream(
     vm:{
       project:{id:project.id,title:project.title,brief:project.brief,currentStage:project.currentStage,imported:project.source==="imported",source:project.source as ProjectSource|undefined,briefDetail:project.briefDetail??null,douyinExternalId,transcriptState:"unknown"},
       scriptArtifactId,thesis,outputId,
-      script:{editorHtml:scriptData?.editorHtml??null,sections:scriptData?.sections??[],versionCount:scriptData?.versions.length??0,currentVersionId:scriptData?.currentVersionId??null,versions:scriptData?.versions??[]},
+      script:{editorHtml:scriptData?.editorHtml??null,sections:scriptData?.sections??[],versionCount:scriptData?.versions[0]?.versionNumber??0,
+        currentVersionNumber:scriptData?.versions.find(row=>row.isCurrent)?.versionNumber??0,
+        currentVersionId:scriptData?.currentVersionId??null,versions:scriptData?.versions??[]},
       radarDraftSeed:null,...preparation,publishPack:null,projectCoverAssetId:null,publishUnlocked:(scriptData?.versions.length??0)>0,blindPrediction:null,ammo:[],ammoReadError:null,scriptReview:null,
     },
     deferred:{materials,publication,review,transcript},
@@ -684,15 +687,9 @@ export async function readProjectTranscriptState(
               Array.isArray(listed) ? listed : []
             ) as TranscriptArtifactSummary[];
           },
-          async listArtifactVersions(artifactId) {
-            const listed = await client.listArtifactVersions({
-              params: { artifactId },
-              query: { page: 1, pageSize: 200 },
-              body: undefined,
-            });
-            return (
-              Array.isArray(listed) ? listed : []
-            ) as TranscriptArtifactVersion[];
+          async listArtifactVersions(artifactId, currentVersionId) {
+            const { current } = await readVersionWindow(client, artifactId, currentVersionId);
+            return [current];
           },
         },
         projectId,

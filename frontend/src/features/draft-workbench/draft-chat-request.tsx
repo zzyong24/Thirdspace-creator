@@ -188,6 +188,7 @@ export interface DraftChatRequest {
    * 要发,由 nonce 去重(每次点击一个新 nonce,只发一次)。稿面审核/盲预测按钮传 true。
    */
   readonly autoSend?: boolean;
+  readonly firstDraft?: import("./auto-first-draft-signal").AutoFirstDraftTicket;
   /** 注入对话的选中内容(content_output id + 项目标题)——免编导索要 id/标题。 */
   readonly selection?: {
     readonly kind: string;

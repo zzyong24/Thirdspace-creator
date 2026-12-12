@@ -23,18 +23,20 @@ vi.mock("next/navigation", () => ({
 
 const getTask = vi.fn();
 const listTaskResults = vi.fn();
-const confirmTask = vi.fn();
+const confirmTask = vi.fn(), getArtifact = vi.fn(), listArtifactVersions = vi.fn();
 
 vi.mock("@/lib/contract-client", () => ({
   client: {
     getTask: (...a: unknown[]) => getTask(...a),
     listTaskResults: (...a: unknown[]) => listTaskResults(...a),
     confirmTask: (...a: unknown[]) => confirmTask(...a),
+    getArtifact: (...a: unknown[]) => getArtifact(...a),
+    listArtifactVersions: (...a: unknown[]) => listArtifactVersions(...a),
   },
 }));
 
 import { ChatScriptDraftCard } from "./chat-script-draft-card";
-import { SCRIPT_WRITE_EVENT } from "@/features/script/script-write-signal";
+import { registerScriptTarget, SCRIPT_WRITE_EVENT } from "@/features/script/script-write-signal";
 it("T-1073 历史成功整稿只恢复读取一次，立即显示已完成",async()=>{
  vi.useFakeTimers();
  getTask.mockResolvedValue({status:'succeeded'});
@@ -52,7 +54,16 @@ const CANDIDATE_SECTIONS = [
   { heading: "3. CTA", body: "口播:关注我,下一条讲怎么写钩子" },
 ];
 
-afterEach(() => cleanup());
+let unregister: (() => void) | undefined;
+afterEach(() => { unregister?.(); unregister = undefined; cleanup(); });
+function mountTarget(taskId: string, sections: typeof CANDIDATE_SECTIONS) {
+  const editor = {projectId:"proj-1",scopeKey:"account:missing",artifactId:"a",versionId:"v1",generation:0,busy:false};
+  unregister = registerScriptTarget(() => ({...editor}));
+  confirmTask.mockResolvedValue({ id: taskId, status: "succeeded", projectId:"proj-1" });
+  getArtifact.mockResolvedValue({id:"a",projectId:"proj-1",currentVersionId:"v2"});
+  listArtifactVersions.mockResolvedValue([{id:"v2",artifactId:"a",aiTaskId:taskId,contentData:{sections}}]);
+  return editor;
+}
 beforeEach(() => {
   vi.clearAllMocks();
   getTask.mockResolvedValue({ status: "awaiting_confirmation" });
@@ -60,6 +71,7 @@ beforeEach(() => {
   // contentData:{ sections:[{heading,body}], hook, cta } }。卡优先取 contentData.sections。
   listTaskResults.mockResolvedValue([
     {
+      artifactId:"a",
       resultData: {
         body: "# 分镜脚本",
         summary: "整稿草稿",
@@ -141,8 +153,10 @@ describe("ChatScriptDraftCard(对话内整稿卡,T-268 异步)", () => {
 
   it("[T-727] 原文保真候选显示字符校验与有界预览，但采纳事件携带完整长稿", async () => {
     const sourceText = `${"原文段落。".repeat(1_000)}尾部唯一标记`;
+    mountTarget("task-verbatim", [{heading:"",body:sourceText}]);
     listTaskResults.mockResolvedValueOnce([
       {
+        artifactId:"a",
         resultData: {
           draftMode: "verbatim",
           sourceLength: sourceText.length,
@@ -266,7 +280,8 @@ describe("ChatScriptDraftCard(对话内整稿卡,T-268 异步)", () => {
     ).toBeNull();
   });
 
-  it("点「采纳写入稿面」→ confirmTask + 发 SCRIPT_WRITE 局部刷新信号(不整页 refresh)", async () => {
+  it("点「采纳写入稿面」→ 核对后发 SCRIPT_WRITE 局部刷新信号", async () => {
+    mountTarget("task-draft-1", CANDIDATE_SECTIONS);
     const onWrite = vi.fn();
     window.addEventListener(SCRIPT_WRITE_EVENT, onWrite);
     render(
@@ -338,4 +353,27 @@ describe("ChatScriptDraftCard(对话内整稿卡,T-268 异步)", () => {
     expect(await screen.findByText("脚本生成模型尚未配置 API Key。")).toBeTruthy();
     expect(document.querySelector('[data-slot="chat-script-settings-link"]')).toBeTruthy();
   });
+});
+
+it.each(["edited", "remount", "wrong-task", "wrong-target", "other-project"] as const)("回执错位 %s 不替换已打开的稿面", async mode => {
+  const editor = mountTarget("task-draft-1", CANDIDATE_SECTIONS);
+  if (mode === "other-project") editor.projectId = "project-b";
+  const pending = Promise.withResolvers<unknown>();
+  confirmTask.mockReturnValueOnce(pending.promise);
+  const onWrite = vi.fn();
+  window.addEventListener(SCRIPT_WRITE_EVENT, onWrite);
+  try {
+    render(<ChatScriptDraftCard taskId="task-draft-1" projectId="proj-1" error={null} pollIntervalMs={0}/>);
+    fireEvent.click(await screen.findByText("采纳写入稿面"));
+    if (mode === "edited") editor.generation++;
+    if (mode === "remount") {unregister?.(); mountTarget("task-draft-1", CANDIDATE_SECTIONS);}
+    if (mode === "wrong-target") editor.artifactId = "other";
+    if (mode === "wrong-task") listArtifactVersions.mockResolvedValue([{id:"v2",artifactId:"a",aiTaskId:"other",contentText:"其他任务"}]);
+    pending.resolve({id:"task-draft-1",status:"succeeded",projectId:"proj-1"});
+    await screen.findByText(/已保留你的内容/);
+    expect(onWrite).not.toHaveBeenCalled();
+    expect(routerRefresh).not.toHaveBeenCalled();
+  } finally {
+    window.removeEventListener(SCRIPT_WRITE_EVENT,onWrite);
+  }
 });

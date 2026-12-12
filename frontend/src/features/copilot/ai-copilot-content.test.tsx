@@ -54,6 +54,7 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(previewNavigation.search),
 }));
 const protocol = vi.hoisted(() => ({
+  firstDraftConfirm: vi.fn(),
   messages: [] as any[],
   error: null as Error | null,
   send: vi.fn(),
@@ -79,6 +80,15 @@ vi.mock("./use-assistant-engine",()=>({useAssistantEngine:()=>({engine:protocol.
 vi.mock("@/lib/contract-client", () => ({
   client: {
     listAITasks: async () => [],
+    getTask: async ({params}: {params:{taskId:string}}) => ({
+      id: params.taskId, taskType:"script.draft", projectId:"first-project", contentOutputId:"first-output", status:"awaiting_confirmation",
+    }),
+    listTaskResults: async ({params}: {params:{taskId:string}}) => [{
+      aiTaskId: params.taskId, artifactId:"first-script", resultData:{body:"新稿", validationStatus:"valid", validationErrors:[], canAdopt:true, contentData:{sections:[{heading:"开场",body:"新稿"}]}},
+    }],
+    confirmTask: (...args: unknown[]) => protocol.firstDraftConfirm(...args),
+    getArtifact: async () => ({id:"first-script",projectId:"first-project",contentOutputId:"first-output",currentVersionId:"approved"}),
+    listArtifactVersions: async () => [{id:"approved",artifactId:"first-script",aiTaskId:"new-task",contentText:"已确认的第一版",versionNumber:2}],
     listProjects: async () => [],
     listConversations: (...args: unknown[]) => protocol.listConversations(...args),
     listMessages: (...args: unknown[]) => protocol.listMessages(...args),
@@ -1448,3 +1458,38 @@ describe("选题采纳区的有界滚动布局", () => {
     }
   }
 });
+
+it("T-1496 空稿进入实际 SDK 对话，自动确认本次输出的任务并回读第一版", async () => {
+  const {AutoFirstDraft} = await import("@/features/draft-workbench/auto-first-draft");
+  const {ScriptRichEditor} = await import("@/features/script/script-rich-editor");
+  protocol.actualSdk = true;
+  protocol.sessionRegistry = new Map();
+  protocol.firstDraftConfirm.mockResolvedValue({status:"succeeded",projectId:"first-project",id:"new-task"});
+  const chunks = [
+    {type:"start", messageId:"assistant-draft"},
+    {type:"tool-input-available", toolCallId:"generate", toolName:"script_draft", input:{topic:"项目"}},
+    {type:"tool-output-available",toolCallId:"generate",output:{kind:"script.draft",projectId:"first-project",taskId:"new-task",error:null}},
+    {type:"finish",finishReason:"stop"},
+  ];
+  protocol.fetch.mockResolvedValueOnce(new Response(chunks.map(chunk => "data: " + JSON.stringify(chunk) + "\n\n").join("") + "data: [DONE]\n\n", {
+    headers:{"content-type":"text/event-stream","x-vercel-ai-ui-message-stream":"v1"},
+  }));
+  function Rail() {
+    const {request} = useDraftChatRequest();
+    return <AICopilotContent viewModel={buildCopilotViewModel()} embed={{
+      surface:"project",selection:{kind:"project",id:"first-project",title:"项目"},persistKey:"project:first-project",request,
+    }}/>;
+  }
+  render(<DraftChatRequestProvider>
+    <ScriptRichEditor projectId="first-project" initialHtml=""/>
+    <AutoFirstDraft enabled projectId="first-project" outputId="first-output" projectTitle="项目"/>
+    <Rail/>
+  </DraftChatRequestProvider>);
+  await waitFor(() => expect(protocol.fetch).toHaveBeenCalledOnce());
+  const wire = JSON.parse(protocol.fetch.mock.calls[0]![1].body);
+  expect(wire.chatContext).toMatchObject({projectId:"first-project",functionKey:"script.draft",selection:{kind:"content_output",ids:["first-output"]}});
+  expect(wire).not.toHaveProperty("firstDraft");
+  await waitFor(() => expect(protocol.firstDraftConfirm).toHaveBeenCalledOnce(), {timeout:8000});
+  expect(protocol.firstDraftConfirm.mock.calls[0]![0].params).toEqual({taskId:"new-task"});
+  await waitFor(() => expect(document.querySelector('[data-slot="script-prosemirror"]')).toHaveTextContent("已确认的第一版"));
+}, 20000);

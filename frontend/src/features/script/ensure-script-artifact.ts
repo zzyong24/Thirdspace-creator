@@ -9,7 +9,7 @@ import { client } from "@/lib/contract-client";
 export async function ensureScriptArtifact(
   projectId: string,
   knownId: string | null,
-): Promise<Record<string, unknown>> {
+): Promise<{ artifactId: string; currentVersionId?: string; existingDraft?: boolean }> {
   if (knownId) return { artifactId: knownId };
   const listed = await client.listArtifacts({
     params: { projectId },
@@ -19,17 +19,23 @@ export async function ensureScriptArtifact(
   const rows = (Array.isArray(listed) ? listed : []) as Array<{
     id: string;
     artifactType: string;
+    currentVersionId: string;
+    currentVersionIsReserved?: boolean;
     stage: string;
   }>;
   const scriptArtifacts = rows.filter((a) => a.stage === "script");
   const existing =
     scriptArtifacts.find((a) => a.artifactType === "output_script") ??
     scriptArtifacts.find((a) => a.artifactType === "master_script");
-  if (existing) return { artifactId: existing.id };
+  if (existing) return {
+    artifactId: existing.id,
+    currentVersionId: existing.currentVersionId,
+    existingDraft: existing.currentVersionIsReserved !== true,
+  };
   const created = (await client.createArtifact({
     params: { projectId },
     query: undefined,
     body: { title: "分镜脚本", artifactType: "output_script", stage: "script" },
-  })) as { id: string };
-  return { artifactId: created.id };
+  }));
+  return { artifactId: created.id, currentVersionId: created.currentVersionId };
 }

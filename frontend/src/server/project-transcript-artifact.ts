@@ -21,6 +21,7 @@ export interface TranscriptArtifactReader {
   ): Promise<ReadonlyArray<TranscriptArtifactSummary>>;
   listArtifactVersions(
     artifactId: string,
+    currentVersionId: string,
   ): Promise<ReadonlyArray<TranscriptArtifactVersion>>;
 }
 
@@ -38,7 +39,7 @@ export async function hasCurrentTranscriptForAweme(
   );
 
   for (const artifact of candidates) {
-    const versions = await reader.listArtifactVersions(artifact.id);
+    const versions = await reader.listArtifactVersions(artifact.id, artifact.currentVersionId!);
     const current = versions.find(
       (version) => version.id === artifact.currentVersionId,
     );

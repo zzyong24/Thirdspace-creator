@@ -320,7 +320,7 @@ describe("ScriptReviewGate(稿面审核门,T-086 · T-103b · T-108 自动发+fl
       expect(mockClient.restoreArtifact).toHaveBeenCalledWith({
         params: { artifactId: "a1" },
         query: undefined,
-        body: { versionId: "v2" },
+        body: { versionId: "v2", expectedCurrentVersionId: "v3" },
       });
     });
   });

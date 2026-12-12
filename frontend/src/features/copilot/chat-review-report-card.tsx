@@ -23,6 +23,7 @@ import { TaskPartialNotice } from "@/components/ai/task-partial-notice";
 import { useRouter } from "next/navigation";
 
 import { client } from "@/lib/contract-client";
+import { readCurrentScriptVersion } from "@/features/script/script-version-reader";
 import { describeUserError } from "@/lib/ai-error-humanize";
 import { cn } from "@/lib/utils";
 import { applyRewriteToSections } from "@/features/draft-workbench/script-review-gate";
@@ -314,44 +315,11 @@ interface SectionRow {
   body?: string;
   [k: string]: unknown;
 }
-interface VersionRow {
-  id: string;
-  versionNumber: number;
-  contentText?: string;
-  contentData?: { sections?: SectionRow[] } | null;
-}
-interface ArtifactRow {
-  id: string;
-  currentVersionId?: string | null;
-}
-
-/** 读脚本 artifact 当前版本(currentVersionId 优先,回退最大 versionNumber)——与 ChatHookCard 同款。 */
-async function readCurrentVersion(
-  artifactId: string,
-): Promise<VersionRow | null> {
-  const artifact = (await client.getArtifact({
-    params: { artifactId },
-    query: undefined,
-    body: undefined,
-  })) as unknown as ArtifactRow;
-  const versionsRaw = (await client.listArtifactVersions({
-    params: { artifactId },
-    query: { page: 1, pageSize: 100 },
-    body: undefined,
-  })) as unknown;
-  const rows = (Array.isArray(versionsRaw) ? versionsRaw : []) as VersionRow[];
-  if (rows.length === 0) return null;
-  return (
-    rows.find((v) => v.id === artifact.currentVersionId) ??
-    rows.slice().sort((a, b) => b.versionNumber - a.versionNumber)[0] ??
-    null
-  );
-}
 
 type RewriteState =
   | { phase: "idle" }
   | { phase: "applying" }
-  | { phase: "applied"; artifactId: string; previousVersionId: string | null }
+  | { phase: "applied"; artifactId: string; previousVersionId: string; writtenVersionId: string }
   | { phase: "error"; message: string };
 
 /**
@@ -378,8 +346,8 @@ function RewriteApplyButton({
     setState({ phase: "applying" });
     void (async () => {
       try {
-        const current = await readCurrentVersion(artifactId);
-        const baseSections = current?.contentData?.sections ?? [];
+        const current = await readCurrentScriptVersion(client, artifactId);
+        const baseSections = (current.contentData?.sections ?? []) as SectionRow[];
         const { sections, replaced } = applyRewriteToSections(
           baseSections,
           quote,
@@ -391,10 +359,11 @@ function RewriteApplyButton({
               .map((s) => `${s.heading ?? ""}\n${s.body ?? ""}`.trim())
               .join("\n\n")
           : (current?.contentText ?? "").replace(quote, suggestion);
-        await client.createArtifactVersion({
+        const written = await client.createArtifactVersion({
           params: { artifactId },
           query: undefined,
           body: {
+            expectedCurrentVersionId: current.id,
             contentText,
             changeSummary: `应用审核改写:「${quote.slice(0, 16)}」→「${suggestion.slice(0, 16)}」`,
             ...(replaced ? { contentData: { sections } } : {}),
@@ -403,7 +372,8 @@ function RewriteApplyButton({
         setState({
           phase: "applied",
           artifactId,
-          previousVersionId: current?.id ?? null,
+          previousVersionId: current.id,
+          writtenVersionId: written.id,
         });
         router.refresh();
       } catch (err) {
@@ -424,7 +394,7 @@ function RewriteApplyButton({
           await client.restoreArtifact({
             params: { artifactId: aid },
             query: undefined,
-            body: { versionId: previousVersionId },
+            body: { versionId: previousVersionId, expectedCurrentVersionId: state.writtenVersionId },
           });
         }
         setState({ phase: "idle" });
