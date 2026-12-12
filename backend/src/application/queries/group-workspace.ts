@@ -71,12 +71,9 @@ export function createGroupWorkspaceApplication(ports:{groups:AccountGroupServic
    const definitions:Array<[string,string[]]>=[['like_count',['likes']],['share_count',['shares']],['comment_count',['comments']]];
    definitions.push(p.platform==='wechatOfficial'?['read_count',['reads','read_count','views']]:p.platform==='xiaohongshu'?['view_count',['views']]:['play_count',['views','plays']]);
    for(const [key,names] of definitions){const value=num(raw,names);if(value!==null&&value>=0)metricKeys.add(key);}
-   return [{id:p.id,accountId:p.accountId,platform:p.platform,metricKeys}];
+   return [{id:p.id,accountId:p.accountId,platform:p.platform,externalId:p.externalId,metricKeys}];
   });
   const collected=collectedFacts?projectCollectedDashboard(collectedFacts,covered):undefined;
-  // 「已采集作品」须与同页累计播放同口径：旧抖音作品只有发布快照、未进完整目录，也计入；同一发布已有目录作品只计一次。
-  const linkedPublicationIds=new Set((collectedFacts?.works??[]).flatMap(w=>[w.publicationId,w.legacyPublicationId].filter((v):v is string=>!!v)));
-  const collectedWorkCount=collected?collected.catalogWorkCount+covered.filter(p=>!linkedPublicationIds.has(p.id)).length:0;
   const typedValue=(platform:string,key:string)=>collected?.metrics.find(m=>m.platform===platform&&m.metricKey===key)?.value??null;
   const platformNames=[...new Set([...group.members.map(m=>m.platform),...pubs.map(p=>p.platform),...(collectedFacts?.accountOptions.map(a=>a.platform)??[])])];
   const platforms=platformNames.filter(p=>!query.platform||p===query.platform).map(platform=>{
@@ -86,9 +83,25 @@ export function createGroupWorkspaceApplication(ports:{groups:AccountGroupServic
   });
   const contentCount=new Set(outputRefs.map(p=>p.projectId)).size;const pendingCount=pubs.filter(p=>p.status!=='published'&&p.status!=='removed').length;
   const videoViews=sum(platforms.map(p=>p.views)),browseViews=sum(platforms.map(p=>p.browses)),articleReads=sum(platforms.map(p=>p.reads));
-  const collectedAccounts=new Set([...published.filter(p=>byPub.has(p.id)).map(p=>p.accountId),...(collected?.knownAccountIds??[])]).size;const selectedAccounts=[...accounts.values()].filter(a=>(!query.platform||a.platform===query.platform)&&(!query.accountId||a.id===query.accountId));
+  const collectedAccounts=collected?.knownAccountIds.length??new Set(covered.filter(p=>p.metricKeys.size).map(p=>p.accountId)).size;
+  const selectedAccounts=[...accounts.values()].filter(a=>(!query.platform||a.platform===query.platform)&&(!query.accountId||a.id===query.accountId));
   const legacyCoverage=`${collectedAccounts}/${selectedAccounts.length} 个账号有作品指标；期间发布作品截至采集时的累计表现`;
-  const coverage=collected?`共 ${collectedWorkCount} 条作品有数据 · 数字是发布至今的累计值${collected.metrics.some(m=>m.knownCount<m.eligibleCount)?'；部分数据平台暂未提供':''}${collected.unattributableWorkCount?`；另有 ${collected.unattributableWorkCount} 条作品还没确认属于哪个账号组`:''}`:legacyCoverage+(summaryUnavailable?'；平台数据暂时读不到，先显示已有的发布数据':'');
+  const unknownWorks=collected?collected.catalogWorkCount-collected.knownWorkCount:0;
+  // 平台采集的 knownCount 已剔除旧发布中同一作品、同一口径的读数。
+  const primaryCoverage=collected?([['play_count','播放'],['read_count','阅读'],['view_count','浏览']] as const).map(([key,label])=>{
+   const known=covered.filter(p=>p.metricKeys.has(key)).length+
+    collected.metrics.reduce((count,m)=>count+(m.metricKey===key?m.knownCount:0),0);
+   return known?`${known} 条有${label}读数`:null;
+  }):[];
+  const coverage=collected?[
+   collected.knownWorkCount?`共 ${collected.knownWorkCount} 条作品有数据`:!unknownWorks?'尚无可用的作品指标':null,
+   ...primaryCoverage,
+   unknownWorks?`${unknownWorks} 条作品暂无可用指标`:null,
+   collected.knownWorkCount?'数字是发布至今的累计值':null,
+   collected.deduplicatedWorkCount?'重复指标优先采用发布记录':null,
+   collected.knownWorkCount&&collected.metrics.some(m=>m.knownCount<m.eligibleCount)?'部分数据平台暂未提供':null,
+   collected.unattributableWorkCount?`另有 ${collected.unattributableWorkCount} 条作品还没确认属于哪个账号组`:null,
+  ].filter(Boolean).join(' · '):legacyCoverage+(summaryUnavailable?'；平台数据暂时读不到，先显示已有的发布数据':'');
   const followerFacts=new Map<string,{capturedAt:string;value:number|null}>();
   for(const p of published){const snap=byPub.get(p.id);if(!snap)continue;const value=num((snap.rawMetrics??{}) as Record<string,unknown>,['followers','follower_count','fans_count']);if(value!==null&&(!followerFacts.has(p.accountId)||snap.capturedAt>followerFacts.get(p.accountId)!.capturedAt))followerFacts.set(p.accountId,{capturedAt:snap.capturedAt,value});}
   for(const fact of collected?.followerFacts??[]){if(!fact.observedAt)continue;const prior=followerFacts.get(fact.accountId);if(!prior||Date.parse(fact.observedAt)>Date.parse(prior.capturedAt))followerFacts.set(fact.accountId,{capturedAt:fact.capturedAt!,value:fact.value});else if(Date.parse(fact.observedAt)===Date.parse(prior.capturedAt)&&fact.value!==prior.value)followerFacts.set(fact.accountId,{capturedAt:prior.capturedAt,value:null});}
@@ -101,6 +114,6 @@ export function createGroupWorkspaceApplication(ports:{groups:AccountGroupServic
   const recentPublications=published.slice().sort((a,b)=>(b.publishedAt??'').localeCompare(a.publishedAt??'')).slice(0,5).map(p=>({id:p.id,title:byTitle.get(p.id)||'未命名发布',platform:p.platform,status:p.status,views:num((byPub.get(p.id)?.rawMetrics??{}) as Record<string,unknown>,p.platform==='wechatOfficial'?['reads','read_count','views']:['views','plays']),engagement:sum([num((byPub.get(p.id)?.rawMetrics??{}) as Record<string,unknown>,['likes']),num((byPub.get(p.id)?.rawMetrics??{}) as Record<string,unknown>,['comments']),num((byPub.get(p.id)?.rawMetrics??{}) as Record<string,unknown>,['shares'])]),publishedAt:p.publishedAt!}));
   // 首页概要不读取日报；独立图卡通过getTrend读取，避免日报分页阻塞其它卡片。
   const trend: Array<{label:string;value:number|null}>=[];
-  return {...base,metrics,recentPublications,dataOverview:{metrics,trend},workspace:{groupId,groupName:group.name,status:group.status,platform:query.platform??null,accountId:query.accountId??null,startDate,endDate,generatedAt,contentCount,publicationCount:published.length,pendingCount,collectedAccounts,totalAccounts:selectedAccounts.length,videoViews,articleReads,browseViews,followers,latestCapturedAt:[...latest.map(s=>s.capturedAt),...(collected?.metrics.flatMap(m=>m.capturedAt?[m.capturedAt]:[])??[])].sort((a,b)=>Date.parse(a)-Date.parse(b)).at(-1)??null,...(collected?{collected:{state:'ready',catalogWorkCount:collectedWorkCount,unattributableWorkCount:collected.unattributableWorkCount,deduplicatedWorkCount:collected.deduplicatedWorkCount,metrics:collected.metrics}}:summaryUnavailable?{collected:{state:'unavailable',catalogWorkCount:null,unattributableWorkCount:null,deduplicatedWorkCount:null,metrics:[]}}:{}),accounts:[...accounts.values()],platforms,coverage,metricMode:collected?'published_and_collected_in_period_cumulative':'published_in_period_cumulative'}};
+  return {...base,metrics,recentPublications,dataOverview:{metrics,trend},workspace:{groupId,groupName:group.name,status:group.status,platform:query.platform??null,accountId:query.accountId??null,startDate,endDate,generatedAt,contentCount,publicationCount:published.length,pendingCount,collectedAccounts,totalAccounts:selectedAccounts.length,videoViews,articleReads,browseViews,followers,latestCapturedAt:[...latest.map(s=>s.capturedAt),...(collected?.metrics.flatMap(m=>m.capturedAt?[m.capturedAt]:[])??[])].sort((a,b)=>Date.parse(a)-Date.parse(b)).at(-1)??null,...(collected?{collected:{state:'ready',catalogWorkCount:collected.catalogWorkCount,unattributableWorkCount:collected.unattributableWorkCount,deduplicatedWorkCount:collected.deduplicatedWorkCount,metrics:collected.metrics}}:summaryUnavailable?{collected:{state:'unavailable',catalogWorkCount:null,unattributableWorkCount:null,deduplicatedWorkCount:null,metrics:[]}}:{}),accounts:[...accounts.values()],platforms,coverage,metricMode:collected?'published_and_collected_in_period_cumulative':'published_in_period_cumulative'}};
  }
 }

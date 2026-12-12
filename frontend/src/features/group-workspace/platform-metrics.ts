@@ -17,5 +17,11 @@ export const workspaceMetricDefinitions={
 } as const;
 
 export function workspacePrimaryMetrics(workspace:GroupWorkspace){
- return [{id:'g-collected',label:'已采集作品（条）',value:workspace.collected?.state==='ready'?workspace.collected.catalogWorkCount:null},...workspaceMetricKinds(workspace).map(kind=>({id:kind==='views'?'g-video':kind==='reads'?'g-read':'g-browse',label:workspaceMetricDefinitions[kind].label,value:(kind==='views'?workspace.videoViews:kind==='reads'?workspace.articleReads:workspace.browseViews)??null}))];
+ const totals={views:workspace.videoViews,reads:workspace.articleReads,browses:workspace.browseViews};
+ const ids={views:'g-video',reads:'g-read',browses:'g-browse'};
+ // 有读数的指标排在前面，含真实的 0。同类之间沿用固定顺序。
+ const metrics=workspaceMetricKinds(workspace)
+  .map(kind=>({id:ids[kind],label:workspaceMetricDefinitions[kind].label,value:totals[kind]??null}))
+  .sort((a,b)=>Number(a.value===null)-Number(b.value===null));
+ return [{id:'g-collected',label:'已采集作品（条）',value:workspace.collected?.state==='ready'?workspace.collected.catalogWorkCount:null},...metrics];
 }

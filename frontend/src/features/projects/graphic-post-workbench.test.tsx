@@ -2,6 +2,7 @@ import * as React from 'react';
 import {act,cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import type {GraphicPostResource} from '@creatoros/contract';
+import {HttpTransportError} from '@/lib/http-transport';
 import {unzipSync,strFromU8} from 'fflate';
 const api=vi.hoisted(()=>({getGraphicPost:vi.fn(),getGraphicPostVersion:vi.fn(),createGraphicPostVersion:vi.fn(),getAssetFileDownloadUrl:vi.fn(),openChat:vi.fn(),port:null as any,note:null as any,result:null as any}));
 vi.mock('@/lib/contract-client',()=>({client:api}));
@@ -15,6 +16,64 @@ const script={state:'ready' as const,scriptRef:{kind:'project_script' as const,i
 function fixture():GraphicPostResource{return {projectId:'p',outputId:'o',targetPlatform:null,artifactId:'a',currentVersionId:'v1',versions:[],scriptContext:script,current:{schemaVersion:1,title:'',body:'',summary:'',tags:[],sourceRefs:[],imageUses:[],ruleSnapshotRef:null}};}
 async function openLegacy(){const details=screen.getByText('文字排版与旧稿导出').closest('details')!;details.open=true;fireEvent(details,new Event('toggle'));await waitFor(()=>expect(screen.getByRole('region',{name:'成稿预览'})).toBeVisible());}
 let latest:GraphicPostResource;
+it('T1499 保存配文尚未确认，另一个等待中的动作不会自动再写一次',async()=>{
+ let fail!:(error:Error)=>void;
+ api.createGraphicPostVersion.mockImplementationOnce(()=>new Promise((_resolve,reject)=>{fail=reject;}));
+ render(<GraphicPostWorkbench {...props} initial={latest}/>);
+ let write!:Promise<boolean>,turn!:Promise<unknown>;
+ act(()=>{
+  write=api.result.prepareGeneration();
+  turn=api.port.prepareForTurn().then(()=>true,()=>false);
+ });
+ await waitFor(()=>expect(api.createGraphicPostVersion).toHaveBeenCalledOnce());
+ await act(async()=>{fail(new Error('保存结果未知'));await Promise.all([write,turn]);});
+ expect(await turn).toBe(false);
+ expect(api.createGraphicPostVersion).toHaveBeenCalledOnce();
+ expect(api.openChat).not.toHaveBeenCalled();
+});
+it('T1499 保存配文冲突后拒绝错作品，确认最新版本前不重发，保留新输入',async()=>{
+ api.createGraphicPostVersion.mockRejectedValueOnce(new HttpTransportError('版本冲突',{status:409,code:'ConflictError'}));
+ render(<GraphicPostWorkbench {...props} initial={latest}/>);
+ const details=screen.getByText('编辑配文').closest('details')!;
+ details.open=true;fireEvent(details,new Event('toggle'));
+ const body=await screen.findByLabelText('发布正文');
+ fireEvent.change(body,{target:{value:'我的配文'}});
+ fireEvent.click(screen.getByRole('button',{name:'保存配文'}));
+ await screen.findByRole('alert');
+ expect(Object.keys(sessionStorage).some(k=>k.includes('graphic:request:'))).toBe(false);
+ api.getGraphicPost.mockResolvedValueOnce({...latest,outputId:'other',currentVersionId:'wrong'});
+ fireEvent.click(screen.getByRole('button',{name:'读取最新版本'}));
+ await screen.findByText(/无法核对/);
+ expect(screen.queryByRole('button',{name:'将本地稿保存为新版本'})).toBeNull();
+ latest={...latest,currentVersionId:'v8',current:{...latest.current,body:'新版本的正文'}};
+ fireEvent.click(screen.getByRole('button',{name:'读取最新版本'}));
+ await screen.findByText('新版本的正文');
+ expect(body).toHaveValue('我的配文');
+ fireEvent.change(body,{target:{value:'我继续修改的配文'}});
+ fireEvent.click(screen.getByRole('button',{name:'保存配文'}));
+ expect(api.createGraphicPostVersion).toHaveBeenCalledOnce();
+ fireEvent.click(screen.getByRole('button',{name:'将本地稿保存为新版本'}));
+ await waitFor(()=>expect(api.createGraphicPostVersion).toHaveBeenCalledTimes(2));
+ const next=api.createGraphicPostVersion.mock.calls[1]![0].body;
+ expect(next.clientRequestId).not.toBe(api.createGraphicPostVersion.mock.calls[0]![0].body.clientRequestId);
+ expect(next).toMatchObject({expectedCurrentVersionId:'v8',document:{body:'我继续修改的配文'}});
+ await screen.findByText('当前成稿已保存');
+ expect(api.openChat).not.toHaveBeenCalled();
+});
+it('T1499 图文明确校验被拒可以修正，写入成功后读回失败仍恢复同一笔',async()=>{
+ api.createGraphicPostVersion.mockRejectedValueOnce(new HttpTransportError('内容缺少必填项',{status:400,code:'ValidationError'}));
+ render(<GraphicPostWorkbench {...props} initial={latest}/>);
+ fireEvent.click(screen.getByRole('button',{name:'重新组织内容'}));
+ await screen.findByRole('alert');
+ expect(Object.keys(sessionStorage).some(k=>k.includes('graphic:request:'))).toBe(false);
+ api.getGraphicPostVersion.mockRejectedValueOnce(new HttpTransportError('读回失败',{status:409,code:'ConflictError'}));
+ fireEvent.click(screen.getByRole('button',{name:'重新保存'}));
+ fireEvent.click(await screen.findByRole('button',{name:'恢复保存并核对'}));
+ await waitFor(()=>expect(api.createGraphicPostVersion).toHaveBeenCalledTimes(3));
+ expect(api.createGraphicPostVersion.mock.calls[1]![0].body.clientRequestId).not.toBe(api.createGraphicPostVersion.mock.calls[0]![0].body.clientRequestId);
+ expect(api.createGraphicPostVersion.mock.calls[2]).toEqual(api.createGraphicPostVersion.mock.calls[1]);
+ expect(api.openChat).not.toHaveBeenCalled();
+});
 const props={projectId:'p',projectTitle:'项目',accountId:'a'};
 beforeEach(()=>{vi.clearAllMocks();sessionStorage.clear();api.note=null;api.getAssetFileDownloadUrl.mockResolvedValue({url:'http://example.test/exact.png'});latest=fixture();api.getGraphicPost.mockImplementation(async()=>structuredClone(latest));api.getGraphicPostVersion.mockImplementation(async({params})=>({versionId:params.versionId,document:structuredClone(latest.current)}));api.createGraphicPostVersion.mockImplementation(async({body})=>{latest={...latest,currentVersionId:'v2',current:structuredClone(body.document)};return {versionId:'v2',document:latest.current};});});
 afterEach(()=>{cleanup();sessionStorage.clear();vi.unstubAllGlobals();vi.restoreAllMocks();});

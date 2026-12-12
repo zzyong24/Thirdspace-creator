@@ -132,6 +132,42 @@ describe('T1356 实际归属/去重/错误隔离公共保护',()=>{
   await f.db.update(publications).set({publishedAt:'2026-01-01T00:00:00.000Z'}).where(eq(publications.id,id));
   expect(value(await f.read({platform:'xiaohongshu'}))).toBe('123');
  }),180000);
+ it('T1499 先采集再导入，未写回引用也按相同的账号、平台、作品 ID 排重，旧值为 0 仍保留',()=>isolated(async f=>{
+  const id=await seedPublication(f,{raw:{views:0,likes:null}});
+  await f.db.update(publications).set({externalId:'xhs-work'}).where(eq(publications.id,id));
+  await f.db.update(platformWorks).set({publicationId:null,legacyPublicationId:null}).where(eq(platformWorks.accountId,f.xhs.id));
+  const before=await sourceState(f);
+  const first=await f.read({platform:'xiaohongshu'});
+  expect(first.workspace).toMatchObject({publicationCount:1,collectedAccounts:1,browseViews:0,collected:{catalogWorkCount:1,deduplicatedWorkCount:1}});
+  expect(first.workspace.coverage).toContain('共 1 条作品有数据');
+  expect(first.workspace.coverage).toContain('1 条有浏览读数');
+  expect(first.workspace.coverage).toContain('优先采用发布记录');
+  expect(value(first,'g-likes')).toBe('0');
+  expect(await sourceState(f)).toEqual(before);
+  await f.db.update(publications).set({externalId:'xhs-work-2'}).where(eq(publications.id,id));
+  const other=await f.read({platform:'xiaohongshu'});
+  expect(other.workspace).toMatchObject({browseViews:123,collected:{catalogWorkCount:2,deduplicatedWorkCount:0}});
+  expect(other.workspace.coverage).toContain('共 2 条作品有数据');
+  expect(other.workspace.coverage).toContain('2 条有浏览读数');
+  expect(other.workspace.coverage).not.toContain('优先采用发布记录');
+  await f.db.update(publications).set({hiddenAt:f.clock.value,externalId:'xhs-work'}).where(eq(publications.id,id));
+  const hidden=await f.read({platform:'xiaohongshu'});
+  expect(hidden.workspace).toMatchObject({publicationCount:0,browseViews:123,collected:{catalogWorkCount:1,deduplicatedWorkCount:0}});
+ }),180000);
+ it('T1499 目录有记录，作品和旧快照均缺数时不声称有读数，账号粉丝不能冒充作品指标',()=>isolated(async f=>{
+  const id=await seedPublication(f,{raw:{views:null,likes:null,followers:8}});
+  f.clock.value='2026-10-19T00:00:01.000Z';
+  await f.commit(f.xhs,'workMetrics',[],['views','likes'].map(key=>({...f.metric('xhs-work',key,0),availability:'sourceMissing' as const,value:null})));
+  const first=await f.read({platform:'xiaohongshu'});
+  expect(first.workspace).toMatchObject({publicationCount:1,collectedAccounts:0,browseViews:null,collected:{catalogWorkCount:1}});
+  expect(first.workspace.coverage).not.toContain('1 条作品有数据');
+  expect(first.workspace.coverage).toContain('1 条作品暂无可用指标');
+  expect(first.workspace.coverage).not.toContain('有浏览读数');
+  await f.db.update(metricSnapshots).set({rawMetrics:{views:0}}).where(eq(metricSnapshots.publicationId,id));
+  const next=await f.read({platform:'xiaohongshu'});
+  expect(next.workspace).toMatchObject({collectedAccounts:1,browseViews:0,collected:{catalogWorkCount:1}});
+  expect(next.workspace.coverage).toContain('共 1 条作品有数据');
+ }),180000);
  it('跨组重叠不可归属，原get仍仅当前成员；错用户/组/账号不能读摘要',()=>isolated(async f=>{
   await f.db.insert(accountGroupMemberships).values({id:'synthetic-overlap',userId:owner.userId,groupId:f.b.id,accountId:f.xhs.id,version:99,joinedAt:'2026-10-18T00:00:00.000Z',leftAt:'2026-10-20T00:00:00.000Z'});
   const p=await f.read({platform:'xiaohongshu'});expect(value(p)).toBe('—');expect(p.workspace.collected).toMatchObject({catalogWorkCount:0,unattributableWorkCount:1});
@@ -170,6 +206,24 @@ describe('T1356 实际归属/去重/错误隔离公共保护',()=>{
 type Candidate=CollectedDashboardFacts['workMetrics'][number];
 function candidate(overrides:Partial<Candidate>={}):Candidate{return {id:'sample',accountId:'account',platform:'xiaohongshu',platformWorkId:'work',metricKey:'view_count',value:12,availability:'available',unit:'count',window:{kind:'lifetime'},capturedAt:'2026-10-01T00:00:00.000Z',observedAt:'2026-10-01T00:00:00.000Z',ingestedAt:'2026-10-02T00:00:00.000Z',source:'synthetic',...overrides};}
 describe('累计样本纯投影边界',()=>{
+ it('T1499 外部作品号只作无引用时的精确后备，不跨账号、跨平台、拼接空白或猜测冲突',()=>{
+  const work={id:'work',accountId:'account',platform:'xiaohongshu',externalId:'note',publicationId:null,legacyPublicationId:null,hasOwned:true,hasUnattributed:false};
+  const facts:CollectedDashboardFacts={accounts:[],accountOptions:[],works:[work],workMetrics:[candidate()],accountMetrics:[],unattributableWorkCount:0};
+  const old={id:'pub',accountId:'account',platform:'xiaohongshu',externalId:'note',metricKeys:new Set(['view_count'])};
+  const view=(row:ReturnType<typeof projectCollectedDashboard>)=>row.metrics.find(m=>m.metricKey==='view_count')?.value;
+  const merged=projectCollectedDashboard(facts,[old]);
+  expect(view(merged)).toBeNull();
+  expect(merged).toMatchObject({catalogWorkCount:1,knownWorkCount:1,deduplicatedWorkCount:1});
+  for(const row of [{...old,accountId:'other'},{...old,platform:'other'},{...old,externalId:'note '},{...old,externalId:'NOTE'}]){
+   const split=projectCollectedDashboard(facts,[row]);
+   expect(view(split)).toBe(12);
+   expect(split).toMatchObject({catalogWorkCount:2,knownWorkCount:2,deduplicatedWorkCount:0});
+  }
+  expect(view(projectCollectedDashboard(facts,[old,{...old,id:'second'}]))).toBe(12);
+  expect(view(projectCollectedDashboard({...facts,works:[{...work,publicationId:'other'}]},[old]))).toBe(12);
+  expect(view(projectCollectedDashboard({...facts,works:[{...work,externalId:'  '}]},[{...old,externalId:'  '}]))).toBe(12);
+  expect(view(projectCollectedDashboard({...facts,works:[{...work,legacyPublicationId:'pub'}]},[{...old,externalId:null}]))).toBeNull();
+ });
  it('最新值按真实时间而非ID，重复只计一次，同刻值或availability冲突未知',()=>{
   expect(latestCollectedCandidate([candidate({id:'z'}),candidate({id:'a',value:0,observedAt:'2026-10-02T00:00:00.000Z'})]).value).toBe(0);
   expect(latestCollectedCandidate([candidate(),candidate({id:'dup'})]).value).toBe(12);
@@ -180,7 +234,7 @@ describe('累计样本纯投影边界',()=>{
  it('非count/interval不混累计，0不等于未知；不同account/platform/ref不排错key',()=>{
   expect(latestCollectedCandidate([candidate({unit:'percent' as any})]).value).toBeNull();
   expect(latestCollectedCandidate([candidate({window:{kind:'interval',start:'2026-10-01T00:00:00.000Z',end:'2026-10-02T00:00:00.000Z',timeZone:'Asia/Shanghai'}})]).value).toBeNull();
-  const facts={accounts:[{id:'account',platform:'xiaohongshu',name:'合成',historical:false,archived:false}],accountOptions:[],works:[{id:'work',accountId:'account',platform:'xiaohongshu',publicationId:'pub',legacyPublicationId:null,hasOwned:true,hasUnattributed:false}],workMetrics:[candidate()],accountMetrics:[],unattributableWorkCount:0} as CollectedDashboardFacts;
+  const facts={accounts:[{id:'account',platform:'xiaohongshu',name:'合成',historical:false,archived:false}],accountOptions:[],works:[{id:'work',accountId:'account',platform:'xiaohongshu',externalId:'note',publicationId:'pub',legacyPublicationId:null,hasOwned:true,hasUnattributed:false}],workMetrics:[candidate()],accountMetrics:[],unattributableWorkCount:0} as CollectedDashboardFacts;
   for(const covered of [[{id:'pub',accountId:'other',platform:'xiaohongshu',metricKeys:new Set(['view_count'])}],[{id:'pub',accountId:'account',platform:'douyin',metricKeys:new Set(['view_count'])}],[{id:'pub',accountId:'account',platform:'xiaohongshu',metricKeys:new Set(['play_count'])}]]){
    expect(projectCollectedDashboard(facts,covered).metrics.find(m=>m.metricKey==='view_count')?.value).toBe(12);
   }

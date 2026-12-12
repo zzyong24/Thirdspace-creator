@@ -2,6 +2,7 @@ import * as React from 'react';
 import {act,cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import type {ArticleDocument} from '@creatoros/contract';
+import {HttpTransportError} from '@/lib/http-transport';
 const m=vi.hoisted(()=>({getArticle:vi.fn(),getArticleVersion:vi.fn(),createArticleVersion:vi.fn(),createOutput:vi.fn(),getTask:vi.fn(),getArticleCandidate:vi.fn(),adoptArticleCandidate:vi.fn(),openChat:vi.fn(),setWritingContext:vi.fn(),writing:undefined as any,port:null as any,note:null as any}));
 vi.mock('@/lib/contract-client',()=>({client:m}));
 vi.mock('@/features/draft-workbench/draft-chat-request',async original=>{const real:any=await original();return {...real,useDraftChatRequest:()=>{const context=real.useDraftChatRequest();const registerEditor=React.useCallback((port:any)=>{m.port=port;return context.registerEditor(port);},[context.registerEditor]);return {...context,openChat:m.openChat,readWritingContext:()=>m.writing,setWritingContext:m.setWritingContext,registerEditor};}};});
@@ -17,6 +18,52 @@ const props={projectId:'p',projectTitle:'项目',accountId:'a',initialOutputs:[{
 beforeEach(()=>{vi.clearAllMocks();sessionStorage.clear();localStorage.removeItem('creatoros:current-group');localStorage.setItem('creatoros:current-account','a');m.writing=undefined;latest=initial();m.getArticle.mockImplementation(async()=>structuredClone(latest));m.getArticleVersion.mockImplementation(async({params})=>({versionId:params.versionId,document:structuredClone(latest.current)}));m.createArticleVersion.mockImplementation(async({body})=>{latest={...latest,currentVersionId:'v2',current:structuredClone(body.document)};return {versionId:'v2',document:latest.current};});m.getTask.mockResolvedValue({status:'running'});});
 afterEach(()=>{cleanup();vi.unstubAllGlobals();sessionStorage.clear();});
 async function ready(){await screen.findByText(/脚本里的原话/);}
+it('T1499 等待中的保存未确认，排队的对话不能擅自再试',async()=>{
+ let fail!:(error:Error)=>void;
+ m.createArticleVersion.mockImplementationOnce(()=>new Promise((_resolve,reject)=>{fail=reject;}));
+ render(<ArticleWorkbench {...props}/>);await ready();
+ let write!:Promise<boolean>, turn!:Promise<unknown>;
+ act(()=>{
+  write=m.note.prepareDelivery();
+  turn=m.port.prepareForTurn().then(()=>true,()=>false);
+ });
+ await waitFor(()=>expect(m.createArticleVersion).toHaveBeenCalledOnce());
+ await act(async()=>{fail(new Error('保存结果未知'));await Promise.all([write,turn]);});
+ expect(await turn).toBe(false);
+ expect(m.createArticleVersion).toHaveBeenCalledOnce();
+ expect(m.openChat).not.toHaveBeenCalled();
+});
+it('T1499 明确拒绝后读回最新稿，保留版式修改，确认前不覆盖或发对话',async()=>{
+ m.createArticleVersion.mockRejectedValueOnce(new HttpTransportError('版本冲突',{status:409,code:'ConflictError'}));
+ render(<ArticleWorkbench {...props}/>);await ready();
+ const layout={schemaVersion:1,editor:'noterelay',editorVersion:'0.1.8',themeId:'default',authorName:'我的手改',authorBio:'',variables:{},fontSize:16,splitHeading:2,templateId:'default',imageWidths:{},imageRadii:{}};
+ act(()=>m.note.onLayoutChange(layout));
+ fireEvent.click(screen.getByRole('button',{name:'重新组织内容'}));
+ const alert=await screen.findByRole('alert');
+ expect(alert).toHaveTextContent('保留');
+ expect(Object.keys(sessionStorage).some(k=>k.includes('article:request:'))).toBe(false);
+ latest={...latest,currentVersionId:'v9',current:{...latest.current,title:'另一个窗口的文章'}};
+ fireEvent.click(screen.getByRole('button',{name:'读取最新版本'}));
+ await screen.findByText('另一个窗口的文章');
+ expect(m.note.value.nativeLayout.authorName).toBe('我的手改');
+ expect(m.createArticleVersion).toHaveBeenCalledOnce();
+ fireEvent.click(screen.getByRole('button',{name:'将本地稿保存为新版本'}));
+ await waitFor(()=>expect(m.createArticleVersion).toHaveBeenCalledTimes(2));
+ const next=m.createArticleVersion.mock.calls[1]![0].body;
+ expect(next.clientRequestId).not.toBe(m.createArticleVersion.mock.calls[0]![0].body.clientRequestId);
+ expect(next).toMatchObject({expectedCurrentVersionId:'v9',document:{nativeLayout:{authorName:'我的手改'}}});
+ expect(m.openChat).not.toHaveBeenCalled();
+ await screen.findByText('当前成稿已保存');
+});
+it('T1499 写入已返回，核对版本遇到 409 不能丢掉原请求',async()=>{
+ m.getArticleVersion.mockRejectedValueOnce(new HttpTransportError('读回失败',{status:409,code:'ConflictError'}));
+ render(<ArticleWorkbench {...props}/>);await ready();
+ fireEvent.click(screen.getByRole('button',{name:'重新组织内容'}));
+ fireEvent.click(await screen.findByRole('button',{name:'恢复保存并核对'}));
+ await waitFor(()=>expect(m.createArticleVersion).toHaveBeenCalledTimes(2));
+ expect(m.createArticleVersion.mock.calls[1]).toEqual(m.createArticleVersion.mock.calls[0]);
+ expect(m.openChat).not.toHaveBeenCalled();
+});
 it('只展示承接成稿，移除二次输入和精调，重组保存读回后发送平台请求',async()=>{
  render(<ArticleWorkbench {...props}/>);await ready();expect(screen.queryAllByRole('textbox')).toHaveLength(0);expect(screen.queryByText('添加段落')).toBeNull();expect(m.createArticleVersion).not.toHaveBeenCalled();
  fireEvent.click(screen.getByRole('button',{name:'重新组织内容'}));await waitFor(()=>expect(m.openChat).toHaveBeenCalledOnce());expect(m.createArticleVersion).toHaveBeenCalledOnce();expect(m.createArticleVersion.mock.calls[0]![0].body.document.sections[0]).toMatchObject({body:script.scriptText,sourceRefs:[script.scriptRef]});expect(m.getArticleVersion).toHaveBeenCalledWith(expect.objectContaining({params:{outputId:'o',versionId:'v2'}}));expect(m.openChat).toHaveBeenCalledWith(expect.objectContaining({autoSend:true,prefill:expect.stringContaining('公众号文章')}));

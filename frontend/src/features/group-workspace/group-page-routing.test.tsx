@@ -15,5 +15,10 @@ describe("正式组页面服务查询",()=>{
  it("总览仅请求专用workspace端点，首页组合不进入筛选等待链",async()=>{await Overview({searchParams:Promise.resolve({platform:"xiaohongshu"})});expect(mock.workspace).toHaveBeenCalledWith({body:undefined,params:{groupId:"real-group"},query:{platform:"xiaohongshu"}});expect(mock.overview).not.toHaveBeenCalled();});
  it("首页按真实组和局部筛选调用合同，保留DashboardPage",async()=>{const page=await Home({searchParams:Promise.resolve({platform:"douyin",accountId:"real-account",startDate:"2026-09-01",endDate:"2026-09-30"})});expect(mock.overview).toHaveBeenCalledWith({body:undefined,params:{groupId:"real-group"},query:{platform:"douyin",accountId:"real-account",startDate:"2026-09-01",endDate:"2026-09-30"}});expect(mock.dashboard).not.toHaveBeenCalled();expect(page.props.viewModel.continueCreating).toEqual([]);expect(page.props.filters.props.workspace.groupId).toBe('real-group');expect(page.props.greetingName).toBe('真实创作者');});
  it("总览没有组时不给虚构数据",async()=>{mock.session.mockResolvedValue({ctx:{userId:"u"},user:{displayName:"创作者"}});await Overview();expect(mock.overview).not.toHaveBeenCalled();});
- it("运营分析同平台账号日期，选项来自安全组查询",async()=>{await DailyReport({searchParams:Promise.resolve({platform:"wechatOfficial",accountId:"article-id",date:"2026-09-15"})});expect(mock.overview).toHaveBeenCalledWith({body:undefined,params:{groupId:"real-group"},query:{platform:"wechatOfficial",accountId:"article-id",startDate:"2026-09-15",endDate:"2026-09-15"}});expect(mock.report).toHaveBeenCalledWith({params:undefined,body:undefined,query:{date:"2026-09-15",platform:"wechatOfficial",accountId:"article-id"}});});
+ it("运营分析使用精简查询核实账号和时间，不依赖首页待办",async()=>{
+  await DailyReport({searchParams:Promise.resolve({platform:"wechatOfficial",accountId:"article-id",date:"2026-09-15"})});
+  expect(mock.workspace).toHaveBeenCalledWith({body:undefined,params:{groupId:"real-group"},query:{platform:"wechatOfficial",accountId:"article-id",startDate:"2026-09-15",endDate:"2026-09-15"}});
+  expect(mock.overview).not.toHaveBeenCalled();
+  expect(mock.report).toHaveBeenCalledWith({params:undefined,body:undefined,query:{date:"2026-09-15",platform:"wechatOfficial",accountId:"article-id"}});
+ });
 });

@@ -22,7 +22,7 @@ type SourceMetric = CollectionPageCommit["accountMetrics"][number];
 type BindingTx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 type DashboardMetric = Pick<typeof platformWorkMetricSnapshots.$inferSelect,
   'id'|'accountId'|'platform'|'metricKey'|'value'|'availability'|'unit'|'window'|'capturedAt'|'observedAt'|'ingestedAt'|'source'> & {platformWorkId:string|null};
-type DashboardWork = Pick<typeof platformWorks.$inferSelect,'id'|'accountId'|'platform'|'publicationId'|'legacyPublicationId'> & {hasOwned:boolean;hasUnattributed:boolean};
+type DashboardWork = Pick<typeof platformWorks.$inferSelect,'id'|'accountId'|'platform'|'externalId'|'publicationId'|'legacyPublicationId'> & {hasOwned:boolean;hasUnattributed:boolean};
 
 export interface VerifiedAccountBindingPort {
   // PlatformAccount's owner implements this service port over the supplied transaction.
@@ -954,7 +954,7 @@ export function createPlatformCollectionService(deps: PlatformCollectionServiceD
     // 聚合/窗口放在逐作品子查询内，让现有 user/account/work 索引限制扫描。
     // 否则冷统计计划可能反复联接整账号历史，形成作品数×指标数的扫描。
     const works=(await db.execute<DashboardWork>(sql`WITH scoped_works AS (${scopedWorks})
-      SELECT w.id,w.account_id AS "accountId",w.platform,w.publication_id AS "publicationId",w.legacy_publication_id AS "legacyPublicationId",
+      SELECT w.id,w.account_id AS "accountId",w.platform,w.external_id AS "externalId",w.publication_id AS "publicationId",w.legacy_publication_id AS "legacyPublicationId",
         ownership."hasOwned",ownership."hasUnattributed"
       FROM scoped_works w CROSS JOIN LATERAL (
         SELECT coalesce(bool_or(${assigned}) FILTER (WHERE m.id IS NOT NULL),false) AS "hasOwned",

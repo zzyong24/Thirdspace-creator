@@ -29,12 +29,13 @@ it('已有报表显示全部保存份数，非当前日期匹配数，不把报�
 it('非微信目录入口冻结账号ID，窗内汇总与系统发布记录分开，不发报表请求',()=>{
  const fetch=vi.fn();vi.stubGlobal('fetch',fetch);
  render(<GroupPlatformData workspace={{...workspace,platform:'xiaohongshu',accounts:[{...account,id:'x/a ?',platform:'xiaohongshu'}],collected:{...workspace.collected!,catalogWorkCount:11}}}/>);
- expect(screen.getByText('所选日期内有 11 条作品已拿到数据')).toBeVisible();expect(screen.getByText(/只算这段时间发布的作品/)).toBeVisible();
+ expect(screen.getByText('所选日期内已采集 11 条作品')).toBeVisible();expect(screen.getByText(/只算这段时间发布的作品/)).toBeVisible();
+ expect(screen.queryByText(/作品已拿到数据/)).toBeNull();
  expect(screen.getByRole('link',{name:'查看已采集作品'})).toHaveAttribute('href','/accounts/works?accountId=x%2Fa+%3F');expect(fetch).not.toHaveBeenCalled();
 });
 it('快手窗内0解释发布日期范围，保留全部目录入口但不声称全目录0',()=>{
  vi.stubGlobal('fetch',vi.fn());render(<GroupPlatformData workspace={{...workspace,platform:'kuaishou',accounts:[{...account,id:'ks',platform:'kuaishou'}]}}/>);
- expect(screen.getByText('2026-09-24 — 2026-10-23')).toBeVisible();expect(screen.getByText(/这段时间内没有拿到数据的作品，可以调整日期或查看已采集作品/)).toBeVisible();
+ expect(screen.getByText('2026-09-24 — 2026-10-23')).toBeVisible();expect(screen.getByText(/这段时间内没有已采集的作品，可以调整日期或查看已采集作品/)).toBeVisible();
  expect(screen.getByRole('link',{name:'查看已采集作品'})).toHaveAttribute('href','/accounts/works?accountId=ks');expect(screen.queryByText(/全目录.*0/)).toBeNull();
 });
 it('报表失败局部可重试，双击仅一次新请求',async()=>{

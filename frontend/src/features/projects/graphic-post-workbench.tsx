@@ -12,6 +12,7 @@ import type { CreativeResult, GraphicPostDocument, GraphicPostResource } from "@
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { describeUserError } from "@/lib/ai-error-humanize";
+import {clearEditorRequest, useEditorSaveRefusal} from "@/lib/editor-save-errors";
 import {writePreparedClipboard} from "@/features/reference-editors/write-prepared-clipboard";
 import {inheritGraphicScript,reorganizePrompt} from "./script-first-content";
 import { GraphicPostResults } from "./graphic-post-results";
@@ -44,6 +45,7 @@ function GraphicPostWorkbenchSession({projectId,accountId,initial,initialStartSt
   const [draft, setDraftState] = React.useState<GraphicPostDocument>(()=>inheritGraphicScript(initial.current,initial.scriptContext));
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const refusal = useEditorSaveRefusal<GraphicPostResource>();
   const [message, setMessage] = React.useState<string | null>(null);
   const [startStatus, setStartStatus] = React.useState(initialStartStatus);
   const [startResolutionMessage, setStartResolutionMessage] = React.useState<string | null>(null);
@@ -57,7 +59,7 @@ function GraphicPostWorkbenchSession({projectId,accountId,initial,initialStartSt
   const stateRef=React.useRef(state);
   React.useLayoutEffect(()=>{draftRef.current=draft;stateRef.current=state;},[draft,state]);
   const chat=useDraftChatRequest(),generationRef=React.useRef(0),targetRef=React.useRef<WorkEditorTarget|null>(null),portRef=React.useRef<DraftEditorPort|null>(null),savePromiseRef=React.useRef<Promise<boolean>|null>(null);
-  const [firstDerived]=React.useState(()=>derivedEditorDraft({scopeKey:creationScopeKey(scope),projectId,outputId:initial.outputId,owner:"graphic_post",artifactId:initial.artifactId,currentVersionId:initial.currentVersionId,current:initial.current,draft,generation:generationRef.current,scriptContext:initial.scriptContext}));
+  const [firstDerived]=React.useState(()=>derivedEditorDraft({scopeKey:creationScopeKey(scope),projectId,outputId:initial.outputId,owner:"graphic_post",artifactId:initial.artifactId,currentVersionId:initial.currentVersionId,current:initial.current,draft,generation:0,scriptContext:initial.scriptContext}));
   const derivedRef=React.useRef(firstDerived);
   const admittedRef=React.useRef<{candidate:string;proof:NonNullable<ReturnType<typeof derivedEditorDraft>>}|null>(null);
   const selectionRef=React.useRef<Extract<WorkEditorTarget,{owner:"graphic_post"}>["selection"]>({kind:"graphic_post",cardIds:[]});
@@ -91,19 +93,40 @@ function GraphicPostWorkbenchSession({projectId,accountId,initial,initialStartSt
   }
 
   async function saveCore(): Promise<boolean> {
-    if(busy)return false;
+    if(busy||refusal.blocked())return false;
     const frozenDraft=editorCanonical(draftRef.current),current=stateRef.current;
-    if(!graphicSaveIntent.current){const stored=sessionStorage.getItem(saveStorageKey);if(stored){try{graphicSaveIntent.current=JSON.parse(stored);}catch{throw Error("原保存记录无法读取，请保留当前稿并核对。");}}}
-    if(!graphicSaveIntent.current&&frozenDraft===editorCanonical(current.current))return true;
-    if(!graphicSaveIntent.current){graphicSaveIntent.current={body:{expectedCurrentVersionId:current.currentVersionId,document:structuredClone(draftRef.current),clientRequestId:crypto.randomUUID()},draftDigest:frozenDraft};sessionStorage.setItem(saveStorageKey,JSON.stringify(graphicSaveIntent.current));}
-    const intent=graphicSaveIntent.current;setBusy(true);setError(null);setMessage(null);
+    setBusy(true);setError(null);setMessage(null);
     try{
-      const receipt=await client.createGraphicPostVersion({params:{outputId:current.outputId},query:undefined,body:intent.body});
+      let original=sessionStorage.getItem(saveStorageKey);
+      if(!graphicSaveIntent.current && original){
+        try{graphicSaveIntent.current=JSON.parse(original);}catch{throw Error("原保存记录无法读取，请保留当前稿并核对。");}
+        const body=graphicSaveIntent.current?.body;
+        if(!body?.clientRequestId || !body.expectedCurrentVersionId || !body.document){
+          graphicSaveIntent.current=null;
+          throw Error("原保存记录不完整，请保留当前稿并核对。");
+        }
+      }
+      if(!graphicSaveIntent.current&&frozenDraft===editorCanonical(current.current))return true;
+      if(!graphicSaveIntent.current){
+        graphicSaveIntent.current={body:{expectedCurrentVersionId:current.currentVersionId,document:structuredClone(draftRef.current),clientRequestId:crypto.randomUUID()},draftDigest:frozenDraft};
+      }
+      const intent=graphicSaveIntent.current;
+      if(!original){
+        original=JSON.stringify(intent);
+        sessionStorage.setItem(saveStorageKey,original);
+      }
+      const receipt=await refusal.submit(saveStorageKey,original,()=>client.createGraphicPostVersion({
+        params:{outputId:current.outputId},query:undefined,body:intent.body,
+      }),()=>mounted.current);
+      if(!receipt){graphicSaveIntent.current=null;return false;}
       const exact=await client.getGraphicPostVersion({params:{outputId:current.outputId,versionId:receipt.versionId},query:undefined,body:undefined});
       if(exact.versionId!==receipt.versionId||editorCanonical(exact.document)!==editorCanonical(intent.body.document))throw Error("指定版本读回与保存内容不一致，原请求保留。");
       const latest=await client.getGraphicPost({params:{outputId:current.outputId},query:undefined,body:undefined});if(!mounted.current)return false;
+      if(latest.projectId!==current.projectId || latest.outputId!==current.outputId || latest.artifactId!==current.artifactId){
+        throw Error("读回的图文与当前稿件不一致，原保存请求已保留。");
+      }
       const changed=editorCanonical(draftRef.current)!==frozenDraft,recovered=intent.draftDigest!==frozenDraft;
-      stateRef.current=latest;setState(latest);graphicSaveIntent.current=null;sessionStorage.removeItem(saveStorageKey);
+      stateRef.current=latest;setState(latest);graphicSaveIntent.current=null;clearEditorRequest(saveStorageKey,original);
       if(latest.currentVersionId!==receipt.versionId||editorCanonical(latest.current)!==editorCanonical(exact.document)){setMessage("此请求已保存，但当前作品已有更新，当前输入保留。");return false;}
       if(changed||recovered){setMessage("原请求已保存，期间的新输入已保留，请再次保存当前修改。");return false;}
       setDraft(structuredClone(latest.current));setMessage("作品已保存。");return true;
@@ -133,9 +156,9 @@ function GraphicPostWorkbenchSession({projectId,accountId,initial,initialStartSt
    if(!derivedCurrent(proof)||latest.projectId!==proof.projectId||latest.artifactId!==proof.artifactId||latest.currentVersionId!==proof.currentVersionId||exact.versionId!==proof.currentVersionId||editorCanonical(exact.document)!==proof.baseFingerprint||editorCanonical(latest.current)!==proof.baseFingerprint)return null;
    admittedRef.current={candidate:editorCanonical(candidate),proof};return {isCurrent:()=>derivedCurrent(proof)};
   },readState:()=>({target:targetRef.current,outputId:stateRef.current?.outputId,generation:generationRef.current,dirty:Boolean(stateRef.current&&draftRef.current&&editorCanonical(draftRef.current)!==editorCanonical(stateRef.current.current)),preparation:stateRef.current&&draftRef.current?{scopeKey:creationScopeKey(scope),projectId,outputId:stateRef.current.outputId,owner:"graphic_post",versionId:stateRef.current.currentVersionId,documentFingerprint:editorCanonical(draftRef.current),selection:selectionRef.current}:undefined}),prepareForTurn:async(options)=>{
-   if(savePromiseRef.current)await savePromiseRef.current;
+   if(savePromiseRef.current&&!(await savePromiseRef.current))throw Error("前一次保存尚未确认，请先核对稿件。");
    const initial=stateRef.current;if(!initial||!draftRef.current)throw Error("当前稿件尚未准备好。");
-   if((graphicSaveIntent.current||sessionStorage.getItem(saveStorageKey)||editorCanonical(draftRef.current)!==editorCanonical(initial.current))&&!(await save()))throw Error("请先确认保存当前修改，原请求已保留。");
+   if(refusal.blocked()||((graphicSaveIntent.current||sessionStorage.getItem(saveStorageKey)||editorCanonical(draftRef.current)!==editorCanonical(initial.current))&&!(await save())))throw Error("请先核对当前稿件的保存结果。");
    const current=stateRef.current!;const latest=await client.getGraphicPost({params:{outputId:current.outputId},query:undefined,body:undefined});
 
    const hasCurrentContent=Boolean(latest.current.body.trim()||latest.current.cardBriefs?.some(card=>card.title.trim()||card.body.trim()));
@@ -216,7 +239,23 @@ function GraphicPostWorkbenchSession({projectId,accountId,initial,initialStartSt
       </div>
       <Button className="h-9 px-4" disabled={busy||reorganizing||!(draft.body.trim()||draft.cardBriefs?.some(card=>card.title.trim()||card.body.trim())||state.scriptContext?.state==="ready"&&state.scriptContext.scriptRef&&state.scriptContext.scriptText.trim())} onClick={()=>void reorganize()}>{reorganizing?"正在准备…":"重新组织内容"}</Button>
     </header>
-    {error&&<div role="alert" className="rounded-md bg-destructive/10 p-3 text-destructive">{error}<Button variant="outline" className="ml-3" disabled={busy} onClick={()=>void save()}>恢复保存并核对</Button></div>}
+    {refusal.issue && <div role="alert" className="space-y-2 rounded-md border border-border bg-surface p-3 text-sm">
+      <p>{refusal.issue.message}</p>
+      {refusal.issue.latest && <div className="max-h-48 space-y-1 overflow-y-auto whitespace-pre-wrap break-words rounded-md bg-surface-subtle p-3">
+        <strong>{refusal.issue.latest.current.title || "未命名图文"}</strong>
+        <p>{refusal.issue.latest.current.body}</p>
+        {refusal.issue.latest.current.cardBriefs?.map(card=><div key={card.cardId}><h4>{card.title}</h4><p>{card.body}</p></div>)}
+      </div>}
+      {refusal.issue.kind==="conflict" && !refusal.issue.latest
+        ? <Button variant="outline" disabled={busy||refusal.issue.reading} onClick={()=>void refusal.compare(state,()=>client.getGraphicPost({params:{outputId:state.outputId},query:undefined,body:undefined}))}>读取最新版本</Button>
+        : <Button variant="outline" disabled={busy} onClick={()=>{
+          const latest=refusal.issue?.latest;
+          if(latest){stateRef.current=latest;setState(latest);}
+          refusal.clear();
+          void save();
+        }}>{refusal.issue.latest?"将本地稿保存为新版本":"重新保存"}</Button>}
+    </div>}
+    {error&&!refusal.issue&&<div role="alert" className="rounded-md bg-destructive/10 p-3 text-destructive">{error}<Button variant="outline" className="ml-3" disabled={busy} onClick={()=>void save()}>恢复保存并核对</Button></div>}
     {message&&<p role="status" className="text-sm text-success">{message}</p>}
     {state.scriptContext?.message&&<p role="status" className="text-sm text-muted-foreground">{state.scriptContext.message}</p>}
     {startStatus==="unknown"&&<p role="status" className="text-muted-foreground">正在核对原首稿任务，原请求保留。</p>}
@@ -229,7 +268,7 @@ function GraphicPostWorkbenchSession({projectId,accountId,initial,initialStartSt
       <LazyDisclosure label="编辑配文">{()=> <fieldset disabled={busy||exportBusy} className="mt-3 space-y-3">
        <label className="block text-sm">发布标题<input aria-label="发布标题" value={draft.title} className="mt-1 min-h-11 w-full rounded-md border border-border bg-background px-3" onChange={event=>setDraft(current=>({...current,title:event.target.value}))}/></label>
        <label className="block text-sm">发布正文<textarea aria-label="发布正文" value={draft.body} rows={6} className="mt-1 w-full rounded-md border border-border bg-background p-3" onChange={event=>setDraft(current=>({...current,body:event.target.value}))}/></label>
-       <Button variant="outline" onClick={()=>void save()}>保存配文</Button>
+       <Button variant="outline" disabled={Boolean(refusal.issue)} onClick={()=>void save()}>保存配文</Button>
       </fieldset>}</LazyDisclosure>
     </section>
     <GraphicImagePages document={draft} selectedCardIds={activeCardIds} onSelectionChange={ids=>{setSelectedCardIds(ids);setSelectedCardId(ids[0]??null);}} onChange={setDraft} disabled={busy}/>

@@ -11,6 +11,7 @@ import {useCreationClient,useCreationScope,creationScopeKey} from "@/lib/creatio
 import { client } from "@/lib/contract-client";
 import { Button } from "@/components/ui/button";
 import { describeUserError } from "@/lib/ai-error-humanize";
+import {clearEditorRequest, useEditorSaveRefusal} from "@/lib/editor-save-errors";
 
 import { ArticleResultActions } from "./article-result-actions";
 import {NoteRelayEditor} from "@/features/reference-editors/noterelay/noterelay-editor";
@@ -205,6 +206,9 @@ function ArticleWorkbenchSession({ projectId, projectTitle, accountId, initialOu
   const [busy, setBusy] = React.useState<"create" | "load" | "generate" | "adopt" | "save" | null>(null);
   const [message, setMessage] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+  const refusal = useEditorSaveRefusal<ArticleState>();
+  const clearRefusal = refusal.clear;
+  const notifyEditorReady = chat.notifyEditorReady;
   const firstLoads = React.useRef(new Set<string>());
   const stateRef = React.useRef(state);
   const mountedRef=React.useRef(true);
@@ -237,6 +241,7 @@ function ArticleWorkbenchSession({ projectId, projectTitle, accountId, initialOu
 
   const load = React.useCallback(async (id: string, firstRead?:ArticleInitialRead) => {
     const serial = ++loadSerial.current;
+    clearRefusal();
     setBusy("load"); setError(null); setPartialTask(false);
     try {
       let loaded:ArticleState;
@@ -255,10 +260,10 @@ function ArticleWorkbenchSession({ projectId, projectTitle, accountId, initialOu
       setCandidate(null);
       setSelectedSections([]); setSelectedMetadata([]); setPreview(null);
       const registered=registeredEditorRef.current;
-      if(mountedRef.current&&registered?.outputId===id&&loaded.outputId===id)chat.notifyEditorReady(registered.port);
+      if(mountedRef.current&&registered?.outputId===id&&loaded.outputId===id)notifyEditorReady(registered.port);
     } catch (err) { if (serial === loadSerial.current) { setError(errorText(err)); setState(null); setDraft(null); } }
     finally { if (serial === loadSerial.current) setBusy(null); }
-  }, [accountId,chat.notifyEditorReady]);
+  }, [articleClient,clearRefusal,notifyEditorReady,projectId,setDraft,workspaceOwner]);
   React.useEffect(() => {
     if(!outputId)return;
     const firstRead=!firstLoads.current.has(`${workspaceOwner}:${outputId}`)&&firstArticleRead?.scopeKey===workspaceOwner&&firstArticleRead.projectId===projectId&&firstArticleRead.outputId===outputId?firstArticleRead:undefined;
@@ -328,9 +333,10 @@ function ArticleWorkbenchSession({ projectId, projectTitle, accountId, initialOu
    admittedRef.current={candidate:editorCanonical(candidate),proof};return {isCurrent:()=>derivedCurrent(proof)};
   },readState:()=>({target:targetRef.current,outputId:stateRef.current?.outputId,generation:generationRef.current,dirty:Boolean(stateRef.current&&draftRef.current&&editorCanonical(draftRef.current)!==editorCanonical(stateRef.current.current)),preparation:stateRef.current&&draftRef.current&&writingReady?{scopeKey:workspaceOwner,projectId,outputId:stateRef.current.outputId,owner:"wechat_article",versionId:stateRef.current.currentVersionId,documentFingerprint:editorCanonical(draftRef.current),selection:selectionRef.current,writingContext:writingChoice()}:undefined}),prepareForTurn:async(options)=>{
    writingChoice();
-   if(savePromiseRef.current)await savePromiseRef.current;
+   if(savePromiseRef.current&&!(await savePromiseRef.current))throw Error("前一次保存尚未确认，请先核对稿件。");
    const initial=stateRef.current;if(!initial||!draftRef.current)throw Error("当前稿件尚未准备好。");
-   if(editorCanonical(draftRef.current)!==editorCanonical(initial.current)&&!(await save()))throw Error("请先确认保存当前修改，原请求已保留。");
+   const pendingSave=sessionStorage.getItem(`creatoros:article:request:${workspaceOwner}:${initial.outputId}`);
+   if(refusal.blocked()||((pendingSave||editorCanonical(draftRef.current)!==editorCanonical(initial.current))&&!(await save())))throw Error("请先核对当前稿件的保存结果。");
    const current=stateRef.current!;const latest=await articleClient.getArticle({params:{outputId:current.outputId},query:undefined,body:undefined});
    if(options?.requireScript&&(latest.scriptContext?.state!=="ready"||!latest.scriptContext.scriptRef||!latest.scriptContext.scriptText.trim()))throw Error("请先在脚本中保存原稿，再重新组织内容。");
    const exact=await articleClient.getArticleVersion({params:{outputId:current.outputId,versionId:latest.currentVersionId},query:undefined,body:undefined});
@@ -382,20 +388,24 @@ function ArticleWorkbenchSession({ projectId, projectTitle, accountId, initialOu
     finally { setBusy(null); }
   }
   async function saveCore(documentOverride?: ArticleDocument) {
-    const documentToSave = documentOverride ?? draft;
-    if (!state || !documentToSave || busy) return false;
-    if(canonicalJson(documentToSave)===canonicalJson(state.current)&&!sessionStorage.getItem(`creatoros:article:request:${workspaceOwner}:${state.outputId}`))return true;
+    const state = stateRef.current;
+    const documentToSave = documentOverride ?? draftRef.current;
+    if (!state || !documentToSave || busy || refusal.blocked()) return false;
     const serial = loadSerial.current;
     const beforeSaveDigest = JSON.stringify(draftRef.current);
     setBusy("save"); setError(null); setMessage(null);
     try {
       const storageKey = `creatoros:article:request:${workspaceOwner}:${state.outputId}`;
+      let request = sessionStorage.getItem(storageKey);
+      if(!request && canonicalJson(documentToSave)===canonicalJson(state.current))return true;
       const payload = { outputId: state.outputId, expectedCurrentVersionId: state.currentVersionId, document: documentToSave };
       const payloadDigest = JSON.stringify(payload);
-      let request = sessionStorage.getItem(storageKey);
       let requestValue: ArticleSaveRequest | null = null;
       if (request) {
-        try { requestValue = JSON.parse(request) as ArticleSaveRequest; } catch { sessionStorage.removeItem(storageKey); }
+        try { requestValue = JSON.parse(request) as ArticleSaveRequest; } catch { throw Error("原保存记录无法读取，请保留当前稿并核对。"); }
+        if (!requestValue?.clientRequestId || !requestValue.body?.expectedCurrentVersionId || !requestValue.body.document) {
+          throw Error("原保存记录不完整，请保留当前稿并核对。");
+        }
       }
       let recoveringPriorSave = false;
       if (requestValue) recoveringPriorSave = requestValue.payloadDigest !== payloadDigest;
@@ -404,17 +414,24 @@ function ArticleWorkbenchSession({ projectId, projectTitle, accountId, initialOu
         request = JSON.stringify(requestValue);
         sessionStorage.setItem(storageKey, request);
       }
-      const result = await articleClient.createArticleVersion({ params: { outputId: state.outputId }, query: undefined,
-        body: { ...requestValue.body, clientRequestId: requestValue.clientRequestId } });
+      const original = request!;
+      const body = { ...requestValue.body, clientRequestId: requestValue.clientRequestId };
+      const result = await refusal.submit(storageKey,original,() => articleClient.createArticleVersion({
+        params: {outputId: state.outputId}, query: undefined, body,
+      }),() => serial === loadSerial.current);
+      if (!result) return false;
       const exact = await articleClient.getArticleVersion({ params: { outputId: state.outputId, versionId: result.versionId }, query: undefined, body: undefined });
       if (exact.versionId !== result.versionId || canonicalJson(exact.document) !== canonicalJson(requestValue.body.document)) {
         throw new Error("保存回执与指定版本读回不一致，未清理恢复记录。");
       }
       const latest = await articleClient.getArticle({ params: { outputId: state.outputId }, query: undefined, body: undefined });
       if (serial !== loadSerial.current) return false;
+      if (latest.projectId!==state.projectId || latest.outputId!==state.outputId || latest.artifactId!==state.artifactId) {
+        throw Error("读回的文章与当前稿件不一致，原保存请求已保留。");
+      }
       const editedDuringSave = JSON.stringify(draftRef.current) !== beforeSaveDigest;
       stateRef.current = latest;
-      sessionStorage.removeItem(storageKey);
+      clearEditorRequest(storageKey,original);
       saveRequestId.current = { id: requestValue.clientRequestId, payload: requestValue.payloadDigest };
       if (latest.currentVersionId !== result.versionId || canonicalJson(latest.current)!==canonicalJson(exact.document)) {
         setState(latest); if (!editedDuringSave) setDraft(documentToSave);
@@ -486,7 +503,23 @@ function ArticleWorkbenchSession({ projectId, projectTitle, accountId, initialOu
         <Button variant="ghost" disabled={Boolean(busy)} onClick={() => setPendingSwitch(null)}>继续编辑当前稿</Button>
       </div>
     </section>}
-    {error && <div role="alert" className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{error}{state?<Button variant="outline" className="ml-3" disabled={Boolean(busy)} onClick={()=>void save()}>恢复保存并核对</Button>:outputId&&<Button variant="outline" className="ml-3" disabled={Boolean(busy)} onClick={()=>void load(outputId)}>重新读取文章</Button>}</div>}
+    {state && refusal.issue && <div role="alert" className="space-y-2 rounded-md border border-border bg-surface p-3 text-sm">
+      <p>{refusal.issue.message}</p>
+      {refusal.issue.latest && <div className="max-h-48 space-y-1 overflow-y-auto whitespace-pre-wrap break-words rounded-md bg-surface-subtle p-3">
+        <strong>{refusal.issue.latest.current.title || "未命名文章"}</strong>
+        <p>{refusal.issue.latest.current.summary}</p>
+        {refusal.issue.latest.current.sections.map(section=><div key={section.sectionId}><h4>{section.heading}</h4><p>{section.body}</p></div>)}
+      </div>}
+      {refusal.issue.kind==="conflict" && !refusal.issue.latest
+        ? <Button variant="outline" disabled={Boolean(busy)||refusal.issue.reading} onClick={()=>void refusal.compare(state,()=>articleClient.getArticle({params:{outputId:state.outputId},query:undefined,body:undefined}))}>读取最新版本</Button>
+        : <Button variant="outline" disabled={Boolean(busy)} onClick={()=>{
+          const latest=refusal.issue?.latest;
+          if(latest){stateRef.current=latest;setState(latest);}
+          refusal.clear();
+          void save();
+        }}>{refusal.issue.latest?"将本地稿保存为新版本":"重新保存"}</Button>}
+    </div>}
+    {error && !refusal.issue && <div role="alert" className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{error}{state?<Button variant="outline" className="ml-3" disabled={Boolean(busy)} onClick={()=>void save()}>恢复保存并核对</Button>:outputId&&<Button variant="outline" className="ml-3" disabled={Boolean(busy)} onClick={()=>void load(outputId)}>重新读取文章</Button>}</div>}
     {partialTask && <p data-slot="article-task-partial" role="status" className="rounded-md bg-warning/10 p-3 text-sm text-foreground">本次文章生成部分完成，候选尚未就绪；请查看原任务结果。</p>}
     {message && <p role="status" className="rounded-md bg-success-soft p-3 text-sm text-success">{message}</p>}
     {busy === "load" && <p className="text-sm text-muted-foreground">正在读取已保存的文章…</p>}

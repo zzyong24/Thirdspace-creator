@@ -5,7 +5,7 @@ export type CollectedDashboardFacts=Awaited<ReturnType<CollectionService['readDa
 type Candidate=CollectedDashboardFacts['workMetrics'][number];
 export type CollectedMetricKey='play_count'|'view_count'|'read_count'|'like_count'|'comment_count'|'share_count'|'favorite_count'|'follower_count';
 export type CollectedMetric={platform:string;metricKey:CollectedMetricKey;scope:'work'|'account';unit:'count';window:'lifetime';value:number|null;knownCount:number;eligibleCount:number;capturedAt:string|null;observedAt:string|null;sources:string[]};
-export type CoveredPublication={id:string;accountId:string;platform:string;metricKeys:ReadonlySet<string>};
+export type CoveredPublication={id:string;accountId:string;platform:string;externalId?:string|null;metricKeys:ReadonlySet<string>};
 const keys:CollectedMetricKey[]=['play_count','view_count','read_count','like_count','comment_count','share_count','favorite_count'];
 const time=(s:string)=>Number.isFinite(Date.parse(s))?Date.parse(s):null;
 const latestTime=(values:string[])=>values.filter(v=>time(v)!==null).sort((a,b)=>time(a)!-time(b)!).at(-1)??null;
@@ -24,17 +24,44 @@ export function latestCollectedCandidate(rows:Candidate[]){
  const value=same&&first.availability==='available'&&first.unit==='count'&&canonical(first.window)===canonical({kind:'lifetime'})&&typeof first.value==='number'&&Number.isFinite(first.value)&&first.value>=0?first.value:null;
  return {value,capturedAt:first.capturedAt,observedAt:first.observedAt,sources:[...new Set(ties.map(r=>r.source))]};
 }
-export function projectCollectedDashboard(facts:CollectedDashboardFacts,covered:CoveredPublication[]=[]){
- const excluded=new Map<string,Set<string>>(),coveredByRef=new Map<string,Set<string>>();
- const identity=(...parts:unknown[])=>JSON.stringify(parts);
- for(const p of covered){const key=identity(p.accountId,p.platform,p.id),set=coveredByRef.get(key)??new Set<string>();for(const metric of p.metricKeys)set.add(metric);coveredByRef.set(key,set);}
- for(const work of facts.works){
-  const refs=[work.publicationId,work.legacyPublicationId].filter((v):v is string=>!!v);
-  const matching=refs.flatMap(ref=>[...(coveredByRef.get(identity(work.accountId,work.platform,ref))??[])]);
-  if(matching.length)excluded.set(work.id,new Set(matching));
+const identity=(...parts:unknown[])=>JSON.stringify(parts);
+
+// SEMANTIC_BOUNDARY_ALLOW: 两端已按同一用户、组、日期与可见范围过滤。只认显式引用或数据库唯一键，不按标题配对。
+function indexDashboardWorks(works:CollectedDashboardFacts['works'],covered:CoveredPublication[]){
+ const byRef=new Map<string,Set<string>>(),byExternal=new Map<string,string|null>();
+ const knownWorks=new Set<string>(),knownAccountIds=new Set<string>();
+ for(const p of covered){
+  const ref=identity('publication',p.accountId,p.platform,p.id);
+  const metrics=byRef.get(ref)??new Set<string>();
+  for(const key of p.metricKeys)metrics.add(key);
+  byRef.set(ref,metrics);
+  if(metrics.size){knownWorks.add(ref);knownAccountIds.add(p.accountId);}
+  if(p.externalId?.trim()){
+   const external=identity(p.accountId,p.platform,p.externalId);
+   const previous=byExternal.get(external);
+   byExternal.set(external,previous===undefined||previous===ref?ref:null);
+  }
  }
+ const catalog=new Set(byRef.keys()),workKeys=new Map<string,string>(),excluded=new Map<string,Set<string>>();
+ for(const work of works){
+  const refs=[work.publicationId,work.legacyPublicationId].filter((id):id is string=>!!id);
+  const matches=refs.map(id=>identity('publication',work.accountId,work.platform,id)).filter(ref=>byRef.has(ref));
+  // 已有引用但不在本次查询内时，不能用外部 ID 把另一条发布串进来。
+  const matched=refs.length?matches[0]:work.externalId?.trim()?byExternal.get(identity(work.accountId,work.platform,work.externalId)):null;
+  const key=matched??identity('work',work.id);
+  catalog.add(key);
+  workKeys.set(work.id,key);
+  if(matched){
+   const keys=new Set(matches.length?matches.flatMap(ref=>[...byRef.get(ref)!]):byRef.get(matched));
+   if(keys.size)excluded.set(work.id,keys);
+  }
+ }
+ return {excluded,workKeys,knownWorks,knownAccountIds,catalogWorkCount:catalog.size};
+}
+export function projectCollectedDashboard(facts:CollectedDashboardFacts,covered:CoveredPublication[]=[]){
+ const {excluded,workKeys,knownWorks,knownAccountIds,catalogWorkCount}=indexDashboardWorks(facts.works,covered);
  const platforms=[...new Set([...facts.accounts.map(a=>a.platform),...facts.works.map(w=>w.platform)])];
- const metrics:CollectedMetric[]=[],knownAccountIds=new Set<string>(),families=new Map<string,Candidate[]>();
+ const metrics:CollectedMetric[]=[],families=new Map<string,Candidate[]>();
  for(const row of [...facts.workMetrics,...facts.accountMetrics]){const key=identity(row.accountId,row.platform,row.platformWorkId,row.metricKey,canonical(row.window)),family=families.get(key)??[];family.push(row);families.set(key,family);}
  const family=(accountId:string,platform:string,workId:string|null,key:string)=>families.get(identity(accountId,platform,workId,key,canonical({kind:'lifetime'})))??[];
  for(const platform of platforms){
@@ -43,7 +70,12 @@ export function projectCollectedDashboard(facts:CollectedDashboardFacts,covered:
    const eligible=works.filter(w=>!excluded.get(w.id)?.has(metricKey));
    const selected=eligible.map(work=>latestCollectedCandidate(family(work.accountId,work.platform,work.id,metricKey)));
    const known=selected.filter(r=>r.value!==null);
-   selected.forEach((r,i)=>{if(r.value!==null)knownAccountIds.add(eligible[i]!.accountId);});
+   selected.forEach((r,i)=>{
+    if(r.value===null)return;
+    const work=eligible[i]!;
+    knownAccountIds.add(work.accountId);
+    knownWorks.add(workKeys.get(work.id)!);
+   });
    metrics.push({platform,metricKey,scope:'work',unit:'count',window:'lifetime',value:known.length?known.reduce((n,m)=>n+m.value!,0):null,knownCount:known.length,eligibleCount:eligible.length,capturedAt:latestTime(selected.flatMap(v=>v.capturedAt?[v.capturedAt]:[])),observedAt:latestTime(selected.flatMap(v=>v.observedAt?[v.observedAt]:[])),sources:[...new Set(selected.flatMap(v=>v.sources))]});
   }
  }
@@ -52,5 +84,5 @@ export function projectCollectedDashboard(facts:CollectedDashboardFacts,covered:
   const selected=followerFacts.filter(f=>f.platform===platform),known=selected.filter(f=>f.value!==null);
   metrics.push({platform,metricKey:'follower_count',scope:'account',unit:'count',window:'lifetime',value:known.length?known.reduce((n,m)=>n+m.value!,0):null,knownCount:known.length,eligibleCount:selected.length,capturedAt:latestTime(selected.flatMap(v=>v.capturedAt?[v.capturedAt]:[])),observedAt:latestTime(selected.flatMap(v=>v.observedAt?[v.observedAt]:[])),sources:[...new Set(selected.flatMap(v=>v.sources))]});
  }
- return {accounts:facts.accounts,metrics,followerFacts,knownAccountIds:[...knownAccountIds],catalogWorkCount:facts.works.length,unattributableWorkCount:facts.unattributableWorkCount,deduplicatedWorkCount:[...excluded.values()].filter(v=>v.size>0).length};
+ return {accounts:facts.accounts,metrics,followerFacts,knownAccountIds:[...knownAccountIds],catalogWorkCount,knownWorkCount:knownWorks.size,unattributableWorkCount:facts.unattributableWorkCount,deduplicatedWorkCount:excluded.size};
 }

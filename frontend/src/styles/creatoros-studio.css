@@ -117,6 +117,19 @@
 [data-design="manuscript"] [data-slot="studio-editor-split"] { gap:14px; }
 [data-design="manuscript"] [data-slot="draft-pane"] { background:var(--creatoros-surface); border:1px solid var(--creatoros-border); border-radius:14px; padding:28px 32px 20px; gap:16px; }
 [data-design="manuscript"] [data-slot="draft-studio-canvas"] { width:100%; }
+/* 编辑中让快捷指令留在文档流里，避免选区、输入法候选位置和最后一行被遮住。 */
+[data-slot="studio-primary-script"]:focus-within ~ [data-slot="studio-floating-ai-bar"] {
+  position:static;
+  z-index:auto;
+}
+@media (max-height:820px), (max-width:1199px) {
+  [data-slot="draft-studio-canvas"] { padding-bottom:1rem; }
+  [data-slot="draft-studio-canvas"] > [data-slot="studio-floating-ai-bar"] {
+    position:static;
+    min-width:0;
+    z-index:auto;
+  }
+}
 [data-design="manuscript"] [data-slot="draft-script-section"] { padding-bottom:16px; border-bottom:0; }
 [data-design="manuscript"] [data-slot="draft-chat-rail"] { border:1px solid var(--creatoros-border); border-radius:14px; overflow:hidden; background:var(--creatoros-surface); }
 [data-design="manuscript"] [data-studio-layout="document"] { max-width:1080px; margin-inline:auto; padding:0; }
