@@ -11,7 +11,7 @@
     ],
     "windows": {
       "nsis": {
-        "compression": "zlib",
+        "compression": "none",
         "installMode": "currentUser",
         "installerHooks": "./windows/installer-hooks.nsh"
       }
