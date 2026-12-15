@@ -39,6 +39,7 @@ pub enum Phase {
     Paused,
     Ready,
     Installing,
+    Repair,
     Error,
     Unavailable,
 }
@@ -77,13 +78,15 @@ pub struct View {
 
 impl View {
     pub fn should_check(&self, automatic: bool, last: u64, time: u64) -> bool {
-        !matches!(
-            self.phase,
-            Phase::Checking | Phase::Installing | Phase::Downloading
-        ) && (!automatic
-            || (self.mode != Mode::Manual
-                && !matches!(self.phase, Phase::Ready | Phase::Paused)
-                && (last == 0 || last > time || time - last >= CHECK_INTERVAL)))
+        !self.install_on_exit
+            && !matches!(
+                self.phase,
+                Phase::Checking | Phase::Installing | Phase::Downloading | Phase::Repair
+            )
+            && (!automatic
+                || (self.mode != Mode::Manual
+                    && !matches!(self.phase, Phase::Ready | Phase::Paused)
+                    && (last == 0 || last > time || time - last >= CHECK_INTERVAL)))
     }
     pub fn may_download(&self) -> bool {
         matches!(self.phase, Phase::Paused | Phase::Available)

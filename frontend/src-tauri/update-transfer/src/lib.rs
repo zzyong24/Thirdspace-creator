@@ -209,7 +209,13 @@ impl Transfer<'_> {
 
     /// 返回重验过 SHA-256 和长度的完整候选。宿主仍须核对即将交给安装器的字节和签名。
     pub fn cached(&self) -> Result<Option<PathBuf>, Error> {
-        self.cache()?.verified(self.full, &AtomicBool::new(false))
+        self.cached_interruptible(&AtomicBool::new(false))
+    }
+
+    /// 用户取消安装时，正在复查的大包也必须能在下一段读取之前停下。
+    pub fn cached_interruptible(&self, cancelled: &AtomicBool) -> Result<Option<PathBuf>, Error> {
+        check_pause(cancelled)?;
+        self.cache()?.verified(self.full, cancelled)
     }
 
     /// 发现新版本后，可清理不再引用的对象。保留完整包、指令、块及其断点。

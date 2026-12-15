@@ -4,7 +4,7 @@ import { HANDSHAKE_HEADER } from "@/lib/loopback-core";
 import { POST } from "./route";
 
 const close = vi.hoisted(() => vi.fn());
-vi.mock("@/server/persistence-client", () => ({ closeForDesktopUpdate: close }));
+vi.mock("@/server/desktop-update-readiness", () => ({ closeForDesktopUpdate: close }));
 
 const local = "127.0.0.1:42179";
 const stopHeader = "x-creatoros-update-stop";

@@ -249,6 +249,8 @@ export function generateUpdateBundle(options) {
   try {
     const fullPath = join(staging, "full");
     const full = snapshot(opts, fullPath, signature);
+    // 先验独立 Tauri 签名，只检查准备实际托管的只读快照。
+    opts.verifyArtifact?.(fullPath);
     const source = indexSidecar(opts.sidecar, staging);
     const recipePath = join(staging, "recipe");
     const recipe = writeRecipe(fullPath, full.size, source, recipePath);

@@ -32,7 +32,7 @@ describe("T-753 可复用渠道 GitHub 正式构建契约", () => {
     expect(workflow).toContain('"macos-aarch64"');
     expect(workflow).toContain('"windows-x86_64"');
     expect(workflow).toMatch(
-      /name: 构建渠道正式安装包[\s\S]*?run: \|\n\s+pnpm desktop:package-channel -- \\/,
+      /name: 构建渠道正式安装包[\s\S]*?run: \|\n\s+node scripts\/desktop\/release-ci\.mjs --channel \\/,
     );
     expect(workflow).not.toContain("version=$(node -p");
     expect(workflow).toContain(
@@ -87,4 +87,21 @@ describe("T-753 可复用渠道 GitHub 正式构建契约", () => {
     expect(packageChannel).toContain("releaseManifest.codesign ?? null");
     expect(packageChannel).toContain("releaseManifest.notarize ?? null");
   });
+});
+
+it("渠道正式打包只给受控入口传根，更新制品沿用相同的清单和系统，单独存放", () => {
+  const build = workflow.split("name: 构建渠道正式安装包")[1].split("name: 验证 macOS")[0];
+  expect(build).toContain("secrets.CREATOROS_UPDATE_ROOT_PRIVATE_KEY_PEM");
+  expect(build).toContain("node scripts/desktop/release-ci.mjs --channel");
+  expect(build).not.toContain("pnpm desktop:package-channel");
+  const part = workflow.split("name: 生成渠道应用内更新目录")[1];
+  expect(part).toBeTruthy();
+  expect(part).toContain("inputs.prepare_updates == true");
+  expect(part).toContain("release-ci.mjs --updates");
+  expect(part).toContain("UPDATE_NOTES: " + "$" + "{{ inputs.update_notes }}");
+  expect(part).toContain('--notes="$UPDATE_NOTES"');
+  expect(part).toContain('--manifest "branding/packages/$'+'{PACKAGE_REF}/package.json"');
+  expect(part).toContain('--target "$TARGET"');
+  expect(part).toContain("name: updates-v2-");
+  expect(part).not.toMatch(/TAURI_SIGNING_PRIVATE_KEY|gh release/);
 });

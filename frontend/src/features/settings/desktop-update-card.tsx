@@ -122,7 +122,7 @@ export function DesktopUpdatePanel({snapshot}: {snapshot: UpdateSnapshot}) {
   }
   const phase = status?.phase;
   const checking = phase === "checking" || busy === "check";
-  const checkable = !phase || ["idle", "unavailable", "current", "checking", "available"].includes(phase);
+  const checkable = !phase || ["idle", "unavailable", "current", "checking", "available", "ready", "paused"].includes(phase);
   const legacyAvailable = legacy?.kind === "available" ? legacy.info : null;
   const transfer = status && ["available", "downloading", "paused", "ready"].includes(status.phase);
   const version = legacyAvailable?.latestVersion ?? status?.version;
@@ -148,7 +148,7 @@ export function DesktopUpdatePanel({snapshot}: {snapshot: UpdateSnapshot}) {
               </select>
             </label>
           ) : <span className="text-sm text-muted-foreground">检查是否有新版</span>}
-          {checkable && (
+          {checkable && !status?.installOnExit && (
             <Button type="button" variant="outline" size="sm" data-slot="check-update-action"
               disabled={checking || !!busy} onClick={() => void requestDesktopUpdate("check")}>
               {checking ? <Loader2 aria-hidden="true" className="animate-spin" /> : <RefreshCw aria-hidden="true" />}
@@ -180,7 +180,7 @@ export function DesktopUpdatePanel({snapshot}: {snapshot: UpdateSnapshot}) {
           <p data-slot="check-update-feedback" data-tone="error" role="alert" className="text-xs text-destructive [overflow-wrap:anywhere]">{warning}</p>
         ) : current && !checking ? (
           <p data-slot="check-update-feedback" data-tone="uptodate" role="status" className="flex items-center gap-1 text-xs text-success">
-            <CheckCircle2 aria-hidden="true" className="size-3.5" />已是最新版。
+            <CheckCircle2 aria-hidden="true" className="size-3.5" />{!legacy && status?.message ? status.message : "已是最新版。"}
           </p>
         ) : status?.message && !legacy ? (
           <p role="status" className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{status.message}</p>

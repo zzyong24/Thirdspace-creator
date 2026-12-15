@@ -58,8 +58,10 @@ fn error_retry_respects_which_phase_was_interrupted() {
 
 #[test]
 fn progress_updates_and_settings_round_trip_are_renderer_compatible() {
-    let mut state = View::default();
-    state.phase = Phase::Downloading;
+    let mut state = View {
+        phase: Phase::Downloading,
+        ..View::default()
+    };
     state.apply_progress(Progress {
         downloaded_bytes: 42,
         total_bytes: 1024,
@@ -91,9 +93,11 @@ fn progress_updates_and_settings_round_trip_are_renderer_compatible() {
 
 #[test]
 fn restart_preserves_user_pause_and_never_automatically_schedules_an_install() {
-    let mut view = View::default();
-    view.mode = Mode::Auto;
-    view.phase = Phase::Paused;
+    let mut view = View {
+        mode: Mode::Auto,
+        phase: Phase::Paused,
+        ..View::default()
+    };
     let pending = Pending::from_view(&view, "signed".into());
     assert_eq!(pending.phase, Phase::Paused);
     view.phase = Phase::Installing;

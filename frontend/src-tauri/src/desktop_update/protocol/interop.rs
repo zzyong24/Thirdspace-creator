@@ -1,5 +1,5 @@
 //! 仅测试：真实发布脚本 → 临时回环对象服务 → 正式传输库 → 两把独立公钥。
-//! 测试制品只比较文件，从不运行安装器或读写本机应用。
+//! macOS 使用临时目录内的独立样本执行原子交换。始终不启动应用或安装器。
 use super::*;
 use creatoros_update_transfer::{Error, Response, Resume, Transfer, Transport};
 use std::{
@@ -145,6 +145,38 @@ fn signed_cross_version_round_trip() {
                 std::fs::read(&result).unwrap(),
                 std::fs::read(root.path().join(format!("{target}.expected"))).unwrap()
             );
+            #[cfg(target_os = "macos")]
+            if target == "darwin-aarch64" && std::env::consts::ARCH == "aarch64" {
+                // 完整走落盘、解包、签名校验、原子交换和最终内容确认，绝不触碰已安装的应用。
+                let sandbox = tempfile::tempdir_in(root.path()).unwrap();
+                let current = sandbox.path().join("Test.app/Contents/MacOS");
+                std::fs::create_dir_all(&current).unwrap();
+                let exe = current.join("Fixture");
+                std::fs::write(&exe, b"previous").unwrap();
+                let prepared = super::super::install::Prepared::prepare_for_app(
+                    &release,
+                    &result,
+                    &fixture.updater_key,
+                    &paused,
+                    exe.clone(),
+                )
+                .unwrap();
+                assert_eq!(std::fs::read(&exe).unwrap(), b"previous");
+                prepared.apply(false).unwrap();
+                assert_eq!(
+                    std::fs::read(&exe).unwrap(),
+                    std::fs::read(root.path().join("Test.app/Contents/MacOS/Fixture")).unwrap()
+                );
+                assert_eq!(
+                    std::fs::read(
+                        sandbox
+                            .path()
+                            .join("Test.app/Contents/Resources/sidecar.tar.gz")
+                    )
+                    .unwrap(),
+                    std::fs::read(root.path().join("sidecar.tar.gz")).unwrap()
+                );
+            }
             let mut altered = release.clone();
             altered.signature = meta["wrongSignature"].as_str().unwrap().to_owned();
             assert!(altered

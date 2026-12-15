@@ -28,6 +28,16 @@ on:
         type: choice
         options: ["macos", "windows", "all"]
         default: "macos"
+      prepare_updates:
+        description: "附带生成双签应用内更新目录（仅内部制品，需普通正式签名，不适用于 capsule）"
+        required: false
+        type: boolean
+        default: false
+      update_notes:
+        description: "应用内展示的本次更新说明（选填，随清单签名）"
+        required: false
+        type: string
+        default: ""
       validate_installers:
         description: "额外运行安装/启动/卸载与签名验收（默认关闭，失败报告不阻断制品上传）"
         required: false
@@ -891,6 +901,30 @@ jobs:
           name: desktop-${{ matrix.updater_target }}
           path: dist-upload/
           if-no-files-found: error
+
+      # T-940 仅按需准备待托管文件。保留普通安装包和两条固定 tar 分支的交付边界。
+      - name: 生成签名应用内更新目录
+        if: github.event_name == 'workflow_dispatch' && inputs.prepare_updates == true && inputs.windows_capsule_mode == 'none'
+        working-directory: frontend
+        env:
+          UPDATE_NOTES: ${{ inputs.update_notes }}
+          CREATOROS_UPDATE_ROOT_PRIVATE_KEY_PEM: ${{ secrets.CREATOROS_UPDATE_ROOT_PRIVATE_KEY_PEM }}
+          TARGET: ${{ matrix.updater_target }}
+        run: node scripts/desktop/release-ci.mjs --updates --target "$TARGET" --out "$RUNNER_TEMP/creatoros-updates" --notes="$UPDATE_NOTES"
+
+      - name: 清理本次应用内更新签名临时目录
+        if: always() && inputs.prepare_updates == true && inputs.windows_capsule_mode == 'none'
+        run: node frontend/scripts/desktop/release-ci.mjs --cleanup
+
+      - name: 保存应用内更新文件（不进入安装包草稿）
+        if: github.event_name == 'workflow_dispatch' && inputs.prepare_updates == true && inputs.windows_capsule_mode == 'none'
+        uses: actions/upload-artifact@v4
+        with:
+          name: updates-v2-creatoros-official-${{ matrix.updater_target }}
+          path: ${{ runner.temp }}/creatoros-updates/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
 
       - name: 校验 Windows 安装包 tarball 化(T-454·反转 T-446,setup.exe 只带 sidecar.tar.gz)
         if: ${{ (inputs.validate_installers == true && runner.os == 'Windows') && inputs.windows_capsule_mode != 'prepare' }}

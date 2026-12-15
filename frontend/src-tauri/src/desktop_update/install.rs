@@ -6,10 +6,35 @@ use std::{
     fs::File,
     path::{Path, PathBuf},
     process::Command,
+    sync::atomic::{AtomicBool, Ordering},
 };
 
 const NO_SPACE: &str = "暂时无法确认安装空间，请检查磁盘或从原下载页安装。";
 const INSTALL_FAILED: &str = "未能安装更新。请确认应用所在位置可写，或使用完整安装包。";
+
+#[derive(Debug)]
+pub(super) enum ApplyError {
+    OriginalIntact(String),
+    #[cfg(target_os = "macos")]
+    Repair(String),
+}
+
+impl From<&str> for ApplyError {
+    fn from(message: &str) -> Self {
+        Self::OriginalIntact(message.to_owned())
+    }
+}
+
+// 解压或复制单个几百 MB 的文件也要能及时取消。Interrupted 会被 io::copy 自动重试。
+struct Cancellable<'a>(File, &'a AtomicBool);
+impl std::io::Read for Cancellable<'_> {
+    fn read(&mut self, out: &mut [u8]) -> std::io::Result<usize> {
+        if self.1.load(Ordering::Acquire) {
+            return Err(std::io::Error::other(super::CANCELLED));
+        }
+        self.0.read(out)
+    }
+}
 
 #[cfg(any(windows, test))]
 fn nsis_args(restart: bool) -> Vec<&'static str> {
@@ -35,14 +60,20 @@ fn check_space(dir: &Path, need: u64) -> Result<(), String> {
 const BAD_APP: &str = "新版应用的身份、版本或签名不匹配，已停止安装。";
 
 #[cfg(target_os = "macos")]
-fn stage_bundle(file: File, stage: &Path) -> Result<PathBuf, String> {
+fn stage_bundle(file: File, stage: &Path, cancel: &AtomicBool) -> Result<PathBuf, String> {
     use std::{collections::HashSet, path::Component};
-    let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(file));
+    if cancel.load(Ordering::Acquire) {
+        return Err(super::CANCELLED.into());
+    }
+    let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(Cancellable(file, cancel)));
     let mut seen = HashSet::new();
     let mut root = None;
     let mut size = 0u64;
     let free = fs2::available_space(stage).map_err(|_| NO_SPACE)?;
     for entry in archive.entries().map_err(|_| BAD_APP)? {
+        if cancel.load(Ordering::Acquire) {
+            return Err(super::CANCELLED.into());
+        }
         let mut entry = entry.map_err(|_| BAD_APP)?;
         let path = entry.path().map_err(|_| BAD_APP)?.into_owned();
         let mut components = path.components().filter(|c| *c != Component::CurDir);
@@ -88,7 +119,14 @@ fn stage_bundle(file: File, stage: &Path) -> Result<PathBuf, String> {
 }
 
 #[cfg(target_os = "macos")]
-fn check_bundle(app: &Path, version: &str) -> Result<(), String> {
+fn check_bundle(app: &Path, version: &str, cancel: &AtomicBool) -> Result<(), String> {
+    use std::{
+        process::Stdio,
+        time::{Duration, Instant},
+    };
+    if cancel.load(Ordering::Acquire) {
+        return Err(super::CANCELLED.into());
+    }
     use std::os::unix::fs::PermissionsExt;
     if !std::fs::symlink_metadata(app).is_ok_and(|meta| meta.is_dir()) {
         return Err(BAD_APP.into());
@@ -103,47 +141,46 @@ fn check_bundle(app: &Path, version: &str) -> Result<(), String> {
             return Err(BAD_APP.into());
         }
     }
-    let binary = Command::new("/usr/libexec/PlistBuddy")
-        .args(["-c", "Print :CFBundleExecutable"])
-        .arg(&info)
-        .output()
-        .map_err(|_| BAD_APP)?;
-    let executable = std::str::from_utf8(&binary.stdout)
-        .map_err(|_| BAD_APP)?
-        .trim();
-    if !binary.status.success()
+    if std::fs::metadata(&info).map_err(|_| BAD_APP)?.len() > 1024 * 1024 {
+        return Err(BAD_APP.into());
+    }
+    let plist = plist::Value::from_file(&info).map_err(|_| BAD_APP)?;
+    let fields = plist.as_dictionary().ok_or(BAD_APP)?;
+    let field = |name: &str| fields.get(name).and_then(plist::Value::as_string);
+    let executable = field("CFBundleExecutable").ok_or(BAD_APP)?;
+    if field("CFBundleIdentifier") != Some(env!("CREATOROS_BUILTIN_APP_IDENTIFIER"))
+        || field("CFBundleShortVersionString") != Some(version)
         || Path::new(executable).file_name() != Some(executable.as_ref())
         || !std::fs::symlink_metadata(app.join("Contents/MacOS").join(executable))
             .is_ok_and(|m| m.is_file() && m.len() > 0 && m.permissions().mode() & 0o111 != 0)
     {
         return Err(BAD_APP.into());
     }
-    for (property, expected) in [
-        (
-            "Print :CFBundleIdentifier",
-            env!("CREATOROS_BUILTIN_APP_IDENTIFIER"),
-        ),
-        ("Print :CFBundleShortVersionString", version),
-    ] {
-        let cmd = Command::new("/usr/libexec/PlistBuddy")
-            .arg("-c")
-            .arg(property)
-            .arg(&info)
-            .output()
-            .map_err(|_| BAD_APP)?;
-        if !cmd.status.success() || String::from_utf8_lossy(&cmd.stdout).trim() != expected {
-            return Err(BAD_APP.into());
-        }
-    }
-    let signed = Command::new("/usr/bin/codesign")
+    let mut check = Command::new("/usr/bin/codesign")
         .args(["--verify", "--deep", "--strict"])
         .arg(app)
-        .output()
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
         .map_err(|_| BAD_APP)?;
-    if !signed.status.success() {
-        return Err(BAD_APP.into());
+    let start = Instant::now();
+    loop {
+        let abort = cancel.load(Ordering::Acquire);
+        if !abort && start.elapsed() < Duration::from_secs(120) {
+            match check.try_wait() {
+                Ok(Some(status)) if status.success() => return Ok(()),
+                Ok(Some(_)) => return Err(BAD_APP.into()),
+                Ok(None) => {
+                    std::thread::sleep(Duration::from_millis(50));
+                    continue;
+                }
+                Err(_) => {}
+            }
+        }
+        let _ = check.kill();
+        let _ = check.wait();
+        return Err(if abort { super::CANCELLED } else { BAD_APP }.into());
     }
-    Ok(())
 }
 
 #[cfg(target_os = "macos")]
@@ -151,7 +188,7 @@ fn exchange_verified(
     current: &Path,
     staged: &Path,
     verify: impl FnOnce() -> Result<(), String>,
-) -> Result<(), String> {
+) -> Result<(), ApplyError> {
     use std::{ffi::CString, os::unix::ffi::OsStrExt};
     let a = CString::new(current.as_os_str().as_bytes()).map_err(|_| BAD_APP)?;
     let b = CString::new(staged.as_os_str().as_bytes()).map_err(|_| BAD_APP)?;
@@ -165,9 +202,12 @@ fn exchange_verified(
     }
     if let Err(err) = verify() {
         if !swap() {
-            return Err("自动恢复失败，请保留安装目录并使用原下载页修复。".into());
+            return Err(ApplyError::Repair(
+                "自动恢复失败。已保留原应用，请勿重新打开此安装目录中的应用，请从原下载页修复。"
+                    .into(),
+            ));
         }
-        return Err(err);
+        return Err(ApplyError::OriginalIntact(err));
     }
     Ok(())
 }
@@ -191,9 +231,21 @@ impl Prepared {
         cached: &Path,
         public_key: &str,
         _updates: &Path,
+        cancel: &AtomicBool,
     ) -> Result<Self, String> {
-        let file = release.open_verified(cached, public_key)?;
         let exe = std::env::current_exe().map_err(|_| INSTALL_FAILED)?;
+        Self::prepare_for_app(release, cached, public_key, cancel, exe)
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(super) fn prepare_for_app(
+        release: &Release,
+        cached: &Path,
+        public_key: &str,
+        cancel: &AtomicBool,
+        exe: PathBuf,
+    ) -> Result<Self, String> {
+        let file = release.open_interruptible(cached, public_key, cancel)?;
         let current = exe
             .ancestors()
             .nth(3)
@@ -209,8 +261,8 @@ impl Prepared {
             .prefix(".creatoros-update-")
             .tempdir_in(parent)
             .map_err(|_| INSTALL_FAILED)?;
-        let candidate = stage_bundle(file, stage.path())?;
-        check_bundle(&candidate, &release.version)?;
+        let candidate = stage_bundle(file, stage.path(), cancel)?;
+        check_bundle(&candidate, &release.version, cancel)?;
         Ok(Self {
             current,
             stage,
@@ -225,16 +277,20 @@ impl Prepared {
         cached: &Path,
         public_key: &str,
         updates: &Path,
+        cancel: &AtomicBool,
     ) -> Result<Self, String> {
         use std::{
             io::{Read, Write},
             os::windows::fs::OpenOptionsExt,
         };
-        let file = release.open_verified(cached, public_key)?;
+        let file = release.open_interruptible(cached, public_key, cancel)?;
         check_space(updates, release.full.size)?;
         let mut tmp = tempfile::NamedTempFile::new_in(updates).map_err(|_| INSTALL_FAILED)?;
-        let n = std::io::copy(&mut file.take(release.full.size), &mut tmp)
-            .map_err(|_| INSTALL_FAILED)?;
+        let n = std::io::copy(
+            &mut Cancellable(file, cancel).take(release.full.size),
+            &mut tmp,
+        )
+        .map_err(|_| INSTALL_FAILED)?;
         if n != release.full.size {
             return Err(INSTALL_FAILED.into());
         }
@@ -249,7 +305,7 @@ impl Prepared {
             .map_err(|_| INSTALL_FAILED)?;
         let mut header = [0u8; 2];
         release
-            .open_verified(&candidate, public_key)?
+            .open_interruptible(&candidate, public_key, cancel)?
             .read_exact(&mut header)
             .map_err(|_| INSTALL_FAILED)?;
         if header != *b"MZ" {
@@ -262,27 +318,31 @@ impl Prepared {
     }
 
     #[cfg(not(any(windows, target_os = "macos")))]
-    pub fn prepare(_: &Release, _: &Path, _: &str, _: &Path) -> Result<Self, String> {
+    pub fn prepare(
+        _: &Release,
+        _: &Path,
+        _: &str,
+        _: &Path,
+        _: &AtomicBool,
+    ) -> Result<Self, String> {
         Err(INSTALL_FAILED.into())
     }
 
     /// 替换 / 启动安装器后才交给宿主处理退出和重启；此处不自行 process::exit。
     #[cfg(target_os = "macos")]
-    pub fn apply(mut self, _restart: bool) -> Result<(), String> {
+    pub fn apply(mut self, _restart: bool) -> Result<(), ApplyError> {
         let result = exchange_verified(&self.current, &self.candidate, || {
-            check_bundle(&self.current, &self.version)
+            check_bundle(&self.current, &self.version, &AtomicBool::new(false))
         });
-        if result.is_err() {
-            // 双重文件系统失败时保留原应用。已成功恢复时可以回收临时新版。
-            if check_bundle(&self.candidate, &self.version).is_err() {
-                self.stage.disable_cleanup(true);
-            }
+        if matches!(&result, Err(ApplyError::Repair(_))) {
+            // 回滚也失败时临时目录是原应用的唯一副本，不允许 TempDir 的 drop 清理它。
+            self.stage.disable_cleanup(true);
         }
         result
     }
 
     #[cfg(windows)]
-    pub fn apply(self, restart: bool) -> Result<(), String> {
+    pub fn apply(self, restart: bool) -> Result<(), ApplyError> {
         Command::new(&self.candidate)
             .args(nsis_args(restart))
             .spawn()
@@ -291,7 +351,7 @@ impl Prepared {
     }
 
     #[cfg(not(any(windows, target_os = "macos")))]
-    pub fn apply(self, _: bool) -> Result<(), String> {
+    pub fn apply(self, _: bool) -> Result<(), ApplyError> {
         Err(INSTALL_FAILED.into())
     }
 }

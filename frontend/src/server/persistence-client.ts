@@ -46,7 +46,7 @@ import {createExecutionLeaseService,createExecutionAuthorityService} from '@crea
 import {canonical,hash} from '@creatoros/backend/modules/production';
 import {createWorkbenchPublicService,createWorkbenchPublicTransport,createWorkbenchPublicStreamService,WORKBENCH_OP_IDS} from "@creatoros/backend/modules/execution";
 import {selectBuiltinWorkbenchCapabilities,workbenchBuiltins,workbenchDependencyLock} from "./workbench-builtin-manifest";
-import {canRestartForUpdate} from "./desktop-update-readiness";
+import {canRestartForUpdate, type UpdateHost} from "./desktop-update-readiness";
 import {desktopUpdateStop} from "./desktop-update-stop";
 import {createWorkbenchArtifactRepresentation} from "./workbench-artifact-representation";
 import {createOperationsSyncCollector} from '@creatoros/backend/application/collection/operations-sync';
@@ -1159,9 +1159,7 @@ export interface ChatRuntime {
   ) => Promise<{ taskId: string }>;
 }
 
-const globalForPersistence = globalThis as unknown as {
-  __creatorosPersistence?: Promise<PersistenceBundle>;
-  __creatorosDisposePersistence?: () => Promise<void>;
+const globalForPersistence = globalThis as UpdateHost<PersistenceBundle> & {
   __creatorosStopExecutionWorker?:()=>Promise<void>;
 };
 
@@ -7631,18 +7629,6 @@ export async function getActivationService(): Promise<ActivationService> {
  */
 export async function getSettingsService(): Promise<SettingsService> {
   return (await getBundle()).settingsService;
-}
-
-export async function isDesktopUpdateIdle() {
-  return (await getBundle()).canRestartForUpdate();
-}
-
-/** 只允许关闭已经预检过的本地服务，停机本身不得创建数据库。 */
-export async function closeForDesktopUpdate(): Promise<boolean> {
-  const bundle=globalForPersistence.__creatorosPersistence;
-  const dispose=globalForPersistence.__creatorosDisposePersistence;
-  if (!bundle || !dispose) throw new Error("尚未确认本地服务状态");
-  return desktopUpdateStop.close(async()=>(await bundle).canRestartForUpdate(),dispose);
 }
 
 /** 仅供可信服务端故障边界写入已授权的结构化诊断；浏览器无此端口。 */

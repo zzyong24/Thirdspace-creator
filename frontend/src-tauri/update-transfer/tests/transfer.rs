@@ -145,6 +145,10 @@ fn cdc_cross_language_reorder_repeat_change_and_read_back_without_network() {
         );
         assert_eq!(requests.borrow().len(), 2);
         assert_eq!(fs::read(&path).unwrap(), bytes);
+        assert!(matches!(
+            t.cached_interruptible(&AtomicBool::new(true)),
+            Err(Error::Paused)
+        ));
         assert_eq!(t.cached().unwrap(), Some(path.clone()));
         assert_eq!(t.download_with(&src, &stop, |_| {}).unwrap(), path);
         assert_eq!(requests.borrow().len(), 2);

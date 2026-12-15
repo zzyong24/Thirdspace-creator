@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { Download, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { PACKAGE_DOWNLOAD_URL } from "@/lib/desktop-updater";
 import { requestDesktopUpdate, useDesktopUpdate, type UpdateSnapshot } from "@/lib/desktop-update-client";
 
 // 只在用户打开详情时载入设置面板，不为检查更新阻塞创作页首屏。
@@ -58,6 +59,22 @@ export function DesktopUpdateBridge() {
   const pathname = usePathname();
   const {status, confirming, busy} = snapshot;
   if (!snapshot.desktop) return null;
+  if (status?.phase === "repair") {
+    return (
+      <Dialog open>
+        <DialogContent showCloseButton={false} onInteractOutside={event => event.preventDefault()}
+          onEscapeKeyDown={event => event.preventDefault()}>
+          <DialogTitle>更新已停止，请先退出软件</DialogTitle>
+          <DialogDescription>{status.message}</DialogDescription>
+          {PACKAGE_DOWNLOAD_URL ? (
+            <Button asChild variant="outline">
+              <a href={PACKAGE_DOWNLOAD_URL} target="_blank" rel="noopener noreferrer">获取完整安装包</a>
+            </Button>
+          ) : <p className="text-sm text-muted-foreground">请联系原安装包提供方获取完整安装包。</p>}
+        </DialogContent>
+      </Dialog>
+    );
+  }
   if (status?.phase === "installing" || busy === "install" || confirming) {
     return (
       <Dialog open>
@@ -72,7 +89,9 @@ export function DesktopUpdateBridge() {
             {confirming ? "正在安装更新" : "正在准备安装"}
           </DialogTitle>
           <DialogDescription>
-            {confirming ? "软件即将重启，请稍候。" : "正在检查稿件和任务。安装前你可以取消本次重启。"}
+            {status?.phase === "installing" && status.message
+              ? status.message
+              : confirming ? "正在等待本地任务结束，请稍候。" : "正在检查稿件和任务。安装前你可以取消本次重启。"}
           </DialogDescription>
           {!confirming && (
             <Button type="button" variant="outline" disabled={busy === "cancelExit"} onClick={() => void requestDesktopUpdate("cancelExit")}>

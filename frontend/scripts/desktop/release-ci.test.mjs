@@ -50,3 +50,45 @@ describe('CI根私钥生命周期', () => {
     } })).toBe(0);
   });
 });
+
+describe("桌面更新制品与渠道签名入口", () => {
+  it.each(["--updates", "--channel"])("只允许固定脚本及短时签名路径 %s", async command => {
+    const {runCIEntry} = await import("./release-ci.mjs");
+    const root = mkdtempSync(join(tmpdir(), "t940-ci-"));
+    const env = { RUNNER_TEMP: root, CREATOROS_UPDATE_ROOT_PRIVATE_KEY_PEM: "test-only",
+      CREATOROS_UPDATE_ROOT_PRIVATE_KEY_PATH: "old", TAURI_SIGNING_PRIVATE_KEY: "test-only", APPLE_TEAM_ID:"A123456789", GH_TOKEN:"fixture" };
+    const args = command === "--channel"
+      ? ["--manifest", "branding/packages/zhisu-ai/package.json", "--target", "windows-x86_64", "--mode", "release"]
+      : ["--target", "windows-x86_64", "--out", join(root,"staging")];
+    let path;
+    try {
+      const result = runCIEntry([command,...args], {
+        env, workspace:join(root,"workspace"), validate:p => {path=p;},
+        spawn: (exe, cmd, options) => {
+          expect(exe).toBe(process.execPath);
+          expect(cmd[0]).toMatch(command === "--channel" ? /package-channel\.mjs$/ : /update-bundle-cli\.mjs$/);
+          expect(cmd.slice(1)).toEqual(args);
+          expect(options.env.CREATOROS_UPDATE_ROOT_PRIVATE_KEY_PATH).toBe(path);
+          expect(options.env.CREATOROS_UPDATE_ROOT_PRIVATE_KEY_PEM).toBeUndefined();
+          expect(existsSync(path)).toBe(true);
+          if (command === "--updates") {
+            expect(options.env.TAURI_SIGNING_PRIVATE_KEY).toBeUndefined();
+            expect(options.env.GH_TOKEN).toBeUndefined();
+            expect(options.env.APPLE_TEAM_ID).toBe("A123456789");
+          }
+          return {status:23};
+        },
+      });
+      expect(result).toBe(23);
+      expect(existsSync(path)).toBe(false);
+    } finally {rmSync(root,{force:true,recursive:true});}
+  });
+
+  it("拒绝任意脚本、渠道本地模式、额外清理参数和 capsule 中二次使用签名根", async () => {
+    const {runCIEntry} = await import("./release-ci.mjs");
+    for (const args of [["./other.mjs"],["--channel","--mode","local-test"],["--cleanup","extra"],["--updates"]]) {
+      const env = {CREATOROS_SIGNED_SIDECAR_CAPSULE_PATH:"capsule"};
+      expect(() => runCIEntry(args,{env,spawn:()=>({status:0})})).toThrow(/入口|模式|参数|capsule/);
+    }
+  });
+});

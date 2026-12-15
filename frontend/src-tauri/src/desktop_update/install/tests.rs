@@ -60,7 +60,14 @@ fn staged_mac_bundle_is_bounded_and_cannot_write_siblings() {
         ("Creator OS.app/Contents/Info.plist", None),
         ("Creator OS.app/Contents/MacOS/CreatorOS", None),
     ]);
-    let extracted = stage_bundle(pkg, tmp.path()).unwrap();
+    let cancelled = AtomicBool::new(true);
+    let small = package(&[("Creator OS.app/Contents/Info.plist", None)]);
+    assert_eq!(
+        stage_bundle(small, tmp.path(), &cancelled).unwrap_err(),
+        super::super::CANCELLED
+    );
+    assert_eq!(tmp.path().read_dir().unwrap().count(), 0);
+    let extracted = stage_bundle(pkg, tmp.path(), &AtomicBool::new(false)).unwrap();
     assert_eq!(
         std::fs::read(extracted.join("Contents/Info.plist")).unwrap(),
         b"ok"
@@ -73,6 +80,73 @@ fn staged_mac_bundle_is_bounded_and_cannot_write_siblings() {
         vec![("first.app/link", Some("/Applications"))],
     ] {
         let dest = tempfile::tempdir().unwrap();
-        assert!(stage_bundle(package(&files), dest.path()).is_err());
+        assert!(stage_bundle(package(&files), dest.path(), &AtomicBool::new(false)).is_err());
     }
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn a_failed_restore_requires_repair_and_cannot_restart_the_rejected_app() {
+    use std::fs;
+    let temp = tempfile::tempdir().unwrap();
+    let current = temp.path().join("current.app");
+    let next = temp.path().join("next.app");
+    let kept = temp.path().join("kept.app");
+    fs::create_dir(&current).unwrap();
+    fs::create_dir(&next).unwrap();
+    let result = exchange_verified(&current, &next, || {
+        // 仅移动测试目录，制造校验后无法原地恢复旧包的情形。
+        fs::rename(&next, &kept).unwrap();
+        Err("校验失败".into())
+    });
+    assert!(matches!(result, Err(ApplyError::Repair(_))));
+    assert!(kept.exists());
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn mac_bundle_checks_local_signature_version_and_resources_without_launching() {
+    use std::fs;
+    let root = tempfile::tempdir().unwrap();
+    let app = root.path().join("Fixture.app");
+    let contents = app.join("Contents");
+    let resources = contents.join("Resources");
+    fs::create_dir_all(&resources).unwrap();
+    fs::create_dir_all(contents.join("MacOS")).unwrap();
+    fs::copy("/usr/bin/true", contents.join("MacOS/Fixture")).unwrap();
+    let info = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>{}</string>
+<key>CFBundleExecutable</key><string>Fixture</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>1.2.3</string>
+<key>CFBundleVersion</key><string>1</string>
+</dict></plist>"#,
+        env!("CREATOROS_BUILTIN_APP_IDENTIFIER")
+    );
+    fs::write(contents.join("Info.plist"), info).unwrap();
+    fs::write(resources.join("sidecar.tar.gz"), b"test").unwrap();
+    fs::write(resources.join("sidecar.tar.gz.sig"), b"fixture").unwrap();
+    let sign = Command::new("/usr/bin/codesign")
+        .args(["--force", "--sign", "-", "--timestamp=none"])
+        .arg(&app)
+        .output()
+        .unwrap();
+    assert!(
+        sign.status.success(),
+        "{}",
+        String::from_utf8_lossy(&sign.stderr)
+    );
+    let active = AtomicBool::new(false);
+    check_bundle(&app, "1.2.3", &active).unwrap();
+    assert!(check_bundle(&app, "1.2.4", &active).is_err());
+    assert_eq!(
+        check_bundle(&app, "1.2.3", &AtomicBool::new(true)).unwrap_err(),
+        super::super::CANCELLED
+    );
+    fs::write(resources.join("sidecar.tar.gz"), b"tampered").unwrap();
+    assert!(check_bundle(&app, "1.2.3", &active).is_err());
+    fs::remove_file(resources.join("sidecar.tar.gz.sig")).unwrap();
+    assert!(check_bundle(&app, "1.2.3", &active).is_err());
 }

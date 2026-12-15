@@ -8,7 +8,7 @@ mod state;
 
 use crate::license::{LicenseState, ShellLicenseCtx};
 use creatoros_update_transfer::{Progress, Transfer};
-use protocol::{Release, Source};
+use protocol::{CheckFailure, Release, Source};
 use state::{now, Action, Mode, Pending, Phase, Preferences, View};
 use std::{
     path::PathBuf,
@@ -46,12 +46,14 @@ struct Candidate {
 struct Session {
     view: View,
     checked_at: u64,
+    failed_check_at: Option<Instant>,
     checking_from: Option<Phase>,
     waiting_for_license: bool,
     previous_install_failed: bool,
     candidate: Option<Arc<Candidate>>,
     // 预约退出与二次确认都只在当前进程内有效。
     exit_requested: bool,
+    request_id: u64,
     cancelled: bool,
     confirmation: Option<Sender<bool>>,
     committing: bool,
@@ -71,9 +73,16 @@ impl Session {
                 }
             }
             Action::Check if self.view.should_check(automatic, self.checked_at, now()) => {
-                if self.exit_requested {
+                // 断网时频繁切换窗口不能触发一连串请求，用户手动重试则立即响应。
+                if self.exit_requested
+                    || (automatic
+                        && self
+                            .failed_check_at
+                            .is_some_and(|last| last.elapsed() < Duration::from_secs(10 * 60)))
+                {
                     return Work::None;
                 }
+                self.failed_check_at = None;
                 self.waiting_for_license = false;
                 self.checking_from = matches!(self.view.phase, Phase::Ready | Phase::Paused)
                     .then_some(self.view.phase);
@@ -105,6 +114,7 @@ impl Session {
                 self.view.install_on_exit = false;
                 if self.view.phase == Phase::Installing {
                     self.cancelled = true;
+                    self.view.message = Some("正在取消安装，已下载的更新会保留。".into());
                     if let Some(tx) = self.confirmation.take() {
                         let _ = tx.send(false);
                     }
@@ -120,10 +130,27 @@ impl Session {
         Work::None
     }
 
+    // 用户主动点重启时没有请求编号。退出与安装前复核的回执只对本次请求有效。
+    fn accepts_response(&self, action: Action, id: Option<u64>) -> bool {
+        match (action, id) {
+            (Action::Install, None) => !self.exit_requested,
+            (Action::Install, Some(id)) => self.exit_requested && id == self.request_id,
+            (Action::ConfirmInstall, Some(id)) => {
+                self.confirmation.is_some() && id == self.request_id
+            }
+            (Action::ConfirmInstall, None) => false,
+            (Action::CancelExit, Some(id)) => {
+                (self.exit_requested || self.confirmation.is_some()) && id == self.request_id
+            }
+            (_, None) => true,
+            _ => false,
+        }
+    }
     fn request_exit(&mut self) -> bool {
         if self.view.phase != Phase::Ready || !self.view.install_on_exit || self.exit_requested {
             return false;
         }
+        self.request_id += 1;
         self.exit_requested = true;
         true
     }
@@ -132,6 +159,7 @@ impl Session {
             return None;
         }
         let (tx, rx) = mpsc::channel();
+        self.request_id += 1;
         self.confirmation = Some(tx);
         Some(rx)
     }
@@ -146,6 +174,18 @@ impl Session {
         self.view.can_resume = false;
         self.view.message = Some("正在核对本机可复用的文件…".into());
     }
+    fn fail_check(&mut self, failure: CheckFailure) {
+        self.failed_check_at = Some(Instant::now());
+        let error = match failure {
+            CheckFailure::Offline if self.restore_checked(Some(protocol::NETWORK.into())) => return,
+            CheckFailure::Offline => protocol::NETWORK.into(),
+            CheckFailure::Rejected(reason) => reason,
+        };
+        self.candidate = None;
+        self.checking_from = None;
+        self.view.clear(Phase::Error);
+        self.view.fail(error, false);
+    }
     fn restore_checked(&mut self, message: Option<String>) -> bool {
         if let Some(phase) = self.checking_from.take() {
             self.view.phase = phase;
@@ -154,6 +194,7 @@ impl Session {
         }
         false
     }
+    #[cfg(any(not(debug_assertions), test))]
     fn finish_startup(&mut self, version: &str) -> bool {
         if self.installing.as_deref() != Some(version) || self.committing {
             return false;
@@ -232,10 +273,11 @@ pub(crate) struct Engine {
     sidecar: Option<PathBuf>,
     session: Mutex<Session>,
     pause: AtomicBool,
+    stop_token: String,
 }
 
 impl Engine {
-    pub fn new(app: &AppHandle, ctx: &ShellLicenseCtx) -> Arc<Self> {
+    pub fn new(app: &AppHandle, ctx: &ShellLicenseCtx, stop_token: String) -> Arc<Self> {
         let dir = ctx.app_data_dir.join("updates");
         let distribution = Distribution::compiled(app);
         let saved = Preferences::load(&dir);
@@ -291,6 +333,7 @@ impl Engine {
             sidecar: crate::resolve_bundled_sidecar_tarball(app).ok(),
             session: Mutex::new(s),
             pause: AtomicBool::new(false),
+            stop_token,
         });
         let pending = {
             let s = engine.lock();
@@ -379,17 +422,26 @@ impl Engine {
         action: Action,
         mode: Option<Mode>,
         automatic: bool,
+        request_id: Option<u64>,
     ) -> View {
         let (work, view) = {
             let mut s = self.lock();
-            if action == Action::Status {
+            if action == Action::Status || !s.accepts_response(action, request_id) {
                 return s.view.clone();
             }
             let work = s.begin(action, mode, automatic);
-            if work == Work::Download {
+            if matches!(
+                work,
+                Work::Download | Work::Install { .. } | Work::Check { .. }
+            ) {
                 self.pause.store(false, Ordering::Release);
             }
-            if action == Action::Pause && s.view.phase == Phase::Downloading {
+            if (action == Action::Pause && s.view.phase == Phase::Downloading)
+                || (action == Action::CancelExit
+                    && s.cancelled
+                    && !s.committing
+                    && s.view.phase == Phase::Installing)
+            {
                 self.pause.store(true, Ordering::Release)
             }
             if work == Work::None
@@ -415,14 +467,14 @@ impl Engine {
     }
 
     fn check(self: Arc<Self>, app: AppHandle, automatic: bool) -> View {
-        let checked = (|| -> Result<_, String> {
+        let checked = (|| -> Result<_, CheckFailure> {
             let Some(dist) = &self.distribution else {
                 return Ok((Phase::Unavailable, None));
             };
             let Some(bytes) = dist.source.fetch()? else {
                 return Ok((Phase::Unavailable, None));
             };
-            let candidate = dist.parse(bytes)?;
+            let candidate = dist.parse(bytes).map_err(CheckFailure::Rejected)?;
             Ok((
                 if candidate.is_some() {
                     Phase::Available
@@ -436,17 +488,11 @@ impl Engine {
             let mut s = self.lock();
             match checked {
                 Err(e) => {
-                    if !s.restore_checked(Some(e.clone())) {
-                        s.candidate = None;
-                        s.view.fail(e, false);
-                    }
+                    s.fail_check(e);
                     return self.publish(&app, &mut s, true);
                 }
                 Ok((phase, None)) => {
                     s.checked_at = now();
-                    if phase == Phase::Unavailable && s.restore_checked(Some(UNAVAILABLE.into())) {
-                        return self.publish(&app, &mut s, true);
-                    }
                     s.candidate = None;
                     s.checking_from = None;
                     s.view.clear(phase);
@@ -559,7 +605,13 @@ impl Engine {
                 }
                 Ok(path) => path,
             };
-            job.release.open_verified(&path, &dist.public_key)?;
+            let verified = job
+                .release
+                .open_interruptible(&path, &dist.public_key, &self.pause);
+            if self.pause.load(Ordering::Acquire) {
+                return Ok(Phase::Paused);
+            }
+            verified?;
             if !authorized(app) {
                 return Err(BLOCKED.into());
             }
@@ -615,6 +667,7 @@ pub(crate) async fn desktop_update(
     action: Action,
     mode: Option<Mode>,
     automatic: Option<bool>,
+    request_id: Option<u64>,
 ) -> Result<View, String> {
     let port = app.state::<LicenseState>().0.sidecar_port;
     if !valid_caller(
@@ -626,7 +679,7 @@ pub(crate) async fn desktop_update(
     }
     let engine = app.state::<Arc<Engine>>().inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        engine.dispatch(app, action, mode, automatic.unwrap_or(false))
+        engine.dispatch(app, action, mode, automatic.unwrap_or(false), request_id)
     })
     .await
     .map_err(|_| "暂时无法完成更新操作，请稍后再试。".to_string())

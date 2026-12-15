@@ -1,6 +1,6 @@
-# 桌面版发布手册(渠道化分发,T-396c)
+# 桌面版发布手册（渠道分发与应用内更新）
 
-> 当前正式候选版本：`1.0.0`（T-728）。版本权威必须同时出现在
+> T-728 记录的是 1.0.0 候选版。每次构建以实际版本为准，版本权威必须同时出现在
 > `frontend/package.json`、`frontend/src-tauri/tauri.conf.json`、
 > `frontend/src-tauri/Cargo.toml` 与 `frontend/src-tauri/Cargo.lock`；release manifest、安装包名和
 > Growth bundle 的 `clientVersion` 均从这些受测输入派生。候选通过不等于已发布：创建
@@ -8,7 +8,7 @@
 > 正式放量，仍须用户在 T-728 最终检查点再次确认。
 
 > 2026-07-19 起生效。SPEC:[渠道化链接 + 更新分发改造](superpowers/specs/2026-07-18-channel-links-and-update-distribution-design.md) §6。
-> 更新模型 = **客户端只做版本检查,安装包经渠道(飞书/网盘)人肉分发**;不托管安装包、不走 Tauri updater 自动下载(endpoint 已摘,签名链保留可逆)。
+> T-940 增加[应用内更新](#应用内更新)。旧版仍能读取公共公告、访问本渠道的固定下载页。首次获得自动更新能力需要手动安装带该能力的正式版。同一版本号不触发升级。
 
 ## CreatorOS 本机验收包唯一入口
 
@@ -42,7 +42,7 @@ V1.0 发布说明草案见 [CreatorOS 1.0.0 发布说明](RELEASE_NOTES_V1.0.0.m
 1. **出包**:先在 GitHub Actions Variables 配置
    `CREATOROS_FEEDBACK_OFFICIAL_ORIGINS`（唯一的 Growth 正式 HTTPS origin，只写
    `https://host`，不得逗号分隔多个地址）；再运行 `desktop-release` workflow(手动 dispatch 或 push `v*` tag)→
-   双端安装包 + `.sig` + `latest.json`(仅内部记录)。缺少或写成带 path/query/hash 的地址时
+   按所选系统收集用户安装包。应用内更新文件由独立步骤准备。反馈来源缺失或带 path/query/hash 时
    workflow 必须失败，不能产出可误投反馈的正式包。产物在 workflow artifact / draft Release,
    **不对外公开**。
 
@@ -96,7 +96,7 @@ Variables
 3. **后台配置**(activation-manager 后台,`https://license.aitongban.cloud`):
    - 更新全局版本公告:`latestVersion`(如 `0.2.0`)+ `releaseNotes`(人话更新说明);
    - 逐渠道更新 `Channel.downloadUrl` 为该渠道新包链接(只收 `https://`)。
-4. **生效**:客户端设置页「检查更新」只 GET 当前包编译期固定的公开 manifest，并只读取
+4. **兼容旧版**。原有手动检查只 GET 当前包编译期固定的公开 manifest，并只读取
    `version/notes`；发现新版后跳当前包 `packageLinks.downloadUrl`。远端 manifest 的 URL 不进入
    DOM，用户下载后手动重装(mac 拖 Applications / win 跑安装器)。
 
@@ -110,15 +110,34 @@ Variables
   复制与本地文字保留仍可用。
 - 检查失败一律人话文案(并入 T-412),`error sending request…` 这类技术报错只进日志。
 
-## 恢复一键自动更新(可逆开关,后续如需)
+## 应用内更新
 
-1. 各渠道 `downloadUrl` 换成安装包**直链**(而非下载页);
-2. `frontend/src-tauri/tauri.conf.json` `plugins.updater.endpoints` 回填端点;
-3. 前端 check-update-card 恢复 updater 插件 `check()/downloadAndInstall()` 路径(git 历史 T-180 版本)。
-   签名链(minisign pubkey + `createUpdaterArtifacts` + CI 上传 `.sig`)一直保留,无需重建。
+当前采用[双签更新协议](features/t940-desktop-updates.md)。安装包生成、更新制品生成和对外放量是三个单独动作。只推代码或打出 DMG 都不会推送更新。
+
+### 准备可托管制品
+
+1. 官方版在 `desktop-release` 手动选系统并勾选 `prepare_updates`，Windows 固定 tar 模式选 `none`。渠道版在 `channel-package` 选择已提交的包名、系统和同一开关。可选填 update_notes，内容会签入本次清单并在软件里显示。prepare_updates 默认关闭，普通出包不依赖更新制品的二次签名。Windows 的 prepare / consume 两个隔离流程不传入二次签名根，不能用来生成此目录。
+2. 沿用受控签名连接。Tauri 生成 Mac 的 `.app.tar.gz` 或 Windows 的 `_x64-setup.exe` 及各自的 `.sig`。独立步骤只向签名进程提供既有根的临时路径，清理后仅保留 `updates-v2-*` 制品。构建机不得提交私钥、环境文件或签名临时目录。命令行参数不接受密钥。
+3. 本地受控签名进程若已准备同一构建的正式制品与临时路径，可以在 frontend 运行下面的命令。macOS 要在 Mac 校验、Windows 要在 Windows 校验。命令只产生目录。渠道版用自己的清单，不与官方版混用。
+
+```sh
+pnpm desktop:updates -- --target darwin-aarch64 --out "$RUNNER_TEMP/creatoros-updates"
+pnpm desktop:updates -- --target windows-x86_64 --manifest branding/packages/zhisu-ai/package.json --out "$RUNNER_TEMP/creatoros-updates"
+```
+
+4. 可选 `--artifact` 和 `--sidecar` 指向同一正式构建的原始制品及已签的 `sidecar.tar.gz`，`--notes` 提供更新说明。Mac 需要构建机已配置的 APPLE_TEAM_ID，重验归档内应用身份、版本、架构、同一开发团队的 Developer ID、Gatekeeper 评估以及随包资源和签名的逐字节一致性，并解开内层 server.app 验签。Windows 需要标准位置的 7-Zip，直接读 NSIS 版本资源比对名称、版本，仅提取 sidecar.tar.gz 及配套签名，分别核对长度和摘要。Tauri 签名必须覆盖最终文件，之后不可再写入签名或修改内容。没有可复用数据时允许只产出完整更新。
+5. 软件版本须严格高于已安装版。不要对同一版本号覆盖发包。正式渠道、系统及应用身份任一不匹配时拒绝应用内升级。本机预览版和调试壳停用正式包安装。
+
+### 经授权后的托管与恢复
+
+- 官方基址为 `https://creatoros.aitongban.cloud`，包名为 `creatoros-official`，通道为 `stable`。渠道用锁定的 `updates.packageUpdateOrigin`、`packageRef` 与 `updates.channel`。每个系统单独放在 `/updates/v2/packages/<packageRef>/<channel>/<target>/`。系统使用 `darwin-aarch64`、`darwin-x86_64` 或 `windows-x86_64`。上一层 `latest.json` 仍供旧客户端查询版本公告。
+- 先放 `objects/<sha256>`，逐一核对长度与内容摘要，再原子替换该系统的 `latest.json`。清单应及时再验证，内容对象可长期缓存，返回原始字节并支持强 ETag、Range、If-Range、206 与精确的 Content-Range。不要重定向、压缩或转码，不使用网盘预览页。仅在允许对外放量并通过对应系统升级验收后执行，工作流本身不更改线上地址或托管数据。
+- 保留旧清单与引用对象。故障时恢复前一份已核对的清单，阻止新客户端继续获取问题包。已缓存的包可能仍可安装。已升级的客户端不会自动降级，须发布更高版本的修复包或使用原渠道完整包修复。Mac 只承诺安装交换后的现场验证失败会尝试交换回旧应用。Windows 使用原生 NSIS 的更新模式，不能据此承诺系统级回滚。
+- 用户在「设置 → 软件更新」可选自动检查并下载、仅提醒或手动。自动模式在启动、窗口恢复可见和持续运行时提醒宿主检查。成功检查后六小时内不再自动发起，连接异常后十分钟内不重复请求，手动检查不受该间隔限制。用户可明确重启、稍后处理或预约本次退出时安装。安装前核对草稿、生成、调度和导出任务，进程关闭前再次确认。退出前会阻止新任务领取，在途写入未结束则撤销本次安装。只有数据库回执和旧服务退出两项都确认才会换包。停机未确认或回退也失败时保留恢复提示，不自动重启。仅在目标版本加载页面且资源复验通过后提示成功。首个部署新机制的版本要先由原渠道手动安装。
 
 ## 关联
 
-- 客户端实现:`frontend/src-tauri/src/license.rs`(`license_latest_version` / `.channel-links` 缓存)、`frontend/src/lib/desktop-updater.ts`、`frontend/src/features/settings/settings-interactive-region.tsx`(CheckUpdateCard)。
+- 应用内更新见 `frontend/src-tauri/src/desktop_update/`、`frontend/src-tauri/update-transfer/` 和 `frontend/scripts/desktop/update-bundle-cli.mjs`。
+- 旧客户端实现见 `frontend/src-tauri/src/license.rs`(`license_latest_version` / `.channel-links` 缓存)、`frontend/src/lib/desktop-updater.ts`、`frontend/src/features/settings/settings-interactive-region.tsx`(CheckUpdateCard)。
 - 服务端(activation-manager 仓):`Channel` 实体 + `latest-version` 端点(T-396a,SPEC §3/§4)。
 - 运维坑(auth-token Secure cookie / 数据备份):`docs/tasks/20260719_T-396_白标渠道链接落地_交接单.md` §6。

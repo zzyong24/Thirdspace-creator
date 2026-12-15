@@ -87,9 +87,9 @@ it("更新专用接口等待真实内存库关闭，忙后恢复，成功后拒�
   });
   try {
     const { POST } = await import("../app/api/v1/local/update-close/route");
-    const { trackWorkbenchRender } = await import("./desktop-update-readiness");
+    const { trackWorkbenchRender, isDesktopUpdateIdle } = await import("./desktop-update-readiness");
     const { desktopUpdateStop } = await import("./desktop-update-stop");
-    const { isDesktopUpdateIdle, compositeTransport } = await import("./persistence-client");
+    const { compositeTransport } = await import("./persistence-client");
     const close = () =>
       POST(
         new Request("http://127.0.0.1:45012/api/v1/local/update-close", {
@@ -98,8 +98,9 @@ it("更新专用接口等待真实内存库关闭，忙后恢复，成功后拒�
         }),
       );
     expect((await close()).status).toBe(503);
-    expect(await isDesktopUpdateIdle()).toBe(true);
+    await expect(isDesktopUpdateIdle()).rejects.toThrow("尚未就绪");
     const service = await getIdentityService();
+    expect(await isDesktopUpdateIdle()).toBe(true);
     const createProject = () =>
       compositeTransport.request(
         { id: "projects.create", method: "POST" } as Endpoint,

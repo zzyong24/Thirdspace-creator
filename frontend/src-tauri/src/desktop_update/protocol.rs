@@ -20,7 +20,7 @@ const DOMAIN: &[u8] = b"CreatorOS/desktop-update/v1\0";
 const BAD_SOURCE: &str = "此安装包的更新来源不可用，请使用原下载页。";
 const BAD_MANIFEST: &str = "更新信息校验失败，请稍后重试或从原下载页获取完整安装包。";
 const BAD_FILE: &str = "更新包签名或内容不匹配，未安装。请重新检查更新。";
-const NETWORK: &str = "暂时无法连接更新服务，请检查网络后重试。";
+pub(super) const NETWORK: &str = "暂时无法连接更新服务，请检查网络后重试。";
 
 #[derive(Clone)]
 pub(super) struct Source {
@@ -73,6 +73,13 @@ fn slug(text: &str) -> bool {
         && text
             .bytes()
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+// 只有网络暂时不可用时才保留此前已验证的下载。拒绝的来源与清单不可继续安装。
+#[derive(Debug)]
+pub(super) enum CheckFailure {
+    Offline,
+    Rejected(String),
 }
 
 impl Source {
@@ -160,32 +167,36 @@ impl Source {
     }
 
     /// None 表示旧站尚无按系统区分的新清单，保留公开版本检查。
-    pub fn fetch(&self) -> Result<Option<Vec<u8>>, String> {
+    pub fn fetch(&self) -> Result<Option<Vec<u8>>, CheckFailure> {
         let client = Client::builder()
             .redirect(reqwest::redirect::Policy::none())
             .timeout(Duration::from_secs(120))
             .build()
-            .map_err(|_| NETWORK)?;
+            .map_err(|_| CheckFailure::Offline)?;
         let response = client
-            .get(self.base.join("latest.json").map_err(|_| BAD_SOURCE)?)
+            .get(
+                self.base
+                    .join("latest.json")
+                    .map_err(|_| CheckFailure::Rejected(BAD_SOURCE.into()))?,
+            )
             .header("Accept", "application/json")
             .header("Cache-Control", "no-cache")
             .send()
-            .map_err(|_| NETWORK)?;
+            .map_err(|_| CheckFailure::Offline)?;
         match response.status().as_u16() {
             204 | 404 | 410 => return Ok(None),
             200 => {}
-            300..=399 => return Err(BAD_SOURCE.into()),
-            _ => return Err(NETWORK.into()),
+            408 | 429 | 500..=599 => return Err(CheckFailure::Offline),
+            _ => return Err(CheckFailure::Rejected(BAD_SOURCE.into())),
         }
         // Tauri check() 不限制响应大小。分批截断，未知长度的响应也要遵守同一上限。
         let mut bytes = Vec::new();
         response
             .take((MAX_MANIFEST_BYTES + 1) as u64)
             .read_to_end(&mut bytes)
-            .map_err(|_| NETWORK)?;
+            .map_err(|_| CheckFailure::Offline)?;
         if bytes.len() > MAX_MANIFEST_BYTES {
-            return Err(BAD_MANIFEST.into());
+            return Err(CheckFailure::Rejected(BAD_MANIFEST.into()));
         }
         Ok(Some(bytes))
     }
@@ -242,6 +253,15 @@ fn decoded_text(s: &str) -> Result<String, String> {
 impl Release {
     /// 流式复核文件内容和 Tauri minisign，返回打开的同一个句柄，不根据 UI 参数重开文件。
     pub fn open_verified(&self, file: &Path, public_key: &str) -> Result<File, String> {
+        self.open_interruptible(file, public_key, &std::sync::atomic::AtomicBool::new(false))
+    }
+
+    pub fn open_interruptible(
+        &self,
+        file: &Path,
+        public_key: &str,
+        stop: &std::sync::atomic::AtomicBool,
+    ) -> Result<File, String> {
         let mut file = File::open(file).map_err(|_| BAD_FILE)?;
         let metadata = file.metadata().map_err(|_| BAD_FILE)?;
         if !metadata.is_file() || metadata.len() != self.full.size {
@@ -255,6 +275,9 @@ impl Release {
         let mut sha = Sha256::new();
         let mut buf = vec![0u8; 256 * 1024];
         loop {
+            if stop.load(std::sync::atomic::Ordering::Acquire) {
+                return Err(super::CANCELLED.into());
+            }
             let len = file.read(&mut buf).map_err(|_| BAD_FILE)?;
             if len == 0 {
                 break;

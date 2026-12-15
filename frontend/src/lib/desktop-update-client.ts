@@ -5,7 +5,7 @@ import { desktopUpdateBlocker } from "./desktop-update-guard";
 import { checkLatestVersion, getAppVersion, isDesktopRuntimeClient, type CheckLatestResult } from "./desktop-updater";
 
 const phases = [
-  "idle", "checking", "current", "available", "downloading", "paused", "ready", "installing", "error", "unavailable",
+  "idle", "checking", "current", "available", "downloading", "paused", "ready", "installing", "error", "unavailable", "repair",
 ] as const;
 export const updateModes = ["auto", "notify", "manual"] as const;
 export type UpdateMode = (typeof updateModes)[number];
@@ -63,6 +63,7 @@ class UpdateSession {
   private checkingInBackground = false;
   private legacyOnly = false;
   private installRequested = false;
+  private lastRequestId = 0;
   private sample: { time: number; bytes: number } | null = null;
 
   patch(change: Partial<UpdateSnapshot>) {
@@ -108,8 +109,8 @@ class UpdateSession {
       const { listen } = await import("@tauri-apps/api/event");
       await Promise.all([
         listen("desktop-update-state", e => this.receive(e.payload)),
-        listen("desktop-update-exit-request", () => this.onRequest("exit")),
-        listen("desktop-update-install-request", () => this.onRequest("install")),
+        listen<number>("desktop-update-exit-request", e => this.onRequest("exit", e.payload)),
+        listen<number>("desktop-update-install-request", e => this.onRequest("install", e.payload)),
       ].map(async registration => {
         const off = await registration;
         if (session === this) this.listeners.push(off);
@@ -140,7 +141,7 @@ class UpdateSession {
       const {status, busy} = this.snapshot;
       if (!this.bridges || this.legacyOnly || this.checkingInBackground || busy || !status) return;
       if (!initial && (document.hidden || status.mode === "manual"
-          || !["idle", "current", "unavailable", "error"].includes(status.phase))) return;
+          || !["idle", "current", "unavailable", "error", "available"].includes(status.phase))) return;
       this.checkingInBackground = true;
       void this.send("check", undefined, true).finally(() => { this.checkingInBackground = false; });
     };
@@ -159,8 +160,10 @@ class UpdateSession {
     for (const off of this.listeners) off();
   }
 
-  private onRequest(kind: "exit" | "install") {
+  private onRequest(kind: "exit" | "install", requestId: number) {
     if (session !== this || this.legacyOnly || !this.bridges || this.snapshot.confirming) return;
+    if (!Number.isSafeInteger(requestId) || requestId <= this.lastRequestId) return;
+    this.lastRequestId = requestId;
     const status = this.snapshot.status;
     // 重复 Cmd+Q 或关闭通知不可再次启动安装，也不能误撤销已确认的同一次退出。
     if (this.snapshot.busy === "cancelExit"
@@ -168,10 +171,10 @@ class UpdateSession {
     const allowed = kind === "exit" ? status?.installOnExit && status.phase === "ready" : this.installRequested;
     const blocker = allowed ? desktopUpdateBlocker() : "本次重启已取消。";
     if (blocker) {
-      void this.send("cancelExit").then(() => this.patch({error: blocker, snoozed: false}));
+      void this.send("cancelExit", undefined, false, requestId).then(() => this.patch({error: blocker, snoozed: false}));
       return;
     }
-    void this.send(kind === "exit" ? "install" : "confirmInstall");
+    void this.send(kind === "exit" ? "install" : "confirmInstall", undefined, false, requestId);
   }
 
   async request(action: Action, mode?: UpdateMode) {
@@ -189,7 +192,7 @@ class UpdateSession {
     await this.send(action, mode);
   }
 
-  private async send(action: Command, mode?: UpdateMode, automatic = false) {
+  private async send(action: Command, mode?: UpdateMode, automatic = false, requestId?: number) {
     if (session !== this || (this.legacyOnly && action !== "check")) return;
     const manual = action !== "status" && !automatic;
     if (action === "install") this.installRequested = true;
@@ -205,9 +208,11 @@ class UpdateSession {
       if (session !== this) return;
       const next = await invoke<unknown>("desktop_update", {
         action, ...(mode ? {mode} : {}), ...(automatic ? {automatic: true} : {}),
+        ...(requestId === undefined ? {} : {requestId}),
       });
       if (!validStatus(next)) throw new Error("invalid desktop state");
       this.receive(next);
+      if (action === "install" && this.snapshot.status?.phase !== "installing") this.installRequested = false;
       if (manual && action === "check" && this.snapshot.status?.phase === "unavailable") await this.checkLegacy();
     } catch {
       if (manual && action === "check" && (!this.snapshot.status || this.snapshot.status.phase === "unavailable")) {

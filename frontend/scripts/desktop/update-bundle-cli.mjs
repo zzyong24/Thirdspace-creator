@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 // 在受控签名进程中生成待托管目录。无上传动作，参数不接受签名密钥或任意源地址。
 import { sign, verify } from "node:crypto";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync, readdirSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { validatePackageManifest, assertIdentityLock } from "./package-flavor.mjs";
 import { assertSidecarSigningKey, verifySignedSidecarSync } from "./sign-sidecar.mjs";
+import { verifyUpdateArtifact } from "./verify-update-artifact.mjs";
 import { generateUpdateBundle } from "./update-bundle.mjs";
 
 const here = fileURLToPath(import.meta.url);
@@ -55,7 +56,7 @@ export function readBundleOptions(args) {
   const artifact = values.artifact ? resolve(values.artifact) : findArtifact(target, expectedName);
   if (basename(artifact).normalize("NFC") !== expectedName) throw Error("更新文件名与包、版本或平台不一致");
   return {
-    ...identity, target, version: config.version, notes: values.notes ?? "", updaterPublicKey: config.plugins.updater.pubkey,
+    ...identity, target, displayName, version: config.version, notes: values.notes ?? "", updaterPublicKey: config.plugins.updater.pubkey,
     artifact,
     sidecar: values.sidecar ? resolve(values.sidecar) : join(tauri, "sidecar.tar.gz"),
     outDir: resolve(values.out),
@@ -70,9 +71,11 @@ function signRelease(bytes) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === here) {
-  let stage = "输入制品或渠道身份检查";
+  let stage = "输入制品或渠道身份检查，请确认已配置 TAURI_SIGNING_PRIVATE_KEY 并生成 Tauri 更新包";
   try {
     const options = readBundleOptions(process.argv.slice(2));
+    stage = "Tauri 更新签名检查，请确认签名构建已生成配套 .sig";
+    if (!statSync(options.artifact + ".sig").isFile()) throw Error("缺少 Tauri 更新签名");
     stage = "正式密钥环境检查";
     if (!process.env.CREATOROS_UPDATE_ROOT_PRIVATE_KEY_PATH?.trim() || process.env.CREATOROS_LOCAL_PACKAGE === "1") {
       throw Error("更新制品仅接受正式签名进程提供的受控密钥路径");
@@ -80,7 +83,15 @@ if (process.argv[1] && resolve(process.argv[1]) === here) {
     stage = "离线资源签名校验";
     verifySignedSidecarSync({tarball: options.sidecar});
     stage = "Tauri 验签、内容分块及更新清单签名";
-    const {latestPath, payload} = generateUpdateBundle({...options, signPayload: signRelease});
+    const {latestPath, payload} = generateUpdateBundle({
+      ...options,
+      verifyArtifact: snapshot => {
+        stage = "最终安装制品的平台、版本与内层签名检查";
+        verifyUpdateArtifact(snapshot, options);
+        stage = "内容分块及更新清单签名";
+      },
+      signPayload: signRelease,
+    });
     console.log(JSON.stringify({
       latestPath, target: payload.target, version: payload.version, packageRef: payload.packageRef,
       fullBytes: payload.full.size, recipeBytes: payload.delta?.recipe.size ?? null,

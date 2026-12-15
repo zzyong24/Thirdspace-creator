@@ -4,7 +4,7 @@ import { resolve, join, relative, isAbsolute, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { userInfo } from 'node:os';
 import { spawnSync } from 'node:child_process';
-import { assertSidecarSigningKey } from './sign-sidecar.mjs';
+import { signingProcessEnv, assertSidecarSigningKey } from './sign-sidecar.mjs';
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, '../../..');
 const secretName = 'CREATOROS_UPDATE_ROOT_PRIVATE_KEY_PEM';
@@ -54,10 +54,42 @@ function cleanup(env = process.env) {
     if (entry.startsWith(prefix(env))) rmSync(join(root, entry), { recursive: true, force: true });
   }
 }
+// T-940 只有三个固定子进程。更新清单不需要 Tauri 私钥、发布凭据或账号信息。
+export function runCIEntry(args, {env = process.env, workspace, validate, spawn = spawnSync} = {}) {
+  if (!args.length) return runCIRelease({env, workspace, validate});
+  const [entry, ...rest] = args;
+  if (entry === "--cleanup" && !rest.length) {
+    cleanup(env);
+    return 0;
+  }
+  if (!["--channel","--updates"].includes(entry)) throw Error("未知入口或参数");
+  if (env.CREATOROS_SIGNED_SIDECAR_CAPSULE_PATH || env.CREATOROS_LOCAL_PACKAGE === "1") {
+    throw Error("本地模式或 capsule 禁止二次签名");
+  }
+  const update = entry === "--updates";
+  if (!update && (rest.length !== 6 || rest[0] !== "--manifest"
+    || !/^branding\/packages\/[a-z0-9-]+\/package\.json$/.test(rest[1])
+    || rest[2] !== "--target" || !["macos-aarch64","macos-x86_64","windows-x86_64"].includes(rest[3])
+    || rest[4] !== "--mode" || rest[5] !== "release")) throw Error("渠道入口只接受正式模式和仓库清单");
+  const script = join(here, update ? "update-bundle-cli.mjs" : "package-channel.mjs");
+  return runCIRelease({env, workspace, validate, launch: childEnv => {
+    const safeEnv = update ? signingProcessEnv(childEnv) : childEnv;
+    if (update) {
+      for (const key of ["SystemRoot", "SystemDrive", "ProgramFiles", "ProgramW6432", "TMP", "TEMP", "TMPDIR", "APPLE_TEAM_ID"]) {
+        if (childEnv[key]) safeEnv[key] = childEnv[key];
+      }
+    }
+    const result = spawn(process.execPath, [script, ...rest], {
+      cwd: resolve(here, "../.."), env: safeEnv, stdio: "inherit",
+    });
+    if (result.error) throw Error("无法启动签名入口");
+    return result.status ?? 1;
+  }});
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    if (process.argv.includes('--cleanup')) cleanup();
-    else process.exitCode = runCIRelease();
+    process.exitCode = runCIEntry(process.argv.slice(2));
   } catch {
     console.error('[release-ci] 签名接入或打包失败；请核对既有根Secret、临时目录权限与构建日志');
     process.exitCode = 1;

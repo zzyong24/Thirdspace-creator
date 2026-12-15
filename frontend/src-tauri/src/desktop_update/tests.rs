@@ -111,10 +111,21 @@ fn manual_rechecks_never_discard_a_paused_or_downloaded_build_on_network_failure
         );
         assert_eq!(s.begin(Action::Install, None, false), Work::None);
         assert_eq!(s.view.downloaded_bytes, 7);
-        assert!(s.restore_checked(Some("断网".into())));
+        s.fail_check(CheckFailure::Offline);
         assert_eq!(s.view.phase, phase);
         assert_eq!(s.view.downloaded_bytes, 7);
-        assert_eq!(s.view.message.as_deref(), Some("断网"));
+        assert_eq!(s.view.message.as_deref(), Some(protocol::NETWORK));
+        assert_eq!(
+            s.begin(Action::Check, None, false),
+            Work::Check { automatic: false }
+        );
+        s.fail_check(CheckFailure::Rejected("清单校验失败".into()));
+        assert_eq!(s.view.phase, Phase::Error);
+        assert_eq!(s.view.message.as_deref(), Some("清单校验失败"));
+        assert!(!s.view.can_resume);
+        assert!(s.checking_from.is_none());
+        assert_eq!(s.begin(Action::Install, None, false), Work::None);
+        assert_eq!(s.begin(Action::Download, None, false), Work::None);
     }
 }
 
@@ -149,4 +160,58 @@ fn changing_mode_or_manual_download_cancels_deferred_authorization_wait() {
     s.waiting_for_license = true;
     s.begin(Action::Download, None, false);
     assert!(!s.waiting_for_license);
+}
+
+#[test]
+fn a_timed_out_exit_reply_cannot_restart_the_app_or_answer_a_later_install() {
+    let mut s = Session::default();
+    s.view.phase = Phase::Ready;
+    s.begin(Action::Defer, None, false);
+    assert!(s.request_exit());
+    let early = s.request_id;
+    assert!(s.accepts_response(Action::Install, Some(early)));
+    assert!(!s.accepts_response(Action::Install, None));
+    s.begin(Action::CancelExit, None, false);
+    assert!(!s.accepts_response(Action::Install, Some(early)));
+    s.begin(Action::Defer, None, false);
+    assert!(s.request_exit());
+    assert!(!s.accepts_response(Action::CancelExit, Some(early)));
+    assert!(!s.accepts_response(Action::Install, Some(early)));
+    s.begin(Action::Install, None, false);
+    let _rx = s.start_confirmation().unwrap();
+    assert!(!s.accepts_response(Action::ConfirmInstall, Some(early)));
+    assert!(!s.accepts_response(Action::ConfirmInstall, None));
+    assert!(s.accepts_response(Action::ConfirmInstall, Some(s.request_id)));
+    s.begin(Action::ConfirmInstall, None, false);
+    assert!(!s.accepts_response(Action::ConfirmInstall, Some(s.request_id)));
+}
+
+#[test]
+fn a_scheduled_install_never_loses_its_exit_guard_during_a_manual_check() {
+    let mut s = Session::default();
+    s.view.phase = Phase::Ready;
+    s.begin(Action::Defer, None, false);
+    assert_eq!(s.begin(Action::Check, None, false), Work::None);
+    assert!(s.request_exit());
+    assert!(s.view.install_on_exit);
+    s.begin(Action::CancelExit, None, false);
+    assert_eq!(
+        s.begin(Action::Check, None, false),
+        Work::Check { automatic: false }
+    );
+}
+
+#[test]
+fn returning_to_the_window_does_not_hammer_an_unreachable_update_service() {
+    let mut s = Session::default();
+    assert!(matches!(
+        s.begin(Action::Check, None, true),
+        Work::Check { .. }
+    ));
+    s.fail_check(CheckFailure::Offline);
+    assert_eq!(s.begin(Action::Check, None, true), Work::None);
+    assert_eq!(
+        s.begin(Action::Check, None, false),
+        Work::Check { automatic: false }
+    );
 }

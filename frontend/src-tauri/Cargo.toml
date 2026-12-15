@@ -133,6 +133,7 @@ path = "src/bin/creatoros-logkeygen.rs"
 required-features = ["logtools"]
 
 [target.'cfg(target_os = "macos")'.dependencies]
+plist = "1"
 # T-1008: locked NomiFun source closure for the PID-bound macOS browser host.
 nomi-browser = { path = "vendor/nomifun/crates/agent/nomi-browser" }
 nomi-browser-engine = { path = "vendor/nomifun/crates/agent/nomi-browser-engine" }

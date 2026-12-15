@@ -299,3 +299,20 @@ if (process.env.CREATOROS_UPDATE_SAMPLE === "1") {
     }
   }, 120000);
 }
+
+it("在独立 Tauri 签名通过后才检查实际归档，归档不完整时不生成清单", () => {
+  const {args,payload} = fixture();
+  let visited = 0;
+  const options = {...args, verifyArtifact(snapshot) {
+    visited++;
+    expect(snapshot).not.toBe(args.artifact);
+    expect(readFileSync(snapshot).equals(payload)).toBe(true);
+    throw Error("归档不完整");
+  }};
+  expect(() => generateUpdateBundle(options)).toThrow("归档不完整");
+  expect(visited).toBe(1);
+  expect(readdirSync(args.outDir,{recursive:true})).not.toContainEqual(expect.stringMatching(/latest\.json$/));
+  writeFileSync(args.artifact, Buffer.concat([payload,Buffer.from("corrupted")]));
+  expect(() => generateUpdateBundle(options)).toThrow(/签名/);
+  expect(visited).toBe(1);
+});

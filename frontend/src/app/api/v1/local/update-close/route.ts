@@ -1,6 +1,6 @@
 import { HANDSHAKE_HEADER, isLoopbackRequest, loopbackForbidden } from "@/lib/loopback-guard.server";
 import { isDesktopRuntime } from "@/server/activation/is-desktop";
-import { closeForDesktopUpdate } from "@/server/persistence-client";
+import { closeForDesktopUpdate } from "@/server/desktop-update-readiness";
 
 export async function POST(request: Request) {
   const handshake = process.env.CREATOROS_SIDECAR_HANDSHAKE_TOKEN?.trim();

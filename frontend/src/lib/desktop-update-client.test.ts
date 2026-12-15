@@ -150,7 +150,10 @@ it("下载命令晚于暂停回执完成，保留已暂停状态", async () => {
 it("长期开启的窗口恢复可见时提醒宿主判断间隔，下载中不抢占任务，关闭后不再触发", async () => {
   const bridge = renderHook(() => useDesktopUpdate(true));
   await waitFor(() => expect(ipc.invoke).toHaveBeenCalledTimes(2));
-  await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
+  await act(async () => {
+    ipc.events.get("desktop-update-state")!({payload: status({phase:"available", mode:"notify", revision:2})});
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
   expect(ipc.invoke).toHaveBeenCalledTimes(3);
   expect(ipc.invoke).toHaveBeenLastCalledWith("desktop_update", {action:"check", automatic:true});
   await act(async () => {

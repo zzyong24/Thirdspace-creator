@@ -9,6 +9,16 @@ on:
         description: "已提交的渠道 packageRef（例如 zhisu-ai）"
         required: true
         type: string
+      prepare_updates:
+        description: "附带生成渠道专属双签应用内更新目录（仅内部制品）"
+        required: false
+        type: boolean
+        default: false
+      update_notes:
+        description: "应用内展示的本次更新说明（选填，随清单签名）"
+        required: false
+        type: string
+        default: ""
       only:
         description: "构建平台"
         required: false
@@ -236,6 +246,7 @@ jobs:
       - name: 构建渠道正式安装包
         working-directory: frontend
         env:
+          CREATOROS_UPDATE_ROOT_PRIVATE_KEY_PEM: ${{ secrets.CREATOROS_UPDATE_ROOT_PRIVATE_KEY_PEM }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
           CREATOROS_LICENSE_PROJECT_KEY: "creatoros"
@@ -257,7 +268,7 @@ jobs:
           CREATOROS_SKIP_SIDECAR_REBUILD: ${{ runner.os == 'Windows' && '1' || '' }}
           CREATOROS_PRODUCTION_CLOSURE: ${{ runner.os == 'Windows' && '1' || '0' }}
         run: |
-          pnpm desktop:package-channel -- \
+          node scripts/desktop/release-ci.mjs --channel \
             --manifest "branding/packages/${PACKAGE_REF}/package.json" \
             --target "$TARGET" --mode release
 
@@ -418,6 +429,31 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
+
+      - name: 生成渠道应用内更新目录
+        if: inputs.prepare_updates == true
+        working-directory: frontend
+        env:
+          UPDATE_NOTES: ${{ inputs.update_notes }}
+          CREATOROS_UPDATE_ROOT_PRIVATE_KEY_PEM: ${{ secrets.CREATOROS_UPDATE_ROOT_PRIVATE_KEY_PEM }}
+        run: |
+          node scripts/desktop/release-ci.mjs --updates \
+            --manifest "branding/packages/${PACKAGE_REF}/package.json" \
+            --target "$TARGET" --out "$RUNNER_TEMP/creatoros-updates" --notes="$UPDATE_NOTES"
+
+      - name: 保存渠道应用内更新文件（不发布）
+        if: inputs.prepare_updates == true
+        uses: actions/upload-artifact@v4
+        with:
+          name: updates-v2-${{ inputs.package_ref }}-${{ matrix.target }}
+          path: ${{ runner.temp }}/creatoros-updates/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+      - name: 清理本次渠道临时签名目录
+        if: always()
+        run: node frontend/scripts/desktop/release-ci.mjs --cleanup
 
       - name: 清理 macOS 一次性钥匙串
         if: always() && runner.os == 'macOS'

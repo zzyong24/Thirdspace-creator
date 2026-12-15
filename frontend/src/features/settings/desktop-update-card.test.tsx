@@ -57,6 +57,7 @@ it("退出时安装须主动预约，支持取消；立即重启在存在未保�
   render(<DesktopUpdateCard />);
   await clickAction("退出时安装", "defer");
   await update({installOnExit: true});
+  expect(screen.queryByRole("button", {name:"检查更新"})).not.toBeInTheDocument();
   await clickAction("取消预约", "cancelDefer");
   const warn = (event: BeforeUnloadEvent) => event.preventDefault();
   window.addEventListener("beforeunload", warn);
@@ -92,4 +93,18 @@ it("设置页挂载只取状态，改变方式后以壳返回的选择显示", a
   await waitFor(() => expect(mode).toHaveValue("manual"));
   expect(shell.invoke).toHaveBeenLastCalledWith("desktop_update", {action:"setMode", mode:"manual"});
   await clickAction("检查更新", "check");
+});
+
+it.each(["ready","paused"] as const)("处于 %s 时仍可主动检查新版本", async (phase) => {
+  status.phase = phase;
+  render(<DesktopUpdateCard />);
+  expect(await screen.findByText(phase === "ready" ? /更新已就绪/ : /下载已暂停/)).toBeVisible();
+  await clickAction("检查更新", "check");
+});
+
+it("展示完成首启验证的准确版本，避免把一次启动误报为远端最新", async () => {
+  status = {...status, phase:"current", version:null, message:"已更新到 1.0.0。"};
+  render(<DesktopUpdateCard />);
+  expect(await screen.findByText("已更新到 1.0.0。")).toBeVisible();
+  expect(screen.queryByText("已是最新版。")).toBeNull();
 });

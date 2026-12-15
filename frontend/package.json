@@ -37,6 +37,7 @@
     "desktop:package-channel": "node scripts/desktop/package-channel.mjs",
     "desktop:probe-update-hosting": "node scripts/desktop/update-hosting-probe.mjs",
     "desktop:obfuscate": "node scripts/desktop/obfuscate.mjs",
+    "desktop:updates": "node scripts/desktop/update-bundle-cli.mjs",
     "desktop:release": "node scripts/desktop/release.mjs",
     "desktop:codesign": "node scripts/desktop/codesign.mjs",
     "desktop:notarize": "node scripts/desktop/notarize.mjs",

@@ -2233,6 +2233,22 @@ fn cleanup_stale_runtimes(runtime_root: &std::path::Path, keep_version: &str) ->
     removed
 }
 
+// 先停止本机入口再关停服务。普通退出和更新安装复用同一套幂等清理逻辑。
+fn close_local_bridges(app_handle: &tauri::AppHandle) {
+    #[cfg(not(debug_assertions))]
+    RELEASE_BACKGROUND.cancel();
+    OBSERVABILITY_EXIT_EXPECTED.store(true,std::sync::atomic::Ordering::Release);
+    cli_access::revoke_on_exit(&app_handle.state::<cli_access::CliAccessState>());
+    #[cfg(target_os = "macos")]
+    app_handle.state::<workbench::ipc::BridgeState>().0.lock().unwrap().take();
+    #[cfg(windows)]
+    app_handle.state::<workbench::ipc_windows::BridgeState>()
+        .0.lock().unwrap().take();
+    #[cfg(all(target_os = "macos", feature = "workbench-browser"))]
+    app_handle.state::<workbench::browser_ipc::BrowserBridgeState>()
+        .0.lock().unwrap().take();
+}
+
 /// 桌面壳入口。web 运行方式(pnpm dev / 浏览器)完全不受影响 —— 这是纯新增的壳。
 pub fn run() {
     #[cfg(not(debug_assertions))]
@@ -2745,7 +2761,9 @@ pub fn run() {
                 app_handle: Some(app.handle().clone()),
             });
             app.manage(license::LicenseState(license_ctx.clone()));
-            app.manage(desktop_update::Engine::new(app.handle(), &license_ctx));
+            // 只交给本次 sidecar 和壳内安装事务，禁止注入 renderer 或传入更新站。
+            let update_stop_token = license::gen_handshake_token();
+            app.manage(desktop_update::Engine::new(app.handle(), &license_ctx, update_stop_token.clone()));
             // 启动必查一次 + [T-372 L3] 心跳循环(周期按码型:内测 60min / 买断 30 天)。
             license::startup_license_task(license_ctx.clone());
 
@@ -2924,6 +2942,7 @@ pub fn run() {
                     .env("CREATOROS_LOG_SESSION_ID",logger.as_ref().map(|l|l.session_id().to_string()).unwrap_or_default())
                     // [T-372 L2] 握手 token / .license 路径 / 强验签开关(见上方注释)。
                     .env("CREATOROS_SIDECAR_HANDSHAKE_TOKEN", &handshake_token)
+                    .env("CREATOROS_UPDATE_STOP_TOKEN", &update_stop_token)
                     .env("CREATOROS_CLI_ACCESS_FILE", &cli_access_file_str)
                     .env("CREATOROS_LICENSE_FILE", &license_file_str)
                     .env("CREATOROS_LICENSE_STRICT_VERIFY", &strict_verify_str)
@@ -3144,6 +3163,7 @@ pub fn run() {
                     .env("CREATOROS_LOG_SESSION_ID",logger.as_ref().map(|l|l.session_id().to_string()).unwrap_or_default())
                     // [T-372 L2] 握手 token / .license 路径 / 强验签开关(与 macOS 分支一致)。
                     .env("CREATOROS_SIDECAR_HANDSHAKE_TOKEN", &handshake_token)
+                    .env("CREATOROS_UPDATE_STOP_TOKEN", &update_stop_token)
                     .env("CREATOROS_CLI_ACCESS_FILE", &cli_access_file_str)
                     .env("CREATOROS_LICENSE_FILE", &license_file_str)
                     .env("CREATOROS_LICENSE_STRICT_VERIFY", &strict_verify_str)
@@ -3448,18 +3468,7 @@ pub fn run() {
             //   take() 幂等,两处都到也只 kill 一次。崩溃/强退(SIGKILL 壳)两者都不到 —— 由
             //   sidecar 侧孤儿自检(instrumentation 轮询 ppid==1 优雅自退)兜底,双保险。
             if matches!(event, RunEvent::ExitRequested { .. } | RunEvent::Exit) {
-                #[cfg(not(debug_assertions))]
-                RELEASE_BACKGROUND.cancel();
-                OBSERVABILITY_EXIT_EXPECTED.store(true,std::sync::atomic::Ordering::Release);
-                cli_access::revoke_on_exit(&app_handle.state::<cli_access::CliAccessState>());
-                #[cfg(target_os = "macos")]
-                app_handle.state::<workbench::ipc::BridgeState>().0.lock().unwrap().take();
-                #[cfg(windows)]
-                app_handle.state::<workbench::ipc_windows::BridgeState>()
-                    .0.lock().unwrap().take();
-                #[cfg(all(target_os = "macos", feature = "workbench-browser"))]
-                app_handle.state::<workbench::browser_ipc::BrowserBridgeState>()
-                    .0.lock().unwrap().take();
+                close_local_bridges(app_handle);
                 if let Some(child) = app_handle.state::<SidecarHandle>().0.lock().unwrap().take() {
                     child.kill();
                 }

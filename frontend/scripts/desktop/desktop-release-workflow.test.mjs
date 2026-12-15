@@ -678,3 +678,18 @@ describe("桌面正式构建的 Runtime Image 缓存契约", () => {
     );
   });
 });
+
+it("T-940 仅在手动选择后独立产出更新目录，普通交付和两条 capsule 分支均不依赖二次签名", () => {
+  expect(workflow).toMatch(/\n      prepare_updates:[\s\S]*?default: false/);
+  const part = workflow.split("name: 生成签名应用内更新目录")[1]?.split("name: 校验 Windows 安装包")[0];
+  expect(part).toBeTruthy();
+  expect(workflow.indexOf("name: 上传已生成的安装包")).toBeLessThan(workflow.indexOf("name: 生成签名应用内更新目录"));
+  expect(part).toContain("github.event_name == 'workflow_dispatch' && inputs.prepare_updates == true && inputs.windows_capsule_mode == 'none'");
+  expect(part).toContain("release-ci.mjs --updates");
+  expect(part).toContain("UPDATE_NOTES: " + "$" + "{{ inputs.update_notes }}");
+  expect(part).toContain('--notes="$UPDATE_NOTES"');
+  expect(part).toContain("name: updates-v2-creatoros-official-");
+  expect(part).toContain("path: " + "$"+"{{ runner.temp }}/creatoros-updates/");
+  expect(part).not.toMatch(/TAURI_SIGNING_PRIVATE_KEY|GH_TOKEN|aws |gh release|desktop-\$\{\{/);
+  expect(workflow).toContain("pattern: desktop-*");
+});

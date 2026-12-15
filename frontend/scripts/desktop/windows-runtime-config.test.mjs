@@ -82,15 +82,21 @@ describe("Windows sidecar runtime 打包契约", () => {
     expect(libRs).toContain("runtime_progress");
     expect(libRs).toContain("stdout.flush()");
     expect(libRs).toContain("creatoros-runtime-install-error.log");
-    const directRuntimeLookup = libRs.indexOf(
-      "match resolve_installed_runtime_with_hash",
-    );
-    const legacyTarLookup = libRs.indexOf(
-      '.resolve("sidecar.tar.gz", tauri::path::BaseDirectory::Resource)',
-      directRuntimeLookup,
-    );
-    expect(directRuntimeLookup).toBeGreaterThan(-1);
-    expect(legacyTarLookup).toBeGreaterThan(directRuntimeLookup);
+    // 在实际启动函数内比较顺序，避免误匹配下一项资源工具的定义或依赖 Rust 的排版。
+    const startup = libRs.slice(libRs.indexOf("fn resolve_sidecar_dir("), libRs.indexOf("fn resolve_bundled_sidecar_tarball("));
+    const compact = startup.replace(/\s+/g, "");
+    const pointer = compact.indexOf("resolve_installed_runtime_with_hash(&data_dir,entry_hash,&runtime_id)");
+    const fallback = compact.indexOf("extract_sidecar_tarball(");
+    expect(compact).toContain('letruntime_id=windows_runtime_id(env!("CREATOROS_SIDECAR_SHA256"));');
+    expect(compact).toContain('letentry_hash=env!("CREATOROS_SIDECAR_ENTRY_SHA256");');
+    const signature = compact.indexOf("verify_release_signature(&tarball)?;");
+    expect(signature).toBeGreaterThan(-1);
+    expect(pointer).toBeGreaterThan(signature);
+    expect(fallback).toBeGreaterThan(pointer);
+    const installed = compact.slice(pointer, fallback);
+    expect(installed).toContain("integrity_sample_verify(dest,&machine_id)?;");
+    expect(installed).toContain("returnOk(dest);");
+    expect(installed).toContain("verify_sidecar_tarball(&tarball)?;");
   });
 
   it("安装期 runtime 损坏且 tar 已清理时直接暴露原始错误，不伪装成 bundle 缺失", () => {
@@ -167,7 +173,8 @@ describe("T247 保留可信安装来源及精确H装配",()=>{
     expect(hook).not.toMatch(/^\s*Delete\s+"\$INSTDIR\\sidecar\.tar\.gz(?:\.sig)?"/m);
     const lib=readFileSync(join(process.cwd(),"src-tauri/src/lib.rs"),"utf8");
     expect(lib).toContain("verify_release_signature(&tarball)?;");
-    expect(lib).toContain("release_integrity::verify_tarball(&tarball, &RELEASE_SIDECAR_BLAKE3");
+    expect(lib).toMatch(/release_integrity::verify_tarball\(\s*&tarball,\s*&RELEASE_SIDECAR_BLAKE3,\s*&RELEASE_BACKGROUND\.cancelled,?\s*\)/);
+    expect(lib).toMatch(/Ok\(true\)\s*=>\s*\{[^]*?engine\.confirm_startup\(&worker_app\);/);
     expect(workflow).toContain('foreach ($resource in @("sidecar.tar.gz", "sidecar.tar.gz.sig"))');
     expect(workflow).toContain('$installedHash -ne $inputHash');
     expect(workflow).toContain('$installedResource.Length -ne 104');

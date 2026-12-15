@@ -3,7 +3,7 @@ import {HANDSHAKE_HEADER} from "@/lib/loopback-core";
 import {POST} from "./route";
 
 const idle = vi.hoisted(() => vi.fn());
-vi.mock("@/server/persistence-client", () => ({isDesktopUpdateIdle:idle}));
+vi.mock("@/server/desktop-update-readiness", () => ({isDesktopUpdateIdle:idle}));
 
 const probe = (token = "test-only", host = "127.0.0.1:42390") => POST(new Request(
   "http://127.0.0.1:42390/api/v1/local/update-ready",
