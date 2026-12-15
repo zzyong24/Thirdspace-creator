@@ -118,6 +118,100 @@
         ]
       }
     },
+    "T-1508": {
+      "task_id": "T-1508",
+      "archetype": [
+        "user-authored"
+      ],
+      "tasks": [
+        "implementation"
+      ],
+      "depends_on": [
+        "T-1507:implementation"
+      ],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t940-desktop-updates.md",
+        "frontend/src/lib/desktop-update-client.ts"
+      ],
+      "write_set": [
+        "frontend/src/features/draft-workbench/ammo-note-form.tsx",
+        "frontend/src/features/projects/new-project-form.tsx",
+        "frontend/src/features/copilot/ai-copilot-content.tsx",
+        "frontend/src/features/settings/skills-section.tsx",
+        "frontend/src/features/production/production-overlay-panel.tsx",
+        "frontend/src/features/positioning/positioning-interactive-region.tsx",
+        "frontend/src/features/production/production-workbench.tsx",
+        "frontend/src/features/assets/asset-upload-button.tsx",
+        "frontend/src/features/draft-workbench/visual-publication-media.tsx",
+        "frontend/src/features/draft-workbench/upload-to-project.ts",
+        "frontend/src/features/production/use-production-delivery.ts",
+        "frontend/src/lib/desktop-update-guard.ts",
+        "frontend/src/features/draft-workbench/ammo-note-form.test.tsx",
+        "frontend/src/features/projects/new-project-form.test.tsx",
+        "frontend/src/features/copilot/ai-copilot-content.test.tsx",
+        "frontend/src/features/settings/skills-section.test.tsx",
+        "frontend/src/features/production/production-overlay-panel.test.tsx",
+        "frontend/src/features/positioning/positioning-interactive-region.test.tsx",
+        "frontend/src/features/production/production-workbench.test.tsx",
+        "frontend/src/features/assets/asset-upload-button.test.tsx",
+        "frontend/src/features/draft-workbench/visual-publication-media.test.tsx",
+        "frontend/src/features/draft-workbench/upload-to-project.test.ts",
+        "frontend/src/lib/desktop-update-guard.test.ts",
+        "frontend/src/features/production/use-production-delivery.test.ts"
+      ],
+      "verify_commands": {
+        "implementation": [
+          "pnpm --dir frontend exec vitest run src/features/draft-workbench/ammo-note-form.test.tsx src/features/projects/new-project-form.test.tsx src/features/copilot/ai-copilot-content.test.tsx src/features/settings/skills-section.test.tsx src/features/production/production-overlay-panel.test.tsx src/features/positioning/positioning-interactive-region.test.tsx src/features/production/production-workbench.test.tsx src/features/assets/asset-upload-button.test.tsx src/features/draft-workbench/visual-publication-media.test.tsx src/features/draft-workbench/upload-to-project.test.ts src/lib/desktop-update-guard.test.ts --maxWorkers=2 --retry=0",
+          "git diff --check"
+        ]
+      }
+    },
+    "T-1509": {
+      "task_id": "T-1509",
+      "archetype": [
+        "orchestration"
+      ],
+      "tasks": [
+        "implementation"
+      ],
+      "depends_on": [],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t940-desktop-updates.md",
+        "frontend/src/server/sidecar-lifecycle.ts",
+        "frontend/src/app/api/v1/local/update-ready/route.ts",
+        "frontend/src/server/browser-host-dispose.ts"
+      ],
+      "write_set": [
+        "frontend/src/app/api/v1/local/update-close/**",
+        "frontend/src/app/api/v1/blob/[...key]/route.ts",
+        "frontend/src/server/persistence-client.ts",
+        "frontend/src/server/persistence-client.lifecycle.test.ts",
+        "frontend/src/server/desktop-update-readiness.ts",
+        "frontend/src/server/desktop-update-readiness.test.ts",
+        "frontend/src/server/workbench-artifact-render.ts",
+        "frontend/src/server/blob-upload.test.ts",
+        "frontend/src/server/desktop-update-stop.ts",
+        "frontend/src/server/desktop-update-stop.test.ts",
+        "backend/src/modules/execution/persistent-task.service.ts",
+        "backend/src/modules/execution/persistent-task.service.test.ts",
+        "backend/src/modules/execution/update-task-gate.ts",
+        "backend/src/modules/execution/update-task-gate.test.ts",
+        "backend/src/application/scheduling/automation.ts",
+        "backend/src/application/scheduling/automation.test.ts",
+        "backend/src/application/recovery-wake.ts",
+        "backend/src/application/recovery-wake.test.ts",
+        "backend/src/modules/intelligence/transcript-runner.test.ts"
+      ],
+      "verify_commands": {
+        "implementation": [
+          "pnpm --dir frontend exec vitest run src/app/api/v1/local/update-close src/server/desktop-update-readiness.test.ts src/server/persistence-client.lifecycle.test.ts src/server/blob-upload.test.ts --maxWorkers=2 --retry=0",
+          "pnpm --dir backend exec vitest run src/modules/execution/persistent-task.service.test.ts src/application/scheduling/automation.test.ts --maxWorkers=2 --retry=0",
+          "git diff --check"
+        ]
+      }
+    },
     "T-940": {
       "task_id": "T-940",
       "archetype": [
@@ -129,7 +223,9 @@
       "depends_on": [
         "T-1505:implementation",
         "T-1506:implementation",
-        "T-1507:implementation"
+        "T-1507:implementation",
+        "T-1508:implementation",
+        "T-1509:implementation"
       ],
       "read_set": [
         "AGENTS.md",
@@ -139,11 +235,27 @@
         "orchestrator/THREAT_MODEL.json"
       ],
       "write_set": [
-        "frontend/src-tauri/**",
-        "frontend/scripts/desktop/**",
+        "frontend/scripts/desktop/update-interop.mjs",
+        "frontend/src-tauri/Cargo.lock",
+        "frontend/src-tauri/Cargo.toml",
+        "frontend/src-tauri/build.rs",
+        "frontend/src-tauri/capabilities/default.json",
+        "frontend/src-tauri/capabilities/remote-sidecar.json",
+        "frontend/src-tauri/permissions/autogenerated/desktop_update.toml",
+        "frontend/src-tauri/src/lib.rs",
+        "frontend/src-tauri/src/license.rs",
+        "frontend/src-tauri/src/desktop_update/**",
+        "frontend/src/app/api/v1/local/update-ready/**",
+        "frontend/scripts/desktop/release-ci.mjs",
+        "frontend/scripts/desktop/release-ci.test.mjs",
+        "frontend/scripts/desktop/update-bundle.mjs",
+        "frontend/scripts/desktop/update-bundle-cli.mjs",
+        "frontend/scripts/desktop/update-bundle.test.mjs",
+        "frontend/scripts/desktop/verify-update-artifact.mjs",
+        "frontend/scripts/desktop/verify-update-artifact.test.mjs",
+        "frontend/scripts/desktop/channel-package-workflow.test.mjs",
+        "frontend/scripts/desktop/desktop-release-workflow.test.mjs",
         "frontend/package.json",
-        "frontend/src/app/api/**",
-        "frontend/src/server/**",
         "frontend/src/lib/desktop-update-client.ts",
         "frontend/src/lib/desktop-update-client.test.ts",
         "frontend/src/components/shell/desktop-update-bridge.tsx",
@@ -155,14 +267,22 @@
         "docs/RELEASING.md",
         "docs/verification/t940/**",
         "docs/features/t940-desktop-updates.md",
-        "docs/engineering-notes/pitfalls.md"
+        "docs/engineering-notes/pitfalls.md",
+        "docs/verification/t1423/fixtures/node-observation-v1.json",
+        "docs/verification/t1423/generate-node-observation-fixture.mts",
+        "orchestrator/DECISION_LOG.md",
+        "frontend/src-tauri/update-transfer/src/lib.rs",
+        "frontend/src-tauri/update-transfer/tests/transfer.rs"
       ],
       "verify_commands": {
         "integration": [
           "cargo test --manifest-path frontend/src-tauri/Cargo.toml --lib desktop_update",
+          "pnpm --dir frontend exec vitest run scripts/desktop/update-bundle.test.mjs scripts/desktop/update-sidecar.test.mjs scripts/desktop/verify-update-artifact.test.mjs scripts/desktop/release-ci.test.mjs scripts/desktop/desktop-release-workflow.test.mjs scripts/desktop/channel-package-workflow.test.mjs src/server/desktop-update-readiness.test.ts src/app/api/v1/local/update-ready/route.test.ts src/features/settings/desktop-update-card.test.tsx --maxWorkers=2 --retry=0",
           "node tools/timeout-policy/verify.mjs",
           "node orchestrator/process/boundary-scan.mjs",
-          "git diff --check"
+          "git diff --check",
+          "pnpm --dir frontend exec vitest run src/app/api/v1/local/update-ready/route.integration.test.ts --maxWorkers=2 --retry=0",
+          "cargo test --manifest-path frontend/src-tauri/update-transfer/Cargo.toml --test transfer"
         ]
       }
     },
