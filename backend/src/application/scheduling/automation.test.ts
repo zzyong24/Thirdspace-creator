@@ -6,11 +6,11 @@ import {createSchedulingAutomation} from './automation';
 import type {startAutomationDriver} from '../../modules/ai-runtime';
 const ctx:RequestContext={userId:'u',accountId:'a',requestId:'test',source:'ingestion'};
 beforeEach(()=>{capture.options=undefined;vi.clearAllMocks();});
-function fixture(scheduledFor:string|null){
+function fixture(scheduledFor:string|null, paused?:()=>boolean){
  const dispatch=vi.fn(async()=>({executionTaskId:'child'}));
  const getRun=vi.fn(async()=>({id:'r',status:'running',scheduledFor}));
  const markFailed=vi.fn();const updateRun=vi.fn();
- const ports={aiService:{listRunningTasksSystem:async()=>[],getTask:async()=>({executionTaskId:'child'}),markFailed},
+ const ports={paused,aiService:{listRunningTasksSystem:async()=>[],getTask:async()=>({executionTaskId:'child'}),markFailed},
   schedulingService:{getRun,getRunScheduledFor:async()=> (await getRun()).scheduledFor,updateRun,listRunningRuns:async()=>[],listJobsSystem:async()=>({rows:[],total:0}),listRunsByJob:async()=>({rows:[],total:0})},schedulerCtx:ctx,
   syncDailyExecutionRuns:async()=>({activeAiTaskIds:[],inconsistencies:[],finalized:0}),syncCollectionExecutionRuns:async()=>({activeAiTaskIds:[],inconsistencies:[],finalized:0}),staleJobRunMs:1800000,deps:{now:()=> '2026-09-14T02:00:00Z'},
   triggerDeps:{now:()=> '2026-09-14T02:00:00Z',ai:{createTask:vi.fn()},runs:{listRunsByJob:async()=>({rows:[{id:'r',aiTaskId:'ai',status:'running',startedAt:'2026-09-14T00:00:00Z'}],total:1}),createRun:vi.fn(),updateRun}},
@@ -39,4 +39,17 @@ it('应用调度装配持有实际driver句柄，重复start/stop幂等，停止
  const f=fixture(null);await f.automation.start();expect(capture.options).toBeDefined();
  const first=f.automation.stop(),second=f.automation.stop();expect(first).toBe(second);await first;
  expect(capture.control.stop).toHaveBeenCalledOnce();await f.automation.start();expect(capture.control.stop).toHaveBeenCalledOnce();
+});
+
+it("更新检查暂缓新一轮定时任务，取消后仍可唤醒同一调度器", async () => {
+  let paused = false;
+  const { automation } = fixture(null, () => paused);
+  const driver = capture.options as Parameters<typeof startAutomationDriver>[0];
+  expect(driver.shouldStop?.()).toBe(false);
+  paused = true;
+  expect(driver.shouldStop?.()).toBe(true);
+  paused = false;
+  expect(driver.shouldStop?.()).toBe(false);
+  expect(capture.control.stop).not.toHaveBeenCalled();
+  await automation.stop();
 });

@@ -22,3 +22,17 @@ describe("重启前覆盖所有账号和渲染任务", () => {
     await expect(canRestartForUpdate({...free, scheduled:async()=>{throw Error("offline");}})).rejects.toThrow();
   });
 });
+
+it("更新检查和导出互斥，检查为忙则继续接受新导出", async () => {
+  const { desktopUpdateStop } = await import("./desktop-update-stop");
+  const dispose = async () => {
+    throw Error("不应关库");
+  };
+  const finish = trackWorkbenchRender();
+  expect(await desktopUpdateStop.close(async () => true, dispose)).toBe(false);
+  finish();
+  const pending = desktopUpdateStop.close(async () => false, dispose);
+  expect(() => trackWorkbenchRender()).toThrow("更新");
+  expect(await pending).toBe(false);
+  trackWorkbenchRender()();
+});

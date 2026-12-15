@@ -47,6 +47,7 @@ import {canonical,hash} from '@creatoros/backend/modules/production';
 import {createWorkbenchPublicService,createWorkbenchPublicTransport,createWorkbenchPublicStreamService,WORKBENCH_OP_IDS} from "@creatoros/backend/modules/execution";
 import {selectBuiltinWorkbenchCapabilities,workbenchBuiltins,workbenchDependencyLock} from "./workbench-builtin-manifest";
 import {canRestartForUpdate} from "./desktop-update-readiness";
+import {desktopUpdateStop} from "./desktop-update-stop";
 import {createWorkbenchArtifactRepresentation} from "./workbench-artifact-representation";
 import {createOperationsSyncCollector} from '@creatoros/backend/application/collection/operations-sync';
 import {hostBrowserShutdownScope} from '@creatoros/ai-worker/browser/browser-shutdown-scope';
@@ -1160,6 +1161,7 @@ export interface ChatRuntime {
 
 const globalForPersistence = globalThis as unknown as {
   __creatorosPersistence?: Promise<PersistenceBundle>;
+  __creatorosDisposePersistence?: () => Promise<void>;
   __creatorosStopExecutionWorker?:()=>Promise<void>;
 };
 
@@ -1250,7 +1252,7 @@ async function buildPersistence(): Promise<PersistenceBundle> {
   //   sidecar-lifecycle 在 SIGTERM/孤儿自检退出时调用 —— 防「进程死于写库中途 → WAL 半写
   //   → 下次启动判损坏」(2026-07-16 数据事故根因)。挂 global 是刻意的:instrumentation
   //   不能 import 本模块(会在启动钩子里触发整个 persistence 装配)。
-  (globalThis as { __creatorosDisposePersistence?: () => Promise<void> }).__creatorosDisposePersistence =
+  globalForPersistence.__creatorosDisposePersistence =
     createBrowserHostDisposer({browser:hostBrowserShutdownScope,stopWorkers:async()=>{
       stopWorkbenchArtifactReconciler?.();await Promise.all([stopBackground(),stopExecutionWorker?.()]);await disposeWorkbenchBrowserHost?.();await disposeCommentDiagnosisHost?.();
     },disposeDatabase:dispose});
@@ -3913,6 +3915,7 @@ async function buildPersistence(): Promise<PersistenceBundle> {
     abortRun: abortExecutionTask,
   });
   const persistentTaskService = createPersistentTaskService(db, {
+    tryBeginTask: desktopUpdateStop.tryPoll,
     prepareModelAuthority:async(c,input)=>{
       let family:RoutingFamily|null=input.kind==='transcribe'?'audio':input.kind==='topic_preview'||input.kind==='script_candidate'?'text':null;
       // 仅明确授权的转写父步骤需要audio；纯分享/采集/数据库任务不访问官方模型。
@@ -5492,6 +5495,7 @@ FAVORITES_PROMOTE_PER_RUN
   // [T-517] 单一持久自动化 driver：scheduled_job 只供 due producer 读取；
   // execution_tasks/PersistentTaskService 才是 lease/attempt/recovery 唯一真值。
   const {start:startUnifiedAutomationDriver,stop:stopUnifiedAutomationDriver}=createSchedulingAutomation({
+    paused: desktopUpdateStop.paused,
     aiService,schedulingService,schedulerCtx,
     syncDailyExecutionRuns:(ctx)=>dailyTopicRuns.syncExecutionRuns(ctx),
     syncCollectionExecutionRuns:(ctx)=>collectionRunState.syncExecutionRuns(ctx),
@@ -7347,6 +7351,7 @@ getArticleForImage: (ctx, {outputId}) => articlesService.getArticle(ctx, outputI
 
   let lastPlatformCollectionTick = Number.NEGATIVE_INFINITY;
   recoveryWake=createRecoveryWakeCoordinator({
+    tryBegin: desktopUpdateStop.tryPoll,
     intervalMs:2000,
     lanes:{
       account_binding:control=>accountBindingService.drainAccountBindingQueue(control,{waitForCompletion:false}),
@@ -7540,6 +7545,7 @@ export class PersistenceUnavailableDuringBuildError extends Error {
 }
 
 function getBundle(): Promise<PersistenceBundle> {
+  if (desktopUpdateStop.paused()) throw new Error("正在准备更新，请稍后重试");
   if (process.env.NEXT_PHASE === "phase-production-build") {
     throw new PersistenceUnavailableDuringBuildError();
   }
@@ -7627,11 +7633,19 @@ export async function getSettingsService(): Promise<SettingsService> {
   return (await getBundle()).settingsService;
 }
 
-/** 仅供可信服务端故障边界写入已授权的结构化诊断；浏览器无此端口。 */
 export async function isDesktopUpdateIdle() {
   return (await getBundle()).canRestartForUpdate();
 }
 
+/** 只允许关闭已经预检过的本地服务，停机本身不得创建数据库。 */
+export async function closeForDesktopUpdate(): Promise<boolean> {
+  const bundle=globalForPersistence.__creatorosPersistence;
+  const dispose=globalForPersistence.__creatorosDisposePersistence;
+  if (!bundle || !dispose) throw new Error("尚未确认本地服务状态");
+  return desktopUpdateStop.close(async()=>(await bundle).canRestartForUpdate(),dispose);
+}
+
+/** 仅供可信服务端故障边界写入已授权的结构化诊断；浏览器无此端口。 */
 export async function getObservabilityCollector(){return (await getBundle()).observability;}
 export async function setObservabilityConnectivity(online:boolean){(await getBundle()).observabilityHost.setConnectivity(online);}
 
@@ -7729,7 +7743,7 @@ export async function getWebSessionRuntime(): Promise<
 // so server reads and island writes share one pglite store — island mutations
 // persist and a router.refresh() reflects them.
 const observedApplicationTransport=createApplicationTransport(getBundle);
-export const compositeTransport:Transport=withPageReadInvalidation({
+const applicationTransport:Transport=withPageReadInvalidation({
   async request(endpoint,input,ctx,controls){
     const exclude=endpoint.id.startsWith("settings.logReporting.")||endpoint.id.startsWith("observability.");
     const start=performance.now();
@@ -7746,6 +7760,16 @@ export const compositeTransport:Transport=withPageReadInvalidation({
     }
   },
 });
+
+export const compositeTransport: Transport = {
+  async request(endpoint,input,ctx,controls) {
+    if (endpoint.method==="GET") return applicationTransport.request(endpoint,input,ctx,controls);
+    const finish=desktopUpdateStop.tryBegin();
+    if (!finish) throw new Error("正在准备更新，请稍后重试");
+    try { return await applicationTransport.request(endpoint,input,ctx,controls); }
+    finally { finish(); }
+  },
+};
 
 // Test hook: drop the pglite singleton so each test starts from a fresh seed.
 export function __resetPersistenceForTests(): void {

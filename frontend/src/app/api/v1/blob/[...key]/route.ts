@@ -9,6 +9,7 @@ import {
 import { getWorkspaceBlobService,getStorageRootForRequest } from "@/server/persistence-client";
 import { readSessionCookie } from "../../auth/_session";
 import { resolveRequestWorkspaceContext,verifyGroupSelection } from "@/lib/request-context.server";
+import { desktopUpdateStop } from "@/server/desktop-update-stop";
 import { streamBlobToFile } from "@/server/blob-upload";
 
 // Local-fs blob route (item B). The local-fs object-storage adapter mints
@@ -84,13 +85,19 @@ async function gate(
 }
 
 export async function PUT(req: Request, routeCtx: RouteCtx): Promise<Response> {
-  const gated = await gate(req, routeCtx, "PUT");
-  if (gated instanceof NextResponse) return gated;
-  if (!req.body) {
-    return NextResponse.json({ error: "empty upload body" }, { status: 400 });
+  const finish = desktopUpdateStop.tryBegin();
+  if (!finish) return NextResponse.json({ error: "正在准备更新，请稍后重试上传" }, { status: 503 });
+  try {
+    const gated = await gate(req, routeCtx, "PUT");
+    if (gated instanceof NextResponse) return gated;
+    if (!req.body) {
+      return NextResponse.json({ error: "empty upload body" }, { status: 400 });
+    }
+    await streamBlobToFile(req.body, gated.absKey);
+    return new NextResponse(null, { status: 200 });
+  } finally {
+    finish();
   }
-  await streamBlobToFile(req.body, gated.absKey);
-  return new NextResponse(null, { status: 200 });
 }
 
 // [T-296] 解析单区间 Range 头(`bytes=start-end`),支持开/闭区间与后缀区间。

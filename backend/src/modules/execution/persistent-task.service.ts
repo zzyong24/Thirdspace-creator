@@ -1,3 +1,4 @@
+import {withUpdateTaskGate, type TryBeginTask} from "./update-task-gate";
 import {assertPreparationSource,isPreparationParent,readPreparationParentProof,preparationExclusiveChildIds,preparationGenerationAttemptsExhausted,type PreparationParentProof} from './execution-preparation-parent';
 import {inheritExecutionRoute,frozenExecutionRoute,type ExecutionRoute} from '@creatoros/contract/execution-worker';
 import {userPreferences,intelligenceSyncRuns,itemSourceObservations} from '@creatoros/backend';
@@ -73,6 +74,7 @@ export type PersistentTaskCommand = "pause" | "resume" | "cancel" | "retry";
 type TaskRow = typeof executionTasks.$inferSelect;
 
 export interface PersistentTaskServiceDeps {
+  tryBeginTask?: TryBeginTask;
  prepareModelAuthority?(ctx:RequestContext,input:EnqueuePersistentTaskInput):Promise<((tx:Db)=>Promise<void>)|undefined>;
   /** 私有同store根快照；已有payload/可信父优先，重放不捕获当前选择。 */
   resolveRootExecutionRoute?(ctx:RequestContext,input:EnqueuePersistentTaskInput,tx:Db):Promise<ExecutionRoute>;
@@ -393,7 +395,7 @@ export function createPersistentTaskService(
     return assertLease(row, input);
   }
 
-  return {
+  return withUpdateTaskGate(db, {
     async hasActiveTasks(ctx){return (await db.execute(sql`SELECT id FROM execution_tasks WHERE user_id=${ctx.userId} AND status IN('running','pause_requested','cancel_requested') LIMIT 1`)).rows.length>0;},
     async readObservabilityLedger(ctx,cursor){return (await db.execute(sql`SELECT id,user_id,kind,status,attempt,created_at,updated_at FROM execution_tasks WHERE user_id=${ctx.userId} AND (updated_at>${cursor.updatedAt} OR (updated_at=${cursor.updatedAt} AND id>${cursor.taskId})) ORDER BY updated_at,id LIMIT 100`)).rows as Array<{id:string;user_id:string;kind:string;status:string;attempt:number;created_at:string;updated_at:string}>;},
     async enqueue(ctx, input, bindBeforeCommit) {
@@ -1259,5 +1261,5 @@ export function createPersistentTaskService(
       for(const event of recoveredChanges)observeCommittedTaskSettlement(db,event,deps.observeSettlement);
       return report;
     },
-  };
+  }, deps.tryBeginTask);
 }

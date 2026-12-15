@@ -500,3 +500,58 @@ it("执行模式领取保持资格、优先级和原任务attempt，跳过未来
   }
  }finally{await client.close().catch(()=>{});}
 });
+
+it("更新检查跨同一数据库的服务实例暂停领取和入队，既有任务继续结算", async () => {
+  const { db, client } = await createDb();
+  const worker = createPersistentTaskService(db);
+  let paused = false,
+    active = 0;
+  const root = createPersistentTaskService(db, {
+    tryBeginTask: () => {
+      if (paused) return;
+      active++;
+      return () => {
+        active--;
+      };
+    },
+  });
+  try {
+    const first = await enqueue(root);
+    const pending = worker.claimTask({ workerId: "old", taskId: first.id });
+    const entering = active;
+    const claim = await pending;
+    expect(entering).toBe(1);
+    expect(active).toBe(0);
+    expect(claim).toBeTruthy();
+    const next = await enqueue(worker, ctxB, "next");
+    paused = true;
+    expect(await root.claimNext({ workerId: "new" })).toBeNull();
+    expect(await worker.claimTask({ workerId: "new", taskId: next.id })).toBeNull();
+    await expect(enqueue(worker, ctxB, "later")).rejects.toThrow("更新");
+    await worker.heartbeat({ taskId: first.id, workerId: "old", attempt: claim!.lease.attempt });
+    expect(await worker.hasActiveTasks(ctxA)).toBe(true);
+    paused = false;
+    const retry = worker.claimNext({ workerId: "new" });
+    const enteringNext = active;
+    expect((await retry)?.task.id).toBe(next.id);
+    expect(enteringNext).toBe(1);
+    await expect(
+      worker.enqueue(
+        ctxB,
+        {
+          kind: "source_sync",
+          ownerType: "source",
+          ownerId: "bad-write",
+          idempotencyKey: "bad-write",
+          payload: {},
+        },
+        async () => {
+          throw Error("绑定失败");
+        },
+      ),
+    ).rejects.toThrow("绑定失败");
+    expect(active).toBe(0);
+  } finally {
+    await client.close();
+  }
+});

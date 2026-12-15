@@ -15,6 +15,7 @@ export function createSchedulingAutomation(ports:{
   persistentTaskService:Parameters<typeof startAutomationDriver>[0]["tasks"];
   scheduledChildren:Parameters<typeof startAutomationDriver>[0]["scheduledChildren"];
   wakeDelegated:()=>void;
+  paused?:()=>boolean;
 }){
 const {aiService,schedulingService,schedulerCtx,syncDailyExecutionRuns,syncCollectionExecutionRuns,staleJobRunMs,deps,triggerDeps,flywheelSourceKinds,dispatchScheduledCollection,persistentTaskService,scheduledChildren,wakeDelegated}=ports;
   const sweepStaleJobRuns = async (): Promise<number> => {
@@ -185,6 +186,7 @@ const {aiService,schedulingService,schedulerCtx,syncDailyExecutionRuns,syncColle
     driver ??= startAutomationDriver({
       ctx: schedulerCtx,
       tasks: persistentTaskService,
+      shouldStop: ports.paused,
       registry: automationHandlers,
       listRunnableJobs: listRunnableAutomationJobs,
       now: deps.now,

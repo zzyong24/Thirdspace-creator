@@ -7,6 +7,7 @@ export interface RecoveryWakeControl {
 export function createRecoveryWakeCoordinator(deps: {
   lanes: Record<string, (control: RecoveryWakeControl) => Promise<unknown>>;
   intervalMs?: number;
+  tryBegin?: () => (() => void) | undefined;
   onError?(kind: string, error: unknown): void;
 }) {
   const stopFailures: unknown[] = [];
@@ -24,6 +25,8 @@ export function createRecoveryWakeCoordinator(deps: {
     if (previous) return previous;
     const lane = deps.lanes[kind];
     if (!lane) return Promise.resolve();
+    const finish = deps.tryBegin?.();
+    if (deps.tryBegin && !finish) return Promise.resolve();
 
     const pending = Promise.resolve()
       .then(() => {
@@ -35,7 +38,7 @@ export function createRecoveryWakeCoordinator(deps: {
         }
         if (!abort.signal.aborted) deps.onError?.(kind, error);
       })
-      .finally(() => active.delete(kind));
+      .finally(() => { active.delete(kind); finish?.(); });
     active.set(kind, pending);
     return pending;
   };
