@@ -1,4 +1,5 @@
 import "server-only";
+import {trackWorkbenchRender} from "./desktop-update-readiness";
 import {MIN_EXECUTION_TIMEOUT_MS,completionWaitMs} from "@creatoros/contract/timeout-policy";
 import {mkdtemp,realpath,rm,stat} from "node:fs/promises";
 import {tmpdir} from "node:os";
@@ -77,7 +78,8 @@ export async function renderTrustedWorkbenchHtml(input:{html:string|Uint8Array;f
   throw new WorkbenchHtmlRenderError("INVALID_INPUT","只支持 PNG 或 PDF 导出");
  if(activeRenders>=MAX_CONCURRENT_RENDERS)
   throw new WorkbenchHtmlRenderError("RENDER_BUSY","同时进行的 HTML 导出过多");
- activeRenders++;let released=false;const slot={retained:false,release:()=>{if(!released){released=true;activeRenders--;}}};
+ const finishRender=trackWorkbenchRender();
+ activeRenders++;let released=false;const slot={retained:false,release:()=>{if(!released){released=true;activeRenders--;finishRender();}}};
  const deadlineAt=performance.now()+completionWaitMs(Array(11).fill(MIN_EXECUTION_TIMEOUT_MS),60_000);
  try{return await renderHtmlWithinSlot(html,input.format,deadlineAt,slot);}
  finally{if(!slot.retained)slot.release();}

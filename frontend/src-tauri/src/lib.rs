@@ -24,6 +24,7 @@ mod activation_reset;
 // [T-635] 编译期 ProductManifest / projectKey / strict verify 的统一产品身份入口。
 mod product_identity;
 mod cli_access;
+mod desktop_update;
 // [T-575] Growth device authorization → OS protected pending-consume → AM signed consume。
 mod entitlement_claim;
 mod owned_devices;
@@ -1164,6 +1165,7 @@ fn is_safe_windows_runtime_id(runtime_id: &str) -> bool {
 fn resolve_installed_runtime_with_hash(
     data_root: &std::path::Path,
     expected_entry_hash: &str,
+    expected_runtime_id: &str,
 ) -> Result<Option<PathBuf>, String> {
     let runtime_root = data_root.join("runtime-images");
     let resolve_pointer = |name: &str| -> Result<Option<PathBuf>, String> {
@@ -1178,6 +1180,10 @@ fn resolve_installed_runtime_with_hash(
             return Err(format!(
                 "Windows runtime 指针非法（仅允许字母、数字、点、下划线和短横线）: {runtime_id:?}"
             ));
+        }
+        // 页面和原生依赖可独立于 server.js 改变。当前壳绑定的版本与归档标识也必须一致。
+        if runtime_id != expected_runtime_id {
+            return Ok(None);
         }
         let sidecar = runtime_root.join(runtime_id).join("sidecar");
         verify_direct_sidecar_dir_with_hash(&sidecar, expected_entry_hash)?;
@@ -1251,6 +1257,7 @@ fn migrate_windows_runtime_to_app_data(
     install_dir: &std::path::Path,
     app_data_dir: &std::path::Path,
     expected_entry_hash: &str,
+    expected_runtime_id: &str,
 ) -> Result<(), String> {
     let legacy = install_dir.join("runtime-images");
     let current = app_data_dir.join("runtime-images");
@@ -1259,7 +1266,11 @@ fn migrate_windows_runtime_to_app_data(
     }
     if current.exists()
         && matches!(
-            resolve_installed_runtime_with_hash(app_data_dir, expected_entry_hash),
+            resolve_installed_runtime_with_hash(
+                app_data_dir,
+                expected_entry_hash,
+                expected_runtime_id
+            ),
             Ok(Some(_))
         )
     {
@@ -1305,6 +1316,10 @@ fn migrate_windows_runtime_to_app_data(
         let _ = std::fs::remove_dir_all(&staging);
         return Err("迁移副本 current 指针非法".to_string());
     }
+    if runtime_id != expected_runtime_id {
+        let _ = std::fs::remove_dir_all(&staging);
+        return Ok(());
+    }
     verify_direct_sidecar_dir_with_hash(
         &staging.join(&runtime_id).join("sidecar"),
         expected_entry_hash,
@@ -1336,6 +1351,12 @@ fn migrate_windows_runtime_to_app_data(
     Ok(())
 }
 
+#[cfg(any(windows, test))]
+fn windows_runtime_id(tar_hash: &str) -> String {
+    let suffix = tar_hash.get(..12).unwrap_or("development");
+    format!("{}-{suffix}", env!("CARGO_PKG_VERSION"))
+}
+
 /// [T-487] NSIS 安装期事务：校验 bundle tar → 同盘 staging 解压 → 校验入口与关键结构
 /// → 原子切换版本目录和 current 指针。任何一步失败都只清理 staging，旧 current 保持可用。
 #[cfg(any(windows, test))]
@@ -1353,12 +1374,7 @@ fn materialize_windows_runtime(install_dir: &std::path::Path) -> Result<PathBuf,
     runtime_progress("[installer] 离线运行环境校验完成，开始展开…");
 
     let tar_hash = env!("CREATOROS_SIDECAR_SHA256");
-    let runtime_suffix = if tar_hash.len() >= 12 {
-        &tar_hash[..12]
-    } else {
-        "development"
-    };
-    let runtime_id = format!("{}-{runtime_suffix}", env!("CARGO_PKG_VERSION"));
+    let runtime_id = windows_runtime_id(tar_hash);
     let runtime_root = install_dir.join("runtime-images");
     let staging_parent = runtime_root.join(".staging").join(&runtime_id);
     let staged_sidecar = staging_parent.join("sidecar");
@@ -1986,18 +2002,29 @@ fn resolve_sidecar_dir(app: &AppHandle) -> Result<PathBuf, String> {
                     .path()
                     .app_data_dir()
                     .map_err(|e| format!("appDataDir 不可用: {e}"))?;
-                migrate_windows_runtime_to_app_data(
+                let runtime_id = windows_runtime_id(env!("CREATOROS_SIDECAR_SHA256"));
+                let entry_hash = env!("CREATOROS_SIDECAR_ENTRY_SHA256");
+                if let Err(error) = migrate_windows_runtime_to_app_data(
                     install_dir,
                     &data_dir,
-                    env!("CREATOROS_SIDECAR_ENTRY_SHA256"),
-                )?;
-                match resolve_installed_runtime_with_hash(
-                    &data_dir,
-                    env!("CREATOROS_SIDECAR_ENTRY_SHA256"),
+                    entry_hash,
+                    &runtime_id,
                 ) {
+                    eprintln!(
+                        "[shell] Windows runtime 迁移失败，将检查现有副本及安装资源: {error}"
+                    );
+                }
+                let runtime =
+                    resolve_installed_runtime_with_hash(&data_dir, entry_hash, &runtime_id)
+                        .and_then(|installed| {
+                            if let Some(dest) = &installed {
+                                let machine_id = resolve_machine_id(app).unwrap_or_default();
+                                integrity_sample_verify(dest, &machine_id)?;
+                            }
+                            Ok(installed)
+                        });
+                match runtime {
                     Ok(Some(dest)) => {
-                        let machine_id = resolve_machine_id(app).unwrap_or_default();
-                        integrity_sample_verify(&dest, &machine_id)?;
                         let _ = cleanup_legacy_runtime_root(&data_dir);
                         eprintln!(
                             "[shell] Windows 使用包级 appDataDir runtime → {}",
@@ -2006,7 +2033,9 @@ fn resolve_sidecar_dir(app: &AppHandle) -> Result<PathBuf, String> {
                         return Ok(dest);
                     }
                     Ok(None) => {
-                        eprintln!("[shell] Windows 安装期 runtime 指针不存在，进入兼容解压路径");
+                        eprintln!(
+                            "[shell] Windows 安装期 runtime 指针缺失或版本不匹配，进入兼容解压路径"
+                        );
                     }
                     Err(e) => {
                         eprintln!("[shell] Windows 安装期 runtime 不可用，进入兼容解压路径: {e}");
@@ -2289,10 +2318,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         // [T-241] 外链转系统浏览器(webview 默认吞 target=_blank 新窗口请求)。
         .plugin(tauri_plugin_opener::init())
-        // T-147 P6 —— updater 插件(签名更新包校验;pubkey 在 tauri.conf.json)。
-        // [T-396c] endpoints 已清空:更新流改「版本检查(license_latest_version)+ 跳渠道
-        // downloadUrl」;插件 + createUpdaterArtifacts + minisign 签名链保留 = 可逆开关
-        // (后续渠道 downloadUrl 换直链 + 回填 endpoint 即恢复一键更新)。
+        // T-940 签名升级由下方唯一 desktop_update 命令控制。网页无直接安装权限。
         .plugin(tauri_plugin_updater::Builder::new().build())
         // [T-180] process 插件 —— 更新装好后 relaunch() 重启 app。
         .plugin(tauri_plugin_process::init())
@@ -2314,6 +2340,7 @@ pub fn run() {
             license::license_last_decision,
             // [T-396c] 版本检查(latest-version 端点 + 渠道 downloadUrl,替代 updater check)。
             license::license_latest_version,
+            desktop_update::desktop_update,
             // [T-568] 反馈诊断必须来自原生层，禁止 navigator.platform 把 Apple Silicon
             // 兼容性标识 `MacIntel` 当作实体芯片。
             runtime_system_info,
@@ -2718,6 +2745,7 @@ pub fn run() {
                 app_handle: Some(app.handle().clone()),
             });
             app.manage(license::LicenseState(license_ctx.clone()));
+            app.manage(desktop_update::Engine::new(app.handle(), &license_ctx));
             // 启动必查一次 + [T-372 L3] 心跳循环(周期按码型:内测 60min / 买断 30 天)。
             license::startup_license_task(license_ctx.clone());
 
@@ -3413,6 +3441,7 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("Tauri 应用构建失败")
         .run(|app_handle, event| {
+            if desktop_update::intercept_exit(app_handle, &event) { return; }
             // 退出前 kill sidecar,避免 orphan Node 进程占端口/落盘句柄。
             // [T-172] 句柄是 SidecarChild(mac=std::process::Child / Win-Linux=CommandChild),统一 kill。
             // [T-365] 双挂 ExitRequested + Exit:某些退出路径(restart/异常终止序列)只发其一;
@@ -3738,7 +3767,8 @@ mod runtime_cleanup_tests {
 
         let hello_sha = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
         assert_eq!(
-            super::resolve_installed_runtime_with_hash(&install_dir, hello_sha).unwrap(),
+            super::resolve_installed_runtime_with_hash(&install_dir, hello_sha, "0.1.0-abc123")
+                .unwrap(),
             Some(sidecar)
         );
         let _ = std::fs::remove_dir_all(&install_dir);
@@ -3794,7 +3824,8 @@ mod runtime_cleanup_tests {
         .unwrap();
         let hello_sha = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
 
-        super::migrate_windows_runtime_to_app_data(&install_dir, &app_data, hello_sha).unwrap();
+        super::migrate_windows_runtime_to_app_data(&install_dir, &app_data, hello_sha, "0.3.0-abc")
+            .unwrap();
 
         assert!(!install_dir.join("runtime-images").exists());
         assert!(app_data
@@ -3803,7 +3834,7 @@ mod runtime_cleanup_tests {
             .join("sidecar")
             .exists());
         assert!(
-            super::resolve_installed_runtime_with_hash(&app_data, hello_sha)
+            super::resolve_installed_runtime_with_hash(&app_data, hello_sha, "0.3.0-abc")
                 .unwrap()
                 .is_some()
         );
@@ -3819,7 +3850,13 @@ mod runtime_cleanup_tests {
         write_valid_layered_windows_runtime(&legacy_root, "1.0.0-recoverable");
         let hello_sha = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
 
-        super::migrate_windows_runtime_to_app_data(&install_dir, &app_data, hello_sha).unwrap();
+        super::migrate_windows_runtime_to_app_data(
+            &install_dir,
+            &app_data,
+            hello_sha,
+            "1.0.0-recoverable",
+        )
+        .unwrap();
 
         assert!(!legacy_root.exists());
         assert_eq!(
@@ -3827,11 +3864,13 @@ mod runtime_cleanup_tests {
                 .unwrap(),
             "1.0.0-recoverable\n"
         );
-        assert!(
-            super::resolve_installed_runtime_with_hash(&app_data, hello_sha)
-                .unwrap()
-                .is_some()
-        );
+        assert!(super::resolve_installed_runtime_with_hash(
+            &app_data,
+            hello_sha,
+            "1.0.0-recoverable"
+        )
+        .unwrap()
+        .is_some());
         let _ = std::fs::remove_dir_all(&install_dir);
         let _ = std::fs::remove_dir_all(&app_data);
     }
@@ -3865,7 +3904,13 @@ mod runtime_cleanup_tests {
         .unwrap();
         let current_sha = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
 
-        super::migrate_windows_runtime_to_app_data(&install_dir, &app_data, current_sha).unwrap();
+        super::migrate_windows_runtime_to_app_data(
+            &install_dir,
+            &app_data,
+            current_sha,
+            "1.1.0-current",
+        )
+        .unwrap();
 
         assert!(!install_runtime_root.exists());
         assert_eq!(
@@ -3877,13 +3922,42 @@ mod runtime_cleanup_tests {
             .join("sidecar")
             .exists());
         assert!(!app_data_runtime_root.join("1.0.0-stale").exists());
-        assert!(
-            super::resolve_installed_runtime_with_hash(&app_data, current_sha)
-                .unwrap()
-                .is_some()
-        );
+        assert!(super::resolve_installed_runtime_with_hash(
+            &app_data,
+            current_sha,
+            "1.1.0-current"
+        )
+        .unwrap()
+        .is_some());
         let _ = std::fs::remove_dir_all(&install_dir);
         let _ = std::fs::remove_dir_all(&app_data);
+    }
+
+    #[test]
+    fn windows_相同入口也必须启用新资源版本() {
+        let root = tempfile::tempdir().unwrap();
+        let install = root.path().join("installation");
+        let data = root.path().join("data");
+        for (dir, id) in [(&install, "1.1.0-new"), (&data, "1.0.0-old")] {
+            let images = dir.join("runtime-images");
+            write_valid_layered_windows_runtime(&images, id);
+            std::fs::write(images.join("runtime-current.txt"), id).unwrap();
+            std::fs::write(images.join(id).join("sidecar/frontend/.next/page.js"), id).unwrap();
+        }
+        let hash = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
+        super::migrate_windows_runtime_to_app_data(&install, &data, hash, "1.1.0-new").unwrap();
+        assert!(
+            super::resolve_installed_runtime_with_hash(&data, hash, "1.1.0-other")
+                .unwrap()
+                .is_none()
+        );
+        let resolved = super::resolve_installed_runtime_with_hash(&data, hash, "1.1.0-new")
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            std::fs::read_to_string(resolved.join("frontend/.next/page.js")).unwrap(),
+            "1.1.0-new"
+        );
     }
 
     #[test]
@@ -3921,10 +3995,13 @@ mod runtime_cleanup_tests {
         .unwrap();
         let current_sha = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
 
-        assert!(
-            super::migrate_windows_runtime_to_app_data(&install_dir, &app_data, current_sha)
-                .is_err()
-        );
+        assert!(super::migrate_windows_runtime_to_app_data(
+            &install_dir,
+            &app_data,
+            current_sha,
+            "1.1.0-invalid"
+        )
+        .is_err());
 
         assert_eq!(
             std::fs::read_to_string(app_data_runtime_root.join("runtime-current.txt")).unwrap(),
@@ -3955,7 +4032,13 @@ mod runtime_cleanup_tests {
         write_valid_layered_windows_runtime(&legacy_root, "1.0.0-second");
         let hello_sha = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
 
-        super::migrate_windows_runtime_to_app_data(&install_dir, &app_data, hello_sha).unwrap();
+        super::migrate_windows_runtime_to_app_data(
+            &install_dir,
+            &app_data,
+            hello_sha,
+            "1.0.0-first",
+        )
+        .unwrap();
 
         assert!(legacy_root.exists());
         assert!(!app_data.join("runtime-images").exists());
@@ -3982,7 +4065,9 @@ mod runtime_cleanup_tests {
         )
         .unwrap();
 
-        assert!(super::resolve_installed_runtime_with_hash(&install_dir, "unused").is_err());
+        assert!(
+            super::resolve_installed_runtime_with_hash(&install_dir, "unused", "unused").is_err()
+        );
         let _ = std::fs::remove_dir_all(&install_dir);
     }
 
@@ -4786,16 +4871,32 @@ fn start_release_background_check(app: &AppHandle, url: &url::Url) {
         app.exit(43);
     };
     let worker_app = handle.clone();
-    if let Err(error) = std::thread::Builder::new().name("release-integrity".into()).spawn(move || {
-        let result = resolve_bundled_sidecar_tarball(&worker_app).and_then(|tarball| {
-            release_integrity::verify_tarball(&tarball, &RELEASE_SIDECAR_BLAKE3, &RELEASE_BACKGROUND.cancelled)
-        });
-        match result {
-            Ok(true) => { if let Some(logger) = RELEASE_LOGGER.get() { logger.log("shell", "后台安装资源完整性校验完成"); } },
-            Ok(false) => {}, // 应用已退出：取消，不报成PASS。
-            Err(error) => on_failure(&worker_app, error),
-        }
-    }) {
+    if let Err(error) = std::thread::Builder::new()
+        .name("release-integrity".into())
+        .spawn(move || {
+            let result = resolve_bundled_sidecar_tarball(&worker_app).and_then(|tarball| {
+                release_integrity::verify_tarball(
+                    &tarball,
+                    &RELEASE_SIDECAR_BLAKE3,
+                    &RELEASE_BACKGROUND.cancelled,
+                )
+            });
+            match result {
+                Ok(true) => {
+                    if let Some(logger) = RELEASE_LOGGER.get() {
+                        logger.log("shell", "后台安装资源完整性校验完成");
+                    }
+                    if let Some(engine) =
+                        worker_app.try_state::<std::sync::Arc<desktop_update::Engine>>()
+                    {
+                        engine.confirm_startup(&worker_app);
+                    }
+                }
+                Ok(false) => {} // 应用已退出：取消，不报成PASS。
+                Err(error) => on_failure(&worker_app, error),
+            }
+        })
+    {
         on_failure(&handle, format!("无法启动后台校验线程：{error}"));
     }
 }

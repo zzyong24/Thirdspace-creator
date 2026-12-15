@@ -46,6 +46,7 @@ import {createExecutionLeaseService,createExecutionAuthorityService} from '@crea
 import {canonical,hash} from '@creatoros/backend/modules/production';
 import {createWorkbenchPublicService,createWorkbenchPublicTransport,createWorkbenchPublicStreamService,WORKBENCH_OP_IDS} from "@creatoros/backend/modules/execution";
 import {selectBuiltinWorkbenchCapabilities,workbenchBuiltins,workbenchDependencyLock} from "./workbench-builtin-manifest";
+import {canRestartForUpdate} from "./desktop-update-readiness";
 import {createWorkbenchArtifactRepresentation} from "./workbench-artifact-representation";
 import {createOperationsSyncCollector} from '@creatoros/backend/application/collection/operations-sync';
 import {hostBrowserShutdownScope} from '@creatoros/ai-worker/browser/browser-shutdown-scope';
@@ -677,7 +678,9 @@ type PublishingScheduleOptions = Parameters<typeof buildPublishingScheduleProjec
 // db. Task 9's dispatch + auth routes resolve `RequestContext` from the session
 // cookie via `getIdentityService()`, so the ctx they thread into the transport
 // reads/writes the same store the persistence transport serves.
+
 interface PersistenceBundle {
+  canRestartForUpdate: () => Promise<boolean>;
   observability: ReturnType<typeof createObservabilityCollector>;
   observabilityHost: ReturnType<typeof createObservabilityHost>;
   reportingLocal: ReturnType<typeof createReportingLocal>;
@@ -7405,6 +7408,12 @@ getArticleForImage: (ctx, {outputId}) => articlesService.getArticle(ctx, outputI
   if(process.env.CREATOROS_DESKTOP==="1"&&process.env.CREATOROS_DISABLE_BACKGROUND_DRIVERS!=="1")observabilityHost.start();
   return {
     observability,observabilityHost,
+    // 调度器上下文不绑定前台选中的账号。只读当前用户全部账号下正在执行的任务。
+    canRestartForUpdate: () => canRestartForUpdate({
+      persistent: () => persistentTaskService.hasActiveTasks(schedulerCtx),
+      ai: () => aiService.listRunningTasksSystem(schedulerCtx),
+      scheduled: () => schedulingService.listRunningRuns(schedulerCtx),
+    }),
     reportingLocal,
     readPageRevision: createPageReadRevisionReader(db),
     projectListCoverIds: (ctx, projectIds) => readProjectListCoverIds(ctx, projectIds, { projects: projectsService, publishing: publishingService }),
@@ -7619,6 +7628,10 @@ export async function getSettingsService(): Promise<SettingsService> {
 }
 
 /** 仅供可信服务端故障边界写入已授权的结构化诊断；浏览器无此端口。 */
+export async function isDesktopUpdateIdle() {
+  return (await getBundle()).canRestartForUpdate();
+}
+
 export async function getObservabilityCollector(){return (await getBundle()).observability;}
 export async function setObservabilityConnectivity(online:boolean){(await getBundle()).observabilityHost.setConnectivity(online);}
 

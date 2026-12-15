@@ -945,13 +945,16 @@ dependencies = [
  "aes-gcm",
  "base64 0.22.1",
  "blake3",
+ "creatoros-update-transfer",
  "ed25519-dalek",
  "flate2",
+ "fs2",
  "hkdf",
  "httpdate",
  "keyring",
  "libc",
  "machine-uid",
+ "minisign-verify",
  "nomi-browser",
  "nomi-browser-engine",
  "nomifun-browser-platform",
@@ -960,6 +963,7 @@ dependencies = [
  "reqwest 0.12.28",
  "secmem-proc",
  "secrecy",
+ "semver",
  "serde",
  "serde_json",
  "serde_json_canonicalizer",
@@ -974,12 +978,26 @@ dependencies = [
  "tauri-plugin-shell",
  "tauri-plugin-single-instance",
  "tauri-plugin-updater",
+ "tempfile",
  "tokio",
  "unicode-normalization",
  "url",
  "windows-sys 0.61.2",
  "x25519-dalek",
  "zeroize",
+]
+
+[[package]]
+name = "creatoros-update-transfer"
+version = "0.1.0"
+dependencies = [
+ "fs2",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "url",
 ]
 
 [[package]]

@@ -2536,6 +2536,7 @@ pub fn run_chain_and_persist(ctx: &ShellLicenseCtx, op: LicenseOp<'_>) -> GateDe
     *ctx.last_decision.lock().unwrap() = Some(gated.clone());
     if let Some(app) = &ctx.app_handle {
         use tauri::Emitter as _;
+        crate::desktop_update::license_changed(app);
         if let Err(e) = app.emit("creatoros://license-decision", &gated) {
             eprintln!("[license] 广播授权判定事件失败: {e}");
         }
@@ -2557,6 +2558,7 @@ pub(crate) fn notify_owned_device_saved(ctx: &ShellLicenseCtx) -> bool {
     }
     if let Some(app) = &ctx.app_handle {
         use tauri::Emitter as _;
+        crate::desktop_update::license_changed(app);
         let _ = app.emit("creatoros://license-decision", &gated);
     }
     allowed

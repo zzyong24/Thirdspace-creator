@@ -34,6 +34,11 @@ rand = "0.8"
 zeroize = "1"
 
 [dependencies]
+creatoros-update-transfer = { path = "update-transfer" }
+minisign-verify = "0.2.5"
+semver = "1"
+tempfile = "3"
+fs2 = "0.4"
 blake3 = "1.8"
 # [T-365] macOS 进程组树杀(killpg):app 退出必须带走 sidecar 全家(node+Chrome+ffmpeg)。
 libc = "0.2"
