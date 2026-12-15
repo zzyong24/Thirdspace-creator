@@ -1,4 +1,5 @@
 "use client";
+import { beginDesktopUpdateGuard } from "@/lib/desktop-update-guard";
 import {useCreationScope,useCreationWorkspace} from "@/lib/creation-workspace-scope";
 import * as React from "react";
 import {client} from "@/lib/contract-client";
@@ -76,6 +77,7 @@ export function useProductionDelivery({projectId,outputId,status,finalVideoAsset
         setFinalError("成品只收 mp4 / mov 格式 —— 请从剪辑软件导出后再上传。");
         return;
       }
+      const release = beginDesktopUpdateGuard("成片正在上传或登记");
       setFinalBusy(true);
       try {
         const durationSec=await readVideoDuration(file);check();
@@ -152,6 +154,7 @@ export function useProductionDelivery({projectId,outputId,status,finalVideoAsset
           err instanceof Error ? err.message : "成品上传失败,请重试",
         );
       } finally {
+        release();
         if(current())setFinalBusy(false);
       }
     },
@@ -210,6 +213,7 @@ export function useProductionDelivery({projectId,outputId,status,finalVideoAsset
 
   const onExportMaterials = React.useCallback(async () => {
     const operation=workspace.capture(),generation=lifetime.current;const check=()=>{operation.assertCurrent();if(!alive.current||generation!==lifetime.current)throw new DOMException("作品已变化","AbortError");};const current=()=>{try{check();return true;}catch{return false;}};check();const client=operation.client;
+    const release = beginDesktopUpdateGuard("正在导出素材包");
     setExportBusy(true);
     setExportError(null);
     setExportDone(null);
@@ -243,6 +247,7 @@ export function useProductionDelivery({projectId,outputId,status,finalVideoAsset
         err instanceof Error ? err.message : "素材包导出失败,请重试",
       );
     } finally {
+      release();
       if(current())setExportBusy(false);
     }
   }, [ensureOutputId,workspace]);

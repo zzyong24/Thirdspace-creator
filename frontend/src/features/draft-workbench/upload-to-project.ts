@@ -16,6 +16,7 @@
  *   - document 额外触发 material.extract(抽全文 + AI 要点卡,T-146 后端已做)。
  */
 
+import { beginDesktopUpdateGuard } from "@/lib/desktop-update-guard";
 import {createCreationWorkspace,readCreationScope,type CreationOperation} from "@/lib/creation-workspace-scope";
 import { createAiTaskAttemptId } from "@/lib/ai-task-attempt";
 import { classifyFile } from "./classify-asset";
@@ -43,6 +44,7 @@ export async function uploadFileForCopilot(
   const workspace=captured?null:createCreationWorkspace(readCreationScope());
   workspace?.activate();
   const operation=captured??workspace!.capture(),api=operation.client;
+  const release = beginDesktopUpdateGuard("正在上传项目素材或附件");
   try {
   operation.assertCurrent();
   const mimeType = file.type || "application/octet-stream";
@@ -130,7 +132,10 @@ export async function uploadFileForCopilot(
     assetType,
     deduplicated,
   };
-  } finally {workspace?.dispose();}
+  } finally {
+    release();
+    workspace?.dispose();
+  }
 }
 
 export async function uploadFileToProject(

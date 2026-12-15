@@ -21,6 +21,7 @@
  * mutation seam mirrors settings/project-overview islands.
  */
 
+import { beginDesktopUpdateGuard, useDesktopUpdateGuard } from "@/lib/desktop-update-guard";
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -224,11 +225,13 @@ function useMutation() {
       if (pending) return;
       setPending(true);
       void (async () => {
+        const release = beginDesktopUpdateGuard("定位正在保存");
         try {
           await mutate();
           router.refresh();
           onSuccess?.();
         } finally {
+          release();
           setPending(false);
         }
       })();
@@ -236,6 +239,13 @@ function useMutation() {
     [pending, router],
   );
   return { pending, run };
+}
+
+// 每个表单独立记录提交时的字段。异步成功时只确认该版本，保留之后继续输入的修改。
+function usePositioningDraft(fields: readonly string[]) {
+  const [saved, setSaved] = React.useState(fields);
+  useDesktopUpdateGuard("定位有未保存的修改", fields.some((value, index) => value !== saved[index]));
+  return () => setSaved(fields);
 }
 
 // ── shared field primitives ────────────────────────────────────────────────
@@ -360,6 +370,10 @@ export function PositioningProfileForm({
     r?.expressionRule ?? "",
   );
 
+  const confirmSaved = usePositioningDraft(section === "rules"
+    ? [topicRule, scriptRule, projectRule, forbidRule, expressionRule]
+    : [persona, field, audience, differentiation, capabilities, contentScope, avoid, corePain, coreValue, tone, statusNote]);
+
   function submit() {
     const previous = toProfileDraft(profile);
     const nextProfile: PositioningProfileDraft =
@@ -401,6 +415,7 @@ export function PositioningProfileForm({
           body: nextProfile,
         }),
       () => {
+        confirmSaved();
         onSaved?.(nextProfile);
         onSuccess?.();
       },
@@ -713,6 +728,7 @@ export function PositioningStatementForm({
   // （迁移 0034），不再静默丢弃。
   const [changeReason, setChangeReason] = React.useState("");
 
+  const confirmSaved = usePositioningDraft([oneLiner, kw0, kw1, kw2, anchors, changeReason]);
   const keywordsValid =
     kw0.trim().length > 0 && kw1.trim().length > 0 && kw2.trim().length > 0;
 
@@ -734,7 +750,10 @@ export function PositioningStatementForm({
             changeReason: changeReason.trim(),
           },
         }),
-      onSuccess,
+      () => {
+        confirmSaved();
+        onSuccess?.();
+      },
     );
   }
 

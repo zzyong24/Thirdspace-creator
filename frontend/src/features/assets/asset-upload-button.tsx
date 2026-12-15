@@ -1,4 +1,5 @@
 "use client";
+import { beginDesktopUpdateGuard } from "@/lib/desktop-update-guard";
 import {useCreationWorkspace,useCreationScope} from "@/lib/creation-workspace-scope";
 
 /**
@@ -68,6 +69,7 @@ export function AssetUploadButton({onUploaded,accept="image/*,video/*,audio/*,.p
       const operation=workspace.capture(),client=operation.client;
       const current=()=>{if(!alive.current)return false;try{operation.assertCurrent();return true;}catch{return false;}};
       startTransition(async () => {
+        const release = beginDesktopUpdateGuard("正在上传素材");
         try {
           operation.assertCurrent();
           const upload = (await client.createUpload({
@@ -129,6 +131,8 @@ export function AssetUploadButton({onUploaded,accept="image/*,video/*,audio/*,.p
           setUploadStatus(
             `上传失败「${file.name}」：${describeUserError(err, "请重试。")}`,
           );
+        } finally {
+          release();
         }
       });
     },

@@ -1,3 +1,4 @@
+import { desktopUpdateBlocker } from "@/lib/desktop-update-guard";
 import * as React from "react";
 import {
   cleanup,
@@ -372,4 +373,35 @@ describe("RestorePositioningMasterButton", () => {
     );
     expect(mockRouter.refresh).toHaveBeenCalledTimes(1);
   });
+});
+
+it("定位画像以成功保存的内容为准，撤回修改解除保护", async () => {
+  render(<PositioningProfileForm profile={null} ctaLabel="保存画像" />);
+  const persona = screen.getByLabelText("人设");
+  expect(desktopUpdateBlocker()).toBeNull();
+  fireEvent.change(persona, {target: {value: "内容创作者"}});
+  expect(desktopUpdateBlocker()).toContain("未保存");
+  fireEvent.click(screen.getByText("保存画像"));
+  await waitFor(() => expect(desktopUpdateBlocker()).toBeNull());
+  fireEvent.change(persona, {target: {value: "视频创作者"}});
+  expect(desktopUpdateBlocker()).toContain("未保存");
+  fireEvent.change(persona, {target: {value: "内容创作者"}});
+  expect(desktopUpdateBlocker()).toBeNull();
+});
+
+it("复制为草稿的陈述只在人工编辑后保护，提交期间新写的内容仍受保护", async () => {
+  const pending = Promise.withResolvers<void>();
+  mockClient.createStatement.mockReturnValueOnce(pending.promise);
+  render(<PositioningStatementForm seed={{oneLiner: "原定位", keywords: ["一","二","三"], productAnchorIds: []}} />);
+  const field = screen.getByLabelText("一句话定位");
+  expect(desktopUpdateBlocker()).toBeNull();
+  fireEvent.change(field, {target: {value: "提交版本"}});
+  expect(desktopUpdateBlocker()).toContain("未保存");
+  fireEvent.click(screen.getByText("保存新版本定位"));
+  fireEvent.change(field, {target: {value: "后续修改"}});
+  pending.resolve();
+  await waitFor(() => expect(mockRouter.refresh).toHaveBeenCalledOnce());
+  expect(desktopUpdateBlocker()).toContain("未保存");
+  fireEvent.change(field, {target: {value: "提交版本"}});
+  expect(desktopUpdateBlocker()).toBeNull();
 });

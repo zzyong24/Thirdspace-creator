@@ -38,6 +38,7 @@ import {useCreationClient,useCreationScope,creationScopeKey} from "@/lib/creatio
  * asset → 签名下载 URL),诚实门文案「原素材+编导说明,非可一键导入的剪映工程」。
  */
 
+import { beginDesktopUpdateGuard } from "@/lib/desktop-update-guard";
 import * as React from "react";
 import {TaskRuntimeActions} from "@/components/ai/task-runtime-actions";
 import {useVideoDecisionTask,readVideoDecisionCandidate,submitVideoDecisionTask,videoDecisionRuntimeLabel} from "./use-video-decision-task";
@@ -418,6 +419,8 @@ function ProductionWorkbenchSession({
 
   const advanceStatus = React.useCallback(
     async (target: ProductionStatus): Promise<string | null> => {
+      // 上传后状态推进可独立于上传组件完成，不能在文件传输结束时提前放行。
+      const release = beginDesktopUpdateGuard("正在保存制作进度");
       try {
         const oid = await ensureOutputId();
         const prod = (await client.getOutputProduction({
@@ -441,6 +444,8 @@ function ProductionWorkbenchSession({
         return prod.id;
       } catch {
         return null; // 状态机是伴随记账,失败不阻断主流程(诚实保持原状态显示)
+      } finally {
+        release();
       }
     },
     [ensureOutputId],
@@ -451,6 +456,7 @@ function ProductionWorkbenchSession({
 
   const onVideoFile = React.useCallback(
     async (file: File) => {
+      const release = beginDesktopUpdateGuard("正在上传粗剪视频");
       setUploadBusy("video");
       setUploadError(null);
       try {
@@ -463,6 +469,7 @@ function ProductionWorkbenchSession({
           err instanceof Error ? err.message : "视频上传失败,请重试",
         );
       } finally {
+        release();
         setUploadBusy("");
       }
     },
@@ -471,6 +478,7 @@ function ProductionWorkbenchSession({
 
   const onSrtFile = React.useCallback(
     async (file: File) => {
+      const release = beginDesktopUpdateGuard("正在上传字幕");
       setUploadBusy("srt");
       setUploadError(null);
       try {
@@ -490,6 +498,7 @@ function ProductionWorkbenchSession({
           err instanceof Error ? err.message : "SRT 上传失败,请重试",
         );
       } finally {
+        release();
         setUploadBusy("");
       }
     },
@@ -650,6 +659,7 @@ function ProductionWorkbenchSession({
   const onBrollFiles = React.useCallback(
     async (files: FileList | readonly File[] | null) => {
       if (!files || files.length === 0) return;
+      const release = beginDesktopUpdateGuard("正在更新视频素材");
       setBrollBusy(true);
       setUploadError(null);
       try {
@@ -669,6 +679,7 @@ function ProductionWorkbenchSession({
           err instanceof Error ? err.message : "B-roll 素材上传失败,请重试",
         );
       } finally {
+        release();
         setBrollBusy(false);
       }
     },
@@ -683,6 +694,7 @@ function ProductionWorkbenchSession({
 
   const onRemoveBroll = React.useCallback(
     async (linkId: string) => {
+      const release = beginDesktopUpdateGuard("正在更新视频素材");
       setBrollBusy(true);
       try {
         await client.deleteMaterialLink({
@@ -697,6 +709,7 @@ function ProductionWorkbenchSession({
       } catch {
         /* 删除失败静默(下次可再试) */
       } finally {
+        release();
         setBrollBusy(false);
       }
     },
@@ -717,6 +730,7 @@ function ProductionWorkbenchSession({
       manualMaterialAssignments: readonly ManualMaterialAssignment[] = [],
     ) => {
       if (!srt || !voiceoverText) return;
+      const release = beginDesktopUpdateGuard("正在处理视频分镜");
       setDecisionsBusy(true);
       setDecisionsError(null);
       setDecisionsErrorDetail(null);
@@ -751,6 +765,7 @@ function ProductionWorkbenchSession({
           err instanceof Error ? err.message : "决策任务创建失败,请重试",
         );
       } finally {
+        release();
         setDecisionsBusy(false);
       }
     },
@@ -801,6 +816,7 @@ function ProductionWorkbenchSession({
         return;
       }
       materialAdjustmentInFlight.current = true;
+      const release = beginDesktopUpdateGuard("正在处理视频分镜");
       setDecisionsBusy(true);
       setDecisionsError(null);
       setDecisionsErrorDetail(null);
@@ -840,6 +856,7 @@ function ProductionWorkbenchSession({
         );
       } finally {
         materialAdjustmentInFlight.current = false;
+        release();
         setDecisionsBusy(false);
       }
     }, [
@@ -872,6 +889,7 @@ function ProductionWorkbenchSession({
         return;
       }
 
+      const release = beginDesktopUpdateGuard("正在处理视频分镜");
       setDecisionsBusy(true);
       setDecisionsError(null);
       try {
@@ -938,6 +956,7 @@ function ProductionWorkbenchSession({
           err instanceof Error ? err.message : "素材删除失败，请刷新后重试",
         );
       } finally {
+        release();
         setDecisionsBusy(false);
       }
     },
@@ -969,6 +988,7 @@ function ProductionWorkbenchSession({
       if(editorReadOnly){setFlowError("请返回可视剪辑，保存后生成当前版本；旧分场只作为参考。");return;}
       if (renderDispatchBusy) return;
       setFlowError(null);
+      const release = beginDesktopUpdateGuard("正在提交视频渲染");
       setRenderDispatchBusy(true);
       setRenderTaskStatus("saving_plan");
       let createdTask = false;
@@ -1104,6 +1124,7 @@ function ProductionWorkbenchSession({
           err instanceof Error ? err.message : "渲染任务创建失败,请重试",
         );
       } finally {
+        release();
         setRenderDispatchBusy(false);
       }
     },

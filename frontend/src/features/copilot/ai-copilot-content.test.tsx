@@ -23,6 +23,7 @@
  *  - The dialog is `role="dialog"` with `aria-modal="true"`.
  */
 
+import { desktopUpdateBlocker } from "@/lib/desktop-update-guard";
 import * as React from "react";
 import {mkdirSync,writeFileSync} from "node:fs";
 import path from "node:path";
@@ -213,6 +214,22 @@ describe("T1408 定位首次配置模型的真实组件返回",()=>{
   function setRoute(href:string){const url=new URL(href,window.location.origin);previewNavigation.pathname=url.pathname;previewNavigation.search=url.search.slice(1);window.history.replaceState(null,"",href);}
   function Scene(){return <OverlayController><AICopilotDialog pathname={previewNavigation.pathname}/></OverlayController>;}
   beforeEach(()=>{protocol.engineAvailable=false;protocol.actualSdk=true;protocol.sessionRegistry=new Map();setRoute(entry);});
+  it("软件更新在跳转模型设置时仍保护暂存文稿，返回清空后放行", async () => {
+    const view=render(<Scene/>);
+    expect(desktopUpdateBlocker()).toBeNull();
+    fireEvent.change(screen.getByLabelText("定位对话内容"),{target:{value:"不能丢的自述"}});
+    fireEvent.click(screen.getByRole("link",{name:"模型设置"}));
+    setRoute("/settings?highlight=assistant-engine");
+    view.rerender(<Scene/>);
+    const during = desktopUpdateBlocker();
+    protocol.engineAvailable=true;
+    setRoute(entry);
+    view.rerender(<Scene/>);
+    expect(during).toContain("未发送");
+    expect(desktopUpdateBlocker()).toContain("未发送");
+    fireEvent.change(screen.getByLabelText("定位对话内容"),{target:{value:""}});
+    expect(desktopUpdateBlocker()).toBeNull();
+  });
   it.each(["我做了十年家装，想服务第一次装修的家庭。",""])("未发送自述%j去模型设置并返回后原样保留，空串不被旧prefill覆盖",async value=>{
     const view=render(<Scene/>);expect(screen.getByLabelText("定位对话内容")).toHaveValue("帮我梳理账号定位，从最关键的问题开始。");
     fireEvent.change(screen.getByLabelText("定位对话内容"),{target:{value}});
@@ -542,6 +559,52 @@ describe("T-1070 actual composer component / SDK boundary", () => {
       </DraftChatRequestProvider>
     );
   }
+  it("软件更新忽略编导预填，保护手工输入、上传中和已就绪附件，清空后立即放行", async () => {
+    render(<Composer request={{nonce:55, prefill:"自动预填内容"}} />);
+    const input = screen.getByLabelText("我能帮你做什么");
+    await waitFor(() => expect(input).toHaveValue("自动预填内容"));
+    expect(desktopUpdateBlocker()).toBeNull();
+    fireEvent.change(input, {target:{value:"我的新输入"}});
+    expect(desktopUpdateBlocker()).toContain("未发送");
+    fireEvent.change(input, {target:{value:"自动预填内容"}});
+    expect(desktopUpdateBlocker()).toBeNull();
+    fireEvent.click(screen.getByLabelText("清空输入"));
+    await act(async () => protocol.attachmentChanged!({ids:[],count:1,uploading:true}));
+    expect(desktopUpdateBlocker()).toContain("附件");
+    await act(async () => protocol.attachmentChanged!({ids:["asset"],count:1,uploading:false}));
+    expect(desktopUpdateBlocker()).toContain("附件");
+    await act(async () => protocol.attachmentChanged!({ids:[],count:0,uploading:false}));
+    expect(desktopUpdateBlocker()).toBeNull();
+  });
+
+  it("编导只剩上传失败记录时可以更新，再次手工输入已清空的预填时仍保护", async () => {
+    render(<Composer request={{nonce:56,prefill:"起草文案"}}/>);
+    const input = screen.getByLabelText("我能帮你做什么");
+    await waitFor(() => expect(input).toHaveValue("起草文案"));
+    fireEvent.click(screen.getByLabelText("清空输入"));
+    await act(async () => protocol.attachmentChanged!({ids:[],count:1,uploading:false}));
+    expect(desktopUpdateBlocker()).toBeNull();
+    fireEvent.change(input, {target:{value:"起草文案"}});
+    expect(desktopUpdateBlocker()).toContain("未发送");
+  });
+
+  it("编导提交准备期间就算输入框暂时清空也保护重启，提交前失败恢复原文", async () => {
+    const preparing = Promise.withResolvers<never>();
+    prepare.mockReturnValueOnce(preparing.promise);
+    render(<Composer />);
+    const input = screen.getByLabelText("我能帮你做什么");
+    fireEvent.change(input, {target:{value:"需要保留的原文"}});
+    fireEvent.click(screen.getByLabelText("提交提示给 Copilot"));
+    await waitFor(() => expect(prepare).toHaveBeenCalledOnce());
+    expect(input).toHaveValue("");
+    expect(desktopUpdateBlocker()).not.toBeNull();
+    await act(async () => preparing.reject(new Error("准备失败")));
+    await waitFor(() => expect(input).toHaveValue("需要保留的原文"));
+    expect(desktopUpdateBlocker()).toContain("未发送");
+    fireEvent.click(screen.getByLabelText("清空输入"));
+    expect(desktopUpdateBlocker()).toBeNull();
+  });
+
   function NoEditorComposer({ request }: { request?: any }) {
     return <DraftChatRequestProvider><AICopilotContent viewModel={viewModel} embed={{ ...embed, request }} /></DraftChatRequestProvider>;
   }

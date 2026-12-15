@@ -25,6 +25,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 
 import { ENDPOINTS, createClient } from "@creatoros/contract";
+import { beginDesktopUpdateGuard, useDesktopUpdateGuard } from "@/lib/desktop-update-guard";
 import { createHttpTransport, readCurrentAccountId, readCurrentGroupId } from "@/lib/http-transport";
 import { useAccountsChanged } from "@/lib/account-events";
 import type {
@@ -366,6 +367,16 @@ function SkillDetail({ skill, coherent }: { skill: SkillItem; coherent: boolean 
   const dirty =
     (canEditSystem && system !== skill.system) || (canEditTemplate && template !== skill.template) || (canEditPolicy && policyTouched);
 
+  // 保护只比较尚未提交的字段。局部恢复默认不确认其它草稿，等待刷新时不误挡已保存的内容。
+  const policyInputs = React.useMemo(() => [
+    policyMinSegments, policyMaxSegments, policyRequiredSequence, policyRepairAttempts,
+  ], [policyMinSegments, policyMaxSegments, policyRequiredSequence, policyRepairAttempts]);
+  const [saved, setSaved] = React.useState({system, template, policyInputs});
+  useDesktopUpdateGuard("技能设置有未保存的修改",
+    (canEditSystem && system !== saved.system) ||
+    (canEditTemplate && template !== saved.template) ||
+    (canEditPolicy && policyInputs.some((value, index) => value !== saved.policyInputs[index])));
+
   // 互斥跑一个 put；expectedRevision 让并发窗口只能有一个写入者成功。
   const runPut = React.useCallback(
     (patch: AccountSkillOverlayPatchResource) => {
@@ -378,6 +389,7 @@ function SkillDetail({ skill, coherent }: { skill: SkillItem; coherent: boolean 
       if (token === null) return;
       setError(null);
       void (async () => {
+        const release = beginDesktopUpdateGuard("正在保存技能设置");
         try {
           await scopedClient.putPrompt({
             params: { id: skill.id },
@@ -387,7 +399,14 @@ function SkillDetail({ skill, coherent }: { skill: SkillItem; coherent: boolean 
               patch: permitted,
             },
           });
-          if (operation.current(token)) router.refresh();
+          if (operation.current(token)) {
+            setSaved(previous => ({
+              system: "system" in permitted ? system : previous.system,
+              template: "template" in permitted ? template : previous.template,
+              policyInputs: "completionPolicy" in permitted ? policyInputs : previous.policyInputs,
+            }));
+            router.refresh();
+          }
         } catch (cause) {
           // [T-513] CAS 冲突 / 基座不兼容必须可见；不能统一吞成“请重试”，否则用户会
           // 在旧 revision 上反复覆盖。HttpTransportError 的结构字段跨 bundle 也可稳定读取。
@@ -410,11 +429,12 @@ function SkillDetail({ skill, coherent }: { skill: SkillItem; coherent: boolean 
             setError("保存失败,请重试。");
           }
         } finally {
+          release();
           operation.end(token);
         }
       })();
     },
-    [canEditSystem, canEditTemplate, canEditPolicy, operation, scopedClient, router, skill.id, skill.rowRevision],
+    [canEditSystem, canEditTemplate, canEditPolicy, operation, scopedClient, router, skill.id, skill.rowRevision, system, template, policyInputs],
   );
 
   const save = React.useCallback(() => {
@@ -790,6 +810,7 @@ function SkillVersionHistory({
       setRollingId(versionId);
       setError(null);
       void (async () => {
+        const release = beginDesktopUpdateGuard("正在恢复技能设置");
         try {
           await scopedClient.rollbackPrompt({
             params: { id: skillId },
@@ -803,6 +824,7 @@ function SkillVersionHistory({
         } catch {
           if (operation.current(token)) setError("回滚失败,请重试。");
         } finally {
+          release();
           operation.end(token);
           if (operation.current(token)) {
             setRollingId(null);

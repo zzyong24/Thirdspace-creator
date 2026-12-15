@@ -27,6 +27,7 @@ import * as React from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Chat, useChat } from "@ai-sdk/react";
+import { beginDesktopUpdateGuard, useDesktopUpdateGuard } from "@/lib/desktop-update-guard";
 import { useForegroundActivity } from "@/lib/foreground-activity";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -879,7 +880,12 @@ export function AICopilotContent({
   const creationScope = useCreationScope();
   const hasCreationWorkspace = Boolean(creationScope.groupId || creationScope.accountId);
   const [workspaceReturnDraft] = React.useState(()=>typeof window!=="undefined"?workspaceReturnDrafts.get(scope):undefined);
-  React.useEffect(()=>{if(workspaceReturnDraft&&workspaceReturnDrafts.get(scope)===workspaceReturnDraft)workspaceReturnDrafts.delete(scope);},[scope,workspaceReturnDraft]);
+  React.useEffect(() => {
+    if (workspaceReturnDraft && workspaceReturnDrafts.get(scope) === workspaceReturnDraft) {
+      workspaceReturnDraft.release?.();
+      workspaceReturnDrafts.delete(scope);
+    }
+  }, [scope, workspaceReturnDraft]);
   const liveSession = getLiveChatSession<Chat<UIMessage>, ChatTransport<UIMessage>, UIMessage>(
     liveSessionKey,
     session => new Chat<UIMessage>({
@@ -1688,22 +1694,39 @@ export function AICopilotContent({
   }, [openingCredits]);
 
   // 受控输入(useChat v7 不再托管 input;自管 + sendMessage({text}))。
-  const [prompt, setPrompt] = React.useState<string>(settingsReturnDraft?.text??workspaceReturnDraft?.text??vm.prompt);
+  const restored = settingsReturnDraft ?? workspaceReturnDraft;
+  const [{text: prompt, seed}, setPrompt] = React.useReducer(updatePrompt, {
+    text: restored?.text ?? vm.prompt,
+    seed: restored?.edited ? "" : restored?.text ?? vm.prompt,
+  });
+  const edited = Boolean(prompt.trim()) && prompt !== seed;
+  useDesktopUpdateGuard("AI 编导有未发送的文字", edited);
+  // 数量包含校验失败的占位和旧工作区附件，只有在传和本轮可发的附件需要保护。
+  useDesktopUpdateGuard(attachmentState.uploading ? "编导附件正在上传" : "AI 编导有未发送的附件",
+    attachmentState.uploading || attachmentState.ids.length > 0);
   const discardRestoredSettingsDraft=React.useCallback(()=>{
     if(settingsReturnDraft){setSettingsReturnDraft(null);setPrompt("");attachmentPickerRef.current?.clear();}
   },[settingsReturnDraft]);
   React.useEffect(()=>{
     if(settingsReturnDraft&&(settingsReturnDraft.owner!==sessionOwner||settingsReturnDraft.scope!==scope||settingsReturnDraft.href!==settingsReturnHref))discardRestoredSettingsDraft();
   },[settingsReturnDraft,sessionOwner,scope,settingsReturnHref,discardRestoredSettingsDraft]);
-  const preserveWorkspaceReturnDraft = React.useCallback(()=>{const current=readCreationScope();if(!current.groupId&&!current.accountId&&!submittedDraft.current&&!submissionAttempt.current?.networkStarted&&!preparedReceipt.current&&!liveSession.conversationId&&!liveSession.control.currentTaskId())workspaceReturnDrafts.set(scope,{text:prompt,attachments:attachmentPickerRef.current?.readDraft?.()??[]});},[scope,prompt,liveSession]);
+  const preserveWorkspaceReturnDraft = React.useCallback(() => {
+    const current = readCreationScope();
+    if (!current.groupId && !current.accountId && !submittedDraft.current && !submissionAttempt.current?.networkStarted
+        && !preparedReceipt.current && !liveSession.conversationId && !liveSession.control.currentTaskId()) {
+      const draft = {text: prompt, edited, attachments: attachmentPickerRef.current?.readDraft?.() ?? []};
+      workspaceReturnDrafts.get(scope)?.release?.();
+      workspaceReturnDrafts.set(scope, {...draft, release: protectReturnDraft(draft)});
+    }
+  }, [scope, prompt, edited, liveSession]);
   const preserveModelSettingsReturnDraft = React.useCallback((event:React.MouseEvent<HTMLAnchorElement>)=>{
     if(event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey||event.defaultPrevented)return;
     if(!positioning||!hasCreationWorkspace||!sessionOwner||streaming||submittedDraft.current||preparationPending.current.has(liveSession)||conversationStorageOwner()!==sessionOwner)return;
     // 离开时冻结本次输入归属：迟到的自动历史读取不能在导航间隙改变快照会话。
     // 已完成前轮的networkStarted不是新编辑草稿的提交状态；这里不恢复或发送旧请求。
     invalidateHistoryReads();
-    rememberModelSettingsReturnDraft({owner:sessionOwner,scope,href:settingsReturnHref,session:liveSession,epoch:liveSession.epoch,conversationId:liveSession.conversationId,text:prompt,attachments:attachmentPickerRef.current?.readDraft?.()??[]});
-  },[positioning,hasCreationWorkspace,streaming,sessionOwner,scope,settingsReturnHref,liveSession,prompt,invalidateHistoryReads]);
+    rememberModelSettingsReturnDraft({owner:sessionOwner,scope,href:settingsReturnHref,session:liveSession,epoch:liveSession.epoch,conversationId:liveSession.conversationId,text:prompt,edited,attachments:attachmentPickerRef.current?.readDraft?.()??[]});
+  },[positioning,hasCreationWorkspace,streaming,sessionOwner,scope,settingsReturnHref,liveSession,prompt,edited,invalidateHistoryReads]);
   const isEmpty = prompt.trim().length === 0 && attachmentState.ids.length === 0;
 
   const finishComposerRequest = React.useCallback((nonce: number) => {
@@ -1955,7 +1978,7 @@ export function AICopilotContent({
       lastUrlPrefillIdentityRef.current = urlPrefillIdentity;
       lastPrefillRef.current = urlPrefill;
       quickFunctionKeyRef.current = functionKey ?? null;
-      setPrompt((prev) => prev.trim() ? prev : urlPrefill);
+      setPrompt({prefill: urlPrefill, onlyIfEmpty: true});
       return;
     }
     if (prefilledRef.current) return;
@@ -1965,7 +1988,7 @@ export function AICopilotContent({
     if (!text) return;
     prefilledRef.current = true;
     // 不覆盖用户已敲的字(预填只填空输入框)。
-    setPrompt((prev) => (prev.trim().length > 0 ? prev : text));
+    setPrompt({prefill: text, onlyIfEmpty: true});
     lastPrefillRef.current = text;
   }, [functionKey, messages.length, streaming, urlPrefill, urlPrefillIdentity,assistantEngine.engine,assistantEngine.v2,settingsReturnDraft,sessionOwner,scope,settingsReturnHref,liveSession]);
 
@@ -1984,6 +2007,7 @@ export function AICopilotContent({
     submittedDraft.current=false;
     const attempt:NonNullable<typeof submissionAttempt.current>={text,request,session:liveSession,epoch:liveSession.epoch,attachmentIds:[...requestAttachmentIdsRef.current],networkStarted:false,preparationFailure:null,taskNotCreated:false};submissionAttempt.current=attempt;
     const ownedWorkspace=createCreationWorkspace(readCreationScope());ownedWorkspace.activate();
+    const release = beginDesktopUpdateGuard("AI 编导正在提交消息");
     try{
       const workspace=readCreationScope();if(!workspace.groupId&&!workspace.accountId){attempt.preparationFailure="workspace_required";setPrompt(text);throw Error("请先选择或创建账号组，原输入已保留。");}
       if(!modelAdmissionRef.current(attempt.attachmentIds)||assistantEngine.checking){attempt.preparationFailure="engine_unavailable";throw Error("本轮用途的模型尚不可用，请到设置核对；原输入与附件已保留。");}
@@ -2007,6 +2031,7 @@ export function AICopilotContent({
       }
       throw cause;
     }finally{
+      release();
       draftEditor.discardPreparedEditorTurn(request?.preparedEditorTurn);
       ownedWorkspace.dispose();
       preparationPending.current.delete(liveSession);
@@ -2057,7 +2082,7 @@ export function AICopilotContent({
     // 换成新的 selection；否则用户看到的是 A 指令，服务端收到的却是 B 上下文。
     pendingComposerRequestRef.current = req;
     setPendingComposerRequest(req);
-    setPrompt(text);
+    setPrompt({prefill: text});
     lastPrefillRef.current = text;
     requestAnimationFrame(() => {
       textareaRef.current?.focus();
@@ -2174,7 +2199,7 @@ export function AICopilotContent({
           finishComposerRequest(pendingComposerRequestRef.current.nonce);
         }
       }
-      setPrompt(text);
+      setPrompt({prefill: text});
       lastPrefillRef.current = text;
       quickFunctionKeyRef.current = item.functionKey ?? null;
       textareaRef.current?.focus();
@@ -3972,18 +3997,36 @@ export function AICopilotContent({
   );
 }
 
-const workspaceReturnDrafts = new Map<string,{text:string;attachments:CopilotAttachmentDraft}>();
-type ModelSettingsReturnDraft={owner:string;scope:string;href:string;session:object;epoch:number;conversationId:string|null;text:string;attachments:CopilotAttachmentDraft};
+// 入口话术只在真正写入时成为基准，迟到的预填不覆盖手工输入或冲掉保护。
+type PromptInput = {text: string; seed: string};
+function updatePrompt(current: PromptInput, next: React.SetStateAction<string> | {prefill: string; onlyIfEmpty?: boolean}): PromptInput {
+  if (typeof next === "object") {
+    if (next.onlyIfEmpty && current.text.trim()) return current;
+    return {text: next.prefill, seed: next.prefill};
+  }
+  const text = typeof next === "function" ? next(current.text) : next;
+  return text === current.text ? current : {text, seed: text ? current.seed : ""};
+}
+
+type ComposerReturnDraft = {text: string; edited: boolean; attachments: CopilotAttachmentDraft};
+function protectReturnDraft(draft: ComposerReturnDraft) {
+  if (draft.edited || draft.attachments.some(item => item.status !== "error")) {
+    return beginDesktopUpdateGuard("AI 编导原对话有未发送的内容");
+  }
+}
+const workspaceReturnDrafts = new Map<string, ComposerReturnDraft & {release?: () => void}>();
+type ModelSettingsReturnDraft=ComposerReturnDraft & {owner:string;scope:string;href:string;session:object;epoch:number;conversationId:string|null};
 // 仅当前窗口的一次设置往返，不把未发送文案、文件或身份写入URL/持久存储。
 let modelSettingsReturnDraft:ModelSettingsReturnDraft|null=null;
 let releaseModelSettingsDraftListeners:(()=>void)|null=null;
 function discardModelSettingsReturnDraft(){modelSettingsReturnDraft=null;releaseModelSettingsDraftListeners?.();releaseModelSettingsDraftListeners=null;}
 function rememberModelSettingsReturnDraft(draft:ModelSettingsReturnDraft){
   discardModelSettingsReturnDraft();modelSettingsReturnDraft=draft;
+  const release = protectReturnDraft(draft);
   // 设置页期间聊天组件已卸载，仍要在第一次真实换组时销毁快照（含A→B→A）。
   const changed=()=>{if(conversationStorageOwner()!==draft.owner)discardModelSettingsReturnDraft();};
   window.addEventListener("creatoros:accounts-changed",changed);window.addEventListener("storage",changed);
-  releaseModelSettingsDraftListeners=()=>{window.removeEventListener("creatoros:accounts-changed",changed);window.removeEventListener("storage",changed);};
+  releaseModelSettingsDraftListeners=()=>{release?.();window.removeEventListener("creatoros:accounts-changed",changed);window.removeEventListener("storage",changed);};
 }
 
 export default AICopilotContent;

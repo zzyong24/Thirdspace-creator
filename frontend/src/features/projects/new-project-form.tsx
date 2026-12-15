@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { beginDesktopUpdateGuard, useDesktopUpdateGuard } from "@/lib/desktop-update-guard";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -47,6 +48,12 @@ export function NewProjectForm({includeWorkType = false, multipleWorkTypes = tru
       targetPlatform: platform && contentTypes.some(type => supportsWorkPlatform(type, platform)) ? platform : undefined};
   }, [defaultValues]);
   const [values, setValues] = React.useState(initial);
+  const [baseline, setBaseline] = React.useState(initial);
+  const edited = values.name !== baseline.name || values.brief !== baseline.brief ||
+    values.targetPlatform !== baseline.targetPlatform || values.enterAfterCreate !== baseline.enterAfterCreate ||
+    values.contentTypes.length !== baseline.contentTypes.length ||
+    values.contentTypes.some(type => !baseline.contentTypes.includes(type));
+  useDesktopUpdateGuard("新建项目有未保存的修改", edited);
   const [submitting, setSubmitting] = React.useState(false);
   const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
   const [needsAccount, setNeedsAccount] = React.useState(false);
@@ -55,19 +62,23 @@ export function NewProjectForm({includeWorkType = false, multipleWorkTypes = tru
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!canCreate) return;
+    const release = beginDesktopUpdateGuard("正在创建项目");
     setSubmitting(true);
     setErrorMsg(null);
     setNeedsAccount(false);
     try {
       await onCreate({...values, name: values.name.trim(),
         contentTypes: CREATABLE_WORK_CHOICES.filter(choice => values.contentTypes.includes(choice.id)).map(choice => choice.id)});
-      setValues({...EMPTY_DEFAULTS, contentTypes: values.contentTypes, contentType: values.contentType,
-        targetPlatform: values.targetPlatform, enterAfterCreate: values.enterAfterCreate});
+      const cleared = {...EMPTY_DEFAULTS, contentTypes: values.contentTypes, contentType: values.contentType,
+        targetPlatform: values.targetPlatform, enterAfterCreate: values.enterAfterCreate};
+      setValues(cleared);
+      setBaseline(cleared);
     } catch (error) {
       const accountError = isAccountRequiredError(error) || Boolean((error as {needsAccount?: boolean} | null)?.needsAccount);
       setNeedsAccount(accountError);
       setErrorMsg(accountError ? "请先添加或选择一个创作账号，再继续创建。" : describeUserError(error, "创建未完成，输入已保留。请重试。"));
     } finally {
+      release();
       setSubmitting(false);
     }
   }
@@ -96,7 +107,7 @@ export function NewProjectForm({includeWorkType = false, multipleWorkTypes = tru
     </div>}
     <FormFooter enterAfterCreate={values.enterAfterCreate} canCreate={canCreate} submitting={submitting}
       onEnterAfterCreateChange={enterAfterCreate => setValues(prev => ({...prev, enterAfterCreate}))}
-      onCancel={() => {if (!submitting) {setValues(initial);setErrorMsg(null);setNeedsAccount(false);onCancel();}}} submitLabel={submitLabel} />
+      onCancel={() => {if (!submitting) {setValues(initial);setBaseline(initial);setErrorMsg(null);setNeedsAccount(false);onCancel();}}} submitLabel={submitLabel} />
   </form>;
 }
 export default NewProjectForm;

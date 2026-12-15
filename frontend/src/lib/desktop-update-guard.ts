@@ -6,12 +6,16 @@ import { listForegroundActivities } from "./foreground-activity";
 // 草稿保护只影响更新重启，不改变已有的切号与导航行为。不保存草稿内容。
 const editors = new Map<symbol, string>();
 
+/** 在途操作独立于组件生命周期。调用者在 finally 中释放，避免切页时提前放行。 */
+export function beginDesktopUpdateGuard(label: string): () => void {
+  const token = Symbol();
+  editors.set(token, label);
+  return () => { editors.delete(token); };
+}
+
 export function useDesktopUpdateGuard(label: string, active: boolean) {
   useLayoutEffect(() => {
-    if (!active) return;
-    const token = Symbol();
-    editors.set(token, label);
-    return () => { editors.delete(token); };
+    if (active) return beginDesktopUpdateGuard(label);
   }, [active, label]);
 }
 

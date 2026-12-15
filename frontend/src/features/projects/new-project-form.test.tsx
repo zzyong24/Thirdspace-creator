@@ -1,3 +1,4 @@
+import { desktopUpdateBlocker } from "@/lib/desktop-update-guard";
 import * as React from "react";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -87,4 +88,22 @@ describe("T-1050 新建表单", () => {
     expect(screen.getByRole("radio", {name: /^文章/})).toBeInTheDocument();
     expect(screen.queryByRole("checkbox", {name: /^文章/})).not.toBeInTheDocument();
   });
+});
+
+it("新建项目仅保护真实修改，预填、取消及成功后保留的选项不阻碍更新", async () => {
+  const onCreate = vi.fn().mockRejectedValueOnce(Error("未提交")).mockResolvedValueOnce(undefined);
+  render(<NewProjectForm defaultValues={{name:"原主题", brief:"预填要求"}} includeWorkType onCreate={onCreate} onCancel={vi.fn()} />);
+  expect(desktopUpdateBlocker()).toBeNull();
+  const theme = screen.getByRole("textbox", {name: "作品主题"});
+  await userEvent.type(theme, "补充");
+  expect(desktopUpdateBlocker()).toContain("未保存");
+  await userEvent.click(screen.getByRole("button", {name: "取消"}));
+  expect(desktopUpdateBlocker()).toBeNull();
+  await userEvent.type(theme, "更换");
+  await userEvent.click(screen.getByRole("button", {name: "创建"}));
+  await screen.findByRole("alert");
+  expect(desktopUpdateBlocker()).toContain("未保存");
+  await userEvent.click(screen.getByRole("button", {name: "创建"}));
+  await waitFor(() => expect(desktopUpdateBlocker()).toBeNull());
+  expect(theme).toHaveValue("");
 });

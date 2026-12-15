@@ -11,6 +11,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { PenLine } from "lucide-react";
 
+import { beginDesktopUpdateGuard, useDesktopUpdateGuard } from "@/lib/desktop-update-guard";
 import { client } from "@/lib/contract-client";
 
 const NOTE_TYPES = [
@@ -31,10 +32,14 @@ export function AmmoNoteForm({ projectId }: { projectId: string }) {
     "idle",
   );
 
+  // 取消收起表单时不阻止重启，再次展开后仍可接着编辑原文。
+  useDesktopUpdateGuard("创作素材有未保存的笔记", open && Boolean(title.trim() || content.trim()));
+
   const save = React.useCallback(async () => {
     const t = title.trim();
     if (!t || state === "saving") return;
     setState("saving");
+    const release = beginDesktopUpdateGuard("笔记正在保存");
     try {
       const created = (await client.createKnowledge({
         params: undefined,
@@ -59,6 +64,8 @@ export function AmmoNoteForm({ projectId }: { projectId: string }) {
       router.refresh();
     } catch {
       setState("error");
+    } finally {
+      release();
     }
   }, [title, content, knowledgeType, projectId, router, state]);
 

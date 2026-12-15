@@ -9,6 +9,7 @@
  *   - 空清单 → 诚实空态。
  */
 
+import { desktopUpdateBlocker } from "@/lib/desktop-update-guard";
 import * as React from "react";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -224,6 +225,23 @@ describe("SkillsSection 详情(行内展开)", () => {
     expect(mockClient.putPrompt).not.toHaveBeenCalled();
   });
 
+  it("软件更新只保护未保存的技能修改，失败后保持、重试成功立即释放", async () => {
+    mockClient.putPrompt.mockRejectedValueOnce(new Error("拒绝保存"));
+    const {container} = render(<SkillsSection skills={SKILLS} />);
+    expand(container, "script.draft");
+    const field = container.querySelector<HTMLTextAreaElement>('[data-slot="skill-template-input"]')!;
+    const save = container.querySelector('[data-slot="skill-save"]')!;
+    expect(desktopUpdateBlocker()).toBeNull();
+    fireEvent.change(field, {target: {value: "手工调整"}});
+    expect(desktopUpdateBlocker()).toContain("未保存");
+    fireEvent.click(save);
+    await waitFor(() => expect(container.querySelector('[data-slot="skill-save-error"]')).not.toBeNull());
+    expect(desktopUpdateBlocker()).toContain("未保存");
+    fireEvent.click(save);
+    await waitFor(() => expect(mockRouter.refresh).toHaveBeenCalledOnce());
+    expect(desktopUpdateBlocker()).toBeNull();
+  });
+
   it("只改 template 时不制造冗余策略覆盖(settings.prompts.put)+ refresh", async () => {
     const { container } = render(<SkillsSection skills={SKILLS} />);
     expand(container, "script.draft");
@@ -254,6 +272,17 @@ describe("SkillsSection 详情(行内展开)", () => {
       },
     });
     await waitFor(() => expect(mockRouter.refresh).toHaveBeenCalledTimes(1));
+  });
+
+  it("修改后恢复初始策略不再误拦更新", () => {
+    const {container}=render(<SkillsSection skills={SKILLS}/>);
+    expand(container,"script.draft");
+    const field=container.querySelector<HTMLInputElement>('[data-slot="skill-policy-min-segments"]')!;
+    const initial=field.value;
+    fireEvent.change(field,{target:{value:"96"}});
+    expect(desktopUpdateBlocker()).toContain("未保存");
+    fireEvent.change(field,{target:{value:initial}});
+    expect(desktopUpdateBlocker()).toBeNull();
   });
 
   it("可编辑并保存当前账号的完整性策略，不把 hook/CTA 写死在前端", async () => {

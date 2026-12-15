@@ -1,3 +1,4 @@
+import { desktopUpdateBlocker } from "@/lib/desktop-update-guard";
 import {afterEach,it,expect,vi} from "vitest";
 import {cleanup,render,screen,fireEvent,waitFor} from "@testing-library/react";
 import {productionPlanV2} from "@creatoros/contract";
@@ -12,4 +13,38 @@ it("手工新增字幕只用用户文本与确切微秒范围，不伪造原始�
 });
 it("插入视频编辑保留确切文件引用和未知扩展，失败保留手工输入",async()=>{
  const onSave=vi.fn().mockRejectedValue(Error("版本冲突，原稿保留"));render(<ProductionOverlayPanel plan={plan()} durationUs={8000000} disabled={false} onSave={onSave}/>);fireEvent.click(screen.getByText("字幕、画面卡片与插入视频"));fireEvent.change(await screen.findByLabelText("编辑画面项"),{target:{value:"broll"}});expect(screen.queryByLabelText("替换素材")).not.toBeInTheDocument();const label=screen.getByLabelText("素材说明");fireEvent.change(label,{target:{value:"手工说明"}});fireEvent.blur(label);fireEvent.click(screen.getByRole("button",{name:"保存所选画面项"}));await screen.findByRole("alert");expect(screen.getByLabelText("素材说明")).toHaveValue("手工说明");expect(onSave.mock.calls[0][0].overlayDraft.broll[0]).toMatchObject({label:"手工说明",file:plan().overlayDraft.broll[0].file,extension:{keep:true},anchor:plan().overlayDraft.broll[0].anchor});
+});
+
+it("新增字幕和已有画面项各自保护重启，编辑失败保留保护，成功提交后释放", async () => {
+  const onSave=vi.fn().mockRejectedValueOnce(Error("保存未确认")).mockResolvedValue(undefined);
+  render(<ProductionOverlayPanel plan={plan()} durationUs={8000000} disabled={false} onSave={onSave}/>);
+  fireEvent.click(screen.getByText("字幕、画面卡片与插入视频"));
+  const create = await screen.findByLabelText("新增画面文本");
+  expect(desktopUpdateBlocker()).toBeNull();
+  fireEvent.change(create,{target:{value:"新文字"}});
+  expect(desktopUpdateBlocker()).toContain("未保存");
+  fireEvent.change(create,{target:{value:""}});
+  expect(desktopUpdateBlocker()).toBeNull();
+  fireEvent.change(screen.getByLabelText("编辑画面项"),{target:{value:"caption"}});
+  const caption=screen.getByLabelText("中文字幕") as HTMLTextAreaElement;
+  const saved=caption.value;
+  const start=screen.getByLabelText("画面开始（成片秒）") as HTMLInputElement;
+  const initialStart=start.value;
+  expect(desktopUpdateBlocker()).toBeNull();
+  fireEvent.change(start,{target:{value:"0.25"}});
+  expect(desktopUpdateBlocker()).toContain("未保存");
+  fireEvent.change(start,{target:{value:initialStart}});
+  expect(desktopUpdateBlocker()).toBeNull();
+  fireEvent.change(caption,{target:{value:"新字幕"}});
+  expect(desktopUpdateBlocker()).toContain("未保存");
+  fireEvent.change(caption,{target:{value:saved}});
+  expect(desktopUpdateBlocker()).toBeNull();
+  fireEvent.change(caption,{target:{value:"手工字幕"}});
+  fireEvent.blur(caption);
+  expect(desktopUpdateBlocker()).toContain("未保存");
+  fireEvent.click(screen.getByText("保存所选画面项"));
+  await screen.findByRole("alert");
+  expect(desktopUpdateBlocker()).toContain("未保存");
+  fireEvent.click(screen.getByText("保存所选画面项"));
+  await waitFor(() => expect(desktopUpdateBlocker()).toBeNull());
 });

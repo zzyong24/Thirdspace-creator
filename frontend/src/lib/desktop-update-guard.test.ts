@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { beginForegroundActivity, hasForegroundActivity, resetForegroundActivitiesForTest } from "./foreground-activity";
-import { desktopUpdateBlocker, useDesktopUpdateGuard } from "./desktop-update-guard";
+import { beginDesktopUpdateGuard, desktopUpdateBlocker, useDesktopUpdateGuard } from "./desktop-update-guard";
 
 import { BriefWorkbench } from "@/features/project-overview/brief-workbench";
 
@@ -51,4 +51,19 @@ it("项目卡片存在未确认的用户改动时拦住重启，写入成功后�
   expect(desktopUpdateBlocker()).not.toBeNull();
   await waitFor(() => expect(desktopUpdateBlocker()).toBeNull());
   expect(patchProject).toHaveBeenCalledTimes(1);
+});
+
+it("并发同名操作各自释放，重复清理不影响其它操作或切号", () => {
+  const first = beginDesktopUpdateGuard("正在打包");
+  const second = beginDesktopUpdateGuard("正在打包");
+  try {
+    expect(hasForegroundActivity()).toBe(false);
+    first();
+    first();
+    expect(desktopUpdateBlocker()).toContain("正在打包");
+  } finally {
+    second();
+    first();
+  }
+  expect(desktopUpdateBlocker()).toBeNull();
 });

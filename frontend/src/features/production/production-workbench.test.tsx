@@ -12,6 +12,7 @@
 
 import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { desktopUpdateBlocker } from "@/lib/desktop-update-guard";
 import * as assetPickerModule from "@/components/media/asset-picker";
 
 // ── client mock(stateful production 状态,可断言步进序列)──────────────────────
@@ -340,6 +341,21 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("ProductionWorkbench", () => {
+  it("上传粗剪视频从探测到素材写入期间保护更新，切走工作台也要等到操作结束", async () => {
+    const probe = Promise.withResolvers<number>();
+    const view = render(<ProductionWorkbench {...makeProps({readVideoDuration: () => probe.promise})} />);
+    expect(desktopUpdateBlocker()).toBeNull();
+    fireEvent.change(fileInput(view.container,"上传粗剪人物视频"), {
+      target:{files:[new File(["content"],"rough.mp4",{type:"video/mp4"})]},
+    });
+    view.unmount();
+    const during = desktopUpdateBlocker();
+    probe.reject(new Error("探测失败"));
+    await waitFor(() => expect(desktopUpdateBlocker()).toBeNull());
+    expect(during).toContain("上传");
+    expect(mockClient.createUpload).not.toHaveBeenCalled();
+  });
+
   it("备料区渲口播稿 + 录制指引 + 上传入口;备料不齐时决策按钮禁用", async () => {
     const { container } = render(<ProductionWorkbench {...makeProps()} />);
     expect(container.textContent).toContain("模型只看得到你给它的窗口");
