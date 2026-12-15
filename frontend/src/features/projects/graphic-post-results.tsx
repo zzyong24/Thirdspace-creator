@@ -1,5 +1,6 @@
 "use client";
 
+import { useDesktopUpdateGuard } from "@/lib/desktop-update-guard";
 import {codexCapabilityExplanation} from '@/lib/codex-capability-explanation';
 import {useCreationClient,useCreationScope,creationScopeKey,readCreationScope} from "@/lib/creation-workspace-scope";
 
@@ -188,6 +189,18 @@ function GraphicPostResultsSession({resultsOnly=false,accountId,outputId,targetP
   const cardAdoption = React.useRef<{ digest: string; id: string } | null>(null);
   const [cardBusy, setCardBusy] = React.useState<"generate" | "adopt" | null>(null);
   const [previewedCardId, setPreviewedCardId] = React.useState<string | null>(null);
+
+  const candidateDirty = TEXT_KINDS.some((kind) => {
+    const result = results[kind];
+    if (result?.status !== "succeeded") return false;
+    if (kind === "cardBriefs") {
+      return cardTextEdits?.resultId === result.resultId && JSON.stringify(cardTextEdits.cards) !== JSON.stringify(result.value);
+    }
+    const edit = edits[kind];
+    return edit?.resultId === result.resultId && edit.text !== candidateText(result);
+  });
+  useDesktopUpdateGuard(candidateDirty ? "图文候选有未保存的修改" : "图文候选正在处理",
+    candidateDirty || !!(busyKind || busyBundle || seriesBusy || retrying || coverBusy || cardBusy));
 
   const rememberResult = React.useCallback((result: CreativeResult) => {
     if (result.kind === "cover") {

@@ -15,6 +15,7 @@
  * island -> client.* -> 真 SQL -> router.refresh() —— 与 ProjectOverviewActions 同构。
  */
 
+import { useDesktopUpdateGuard } from "@/lib/desktop-update-guard";
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Check, Loader2 } from "lucide-react";
@@ -135,6 +136,7 @@ export function BriefWorkbench({
     () => JSON.stringify(form) !== JSON.stringify(savedSnapshot),
     [form, savedSnapshot],
   );
+  useDesktopUpdateGuard(dirty ? "项目简报有未保存的修改" : "项目简报正在保存", dirty || saving || advancing);
 
   const set = React.useCallback(
     <K extends keyof FormState>(key: K, value: FormState[K]) => {

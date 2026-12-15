@@ -1,5 +1,6 @@
 "use client";
 
+import { useDesktopUpdateGuard } from "@/lib/desktop-update-guard";
 import * as React from "react";
 import type {WorkEditorTarget} from "@creatoros/contract";
 import {useDraftChatRequest,editorDigest,editorCanonical,editorCandidateOutputId,derivedEditorDraft,matchesDerivedCandidate,type EditorSaveCandidate,type DraftEditorPort} from "@/features/draft-workbench/draft-chat-request";
@@ -465,6 +466,7 @@ function ArticleWorkbenchSession({ projectId, projectTitle, accountId, initialOu
   }
   const [reorganizing,setReorganizing]=React.useState(false);
   const reorganizationInFlight=React.useRef(false);
+  useDesktopUpdateGuard(dirty ? "文章有未保存的修改" : "文章正在处理", dirty || !!busy || reorganizing);
   async function reorganize(){
     if(reorganizationInFlight.current||busy||!state)return;
     reorganizationInFlight.current=true;setReorganizing(true);setError(null);

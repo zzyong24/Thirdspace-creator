@@ -35,6 +35,7 @@ import { ShellRouter, type ShellUser } from "./shell-router";
 import { WorkspaceInitializationProvider, WorkspaceInitializationBoundary } from "@/components/shell/workspace-initialization";
 import { GlobalSearchHotkey } from "@/components/shell/global-search-hotkey";
 import { LicenseHeartbeatBridge } from "@/components/shell/license-heartbeat-bridge";
+import { DesktopUpdateBridge } from "@/components/shell/desktop-update-bridge";
 import { ChannelConfigBootstrap } from "@/components/shell/channel-config-bootstrap";
 // [T-530/T-534] 渠道品牌名：只读 Rust 已验证并写入加密 .license 的 runtime 投影。
 import { SidebarBrandNameProvider } from "@/components/shell/sidebar";
@@ -178,6 +179,7 @@ export default async function CreatorLayout({
       <WorkspaceInitializationProvider initialScope={{groupId:session.ctx.groupId??null,accountId:session.ctx.groupId?null:session.ctx.accountId??null}}>
       {/* 后台核对等待真实workspace ready，不阻导航；设置页仅订阅同一owner结果。 */}
       {isDesktopRuntime(process.env) ? <ChannelConfigBootstrap /> : null}
+      {isDesktopRuntime(process.env) ? <DesktopUpdateBridge /> : null}
       <SidebarBrandNameProvider
         brandName={brandName}
         bugFeedbackUrl={bugFeedbackUrl}

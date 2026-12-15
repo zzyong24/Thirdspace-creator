@@ -47,7 +47,6 @@ import {
   AlertCircle,
   CheckCircle2,
   Cpu,
-  Download,
   FileText,
   FolderOpen,
   HardDrive,
@@ -55,21 +54,14 @@ import {
   Loader2,
   Palette,
   QrCode,
-  RefreshCw,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
   UserRound,
   type LucideIcon
 } from "lucide-react";
-// 桌面软件更新薄封装：只读当前包编译期入口，与激活态解耦且不跨渠道回退。
-import {
-  checkLatestVersion,
-  getAppVersion,
-  isDesktopRuntimeClient,
-  PACKAGE_DOWNLOAD_URL,
-  type LatestVersionInfo,
-} from "@/lib/desktop-updater";
+import { isDesktopRuntimeClient } from "@/lib/desktop-updater";
+import { DesktopUpdateCard } from "./desktop-update-card";
 // [T-372 L3] Rust 壳授权判定薄封装:内测离线宽限倒计时的实时数据源(零网络,读缓存+订阅事件)。
 import {
   fetchLastShellDecision,
@@ -370,8 +362,7 @@ export function SettingsDialog({
                   channelSupportUrl={channelLinks?.channelSupportUrl ?? null}
                   downloadUrl={channelLinks?.downloadUrl ?? null}
                 />
-                {/* [T-459] 软件更新只读官网公开版本源,不再绑定授权状态/白标渠道。 */}
-                <CheckUpdateCard />
+                <DesktopUpdateCard />
                 {/* [T-259] 诊断日志卡:桌面端一键在 Finder 打开日志目录发给开发者;web → 桌面端专属空态。 */}
                 <DiagnosticLogsCard />
               </div>
@@ -1233,229 +1224,6 @@ function ActivationStatusCard({
         </div>
         <OwnedDeviceConnection visible={activation.status !== "inactive"} />
         <ActivationResetControl visible={activation.status !== "inactive"} />
-      </div>
-    </SectionCard>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// CheckUpdateCard — 软件更新 (T-180 → T-396c → T-459 官网公开源)
-// ---------------------------------------------------------------------------
-//
-// [T-459/T-871] 更新流 = 「GET 包级 latest.json + 发现新版后提供包级下载入口」:
-//   - 不调用授权域名,不发送激活码/机器/项目/nonce,不受授权状态影响;
-//   - 有新版 → 显版本/说明 + 固定包级下载页「去下载」;远端 JSON 的 URL 一律不采纳;
-//   - 无新版 → 「已是最新版」;失败 → 人话文案(技术报错不出 UI)。
-//
-// **只桌面态有意义**:挂载后经 `isDesktopRuntimeClient()` 探测;web/SSR → 显「桌面端专属」诚实
-// 空态(无检查入口),绝不假装能更新。SSR 首帧走空态(desktop=false),挂载后翻真(避免水合漂移)。
-
-type UpdatePhase = "idle" | "checking" | "available" | "uptodate" | "error";
-
-function CheckUpdateCard() {
-  // SSR 首帧 desktop=false → 渲空态;挂载后 isDesktopRuntimeClient() 翻真(无水合漂移)。
-  const [isDesktop, setIsDesktop] = React.useState(false);
-  const [version, setVersion] = React.useState<string | null>(null);
-  const [phase, setPhase] = React.useState<UpdatePhase>("idle");
-  const [available, setAvailable] = React.useState<LatestVersionInfo | null>(null);
-  const [message, setMessage] = React.useState<string>("");
-
-  React.useEffect(() => {
-    const timer = window.setTimeout(() => {
-      const desktop = isDesktopRuntimeClient();
-      setIsDesktop(desktop);
-      if(desktop) {
-        void getAppVersion().then((v) => setVersion(v));
-      }
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, []);
-
-  const busy = phase === "checking";
-
-  const check = React.useCallback(() => {
-    if(busy) return;
-    setPhase("checking");
-    setMessage("");
-    setAvailable(null);
-    void (async () => {
-      const res = await checkLatestVersion();
-      switch(res.kind) {
-        case "available":
-          setAvailable(res.info);
-          setPhase("available");
-          break;
-        case "uptodate":
-          setPhase("uptodate");
-          setMessage("已是最新版。");
-          break;
-        case "unavailable":
-          // 理论上桌面态不会走到(按钮只在 desktop 显);兜底诚实提示。
-          setPhase("error");
-          setMessage("当前环境不支持检查更新。");
-          break;
-        case "error":
-          setPhase("error");
-          setMessage(res.message);
-          break;
-      }
-    })();
-  }, [busy]);
-
-  // web / SSR → 诚实空态:软件更新是桌面端功能,web 端随浏览器自动更新,无检查入口。
-  if(!isDesktop) {
-    return (
-      <SectionCard
-        title="软件更新"
-        description="桌面端自动更新"
-        action={
-          <Badge
-            data-slot="check-update-badge"
-            data-status="unavailable"
-            variant="outline"
-            className="border-border bg-surface-subtle text-muted-foreground"
-          >
-            桌面端专属
-          </Badge>
-        }
-      >
-        <div
-          data-slot="check-update-card"
-          data-desktop="false"
-          className="flex items-start gap-3 rounded-md border border-border bg-surface-subtle p-3"
-        >
-          <div
-            aria-hidden="true"
-            className="flex size-10 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand"
-          >
-            <Download className="size-5" />
-          </div>
-          <div className="flex min-w-0 flex-col gap-0.5">
-            <span className="text-sm font-medium text-foreground">
-              软件更新为桌面端功能
-            </span>
-            <span className="text-xs text-muted-foreground">
-              桌面客户端支持一键检查并安装新版。Web 端随浏览器加载最新版,无需手动更新。
-            </span>
-          </div>
-        </div>
-      </SectionCard>
-    );
-  }
-
-  return (
-    <SectionCard
-      title="软件更新"
-      description="在应用内检查是否有新版"
-      action={
-        <Badge
-          data-slot="check-update-badge"
-          data-status="desktop"
-          variant="outline"
-          className="border-border bg-surface-subtle text-muted-foreground"
-        >
-          {version ? `v${version}` : "桌面端"}
-        </Badge>
-      }
-    >
-      <div
-        data-slot="check-update-card"
-        data-desktop="true"
-        className="flex flex-col gap-3"
-      >
-        <div className="flex items-center gap-3 rounded-md border border-border bg-surface-subtle p-3">
-          <div
-            aria-hidden="true"
-            className="flex size-10 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand"
-          >
-            <Download className="size-5" />
-          </div>
-          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span className="text-sm font-medium text-foreground">
-              当前版本
-            </span>
-            <span
-              data-slot="app-version"
-              className="font-mono text-xs text-muted-foreground"
-            >
-              {version ? `v${version}` : "读取中…"}
-            </span>
-          </div>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            data-slot="check-update-action"
-            disabled={busy}
-            onClick={check}
-          >
-            {phase === "checking" ? (
-              <Loader2 aria-hidden="true" className="size-4 shrink-0 animate-spin" />
-            ) : (
-              <RefreshCw aria-hidden="true" className="size-4 shrink-0" />
-            )}
-            检查更新
-          </Button>
-        </div>
-
-        {/* [T-459/T-871] 有新版才显版本、说明与包级下载入口；不再常驻展示产品官网。 */}
-        {phase === "available" && available ? (
-          <div
-            data-slot="check-update-available"
-            className="flex flex-col gap-2 rounded-md border border-brand/40 bg-brand-soft/40 p-3"
-          >
-            <span className="text-sm font-medium text-foreground">
-              发现新版本 v{available.latestVersion}
-              <span className="ml-1.5 font-normal text-muted-foreground">
-                (当前 v{available.currentVersion})
-              </span>
-            </span>
-            {available.releaseNotes ? (
-              <p className="whitespace-pre-line text-xs text-muted-foreground">
-                {available.releaseNotes}
-              </p>
-            ) : null}
-            {PACKAGE_DOWNLOAD_URL ? (
-              <div className="flex justify-end">
-                <Button asChild size="sm">
-                  <a
-                    href={PACKAGE_DOWNLOAD_URL}
-                    data-slot="check-update-download"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    <Download aria-hidden="true" className="size-4 shrink-0" />
-                    去官网下载
-                  </a>
-                </Button>
-              </div>
-            ) : null}
-          </div>
-        ) : null}
-
-        {/* 已是最新版。 */}
-        {phase === "uptodate" ? (
-          <p
-            data-slot="check-update-feedback"
-            data-tone="uptodate"
-            className="flex items-center gap-1.5 text-xs text-success"
-          >
-            <CheckCircle2 aria-hidden="true" className="size-3.5 shrink-0" />
-            {message}
-          </p>
-        ) : null}
-
-        {/* 失败(可读文案)。 */}
-        {phase === "error" ? (
-          <p
-            data-slot="check-update-feedback"
-            data-tone="error"
-            className="flex items-center gap-1.5 text-xs text-destructive"
-          >
-            <AlertCircle aria-hidden="true" className="size-3.5 shrink-0" />
-            {message}
-          </p>
-        ) : null}
       </div>
     </SectionCard>
   );

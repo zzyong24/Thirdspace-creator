@@ -1,4 +1,5 @@
 "use client";
+import { useDesktopUpdateGuard } from "@/lib/desktop-update-guard";
 import {AssetPicker} from "@/components/media/asset-picker";
 import {mediaIdentity} from "@/components/media/asset-picker.types";
 import {useCreationClient} from "@/lib/creation-workspace-scope";
@@ -30,6 +31,7 @@ export function ProductionVisualEditor({initial,onPrepare}:{initial:ProductionEd
   const frame=React.useRef<HTMLIFrameElement>(null),timeline=React.useRef<TimelineState>(null),stage=React.useRef<HTMLDivElement>(null),[stageWidth,setStageWidth]=React.useState(640);
   const desired=React.useRef({time:0,playing:false}),commands=React.useRef(0),active=React.useRef(true),draftRef=React.useRef(draft),command=React.useRef<{kind:"save"|"restore"|"render";requestId:string;body:unknown}|null>(null);
   const duration=draft.renderProps.talkingHead.durationSec,dirty=signature(draft)!==signature(documentState.plan),items=React.useMemo(()=>listDraftItems(draft),[draft]),selection=items.find(i=>i.id===selected);
+  useDesktopUpdateGuard(dirty ? "时间轴有未保存的修改" : "时间轴正在处理", dirty || busy);
   React.useLayoutEffect(()=>{draftRef.current=draft;},[draft]);
   React.useEffect(()=>{active.current=true;return()=>{active.current=false;};},[]);
   React.useEffect(()=>{const target=stage.current;if(!target)return;const observer=new ResizeObserver(entries=>setStageWidth(entries[0]?.contentRect.width??640));observer.observe(target);return()=>observer.disconnect();},[]);

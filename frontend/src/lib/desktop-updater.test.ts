@@ -72,6 +72,12 @@ describe("isDesktopRuntimeClient", () => {
   it("false without Tauri globals (web/SSR)", () => {
     expect(isDesktopRuntimeClient()).toBe(false);
   });
+  it("普通网页显式声明 isTauri=false 时不误启桌面服务", async () => {
+    vi.stubGlobal("isTauri", false);
+    expect(isDesktopRuntimeClient()).toBe(false);
+    expect(await getAppVersion()).toBeNull();
+    expect(mockGetVersion).not.toHaveBeenCalled();
+  });
   it("true when __TAURI_INTERNALS__ present", () => {
     markDesktop();
     expect(isDesktopRuntimeClient()).toBe(true);

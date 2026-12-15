@@ -20,7 +20,7 @@
 export function isDesktopRuntimeClient(): boolean {
   if (typeof window === "undefined") return false;
   const w = window as unknown as Record<string, unknown>;
-  return "__TAURI_INTERNALS__" in w || "isTauri" in w;
+  return !!w.__TAURI_INTERNALS__ || w.isTauri === true;
 }
 
 import {

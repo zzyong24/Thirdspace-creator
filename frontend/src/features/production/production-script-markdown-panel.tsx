@@ -1,4 +1,5 @@
 'use client';
+import { useDesktopUpdateGuard } from "@/lib/desktop-update-guard";
 import * as React from 'react';
 import {createPortal} from 'react-dom';
 import {workEditorContext,workEditorCandidate,readProductionNativeScene,type ProductionEditorVersion,type WorkEditorTarget,type WorkEditorContext,type WorkEditorCandidate} from '@creatoros/contract';
@@ -35,6 +36,7 @@ export function ProductionScriptMarkdownPanel({scope,outputId,prepareTarget,prev
  function complete(message='已采纳到当前时间轴。可重新读取继续修改。'){sessionStorage.removeItem(key);setBase(null);baseRef.current=null;setDraft('');setCandidate(null);setRequestId(null);setPendingAdoption(false);setPreviewed(false);setPreviewWarnings([]);clearPreview();setError(message);}
 
  const dirty=Boolean(base?.scriptMarkdown&&draft!==base.scriptMarkdown.markdown);
+ useDesktopUpdateGuard(dirty ? "文字剪辑有未保存的修改" : "文字剪辑正在处理", dirty || busy || pendingAdoption);
  React.useEffect(()=>{onStateChange?.({dirty,pending:pendingAdoption,draft,base,candidate,requestId});},[dirty,pendingAdoption,draft,base,candidate,requestId,onStateChange]);
  function remember(next:string,read=baseRef.current){if(pendingAdoption)return;setDraft(next);setCandidate(null);setRequestId(null);setPreviewed(false);setPreviewWarnings([]);if(url.current){URL.revokeObjectURL(url.current);url.current=null;}setPreview(null);try{sessionStorage.setItem(key,JSON.stringify({base:read,draft:next}));}catch{/* 窗口内草稿仍保留；不把缓存失败说成保存成功。 */}}
  async function run(action:(check:()=>void)=>Promise<void>){if(disabled||inFlight.current)return;inFlight.current=true;setBusy(true);setError('');const operation=workspace.capture();const check=()=>{operation.assertCurrent();if(!active.current)throw Error('已离开当前文字稿');};try{check();await action(check);check();}catch(cause){if(active.current&&!workspace.signal.aborted)setError(cause instanceof Error?cause.message:'本次回复尚未确认，文字稿已保留。');}finally{inFlight.current=false;if(active.current)setBusy(false);}}

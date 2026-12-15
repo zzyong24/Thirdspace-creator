@@ -1,4 +1,5 @@
 "use client";
+import { useDesktopUpdateGuard } from "@/lib/desktop-update-guard";
 import {useCreationClient,useCreationScope,creationScopeKey} from "@/lib/creation-workspace-scope";
 
 import * as React from "react";
@@ -217,6 +218,7 @@ function GraphicPostWorkbenchSession({projectId,accountId,initial,initialStartSt
   }
   const [reorganizing,setReorganizing]=React.useState(false);
   const reorganizationInFlight=React.useRef(false);
+  useDesktopUpdateGuard(dirty ? "图文有未保存的修改" : "图文正在处理", dirty || busy || exportBusy || reorganizing);
   async function reorganize(){
     if(reorganizationInFlight.current||busy)return;
     reorganizationInFlight.current=true;setReorganizing(true);setError(null);

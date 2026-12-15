@@ -1,5 +1,6 @@
 "use client";
 
+import { useDesktopUpdateGuard } from "@/lib/desktop-update-guard";
 import {codexCapabilityExplanation} from '@/lib/codex-capability-explanation';
 import {useCreationClient,useCreationScope} from "@/lib/creation-workspace-scope";
 
@@ -105,6 +106,9 @@ function ScopedVideoOutputWorkbench({
   const dirty = draft !== (script?.current.contentText ?? "");
   const candidate = result && candidateEdit?.resultId === result.resultId ? candidateEdit.value :
     typeof result?.value === "string" ? result.value : "";
+  const candidateDirty = result?.status === "succeeded" && candidateEdit?.resultId === result.resultId && candidate !== result.value;
+  useDesktopUpdateGuard(dirty || candidateDirty ? "视频脚本有未保存的修改" : "视频脚本正在处理",
+    dirty || candidateDirty || !!busy);
 
   const refreshScript = React.useCallback(async (submittedRevision?: number) => {
     const serial = ++loadSerial.current;

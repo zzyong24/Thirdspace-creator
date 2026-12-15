@@ -1,4 +1,5 @@
 "use client";
+import { useDesktopUpdateGuard } from "@/lib/desktop-update-guard";
 import * as React from 'react';
 import {useCreationWorkspace} from '@/lib/creation-workspace-scope';
 import {useNativeWorkspace} from './use-native-account';
@@ -20,6 +21,7 @@ export function GraphicDesignWorkbench({accountId,sourceVersionId,projectId,outp
  const conflictAttempt=React.useRef<typeof pendingSave.current>(null);const [conflict,setConflict]=React.useState(false);
  const frame=React.useRef<NativeEditorHandle>(null),media=React.useRef<ReferenceEditorMedia[]>(design.document.mediaRefs),alive=React.useRef(true);
  const [busy,setBusy]=React.useState(false),[ready,setReady]=React.useState(false),[dirty,setDirty]=React.useState(false),[error,setError]=React.useState<string|null>(null),[message,setMessage]=React.useState<string|null>(null);
+ useDesktopUpdateGuard(dirty || conflict ? "图片设计有未保存的修改" : "图片设计正在处理", dirty || busy || savePending || conflict);
  const [closeConfirm,setCloseConfirm]=React.useState(false);const controller=React.useRef(new AbortController()),revoke=React.useRef<(()=>void)|null>(null);
  React.useEffect(()=>{alive.current=true;const abort=new AbortController();controller.current=abort;return()=>{alive.current=false;abort.abort();revoke.current?.();};},[]);
  async function load(){setBusy(true);try{const hydration=Object.keys(design.document.nativeDocument).length?await hydrateGraphicDocument(design.document,controller.current.signal,workspace.capture()):{document:null,revoke:()=>{}};if(!alive.current){hydration.revoke();return;}revoke.current?.();revoke.current=hydration.revoke;await frame.current!.request('load',{document:hydration.document,title});if(alive.current){setReady(true);setDirty(false);}}catch(e){if(alive.current)setError(e instanceof Error?e.message:'原稿加载失败，请保留稿件后重试');}finally{if(alive.current)setBusy(false);}}
