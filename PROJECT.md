@@ -3,7 +3,7 @@
 > 本文件由 `node orchestrator/process/pmem.mjs sync` 生成,**勿手改生成段**。
 > 人写的「定位/为什么」改 pmem.mjs 顶部常量与 SYSTEM_ARCHITECTURE.md。
 
-LAST_SYNCED: zzyong24/kittiwake @ f43837814
+LAST_SYNCED: zzyong24/kittiwake @ 48a517605
 
 ## 这是什么(定位)
 
@@ -190,7 +190,6 @@ CreatorOS —— 一个编导式的自媒体内容生产系统(非项目管理�
 - [wip] T-957 排查 AI 失败、全场景验收并优化 Agent 提示词
 - [wip] T-956 修复安装版点击采集一直抓取中
 - [wip] T-954 接入抖音流量来源并以专家方法改进编导交互
-- [open] T-940 补齐应用内签名远程更新闭环
 - [wip] T-935 修复整稿子任务长时间排队无执行
 - [wip] T-934 统一 CLI 与页面的持久聊天工具入口
 - [wip] T-933 安装并验收本轮Agent Runtime桌面版

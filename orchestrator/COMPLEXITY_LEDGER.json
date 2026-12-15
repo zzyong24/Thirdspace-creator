@@ -8719,6 +8719,434 @@
         "new_credentials": 0,
         "new_native_executables": 0
       }
+    },
+    {
+      "task_id": "T-1505",
+      "files": [
+        "frontend/src-tauri/tauri.windows.conf.json"
+      ],
+      "file_sha256": "59061be04df2dc3c28649a35cb91226ce4cef8d042b3a8a4e33440e15f095f86",
+      "categories": [
+        "installer_deploy"
+      ],
+      "disposition": "in-budget",
+      "decision": "DEC-150501",
+      "scope_source": "docs/features/t940-desktop-updates.md",
+      "reason": "沿用现有 NSIS、构建和签名工具，保留原始制品并生成应用内升级所需的签名描述及可复用数据块。",
+      "acceptance": "只登记本次功能的实现范围，验收见签名、逐字节重建、创作保护和对应平台测试。"
+    },
+    {
+      "task_id": "T-1507",
+      "files": [
+        "frontend/src/lib/desktop-updater.test.ts"
+      ],
+      "file_sha256": "fd9ce83d5e9af76fc68e1dd5f148ff946cdae6df9d35d4d793ad7dd14908a82a",
+      "categories": [
+        "ipc"
+      ],
+      "disposition": "in-budget",
+      "decision": "DEC-150501",
+      "scope_source": "docs/features/t940-desktop-updates.md",
+      "reason": "桌面更新的检查、下载和安装动作复用现有 Tauri 通信，保留下载页和公开检查，不出让更新源及安装位置选择权。",
+      "acceptance": "只登记本次功能的实现范围，验收见签名、逐字节重建、创作保护和对应平台测试。"
+    },
+    {
+      "task_id": "T-1507",
+      "files": [
+        "frontend/src/lib/desktop-updater.ts"
+      ],
+      "file_sha256": "7bb8153efc2cbe11dd00fc08209997d52d11f2c7b4f8179385823b19139319ea",
+      "categories": [
+        "ipc"
+      ],
+      "disposition": "in-budget",
+      "decision": "DEC-150501",
+      "scope_source": "docs/features/t940-desktop-updates.md",
+      "reason": "桌面更新的检查、下载和安装动作复用现有 Tauri 通信，保留下载页和公开检查，不出让更新源及安装位置选择权。",
+      "acceptance": "只登记本次功能的实现范围，验收见签名、逐字节重建、创作保护和对应平台测试。"
+    },
+    {
+      "task_id": "T-1506",
+      "files": [
+        "frontend/src-tauri/update-transfer/Cargo.toml"
+      ],
+      "file_sha256": "5a8c4b43137b57f0f37b52bb669d455e8615c383b5d50e2099c266f1c2a55255",
+      "categories": [
+        "language_toolchain"
+      ],
+      "disposition": "in-budget",
+      "decision": "DEC-150501",
+      "scope_source": "docs/features/t940-desktop-updates.md",
+      "reason": "按文件内容校验、缓存并重建同一升级制品，使用已在桌面项目使用的 Rust 工具和依赖。",
+      "acceptance": "只登记本次功能的实现范围，验收见签名、逐字节重建、创作保护和对应平台测试。"
+    },
+    {
+      "task_id": "T-1506",
+      "files": [
+        "frontend/src-tauri/update-transfer/tests/transfer.rs"
+      ],
+      "file_sha256": "ba59af3465a201281cab77e09cbab1debee6f360327e5b64ef6ae3002ec7bd01",
+      "categories": [
+        "installer_deploy"
+      ],
+      "disposition": "in-budget",
+      "decision": "DEC-150501",
+      "scope_source": "docs/features/t940-desktop-updates.md",
+      "reason": "按文件内容校验、缓存并重建同一升级制品，使用已在桌面项目使用的 Rust 工具和依赖。",
+      "acceptance": "只登记本次功能的实现范围，验收见签名、逐字节重建、创作保护和对应平台测试。"
+    },
+    {
+      "task_id": "T-1507",
+      "files": [
+        "frontend/src/lib/desktop-update-client.test.ts"
+      ],
+      "file_sha256": "08248c6c68c4fa032779d89fc3248813112d11ba663af29ba7a5ca161135e40d",
+      "categories": [
+        "ipc"
+      ],
+      "disposition": "in-budget",
+      "decision": "DEC-150501",
+      "scope_source": "docs/features/t940-desktop-updates.md",
+      "reason": "桌面更新的检查、下载和安装动作复用现有 Tauri 通信，保留下载页和公开检查，不出让更新源及安装位置选择权。",
+      "acceptance": "只登记本次功能的实现范围，验收见签名、逐字节重建、创作保护和对应平台测试。"
+    },
+    {
+      "task_id": "T-1507",
+      "files": [
+        "frontend/src/lib/desktop-update-client.ts"
+      ],
+      "file_sha256": "8c98fc373289860066b96efe2147663d0503e84c851da133d08b423206953417",
+      "categories": [
+        "language_toolchain"
+      ],
+      "disposition": "in-budget",
+      "decision": "DEC-150501",
+      "scope_source": "docs/features/t940-desktop-updates.md",
+      "reason": "桌面更新的检查、下载和安装动作复用现有 Tauri 通信，保留下载页和公开检查，不出让更新源及安装位置选择权。",
+      "acceptance": "只登记本次功能的实现范围，验收见签名、逐字节重建、创作保护和对应平台测试。"
+    },
+    {
+      "task_id": "T-940",
+      "files": [
+        ".github/workflows/channel-package.yml"
+      ],
+      "file_sha256": "c6695eb7064e9e93131a37542a4bf5a7b96528c3bbb209932a5b46941cf7f13f",
+      "categories": [
+        "credential_store",
+        "language_toolchain",
+        "os_signing"
+      ],
+      "disposition": "in-budget",
+      "decision": "DEC-150501",
+      "scope_source": "docs/features/t940-desktop-updates.md",
+      "reason": "应用内下载验签及安装需对接壳与受保护本地服务，沿用现有工具链、签名、系统安装器和进程生命周期，新增包级签名传输清单与缓存，不新增外部凭据或提权。",
+      "acceptance": "只登记本次功能的实现范围，验收见签名、逐字节重建、创作保护和对应平台测试。"
+    },
+    {
+      "task_id": "T-940",
+      "files": [
+        ".github/workflows/desktop-release.yml"
+      ],
+      "file_sha256": "7ce951dfe39b1b36174d98547a14393e42136854129457bb668e9ef7a2e1f196",
+      "categories": [
+        "credential_store",
+        "installer_deploy",
+        "language_toolchain",
+        "os_signing"
+      ],
+      "disposition": "in-budget",
+      "decision": "DEC-150501",
+      "scope_source": "docs/features/t940-desktop-updates.md",
+      "reason": "应用内下载验签及安装需对接壳与受保护本地服务，沿用现有工具链、签名、系统安装器和进程生命周期，新增包级签名传输清单与缓存，不新增外部凭据或提权。",
+      "acceptance": "只登记本次功能的实现范围，验收见签名、逐字节重建、创作保护和对应平台测试。"
+    },
+    {
+      "task_id": "T-940",
+      "files": [
+        "docs/RELEASING.md"
+      ],
+      "file_sha256": "8934c2dd976cbd6d8bfbc15e8fe6915e8260eb121550fb67245da226935bd3cc",
+      "categories": [
+        "language_toolchain",
+        "os_signing"
+      ],
+      "disposition": "in-budget",
+      "decision": "DEC-150501",
+      "scope_source": "docs/features/t940-desktop-updates.md",
+      "reason": "应用内下载验签及安装需对接壳与受保护本地服务，沿用现有工具链、签名、系统安装器和进程生命周期，新增包级签名传输清单与缓存，不新增外部凭据或提权。",
+      "acceptance": "只登记本次功能的实现范围，验收见签名、逐字节重建、创作保护和对应平台测试。"
+    },
+    {
+      "task_id": "T-940",
+      "files": [
+        "docs/engineering-notes/pitfalls.md"
+      ],
+      "file_sha256": "e42c082397b2d1d61ab7a30205357c81866a4943c0f6d2bc519840325dd2fed4",
+      "categories": [
+        "credential_store",
+        "installer_deploy",
+        "ipc",
+        "language_toolchain",
+        "os_signing"
+      ],
+      "disposition": "in-budget",
+      "decision": "DEC-150501",
+      "scope_source": "docs/features/t940-desktop-updates.md",
+      "reason": "应用内下载验签及安装需对接壳与受保护本地服务，沿用现有工具链、签名、系统安装器和进程生命周期，新增包级签名传输清单与缓存，不新增外部凭据或提权。",
+      "acceptance": "只登记本次功能的实现范围，验收见签名、逐字节重建、创作保护和对应平台测试。"
+    },
+    {
+      "task_id": "T-940",
+      "files": [
+        "docs/features/t940-desktop-updates.md"
+      ],
+      "file_sha256": "38ab69791daa3a051662eab605b26e98b726a7c2684d0ff7c14286e0c2c4f3ea",
+      "categories": [
+        "language_toolchain"
+      ],
+      "disposition": "in-budget",
+      "decision": "DEC-150501",
+      "scope_source": "docs/features/t940-desktop-updates.md",
+      "reason": "应用内下载验签及安装需对接壳与受保护本地服务，沿用现有工具链、签名、系统安装器和进程生命周期，新增包级签名传输清单与缓存，不新增外部凭据或提权。",
+      "acceptance": "只登记本次功能的实现范围，验收见签名、逐字节重建、创作保护和对应平台测试。"
+    },
+    {
+      "task_id": "T-940",
+      "files": [
+        "frontend/package.json"
+      ],
+      "file_sha256": "b62eaaab3eeace2f7f124e246bda310525567d6ef0369c5c22d92fec86b64f6b",
+      "categories": [
+        "os_signing"
+      ],
+      "disposition": "in-budget",
+      "decision": "DEC-150501",
+      "scope_source": "docs/features/t940-desktop-updates.md",
+      "reason": "应用内下载验签及安装需对接壳与受保护本地服务，沿用现有工具链、签名、系统安装器和进程生命周期，新增包级签名传输清单与缓存，不新增外部凭据或提权。",
+      "acceptance": "只登记本次功能的实现范围，验收见签名、逐字节重建、创作保护和对应平台测试。"
+    },
+    {
+      "task_id": "T-940",
+      "files": [
+        "frontend/src/lib/desktop-update-client.test.ts"
+      ],
+      "file_sha256": "08248c6c68c4fa032779d89fc3248813112d11ba663af29ba7a5ca161135e40d",
+      "categories": [
+        "ipc"
+      ],
+      "disposition": "in-budget",
+      "decision": "DEC-150501",
+      "scope_source": "docs/features/t940-desktop-updates.md",
+      "reason": "应用内下载验签及安装需对接壳与受保护本地服务，沿用现有工具链、签名、系统安装器和进程生命周期，新增包级签名传输清单与缓存，不新增外部凭据或提权。",
+      "acceptance": "只登记本次功能的实现范围，验收见签名、逐字节重建、创作保护和对应平台测试。"
+    },
+    {
+      "task_id": "T-940",
+      "files": [
+        "frontend/src/lib/desktop-update-client.ts"
+      ],
+      "file_sha256": "8c98fc373289860066b96efe2147663d0503e84c851da133d08b423206953417",
+      "categories": [
+        "language_toolchain"
+      ],
+      "disposition": "in-budget",
+      "decision": "DEC-150501",
+      "scope_source": "docs/features/t940-desktop-updates.md",
+      "reason": "应用内下载验签及安装需对接壳与受保护本地服务，沿用现有工具链、签名、系统安装器和进程生命周期，新增包级签名传输清单与缓存，不新增外部凭据或提权。",
+      "acceptance": "只登记本次功能的实现范围，验收见签名、逐字节重建、创作保护和对应平台测试。"
+    },
+    {
+      "task_id": "T-940",
+      "files": [
+        "frontend/src/server/persistence-client.ts"
+      ],
+      "file_sha256": "4f5a562f9bd8bbe7c12a31377e726b71f1e5520f4adc6a79b8d1635c40021abf",
+      "categories": [
+        "credential_store",
+        "language_toolchain",
+        "native_executable"
+      ],
+      "disposition": "in-budget",
+      "decision": "DEC-150501",
+      "scope_source": "docs/features/t940-desktop-updates.md",
+      "reason": "应用内下载验签及安装需对接壳与受保护本地服务，沿用现有工具链、签名、系统安装器和进程生命周期，新增包级签名传输清单与缓存，不新增外部凭据或提权。",
+      "acceptance": "只登记本次功能的实现范围，验收见签名、逐字节重建、创作保护和对应平台测试。"
+    },
+    {
+      "task_id": "T-940",
+      "files": [
+        "frontend/src-tauri/Cargo.toml"
+      ],
+      "file_sha256": "08795d3a547a901fd1d6251a4a4a48e2b81b8c279dbd52dd56d45f607863f212",
+      "categories": [
+        "credential_store",
+        "language_toolchain"
+      ],
+      "disposition": "in-budget",
+      "decision": "DEC-150501",
+      "scope_source": "docs/features/t940-desktop-updates.md",
+      "reason": "应用内下载验签及安装需对接壳与受保护本地服务，沿用现有工具链、签名、系统安装器和进程生命周期，新增包级签名传输清单与缓存，不新增外部凭据或提权。",
+      "acceptance": "只登记本次功能的实现范围，验收见签名、逐字节重建、创作保护和对应平台测试。"
+    },
+    {
+      "task_id": "T-940",
+      "files": [
+        "frontend/src-tauri/build.rs"
+      ],
+      "file_sha256": "e0d669b96c29ef20e27bd4145d6d7b64c4a0555273aedb77aff746b6f85164a9",
+      "categories": [
+        "language_toolchain"
+      ],
+      "disposition": "in-budget",
+      "decision": "DEC-150501",
+      "scope_source": "docs/features/t940-desktop-updates.md",
+      "reason": "应用内下载验签及安装需对接壳与受保护本地服务，沿用现有工具链、签名、系统安装器和进程生命周期，新增包级签名传输清单与缓存，不新增外部凭据或提权。",
+      "acceptance": "只登记本次功能的实现范围，验收见签名、逐字节重建、创作保护和对应平台测试。"
+    },
+    {
+      "task_id": "T-940",
+      "files": [
+        "frontend/src-tauri/capabilities/remote-sidecar.json"
+      ],
+      "file_sha256": "8c140198ba273868f370fe831f0dc71c3b72a6aaca4f8c44449b6b7907534c09",
+      "categories": [
+        "ipc",
+        "language_toolchain",
+        "os_signing"
+      ],
+      "disposition": "in-budget",
+      "decision": "DEC-150501",
+      "scope_source": "docs/features/t940-desktop-updates.md",
+      "reason": "应用内下载验签及安装需对接壳与受保护本地服务，沿用现有工具链、签名、系统安装器和进程生命周期，新增包级签名传输清单与缓存，不新增外部凭据或提权。",
+      "acceptance": "只登记本次功能的实现范围，验收见签名、逐字节重建、创作保护和对应平台测试。"
+    },
+    {
+      "task_id": "T-940",
+      "files": [
+        "frontend/src-tauri/src/desktop_update/install.rs"
+      ],
+      "file_sha256": "6d486dfc6290444c9a2a2eb34ba2f65b13777af713de0b987d2b7f58cccedae7",
+      "categories": [
+        "os_signing"
+      ],
+      "disposition": "in-budget",
+      "decision": "DEC-150501",
+      "scope_source": "docs/features/t940-desktop-updates.md",
+      "reason": "应用内下载验签及安装需对接壳与受保护本地服务，沿用现有工具链、签名、系统安装器和进程生命周期，新增包级签名传输清单与缓存，不新增外部凭据或提权。",
+      "acceptance": "只登记本次功能的实现范围，验收见签名、逐字节重建、创作保护和对应平台测试。"
+    },
+    {
+      "task_id": "T-940",
+      "files": [
+        "frontend/src-tauri/src/lib.rs"
+      ],
+      "file_sha256": "b87819780ea193d0d2eaeabac38944c1b10e557f74d8cc6e38384b3110ab1740",
+      "categories": [
+        "credential_store",
+        "installer_deploy",
+        "ipc",
+        "language_toolchain",
+        "os_signing"
+      ],
+      "disposition": "in-budget",
+      "decision": "DEC-150501",
+      "scope_source": "docs/features/t940-desktop-updates.md",
+      "reason": "应用内下载验签及安装需对接壳与受保护本地服务，沿用现有工具链、签名、系统安装器和进程生命周期，新增包级签名传输清单与缓存，不新增外部凭据或提权。",
+      "acceptance": "只登记本次功能的实现范围，验收见签名、逐字节重建、创作保护和对应平台测试。"
+    },
+    {
+      "task_id": "T-940",
+      "files": [
+        "frontend/src-tauri/src/license.rs"
+      ],
+      "file_sha256": "f151f380b51ed73109112699cdd1340d08ab8923ba020978b3fd36629a107d66",
+      "categories": [
+        "credential_store",
+        "ipc",
+        "language_toolchain"
+      ],
+      "disposition": "in-budget",
+      "decision": "DEC-150501",
+      "scope_source": "docs/features/t940-desktop-updates.md",
+      "reason": "应用内下载验签及安装需对接壳与受保护本地服务，沿用现有工具链、签名、系统安装器和进程生命周期，新增包级签名传输清单与缓存，不新增外部凭据或提权。",
+      "acceptance": "只登记本次功能的实现范围，验收见签名、逐字节重建、创作保护和对应平台测试。"
+    },
+    {
+      "task_id": "T-1509",
+      "files": [
+        "backend/src/application/scheduling/automation.ts"
+      ],
+      "file_sha256": "aa4f854533d535cc408223893c0b152c387a371a097be0a9703b00b794f534b5",
+      "categories": [
+        "native_executable"
+      ],
+      "disposition": "in-budget",
+      "decision": "DEC-150501",
+      "scope_source": "docs/features/t940-desktop-updates.md",
+      "reason": "复用本机持久层和已存在的后台调度器。终止前暂停新的工作，待在途操作结束再确认数据库关闭。沿用现有服务凭据管理，新增停机校验值只在本次进程内使用。",
+      "acceptance": "只登记本次功能的实现范围，验收见签名、逐字节重建、创作保护和对应平台测试。"
+    },
+    {
+      "task_id": "T-1509",
+      "files": [
+        "frontend/src/server/persistence-client.ts"
+      ],
+      "file_sha256": "4f5a562f9bd8bbe7c12a31377e726b71f1e5520f4adc6a79b8d1635c40021abf",
+      "categories": [
+        "credential_store",
+        "language_toolchain",
+        "native_executable"
+      ],
+      "disposition": "in-budget",
+      "decision": "DEC-150501",
+      "scope_source": "docs/features/t940-desktop-updates.md",
+      "reason": "复用本机持久层和已存在的后台调度器。终止前暂停新的工作，待在途操作结束再确认数据库关闭。沿用现有服务凭据管理，新增停机校验值只在本次进程内使用。",
+      "acceptance": "只登记本次功能的实现范围，验收见签名、逐字节重建、创作保护和对应平台测试。"
+    },
+    {
+      "task_id": "T-940",
+      "files": [
+        "frontend/src-tauri/src/desktop_update/install/tests.rs"
+      ],
+      "file_sha256": "b163ec1611544d0f82d48bf2664e10cd4d96a95fd9a5528419c47c28c9cc4296",
+      "categories": [
+        "os_signing"
+      ],
+      "disposition": "in-budget",
+      "decision": "DEC-150501",
+      "scope_source": "docs/features/t940-desktop-updates.md",
+      "reason": "应用内下载验签及安装需对接壳与受保护本地服务，沿用现有工具链、签名、系统安装器和进程生命周期，新增包级签名传输清单与缓存，不新增外部凭据或提权。",
+      "acceptance": "只登记本次功能的实现范围，验收见签名、逐字节重建、创作保护和对应平台测试。"
+    },
+    {
+      "task_id": "T-940",
+      "files": [
+        "frontend/src-tauri/update-transfer/tests/transfer.rs"
+      ],
+      "file_sha256": "ba59af3465a201281cab77e09cbab1debee6f360327e5b64ef6ae3002ec7bd01",
+      "categories": [
+        "installer_deploy"
+      ],
+      "disposition": "in-budget",
+      "decision": "DEC-150501",
+      "scope_source": "docs/features/t940-desktop-updates.md",
+      "reason": "应用内下载验签及安装需对接壳与受保护本地服务，沿用现有工具链、签名、系统安装器和进程生命周期，新增包级签名传输清单与缓存，不新增外部凭据或提权。",
+      "acceptance": "只登记本次功能的实现范围，验收见签名、逐字节重建、创作保护和对应平台测试。"
+    },
+    {
+      "task_id": "T-940",
+      "files": [
+        "docs/verification/t940/README.md"
+      ],
+      "file_sha256": "575a5f7b25184d83af5de25aee2502367f5d54516617acde8b4c9b5345754d86",
+      "categories": [
+        "language_toolchain"
+      ],
+      "disposition": "in-budget",
+      "decision": "DEC-150501",
+      "scope_source": "docs/features/t940-desktop-updates.md",
+      "reason": "应用内下载验签及安装需对接壳与受保护本地服务，沿用现有工具链、签名、系统安装器和进程生命周期，新增包级签名传输清单与缓存，不新增外部凭据或提权。",
+      "acceptance": "只登记本次功能的实现范围，验收见签名、逐字节重建、创作保护和对应平台测试。"
     }
   ],
   "historical_baselines": []

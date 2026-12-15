@@ -272,7 +272,13 @@
         "docs/verification/t1423/generate-node-observation-fixture.mts",
         "orchestrator/DECISION_LOG.md",
         "frontend/src-tauri/update-transfer/src/lib.rs",
-        "frontend/src-tauri/update-transfer/tests/transfer.rs"
+        "frontend/src-tauri/update-transfer/tests/transfer.rs",
+        "frontend/scripts/desktop/windows-runtime-config.test.mjs",
+        "frontend/src/server/persistence-client.ts",
+        "frontend/src/server/persistence-client.lifecycle.test.ts",
+        "frontend/src/server/desktop-update-readiness.ts",
+        "frontend/src/server/desktop-update-readiness.test.ts",
+        "frontend/src/app/api/v1/local/update-close/**"
       ],
       "verify_commands": {
         "integration": [
@@ -282,7 +288,9 @@
           "node orchestrator/process/boundary-scan.mjs",
           "git diff --check",
           "pnpm --dir frontend exec vitest run src/app/api/v1/local/update-ready/route.integration.test.ts --maxWorkers=2 --retry=0",
-          "cargo test --manifest-path frontend/src-tauri/update-transfer/Cargo.toml --test transfer"
+          "cargo test --manifest-path frontend/src-tauri/update-transfer/Cargo.toml --test transfer",
+          "pnpm --dir frontend exec vitest run scripts/desktop/windows-runtime-config.test.mjs --maxWorkers=2 --retry=0",
+          "pnpm --dir frontend exec vitest run src/app/api/v1/local/update-close src/app/api/v1/local/update-ready src/server/desktop-update-readiness.test.ts src/server/persistence-client.lifecycle.test.ts src/server/desktop-update-stop.test.ts --maxWorkers=2 --retry=0"
         ]
       }
     },

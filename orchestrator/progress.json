@@ -5,10 +5,10 @@
   },
   "summary": {
     "verticals": 334,
-    "tasks_done": 99,
+    "tasks_done": 101,
     "tasks_total": 461,
-    "tasks_pending": 362,
-    "verticals_complete": 38
+    "tasks_pending": 360,
+    "verticals_complete": 40
   },
   "verticals": [
     {
@@ -141,7 +141,7 @@
       "tasks": [
         {
           "step": "implementation",
-          "status": "pending"
+          "status": "done"
         }
       ],
       "blocked_reason": null,
@@ -184,7 +184,9 @@
       "step_write_set": {},
       "step_read_set": {},
       "step_exclusive_resources": {},
-      "commits": {}
+      "commits": {
+        "implementation": "10fa6eb180231533b67f139263389f7f3e3fac9a"
+      }
     },
     {
       "id": "T-1509",
@@ -195,7 +197,7 @@
       "tasks": [
         {
           "step": "implementation",
-          "status": "pending"
+          "status": "done"
         }
       ],
       "blocked_reason": null,
@@ -233,7 +235,9 @@
       "step_write_set": {},
       "step_read_set": {},
       "step_exclusive_resources": {},
-      "commits": {}
+      "commits": {
+        "implementation": "84acb3d97ef86cfc0e18b869c9b0512e105555ee"
+      }
     },
     {
       "id": "T-940",
@@ -247,7 +251,7 @@
           "status": "pending"
         }
       ],
-      "blocked_reason": null,
+      "blocked_reason": "48a517605 已集成自动与增量更新并通过本地回归。待受控正式签名的 macOS 和 Windows 两版安装、重启及授权、工作区和稿件保留实测。未对外发布。详见 docs/verification/t940/README.md。",
       "depends_on": [
         "T-1505:implementation",
         "T-1506:implementation",
@@ -294,7 +298,13 @@
         "docs/verification/t1423/generate-node-observation-fixture.mts",
         "orchestrator/DECISION_LOG.md",
         "frontend/src-tauri/update-transfer/src/lib.rs",
-        "frontend/src-tauri/update-transfer/tests/transfer.rs"
+        "frontend/src-tauri/update-transfer/tests/transfer.rs",
+        "frontend/scripts/desktop/windows-runtime-config.test.mjs",
+        "frontend/src/server/persistence-client.ts",
+        "frontend/src/server/persistence-client.lifecycle.test.ts",
+        "frontend/src/server/desktop-update-readiness.ts",
+        "frontend/src/server/desktop-update-readiness.test.ts",
+        "frontend/src/app/api/v1/local/update-close/**"
       ],
       "read_set": [
         "AGENTS.md",
