@@ -5,7 +5,8 @@ import {fileURLToPath} from 'node:url';
 import {encryptSecret,decryptSecret} from '../../../backend/src/secret-crypto.ts';
 const sha=(v:string|Buffer)=>createHash('sha256').update(v).digest('hex');
 const master=Buffer.from(Array.from({length:32},(_,i)=>i)),bootNonce='11'.repeat(32);
-const stableTuple=['creatoros-legacy-upgrade-license-identity-v1','creatoros','SYNTHETIC-T1423-SAVED-CODE','fixture-machine-alpha','TIME',null,null];
+// T1402 是原合成签名绑定的数据。任务号或证据目录调整时保留其字节。
+const stableTuple=['creatoros-legacy-upgrade-license-identity-v1','creatoros','SYNTHETIC-T1402-SAVED-CODE','fixture-machine-alpha','TIME',null,null];
 const issuedAt='2026-10-23T04:00:00.000Z';
 const payload={contractVersion:'creatoros-legacy-upgrade-observation-v1',observationId:randomUUID(),licenseIdentityHash:`sha256:${sha(JSON.stringify(stableTuple))}`,issuedAt,expiresAt:new Date(Date.parse(issuedAt)+730000).toISOString(),bootNonceHash:`sha256:${sha(bootNonce)}`};
 const key=createHash('sha256').update(master).update('creatoros-legacy-upgrade-fence-v1','utf8').digest();
