@@ -6,6 +6,10 @@
 
 |ID|任务|状态|审核|验收|文档|一句话|
 |---|---|---|---|---|---|---|
+|T-1505|签名更新与增量制品|🔨|—|—|[SPEC](docs/features/t940-desktop-updates.md#distribution)|从原始双端签名制品生成下载清单、可复用内容块和重建指令。|
+|T-1506|增量下载与重建|🔨|—|—|[SPEC](docs/features/t940-desktop-updates.md#transfer)|复用已安装资源，断点续传、校验回退与真实传输量。|
+|T-1507|软件更新体验|🔨|—|—|[SPEC](docs/features/t940-desktop-updates.md#ui)|自动检查、下载、暂缓与创作保护，保留手动入口。|
+|T-940|应用内签名远程更新|🔨|—|—|[SPEC](docs/features/t940-desktop-updates.md)|承接[已登记范围](BACKLOG-details.md#m-527b6398)，贯通安装、重启与双端验收。|
 |T-1501|创作与看板联调|✅|—|—|[SPEC](docs/features/t1501-creator-integration.md)|核对助手版本分页、组筛选与趋势装配，复验四个并行任务。|
 |T-1500|修复并行任务查询|✅|—|—|[SPEC](docs/features/t1500-parallel-lookup.md)|隔离选择与验证按本批任务查找，仍拒绝目标歧义和冲突。|
 |T-1496|脚本采纳、起草与恢复|✅|—|—|[SPEC](docs/features/t1496-creator-stability.md#script)|保护本地输入，校正首次起草、重试、审核和版本。|
@@ -268,7 +272,6 @@
 |T-950|⏸️|—|—|[D](BACKLOG-details.md#m-3290f96a)|
 |T-945|⏸️|—|—|[D](BACKLOG-details.md#m-8fd7e1cd)|
 |T-943|⏸️|—|—|[D](BACKLOG-details.md#m-8de8f5a0)|
-|T-940|📋 待办|—|—|[D](BACKLOG-details.md#m-527b6398)|
 |T-935|🔨|—|—|[D](BACKLOG-details.md#m-ebae04c0)|
 |T-934|🔨|—|—|[D](BACKLOG-details.md#m-be5028fd)|
 |T-933|🔨|—|—|[D](BACKLOG-details.md#m-ab0740e5)|

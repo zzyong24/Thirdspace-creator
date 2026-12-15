@@ -18,6 +18,154 @@
     ]
   },
   "modules": {
+    "T-1505": {
+      "task_id": "T-1505",
+      "archetype": [
+        "derived-computed"
+      ],
+      "tasks": [
+        "implementation"
+      ],
+      "depends_on": [],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t940-desktop-updates.md",
+        "docs/features/t939-positioning-release.md",
+        "frontend/scripts/desktop/sign-sidecar.mjs"
+      ],
+      "write_set": [
+        "frontend/scripts/desktop/update-bundle.mjs",
+        "frontend/scripts/desktop/update-bundle.test.mjs",
+        "frontend/scripts/desktop/update-sidecar.mjs",
+        "frontend/scripts/desktop/update-sidecar.test.mjs",
+        "frontend/scripts/desktop/build-sidecar.mjs",
+        "frontend/scripts/desktop/update-bundle-cli.mjs",
+        "frontend/src-tauri/tauri.windows.conf.json"
+      ],
+      "verify_commands": {
+        "implementation": [
+          "pnpm --dir frontend exec vitest run scripts/desktop/update-bundle.test.mjs --maxWorkers=1 --retry=0",
+          "git diff --check"
+        ]
+      }
+    },
+    "T-1506": {
+      "task_id": "T-1506",
+      "archetype": [
+        "derived-computed"
+      ],
+      "tasks": [
+        "implementation"
+      ],
+      "depends_on": [],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t940-desktop-updates.md",
+        "docs/features/t939-positioning-release.md"
+      ],
+      "write_set": [
+        "frontend/src-tauri/update-transfer/**"
+      ],
+      "verify_commands": {
+        "implementation": [
+          "cargo test --manifest-path frontend/src-tauri/update-transfer/Cargo.toml",
+          "git diff --check"
+        ]
+      }
+    },
+    "T-1507": {
+      "task_id": "T-1507",
+      "archetype": [
+        "derived-computed"
+      ],
+      "tasks": [
+        "implementation"
+      ],
+      "depends_on": [],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t940-desktop-updates.md",
+        "docs/features/t939-positioning-release.md",
+        "frontend/src/lib/foreground-activity.ts"
+      ],
+      "write_set": [
+        "frontend/src/app/(creator)/layout.tsx",
+        "frontend/src/features/settings/settings-interactive-region.tsx",
+        "frontend/src/features/settings/check-update-card.test.tsx",
+        "frontend/src/features/settings/desktop-update-card.tsx",
+        "frontend/src/features/settings/desktop-update-card.test.tsx",
+        "frontend/src/components/shell/desktop-update-bridge.tsx",
+        "frontend/src/components/shell/desktop-update-bridge.test.tsx",
+        "frontend/src/lib/desktop-updater.ts",
+        "frontend/src/lib/desktop-updater.test.ts",
+        "frontend/src/lib/desktop-update-guard.ts",
+        "frontend/src/lib/desktop-update-guard.test.ts",
+        "frontend/src/lib/desktop-update-client.ts",
+        "frontend/src/lib/desktop-update-client.test.ts",
+        "frontend/src/features/article/article-workbench.tsx",
+        "frontend/src/features/projects/graphic-post-workbench.tsx",
+        "frontend/src/features/projects/graphic-post-results.tsx",
+        "frontend/src/features/projects/video-output-workbench.tsx",
+        "frontend/src/features/project-overview/brief-workbench.tsx",
+        "frontend/src/features/production/production-visual-editor.tsx",
+        "frontend/src/features/production/production-script-markdown-panel.tsx",
+        "frontend/src/features/reference-editors/graphic-design-workbench.tsx"
+      ],
+      "verify_commands": {
+        "implementation": [
+          "pnpm --dir frontend exec vitest run src/lib/desktop-updater.test.ts src/lib/desktop-update-client.test.ts src/features/settings/check-update-card.test.tsx src/components/shell/desktop-update-bridge.test.tsx --maxWorkers=1 --retry=0",
+          "git diff --check"
+        ]
+      }
+    },
+    "T-940": {
+      "task_id": "T-940",
+      "archetype": [
+        "derived-computed"
+      ],
+      "tasks": [
+        "integration"
+      ],
+      "depends_on": [
+        "T-1505:implementation",
+        "T-1506:implementation",
+        "T-1507:implementation"
+      ],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t940-desktop-updates.md",
+        "docs/features/t939-positioning-release.md",
+        "frontend/src/lib/foreground-activity.ts",
+        "orchestrator/THREAT_MODEL.json"
+      ],
+      "write_set": [
+        "frontend/src-tauri/**",
+        "frontend/scripts/desktop/**",
+        "frontend/package.json",
+        "frontend/src/app/api/**",
+        "frontend/src/server/**",
+        "frontend/src/lib/desktop-update-client.ts",
+        "frontend/src/lib/desktop-update-client.test.ts",
+        "frontend/src/components/shell/desktop-update-bridge.tsx",
+        "frontend/src/components/shell/desktop-update-bridge.test.tsx",
+        "frontend/src/features/settings/desktop-update-card.tsx",
+        "frontend/src/features/settings/desktop-update-card.test.tsx",
+        ".github/workflows/desktop-release.yml",
+        ".github/workflows/channel-package.yml",
+        "docs/RELEASING.md",
+        "docs/verification/t940/**",
+        "docs/features/t940-desktop-updates.md",
+        "docs/engineering-notes/pitfalls.md"
+      ],
+      "verify_commands": {
+        "integration": [
+          "cargo test --manifest-path frontend/src-tauri/Cargo.toml --lib desktop_update",
+          "node tools/timeout-policy/verify.mjs",
+          "node orchestrator/process/boundary-scan.mjs",
+          "git diff --check"
+        ]
+      }
+    },
     "T-1501": {
       "task_id": "T-1501",
       "archetype": [

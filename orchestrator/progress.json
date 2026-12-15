@@ -4,13 +4,179 @@
     "work_branch": "main"
   },
   "summary": {
-    "verticals": 328,
-    "tasks_done": 95,
-    "tasks_total": 455,
-    "tasks_pending": 360,
-    "verticals_complete": 34
+    "verticals": 332,
+    "tasks_done": 96,
+    "tasks_total": 459,
+    "tasks_pending": 363,
+    "verticals_complete": 35
   },
   "verticals": [
+    {
+      "id": "T-1505",
+      "archetype": [
+        "derived-computed"
+      ],
+      "task_id": "T-1505",
+      "tasks": [
+        {
+          "step": "implementation",
+          "status": "pending"
+        }
+      ],
+      "blocked_reason": null,
+      "depends_on": [],
+      "step_depends_on": {},
+      "write_set": [
+        "frontend/scripts/desktop/update-bundle.mjs",
+        "frontend/scripts/desktop/update-bundle.test.mjs",
+        "frontend/scripts/desktop/update-sidecar.mjs",
+        "frontend/scripts/desktop/update-sidecar.test.mjs",
+        "frontend/scripts/desktop/build-sidecar.mjs",
+        "frontend/scripts/desktop/update-bundle-cli.mjs",
+        "frontend/src-tauri/tauri.windows.conf.json"
+      ],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t940-desktop-updates.md",
+        "docs/features/t939-positioning-release.md",
+        "frontend/scripts/desktop/sign-sidecar.mjs"
+      ],
+      "exclusive_resources": [],
+      "step_write_set": {},
+      "step_read_set": {},
+      "step_exclusive_resources": {},
+      "commits": {}
+    },
+    {
+      "id": "T-1506",
+      "archetype": [
+        "derived-computed"
+      ],
+      "task_id": "T-1506",
+      "tasks": [
+        {
+          "step": "implementation",
+          "status": "pending"
+        }
+      ],
+      "blocked_reason": null,
+      "depends_on": [],
+      "step_depends_on": {},
+      "write_set": [
+        "frontend/src-tauri/update-transfer/**"
+      ],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t940-desktop-updates.md",
+        "docs/features/t939-positioning-release.md"
+      ],
+      "exclusive_resources": [],
+      "step_write_set": {},
+      "step_read_set": {},
+      "step_exclusive_resources": {},
+      "commits": {}
+    },
+    {
+      "id": "T-1507",
+      "archetype": [
+        "derived-computed"
+      ],
+      "task_id": "T-1507",
+      "tasks": [
+        {
+          "step": "implementation",
+          "status": "pending"
+        }
+      ],
+      "blocked_reason": null,
+      "depends_on": [],
+      "step_depends_on": {},
+      "write_set": [
+        "frontend/src/app/(creator)/layout.tsx",
+        "frontend/src/features/settings/settings-interactive-region.tsx",
+        "frontend/src/features/settings/check-update-card.test.tsx",
+        "frontend/src/features/settings/desktop-update-card.tsx",
+        "frontend/src/features/settings/desktop-update-card.test.tsx",
+        "frontend/src/components/shell/desktop-update-bridge.tsx",
+        "frontend/src/components/shell/desktop-update-bridge.test.tsx",
+        "frontend/src/lib/desktop-updater.ts",
+        "frontend/src/lib/desktop-updater.test.ts",
+        "frontend/src/lib/desktop-update-guard.ts",
+        "frontend/src/lib/desktop-update-guard.test.ts",
+        "frontend/src/lib/desktop-update-client.ts",
+        "frontend/src/lib/desktop-update-client.test.ts",
+        "frontend/src/features/article/article-workbench.tsx",
+        "frontend/src/features/projects/graphic-post-workbench.tsx",
+        "frontend/src/features/projects/graphic-post-results.tsx",
+        "frontend/src/features/projects/video-output-workbench.tsx",
+        "frontend/src/features/project-overview/brief-workbench.tsx",
+        "frontend/src/features/production/production-visual-editor.tsx",
+        "frontend/src/features/production/production-script-markdown-panel.tsx",
+        "frontend/src/features/reference-editors/graphic-design-workbench.tsx"
+      ],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t940-desktop-updates.md",
+        "docs/features/t939-positioning-release.md",
+        "frontend/src/lib/foreground-activity.ts"
+      ],
+      "exclusive_resources": [],
+      "step_write_set": {},
+      "step_read_set": {},
+      "step_exclusive_resources": {},
+      "commits": {}
+    },
+    {
+      "id": "T-940",
+      "archetype": [
+        "derived-computed"
+      ],
+      "task_id": "T-940",
+      "tasks": [
+        {
+          "step": "integration",
+          "status": "pending"
+        }
+      ],
+      "blocked_reason": null,
+      "depends_on": [
+        "T-1505:implementation",
+        "T-1506:implementation",
+        "T-1507:implementation"
+      ],
+      "step_depends_on": {},
+      "write_set": [
+        "frontend/src-tauri/**",
+        "frontend/scripts/desktop/**",
+        "frontend/package.json",
+        "frontend/src/app/api/**",
+        "frontend/src/server/**",
+        "frontend/src/lib/desktop-update-client.ts",
+        "frontend/src/lib/desktop-update-client.test.ts",
+        "frontend/src/components/shell/desktop-update-bridge.tsx",
+        "frontend/src/components/shell/desktop-update-bridge.test.tsx",
+        "frontend/src/features/settings/desktop-update-card.tsx",
+        "frontend/src/features/settings/desktop-update-card.test.tsx",
+        ".github/workflows/desktop-release.yml",
+        ".github/workflows/channel-package.yml",
+        "docs/RELEASING.md",
+        "docs/verification/t940/**",
+        "docs/features/t940-desktop-updates.md",
+        "docs/engineering-notes/pitfalls.md"
+      ],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t940-desktop-updates.md",
+        "docs/features/t939-positioning-release.md",
+        "frontend/src/lib/foreground-activity.ts",
+        "orchestrator/THREAT_MODEL.json"
+      ],
+      "exclusive_resources": [],
+      "step_write_set": {},
+      "step_read_set": {},
+      "step_exclusive_resources": {},
+      "commits": {}
+    },
     {
       "id": "T-1501",
       "archetype": [
@@ -23188,7 +23354,10 @@
         "website/buy/products/creatoros.json",
         "website/buy/assets/rights.css",
         "website/sitemap.xml",
-        "website/buy/sitemap.xml"
+        "website/buy/sitemap.xml",
+        "docs/features/t1434-website-changelog-refresh.md",
+        "docs/verification/t1434/verify-website.mjs",
+        "docs/verification/t1434/r4/**"
       ],
       "read_set": [
         "AGENTS.md",
