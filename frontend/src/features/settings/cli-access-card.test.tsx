@@ -27,7 +27,7 @@ describe("CliAccessCard (T-843)", () => {
 
     await waitFor(() => expect(invoke).toHaveBeenLastCalledWith("cli_access_enable"));
     expect(screen.getByText("已开启 · 启动时自动开启")).toBeInTheDocument();
-    expect(screen.getByText(/完整读写调用/)).toBeInTheDocument();
+    expect(screen.getByText(/通过命令行完整读写/)).toBeInTheDocument();
   });
 
   it("已开启时可关闭并记住", async () => {

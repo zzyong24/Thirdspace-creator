@@ -55,6 +55,9 @@ describe("[T-567/T-571] 抖音重新登录以页面内服务端会话为准", ()
       cookieUrls: [] as string[],
       probe: 0,
       probeUrls: [] as string[],
+      /** 每次向抖音确认会话时处在第几秒（按 waitForTimeout 次数计）。 */
+      probeTicks: [] as number[],
+      ticks: 0,
       authDirs: [] as string[],
       clearCookies: 0,
       close: 0,
@@ -68,6 +71,7 @@ describe("[T-567/T-571] 抖音重新登录以页面内服务端会话为准", ()
       },
       async evaluate(_fn: unknown, url: string) {
         calls.probeUrls.push(url);
+        calls.probeTicks.push(calls.ticks);
         const result = probes[calls.probe] ?? probes.at(-1) ?? "unknown";
         calls.probe += 1;
         return result === "active"
@@ -77,6 +81,7 @@ describe("[T-567/T-571] 抖音重新登录以页面内服务端会话为准", ()
             : null;
       },
       async waitForTimeout() {
+        calls.ticks += 1;
         if (!hasCookie && calls.clearCookies > 0 && !scannedAfterClear) {
           // 模拟用户在二维码出现后完成扫码，浏览器写入新 sessionid。
           hasCookie = true;
@@ -190,14 +195,16 @@ describe("[T-567/T-571] 抖音重新登录以页面内服务端会话为准", ()
     const { calls, openContext } = makeLoginContext(["unknown"]);
     await expect(
       loginDouyin(
-        { authDir: "/fake/.auth", timeoutSec: 20 },
+        // 单次执行预算有 2 分钟下限（MIN_EXECUTION_TIMEOUT_MS），更小的值也会按 120 秒跑。
+        { authDir: "/fake/.auth", timeoutSec: 120 },
         { openContext },
       ),
     ).resolves.toBe(false);
-    // 第 0 秒确认旧会话并清理；第 1 秒确认扫码后的新会话；之后按 3、6 秒退避（第 4、10 秒）。
-    expect(calls.probe).toBe(4);
+    // 本机 Cookie 每秒读一次；向抖音确认：第 0 秒确认旧会话并清理，第 1 秒确认扫码后的新会话，
+    // 之后同一会话按 3、6、12 秒退避，最长 15 秒一次。旧实现每秒确认，这里会是 120 次。
+    expect(calls.cookieUrls).toHaveLength(120);
+    expect(calls.probeTicks).toEqual([0, 1, 4, 10, 22, 37, 52, 67, 82, 97, 112]);
     expect(calls.clearCookies).toBe(1);
-    expect(calls.cookieUrls).toHaveLength(20);
   });
 
   it("[T-636] 创作者中心扫码与内容雷达收藏采集复用同一 profile，但各自访问正确域名", async () => {

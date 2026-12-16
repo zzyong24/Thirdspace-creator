@@ -764,7 +764,7 @@ describe("Settings island wiring (needs-backend → op + refresh)", () => {
     const official=document.querySelector('[data-slot="model-source-configuration"]:not([hidden])');expect(official).toHaveTextContent('还没拿到官方模型的设置');expect(official?.querySelector('[data-slot="multimodal-audio-secret-input"]')).toBeNull();
     expect(screen.getByRole('button',{name:'重新校验激活权益并重试配置同步'})).toBeInTheDocument();
     openSourceConfiguration('audio','self');expect(document.querySelector('[data-slot="model-source-configuration"]:not([hidden]) [data-slot="multimodal-audio-card"]')).not.toBeNull();
-    openSourceConfiguration('audio','local');expect(document.querySelector('[data-slot="model-source-configuration"]:not([hidden])')).toHaveTextContent('本地 Whisper');expect(mockClient.putModel).not.toHaveBeenCalled();expect(mockClient.putModelRouting).not.toHaveBeenCalled();
+    openSourceConfiguration('audio','local');expect(document.querySelector('[data-slot="model-source-configuration"]:not([hidden])')).toHaveTextContent('本机的 Whisper');expect(mockClient.putModel).not.toHaveBeenCalled();expect(mockClient.putModelRouting).not.toHaveBeenCalled();
   });
 
   it("[T-715] 即使本地接口异常返回管理端地址，也不会打开任何非用户额度页面", async () => {
