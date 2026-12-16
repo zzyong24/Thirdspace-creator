@@ -52,6 +52,7 @@ vi.mock("@/lib/contract-client", () => ({
 }));
 
 import { ScriptReviewGate, ReviewSoftGateHint } from "./script-review-gate";
+import { StudioPanelProvider } from "./studio-panel-context";
 import {
   DraftChatRequestProvider,
   useDraftChatRequest,
@@ -333,6 +334,37 @@ describe("ReviewSoftGateHint(软门提示,不阻断)", () => {
     );
     expect(screen.getByTestId("script-review-soft-gate")).toBeTruthy();
     expect(screen.getByTestId("script-review-soft-gate-action")).toBeTruthy();
+  });
+
+  it("在白纸创作台里先展开审阅面板，面板显示后再定位并聚焦审核按钮", () => {
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => frames.push(callback));
+    const scrollIntoView = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
+      configurable: true,
+      value: scrollIntoView,
+    });
+    const openPanel = vi.fn();
+    renderWithProvider(
+      <StudioPanelProvider value={openPanel}>
+        <ScriptReviewGate
+          projectId="p1"
+          projectTitle="标题"
+          outputId="co-1"
+          currentVersion={2}
+          initialReport={null}
+        />
+        <ReviewSoftGateHint report={null} currentVersion={2} projectId="p1" />
+      </StudioPanelProvider>,
+    );
+
+    fireEvent.click(screen.getByTestId("script-review-soft-gate-action"));
+    expect(openPanel).toHaveBeenCalledWith("review");
+    expect(scrollIntoView).not.toHaveBeenCalled();
+
+    frames.splice(0).forEach((callback) => callback(0));
+    expect(scrollIntoView).toHaveBeenCalled();
+    expect(document.activeElement).toBe(screen.getByTestId("script-review-trigger"));
   });
 
   it("verdict=pass 且版本一致 → 不显提示", () => {

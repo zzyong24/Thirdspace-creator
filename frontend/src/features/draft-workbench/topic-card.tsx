@@ -9,10 +9,8 @@
  */
 
 import * as React from "react";
-import Link from "next/link";
 
 import { BriefWorkbench } from "@/features/project-overview/brief-workbench";
-import { copilotDeepLink } from "@/features/copilot/copilot-deeplink";
 import { useDraftChatRequest } from "./draft-chat-request";
 import type { ProjectBriefDetail } from "@/types/domain";
 import { cn } from "@/lib/utils";
@@ -105,8 +103,9 @@ export function TopicCard({
         {radarStrategy?.replace.length ? <div><dt className="inline text-text-subtle">必须替换：</dt><dd className="inline">{radarStrategy.replace.join("；")}</dd></div> : null}
       </dl>
       {/* [T-077b] 「选题待补」态引导:让编导在对话里把选题卡填了(brief.fill 工具)。
-          深链打开 Copilot(surface=project + 选中本项目 + 预填话术),用户回车 → 模型调
-          brief.fill 产字段对照卡 → 人点「写入选题卡」落库(铁律②确认门,不自动发送)。 */}
+          预填右侧常驻编导(选中本项目 + 预填话术),用户回车 → 模型调 brief.fill 产字段对照卡
+          → 人点「写入选题卡」落库(铁律②确认门,不自动发送)。稿面不再保留 `?copilot=open`
+          深链:T-108 已确认它在稿面开不出全局弹层,隐藏链接还会让键盘焦点落到看不见的位置。 */}
       {!settled ? (
         <div
           data-slot="draft-topic-fill-hint"
@@ -127,18 +126,6 @@ export function TopicCard({
           >
             让编导帮你填 →
           </button>
-          <Link
-            href={copilotDeepLink(
-              "project",
-              "brief.fill",
-              { kind: "project", id: projectId, title },
-              "根据我们聊的,帮我把选题卡填了",
-            )}
-            data-slot="draft-topic-fill-link"
-            className="sr-only"
-          >
-            在编导弹窗中填写选题卡
-          </Link>
         </div>
       ) : null}
       {open ? (
