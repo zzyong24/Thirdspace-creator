@@ -105,11 +105,11 @@ describe("ResetWorkspaceCard — 桌面态", () => {
 
     const dialog = doc.querySelector('[data-slot="reset-workspace-dialog"]');
     const text = dialog?.textContent ?? "";
-    // 清除范围逐条列明(项目/选题/素材/发布/采集/账号登录态)。
+    // 清除范围逐条列明(项目/选题/素材/发布/采集/账号登录信息)。
     expect(text).toContain("项目");
     expect(text).toContain("选题");
     expect(text).toContain("发布记录、采集数据与复盘");
-    expect(text).toContain("登录态");
+    expect(text).toContain("登录信息");
     // 明示归档保留、不物理删除。
     expect(text).toContain("不会删除");
     // 确认词输入为空 → 确认按钮禁用。

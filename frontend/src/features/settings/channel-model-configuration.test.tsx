@@ -34,7 +34,7 @@ describe('T1423无感升级状态与额度卡（协调链守卫迁入automatic-l
  });
  it('设置只是订阅，后台核对不阻止查看额度，卸载不触发或取消升级',()=>{
   const view=render(<AiCreditCenterCard/>);publish({status:'checking',phase:'proof'});
-  expect(screen.getByRole('status')).toHaveTextContent('正在后台核对');expect(screen.getByRole('button',{name:'查看 AI 额度与消耗'})).toBeEnabled();
+  expect(screen.getByRole('status')).toHaveTextContent('正在后台确认');expect(screen.getByRole('button',{name:'查看 AI 额度与消耗'})).toBeEnabled();
   view.unmount();expect(f.listeners.size).toBe(0);expect(f.fetch).not.toHaveBeenCalled();
  });
  it('完整成功局部展示，不打开额度、不写个人路由、不整页刷新',()=>{

@@ -331,7 +331,8 @@ describe("AnalyticsReviewPage", () => {
     const nav = screen.getByRole("navigation", { name: "主要导航" });
     const active = within(nav).getByRole("link", { current: "page" });
     expect(active).toHaveAttribute("href", "/projects");
-    expect(active.textContent?.trim()).toBe("项目");
+    // 具体项目页侧栏自动收拢为图标窄轨，链接文字改由 aria-label 提供，按可访问名称断言。
+    expect(active).toHaveAccessibleName("项目");
   });
 
   // 复盘每作品评论 (T-030 §10 / D6) — 评论区渲染 + 空态诚实。
