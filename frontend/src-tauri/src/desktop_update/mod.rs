@@ -24,7 +24,7 @@ use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewWindow, WindowEvent};
 const CANCELLED: &str = "已暂缓安装，可以稍后再试。";
 const BUSY: &str = "仍有任务在进行，请等任务完成后再更新。";
 const UNKNOWN: &str = "暂时无法确认本机任务是否结束，已暂缓更新。";
-const BLOCKED: &str = "当前授权暂时无法接收更新，请检查授权状态。";
+const BLOCKED: &str = "当前激活状态暂时无法接收更新，请在设置里查看激活状态。";
 const UNAVAILABLE: &str = "当前版本暂不支持应用内安装，可使用原下载页。";
 const SAVE_FAILED: &str = "无法保存更新设置，请检查磁盘空间和目录权限。";
 const CACHE_MISS: &str = "没有找到完整的更新包，请重新下载。";

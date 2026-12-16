@@ -58,6 +58,18 @@ fn check_space(dir: &Path, need: u64) -> Result<(), String> {
 
 #[cfg(target_os = "macos")]
 const BAD_APP: &str = "新版应用的身份、版本或签名不匹配，已停止安装。";
+#[cfg(target_os = "macos")]
+const VERIFY_TIMEOUT: &str = "系统签名检查超时，已保留下载的更新。请稍后重试，或使用完整安装包。";
+
+/// 只有更新包本身的内容、签名或身份不符才作废候选。空间、权限、超时等本机环境问题保留已下载的
+/// 更新，否则用户会反复“检查→秒下载→再失败”。
+pub(super) fn rejects_package(message: &str) -> bool {
+    #[cfg(target_os = "macos")]
+    let bad_app = message == BAD_APP;
+    #[cfg(not(target_os = "macos"))]
+    let bad_app = false;
+    bad_app || message == super::protocol::BAD_FILE
+}
 
 #[cfg(target_os = "macos")]
 fn stage_bundle(file: File, stage: &Path, cancel: &AtomicBool) -> Result<PathBuf, String> {
@@ -162,7 +174,7 @@ fn check_bundle(app: &Path, version: &str, cancel: &AtomicBool) -> Result<(), St
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|_| BAD_APP)?;
+        .map_err(|_| INSTALL_FAILED)?;
     let start = Instant::now();
     loop {
         let abort = cancel.load(Ordering::Acquire);
@@ -179,7 +191,7 @@ fn check_bundle(app: &Path, version: &str, cancel: &AtomicBool) -> Result<(), St
         }
         let _ = check.kill();
         let _ = check.wait();
-        return Err(if abort { super::CANCELLED } else { BAD_APP }.into());
+        return Err(if abort { super::CANCELLED } else { VERIFY_TIMEOUT }.into());
     }
 }
 
@@ -202,10 +214,11 @@ fn exchange_verified(
     }
     if let Err(err) = verify() {
         if !swap() {
-            return Err(ApplyError::Repair(
-                "自动恢复失败。已保留原应用，请勿重新打开此安装目录中的应用，请从原下载页修复。"
-                    .into(),
-            ));
+            // 原应用此时只剩暂存目录里这一份（以点开头，Finder 默认隐藏），必须告诉用户在哪里。
+            return Err(ApplyError::Repair(format!(
+                "自动恢复失败。原应用已保留在隐藏文件夹 {}，请勿打开当前安装目录中的应用，请从原下载页修复。",
+                staged.display()
+            )));
         }
         return Err(ApplyError::OriginalIntact(err));
     }

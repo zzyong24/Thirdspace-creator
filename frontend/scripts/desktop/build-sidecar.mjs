@@ -656,8 +656,15 @@ async function packSidecarTarball() {
       : "tar";
   try {
     await createStableSidecar({ sourceDir: SIDECAR_RUNTIME, tarball, tarBin });
-  } catch {
-    // 非标准 tar 或不支持规范化的宿主仍可生成原有完整包，后续签名与验收不变。
+  } catch (error) {
+    // 正式签名构建与 CI 不回退：回退包无法与前后版本分块复用，所有用户都会改下整包，且只留一行警告无人察觉。
+    if (sidecarSigningRequired() || process.env.CI) {
+      throw new Error(
+        `[build-sidecar] 稳定分块打包失败，正式构建不回退标准 tar.gz：${error instanceof Error ? error.message : String(error)}`,
+        { cause: error },
+      );
+    }
+    // 本地开发宿主仍可生成原有完整包，后续签名与验收不变。
     console.warn("[build-sidecar] 暂不支持稳定分块，回退标准 tar.gz，跨版本复用率可能较低。");
     const r = spawnSync(tarBin, ["-czf", tarball, "-C", SIDECAR_RUNTIME, "."], {
       stdio: "inherit",

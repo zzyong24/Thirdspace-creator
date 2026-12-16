@@ -89,6 +89,11 @@ fn progress_updates_and_settings_round_trip_are_renderer_compatible() {
     assert_eq!(after.checked_at, 42);
     std::fs::write(dir.path().join("settings-v1.json"), b"{").unwrap();
     assert_eq!(Preferences::load(dir.path()).mode, Mode::Manual);
+    // 旧文件缺少后来新增的字段时保留用户选择的模式。
+    std::fs::write(dir.path().join("settings-v1.json"), br#"{"mode":"notify"}"#).unwrap();
+    let older = Preferences::load(dir.path());
+    assert_eq!(older.mode, Mode::Notify);
+    assert_eq!(older.checked_at, 0);
 }
 
 #[test]

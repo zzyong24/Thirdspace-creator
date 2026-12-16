@@ -6,6 +6,20 @@ fn nsis_args_distinguish_restart_and_an_ordinary_quit() {
     assert_eq!(nsis_args(true), vec!["/P", "/R", "/UPDATE", "/ARGS"]);
 }
 
+#[test]
+fn only_package_problems_discard_the_downloaded_update() {
+    assert!(rejects_package(super::super::protocol::BAD_FILE));
+    #[cfg(target_os = "macos")]
+    {
+        assert!(rejects_package(BAD_APP));
+        assert!(!rejects_package(VERIFY_TIMEOUT));
+    }
+    assert!(!rejects_package(NO_SPACE));
+    assert!(!rejects_package(INSTALL_FAILED));
+    assert!(!rejects_package(super::super::CANCELLED));
+    assert!(!rejects_package("安装更新还需释放至少 12 MB 空间。"));
+}
+
 #[cfg(target_os = "macos")]
 #[test]
 fn atomic_mac_swap_preserves_the_old_app_until_verification_succeeds() {

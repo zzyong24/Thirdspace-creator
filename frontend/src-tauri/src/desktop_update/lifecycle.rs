@@ -155,8 +155,8 @@ impl Engine {
                 &self.dir,
                 &self.pause,
             )
-            .inspect_err(|_| {
-                invalid = true;
+            .inspect_err(|message| {
+                invalid = install::rejects_package(message);
             })?;
             let (request_id, rx) = {
                 let mut s = self.lock();
