@@ -19,7 +19,7 @@ pub(super) const MAX_MANIFEST_BYTES: usize = 2 * 1024 * 1024;
 const DOMAIN: &[u8] = b"CreatorOS/desktop-update/v1\0";
 const BAD_SOURCE: &str = "此安装包的更新来源不可用，请使用原下载页。";
 const BAD_MANIFEST: &str = "更新信息校验失败，请稍后重试或从原下载页获取完整安装包。";
-const BAD_FILE: &str = "更新包签名或内容不匹配，未安装。请重新检查更新。";
+pub(super) const BAD_FILE: &str = "更新包签名或内容不匹配，未安装。请重新检查更新。";
 pub(super) const NETWORK: &str = "暂时无法连接更新服务，请检查网络后重试。";
 
 #[derive(Clone)]
@@ -186,7 +186,10 @@ impl Source {
         match response.status().as_u16() {
             204 | 404 | 410 => return Ok(None),
             200 => {}
-            408 | 429 | 500..=599 => return Err(CheckFailure::Offline),
+            // 重定向（不跟随）、公司代理或网关鉴权多由当前网络环境造成；已验签的更新不能因此作废。
+            300..=399 | 401 | 403 | 407 | 408 | 429 | 500..=599 => {
+                return Err(CheckFailure::Offline)
+            }
             _ => return Err(CheckFailure::Rejected(BAD_SOURCE.into())),
         }
         // Tauri check() 不限制响应大小。分批截断，未知长度的响应也要遵守同一上限。
@@ -197,6 +200,11 @@ impl Source {
             .map_err(|_| CheckFailure::Offline)?;
         if bytes.len() > MAX_MANIFEST_BYTES {
             return Err(CheckFailure::Rejected(BAD_MANIFEST.into()));
+        }
+        // 强制门户、代理错误页常以 200 返回网页。不是 JSON 对象的响应按网络暂不可用处理；
+        // 真正的清单仍须通过下面的根签名校验，这里不放宽任何验证。
+        if bytes.iter().find(|b| !b.is_ascii_whitespace()) != Some(&b'{') {
+            return Err(CheckFailure::Offline);
         }
         Ok(Some(bytes))
     }

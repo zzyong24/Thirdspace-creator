@@ -7,7 +7,7 @@ import { Download, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { PACKAGE_DOWNLOAD_URL } from "@/lib/desktop-updater";
-import { requestDesktopUpdate, useDesktopUpdate, type UpdateSnapshot } from "@/lib/desktop-update-client";
+import { dismissDesktopUpdateExitNotice, requestDesktopUpdate, useDesktopUpdate, type UpdateSnapshot } from "@/lib/desktop-update-client";
 
 // 只在用户打开详情时载入设置面板，不为检查更新阻塞创作页首屏。
 const UpdatePanel = React.lazy(async () => ({
@@ -98,6 +98,21 @@ export function DesktopUpdateBridge() {
               取消本次重启
             </Button>
           )}
+        </DialogContent>
+      </Dialog>
+    );
+  }
+  if (snapshot.exitBlocked) {
+    // 用户按了退出但窗口没关。只在侧栏亮小按钮会让人以为退出失灵，这里直接说明原因和接下来会怎样。
+    return (
+      <Dialog open onOpenChange={open => { if (!open) dismissDesktopUpdateExitNotice(); }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogTitle>这次没有退出</DialogTitle>
+          <DialogDescription>{snapshot.exitBlocked}</DialogDescription>
+          <p className="text-sm text-muted-foreground">
+            已取消退出时安装，下载好的更新会保留。处理完后再次退出会直接退出、不安装；想现在更新，可以在更新详情里点「重启并更新」。
+          </p>
+          <Button type="button" onClick={dismissDesktopUpdateExitNotice}>知道了</Button>
         </DialogContent>
       </Dialog>
     );

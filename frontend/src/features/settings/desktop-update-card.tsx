@@ -40,7 +40,7 @@ function DownloadPage({legacy = false}: {legacy?: boolean}) {
         {legacy ? "去官网下载" : "下载完整安装包"}
       </a>
     </Button>
-  ) : <span className="text-xs text-muted-foreground">请联系授权方获取完整安装包。</span>;
+  ) : <span className="text-xs text-muted-foreground">请联系售后获取完整安装包。</span>;
 }
 
 function Transfer({status, speed}: {status: DesktopUpdateStatus; speed: number | null}) {

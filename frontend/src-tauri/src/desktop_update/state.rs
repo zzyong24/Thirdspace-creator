@@ -122,8 +122,9 @@ impl View {
     }
 }
 
+// 以后新增字段时，旧版本写下的文件缺少该字段也按默认值读取，不能因此整份作废并悄悄切到手动模式。
 #[derive(Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
 pub(super) struct Preferences {
     pub mode: Mode,
     pub checked_at: u64,

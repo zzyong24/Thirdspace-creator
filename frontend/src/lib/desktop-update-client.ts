@@ -36,6 +36,8 @@ export interface UpdateSnapshot {
   snoozed: boolean;
   confirming: boolean;
   speed: number | null;
+  /** 预约退出因未保存内容被取消时的原因。窗口仍开着，界面必须明确告知本次没有退出。 */
+  exitBlocked?: string | null;
 }
 
 const empty: UpdateSnapshot = {
@@ -171,7 +173,9 @@ class UpdateSession {
     const allowed = kind === "exit" ? status?.installOnExit && status.phase === "ready" : this.installRequested;
     const blocker = allowed ? desktopUpdateBlocker() : "本次重启已取消。";
     if (blocker) {
-      void this.send("cancelExit", undefined, false, requestId).then(() => this.patch({error: blocker, snoozed: false}));
+      void this.send("cancelExit", undefined, false, requestId).then(() => this.patch({
+        error: blocker, snoozed: false, ...(kind === "exit" ? {exitBlocked: blocker} : {}),
+      }));
       return;
     }
     void this.send(kind === "exit" ? "install" : "confirmInstall", undefined, false, requestId);
@@ -274,4 +278,7 @@ export async function requestDesktopUpdate(action: Action, mode?: UpdateMode) {
 }
 export function postponeDesktopUpdate() {
   session?.patch({snoozed: true});
+}
+export function dismissDesktopUpdateExitNotice() {
+  session?.patch({exitBlocked: null});
 }

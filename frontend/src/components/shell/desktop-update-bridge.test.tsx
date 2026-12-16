@@ -94,6 +94,19 @@ it("预约退出时保护未保存草稿，收到不对应安装意图的确认�
   expect(actions().some(command => command.action === "install")).toBe(false);
 });
 
+it("预约退出被未保存内容拦下时弹窗说明本次没有退出，关闭后不再遮挡", async () => {
+  status.installOnExit = true;
+  await mountBridge();
+  const finish = beginForegroundActivity("脚本有未保存的修改");
+  await emit("desktop-update-exit-request");
+  expect(actions().at(-1)).toEqual({action: "cancelExit", requestId:1});
+  expect(await screen.findByText("这次没有退出")).toBeVisible();
+  expect(screen.getByText("脚本有未保存的修改，请先处理后再重启。")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", {name: "知道了"}));
+  await waitFor(() => expect(screen.queryByText("这次没有退出")).toBeNull());
+  finish();
+});
+
 it("用户明确重启后只确认一次，忙碌时不会安装", async () => {
   await mountBridge();
   const finish = beginForegroundActivity("正在导出日报");
