@@ -45,6 +45,7 @@ import { describeUserError } from "@/lib/ai-error-humanize";
 import { client } from "@/lib/contract-client";
 import { useDraftChatRequest } from "./draft-chat-request";
 import { useLatestScriptReview } from "./use-latest-script-review";
+import { useOpenStudioPanel } from "./studio-panel-context";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { isLegacyIncompleteReview } from "@/lib/script-review-status";
@@ -670,6 +671,7 @@ export function ReviewSoftGateHint({
   // [T-393] client 自愈:对话内审核完成后 server props 不刷新(真机实测横幅不消)——
   // stale/未审时轮询最新报告,追上即消。
   const report = useLatestScriptReview(projectId, initialReport, currentVersion);
+  const openStudioPanel = useOpenStudioPanel();
   // [T-393 用户拍板 2026-07-18] 横幅只管「当前版本审没审过」:重新审核完成(版本追上)即消,
   // 无论 verdict、无论采纳与否。verdict=block 的后果由硬门(review-publish-gate hardBlocked
   // 禁用登记/发布)管,不在此重复提示。
@@ -696,7 +698,12 @@ export function ReviewSoftGateHint({
         data-testid="script-review-soft-gate-action"
         className="h-6 px-2 text-[10px]"
         // [T-393] 定位审核卡；[T-539] 同屏也高亮并把焦点交给审核按钮。
-        onClick={directAttentionToReview}
+        // 白纸创作台里审阅面板与本提示所在的发布面板互斥：先展开审阅面板，显示后再定位。
+        onClick={() => {
+          if (!openStudioPanel) return directAttentionToReview();
+          openStudioPanel("review");
+          requestAnimationFrame(directAttentionToReview);
+        }}
       >
         先去审核
       </Button>

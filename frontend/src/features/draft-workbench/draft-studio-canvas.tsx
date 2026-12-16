@@ -15,6 +15,7 @@ import type { ProjectSource } from "@creatoros/contract";
 import { cn } from "@/lib/utils";
 import * as draftChatRequestModule from "./draft-chat-request";
 import { ProjectPreparationStrip } from "./project-preparation-strip";
+import { StudioPanelProvider, type StudioPanel } from "./studio-panel-context";
 
 const readDraftChatRequest = (() => {
   try {
@@ -26,7 +27,7 @@ const readDraftChatRequest = (() => {
   }
 })();
 
-type ActivePanel = "topic" | "materials" | "review" | "publish" | null;
+type ActivePanel = StudioPanel | null;
 
 export interface DraftStudioCanvasProps {
   readonly projectId: string;
@@ -98,10 +99,14 @@ export function DraftStudioCanvas({
     });
   }, []);
 
+  const openPanel = React.useCallback((panel: StudioPanel) => setActivePanel(panel), []);
+
   React.useEffect(() => {
     if (!activePanel) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setActivePanel(null);
+      // 输入法选词时的 Escape、已被弹窗等内层组件处理过的 Escape 不收起面板。
+      if (event.key !== "Escape" || event.isComposing || event.defaultPrevented) return;
+      setActivePanel(null);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
@@ -139,6 +144,7 @@ export function DraftStudioCanvas({
           : "bg-border-strong";
 
   return (
+    <StudioPanelProvider value={openPanel}>
     <div
       data-slot="draft-studio-canvas"
       className="mx-auto flex w-full max-w-[820px] flex-col gap-4 pb-24"
@@ -372,6 +378,7 @@ export function DraftStudioCanvas({
         </form>
       </div>
     </div>
+    </StudioPanelProvider>
   );
 }
 

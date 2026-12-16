@@ -32,6 +32,7 @@ vi.mock("./project-preparation-context", () => ({
 }));
 
 import { DraftStudioCanvas } from "./draft-studio-canvas";
+import { useOpenStudioPanel } from "./studio-panel-context";
 
 afterEach(() => {
   cleanup();
@@ -117,8 +118,30 @@ describe("DraftStudioCanvas — 极简白纸创作台", () => {
     expect(container.querySelector('[data-slot="studio-panel-topic"]')).toHaveAttribute("hidden");
     expect(container.querySelector('[data-slot="studio-panel-materials"]')).not.toHaveAttribute("hidden");
 
+    fireEvent.keyDown(window, { key: "Escape", isComposing: true });
+    expect(container.querySelector('[data-slot="studio-panel-materials"]')).not.toHaveAttribute("hidden");
+
     fireEvent.keyDown(window, { key: "Escape" });
     expect(container.querySelector('[data-slot="studio-panel-materials"]')).toHaveAttribute("hidden");
+  });
+
+  it("面板里的动作可以展开另一个面板，例如发布面板里的「先去审核」展开审阅面板", () => {
+    function OpenReview() {
+      const openPanel = useOpenStudioPanel();
+      return (
+        <button type="button" onClick={() => openPanel?.("review")}>
+          先去审核
+        </button>
+      );
+    }
+    const { container } = renderCanvas({ publishSlot: <OpenReview /> });
+
+    fireEvent.click(screen.getByTestId("studio-panel-trigger-publish"));
+    expect(container.querySelector('[data-slot="studio-panel-publish"]')).not.toHaveAttribute("hidden");
+
+    fireEvent.click(screen.getByRole("button", { name: "先去审核" }));
+    expect(container.querySelector('[data-slot="studio-panel-review"]')).not.toHaveAttribute("hidden");
+    expect(container.querySelector('[data-slot="studio-panel-publish"]')).toHaveAttribute("hidden");
   });
 
   it("内容雷达转写空稿显示 3 步过渡卡，并支持手工补逐字稿与跳过直接手写", async () => {
