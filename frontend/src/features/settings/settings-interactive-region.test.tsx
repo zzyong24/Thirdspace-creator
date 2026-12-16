@@ -638,7 +638,7 @@ describe("Settings island wiring (needs-backend → op + refresh)", () => {
     it("只有用户选择官方才打开官方缺项说明，不以渠道全局状态接管 self",()=>{
       render(<SettingsDialog viewModel={{...VM,model:{...VM.model,hasSecret:true}}} modelAuthority={{authority:'channel',outcome:'configured',action:'模型已由当前权益配置',capabilities:{},services:[]}}/>);
       expect(document.querySelector('[data-slot="model-configuration-card"]')).not.toBeNull();openSourceConfiguration('text','official');
-      expect(document.querySelector('[data-slot="model-source-configuration"]:not([hidden])')).toHaveTextContent('当前官方配置尚未取得');
+      expect(document.querySelector('[data-slot="model-source-configuration"]:not([hidden])')).toHaveTextContent('还没拿到官方模型的设置');
       expect(document.querySelector('[data-slot="model-source-configuration"]:not([hidden]) [data-slot="model-secret-input"]')).toBeNull();
     });
   });
@@ -761,7 +761,7 @@ describe("Settings island wiring (needs-backend → op + refresh)", () => {
   it("[T1278/T679] official ASR缺项不要求手填官方Key，self/local仍可显式选择",()=>{
     render(<SettingsDialog viewModel={VM} modelAuthority={{authority:'channel',outcome:'configured',action:'当前权益缺少ASR',capabilities:{},services:[]}}/>);
     fireEvent.click(screen.getByRole('tab',{name:'模型配置'}));openSourceConfiguration('audio','official');
-    const official=document.querySelector('[data-slot="model-source-configuration"]:not([hidden])');expect(official).toHaveTextContent('当前官方配置尚未取得');expect(official?.querySelector('[data-slot="multimodal-audio-secret-input"]')).toBeNull();
+    const official=document.querySelector('[data-slot="model-source-configuration"]:not([hidden])');expect(official).toHaveTextContent('还没拿到官方模型的设置');expect(official?.querySelector('[data-slot="multimodal-audio-secret-input"]')).toBeNull();
     expect(screen.getByRole('button',{name:'重新校验激活权益并重试配置同步'})).toBeInTheDocument();
     openSourceConfiguration('audio','self');expect(document.querySelector('[data-slot="model-source-configuration"]:not([hidden]) [data-slot="multimodal-audio-card"]')).not.toBeNull();
     openSourceConfiguration('audio','local');expect(document.querySelector('[data-slot="model-source-configuration"]:not([hidden])')).toHaveTextContent('本地 Whisper');expect(mockClient.putModel).not.toHaveBeenCalled();expect(mockClient.putModelRouting).not.toHaveBeenCalled();
@@ -1328,9 +1328,9 @@ describe("Settings island wiring (needs-backend → op + refresh)", () => {
     expect(moreBody).toBeNull();
     expect(requiredGroup?.textContent).toContain("语音转文字");
     expect(requiredGroup?.textContent).toContain(
-      "建议配置 ASR 转录模型，避免本地转录时间过长",
+      "建议设置一个语音转文字模型，转录会快很多",
     );
-    expect(requiredGroup?.textContent).toContain("未配置时仍可使用本地 Whisper");
+    expect(requiredGroup?.textContent).toContain("不设置也能用本机转录");
 
     await user.click(screen.getByRole("tab", { name: "模型配置" }));
     openSourceConfiguration("text","self");
@@ -1633,10 +1633,10 @@ describe("AccountBindingCard (T-032a — 抖音扫码登录入口 + 徽标)", ()
       '[data-slot="douyin-binding-hint"]',
     ) as HTMLElement;
     await waitFor(() =>
-      expect(hint.textContent).toContain("还没开始同步"),
+      expect(hint.textContent).toContain("还没读取过作品"),
     );
-    // 去虚假承诺:登录态有效但无源时,绝不出现「可采集」承诺。
-    expect(hint.textContent).not.toContain("可采集");
+    // 去虚假承诺:登录态有效但无源时,绝不出现「可以读取」承诺。
+    expect(hint.textContent).not.toContain("可以读取");
   });
 
   it("[T-144] 已连接且采集源就绪(loggedIn=true, sourceReady=true): 显「可采集」", async () => {
@@ -1649,7 +1649,7 @@ describe("AccountBindingCard (T-032a — 抖音扫码登录入口 + 徽标)", ()
     const hint = doc.querySelector(
       '[data-slot="douyin-binding-hint"]',
     ) as HTMLElement;
-    await waitFor(() => expect(hint.textContent).toContain("可采集"));
+    await waitFor(() => expect(hint.textContent).toContain("可以读取"));
   });
 
   it("未连接(status → loggedIn=false): 显「未连接」徽标 + 「连接抖音(扫码)」按钮", async () => {
@@ -2378,7 +2378,7 @@ it('T1423 未开通用户无需点升级，保AICR与个人来源选择',async()
  const fetchMock=vi.spyOn(globalThis,'fetch');
  rtlRender(<AiCreditCenterCard accountStatus="not_configured"/>);
  expect(screen.queryByRole('button',{name:/升级原激活码|继续核对/})).toBeNull();
- expect(screen.getByText(/模型权益会随原授权自动核对/)).toBeInTheDocument();
+ expect(screen.getByText(/激活码包含的模型服务会自动确认/)).toBeInTheDocument();
  expect(fetchMock).not.toHaveBeenCalled();expect(mockClient.putModelRouting).not.toHaveBeenCalled();
  expect(screen.getByText('使用充值码开通官方额度')).toBeInTheDocument();
 },180_000);

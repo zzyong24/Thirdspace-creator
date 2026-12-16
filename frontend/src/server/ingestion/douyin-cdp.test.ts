@@ -173,6 +173,33 @@ describe("[T-567/T-571] 抖音重新登录以页面内服务端会话为准", ()
     expect(calls.clearCookies).toBe(0);
   });
 
+  it("打开窗口时已有的旧会话得不到确认（如被风控）时也清掉，让页面重新显示二维码", async () => {
+    const { calls, openContext } = makeLoginContext(["unknown", "active"]);
+    await expect(
+      loginDouyin(
+        { authDir: "/fake/.auth", timeoutSec: 3 },
+        { openContext },
+      ),
+    ).resolves.toBe(true);
+    expect(calls.clearCookies).toBe(1);
+    expect(calls.goto).toBe(2);
+    expect(calls.probe).toBe(2);
+  });
+
+  it("同一会话一直得不到确认时按退避间隔请求，不每秒访问抖音接口", async () => {
+    const { calls, openContext } = makeLoginContext(["unknown"]);
+    await expect(
+      loginDouyin(
+        { authDir: "/fake/.auth", timeoutSec: 20 },
+        { openContext },
+      ),
+    ).resolves.toBe(false);
+    // 第 0 秒确认旧会话并清理；第 1 秒确认扫码后的新会话；之后按 3、6 秒退避（第 4、10 秒）。
+    expect(calls.probe).toBe(4);
+    expect(calls.clearCookies).toBe(1);
+    expect(calls.cookieUrls).toHaveLength(20);
+  });
+
   it("[T-636] 创作者中心扫码与内容雷达收藏采集复用同一 profile，但各自访问正确域名", async () => {
     const authDir = "/fake/shared-account-profile";
     const login = makeLoginContext(["active"]);

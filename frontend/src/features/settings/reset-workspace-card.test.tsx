@@ -111,7 +111,7 @@ describe("ResetWorkspaceCard — 桌面态", () => {
     expect(text).toContain("发布记录、采集数据与复盘");
     expect(text).toContain("登录态");
     // 明示归档保留、不物理删除。
-    expect(text).toContain("不会物理删除");
+    expect(text).toContain("不会删除");
     // 确认词输入为空 → 确认按钮禁用。
     expect(confirmButton(doc).disabled).toBe(true);
   });

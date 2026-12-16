@@ -377,7 +377,7 @@ describe("SettingsPage", () => {
     await renderSettings({modelAuthority:{authority:'local',outcome:'activation_scope_missing',action:'授权缺少渠道信息，无法同步受管模型'}});
     openSourceConfiguration('text','official');
     const current=document.querySelector('[data-slot="model-source-configuration"]:not([hidden])');
-    expect(current).toHaveTextContent('当前官方配置尚未取得');
+    expect(current).toHaveTextContent('还没拿到官方模型的设置');
     expect(current).not.toHaveTextContent('模型已就绪');
     expect(current?.querySelector('[data-slot="model-secret-input"]')).toBeNull();
     openSourceConfiguration('text','self');expect(document.querySelector('[data-slot="model-configuration-card"]')).not.toBeNull();
@@ -573,7 +573,7 @@ describe("SettingsPage", () => {
       expect(
         document.querySelector('[data-slot="activation-license-mode"]')
           ?.textContent,
-      ).toBe("时间型");
+      ).toBe("按时长");
       expect(
         document.querySelector('[data-slot="activation-expires-at"]')
           ?.textContent,
@@ -687,11 +687,11 @@ describe("SettingsPage", () => {
         '[data-slot="activation-status-badge"]',
       );
       expect(badge?.getAttribute("data-status")).toBe("grace");
-      expect(badge?.textContent).toContain("离线宽限");
+      expect(badge?.textContent).toContain("离线可用期");
       expect(
         document.querySelector('[data-slot="activation-expires-at"]')
           ?.textContent,
-      ).toBe("离线宽限中");
+      ).toBe("离线可用期内");
     });
 
     it("已过期(expired)→ 红徽章「已过期」", async () => {
@@ -748,7 +748,7 @@ describe("SettingsPage", () => {
       });
       const row = document.querySelector('[data-slot="activation-last-check"]');
       expect(row).not.toBeNull();
-      expect(row?.textContent).toContain("未知");
+      expect(row?.textContent).toContain("暂无记录");
     });
 
     it("[L3] 内测离线宽限(grace)→ 显倒计时行;无壳层实时判定(web/单测)→ 诚实「未知」", async () => {

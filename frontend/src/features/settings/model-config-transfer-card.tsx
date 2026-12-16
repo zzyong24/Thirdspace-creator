@@ -140,7 +140,7 @@ export function ModelConfigTransferCard() {
   return (
     <SectionCard
       title="配置备份"
-      description="导出 / 导入全部模型配置(重置工作区、换机后的兜底)"
+      description="导出或导入全部模型设置，重置工作区或换电脑时用得上"
     >
       <div
         data-slot="model-config-transfer-card"
@@ -154,8 +154,8 @@ export function ModelConfigTransferCard() {
           />
           <p className="text-xs text-muted-foreground">
             导出文件<strong className="font-medium text-foreground">包含模型密钥</strong>
-            (以本机密钥加密;未启用加密的环境等同明文)。请妥善保管,不要发送给他人。
-            密文只在本机可解:换机导入时配置仍会导入,但密钥需重新填写。
+            （用本机密钥加密；本机没有开启加密时，就和明文一样）。请妥善保管，不要发给别人。
+            加密后的密钥只能在这台电脑上解开：在新电脑导入时其他设置照常导入，但密钥需要重新填写。
           </p>
         </div>
 

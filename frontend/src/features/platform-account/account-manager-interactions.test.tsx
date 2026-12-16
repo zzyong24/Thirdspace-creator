@@ -130,7 +130,7 @@ describe("account-manager 极简版 island wiring", () => {
     render(<CreateAccountForm />);
     fireEvent.click(screen.getByTestId("bind-douyin-scan"));
     await waitFor(() => expect(mockClient.loginDouyin).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(screen.getByText(/未检测到登录/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/没有检测到扫码登录/)).toBeTruthy());
     expect(mockRouter.refresh).not.toHaveBeenCalled();
   });
 

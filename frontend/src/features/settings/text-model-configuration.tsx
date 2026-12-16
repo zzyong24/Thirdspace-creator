@@ -129,7 +129,7 @@ export function ModelConfigurationCard({
         <SettingsFormRow
           label="模型"
           controlId="model-name"
-          help="模型 id 自由填(示例:claude-opus-4-8;仅示例,以你的服务商最新型号为准)。"
+          help="填服务商提供的模型 ID，例如 claude-opus-4-8（只是示例，以服务商的最新型号为准）。"
         >
           <Input
             id="model-name"
@@ -152,8 +152,8 @@ export function ModelConfigurationCard({
           controlId="model-secret"
           help={
             model.hasSecret
-              ? "已配置;留空保持不变,填入则覆盖。"
-              : "粘贴 API Key(存于本地库)。"
+              ? "已填写；留空保持不变，填入新的会替换。"
+              : "粘贴 API Key，只保存在本机。"
           }
         >
           <div className="flex w-full items-center gap-2">
@@ -239,7 +239,7 @@ export function ModelConfigurationCard({
           <SettingsFormRow
             label="接口格式"
             controlId="model-api-format"
-            help="必须与服务商实际支持的协议一致；New API 可按渠道选择 Chat 或 Responses。"
+            help="要和服务商文档写的接口格式一致；用 New API 中转时按渠道选 Chat 或 Responses。"
           >
             <Select
               value={apiFormat}

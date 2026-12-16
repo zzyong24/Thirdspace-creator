@@ -29,7 +29,7 @@ describe('T1423无感升级状态与额度卡（协调链守卫迁入automatic-l
  it('T1423无感入口：额度卡不再要求点击升级或继续核对',()=>{
   render(<AiCreditCenterCard/>);
   expect(screen.queryByRole('button',{name:/升级原激活码|继续核对|取消等待/})).toBeNull();
-  expect(screen.getByText(/模型权益会随原授权自动核对/)).toBeInTheDocument();
+  expect(screen.getByText(/激活码包含的模型服务会自动确认/)).toBeInTheDocument();
   expect(f.fetch).not.toHaveBeenCalled();expect(f.open).not.toHaveBeenCalled();
  });
  it('设置只是订阅，后台核对不阻止查看额度，卸载不触发或取消升级',()=>{
@@ -38,17 +38,17 @@ describe('T1423无感升级状态与额度卡（协调链守卫迁入automatic-l
   view.unmount();expect(f.listeners.size).toBe(0);expect(f.fetch).not.toHaveBeenCalled();
  });
  it('完整成功局部展示，不打开额度、不写个人路由、不整页刷新',()=>{
-  render(<AiCreditCenterCard/>);ready();expect(screen.getByRole('status')).toHaveTextContent('模型权益已就绪');
+  render(<AiCreditCenterCard/>);ready();expect(screen.getByRole('status')).toHaveTextContent('模型服务已开通。');
   expect(f.open).not.toHaveBeenCalled();expect(f.fetch).not.toHaveBeenCalled();expect(f.fresh).not.toHaveBeenCalled();expect(f.refresh).not.toHaveBeenCalled();
  });
  it('未知/部分成功保留准确状态，不提供重复领取按钮',()=>{
   render(<AiCreditCenterCard/>);publish({status:'pending',entitlementReady:true,phase:'configuration'});
-  expect(screen.getByRole('status')).toHaveTextContent('原模型权益已就绪，配置仍待核对');
+  expect(screen.getByRole('status')).toHaveTextContent('模型服务已开通，设置还在确认中');
   expect(screen.queryByRole('button',{name:/升级|继续核对/})).toBeNull();
  });
  it('有效设备冲突有准确说明，不能标就绪',()=>{
   render(<AiCreditCenterCard/>);publish({status:'blocked',reasonCode:'RESTORE_ACTIVE_BINDING_CONFLICT'});
-  expect(screen.getByRole('status')).toHaveTextContent('原授权存在有效设备绑定');expect(screen.getByRole('status')).not.toHaveTextContent('已就绪');
+  expect(screen.getByRole('status')).toHaveTextContent('这个激活码已绑定在其他设备上');expect(screen.getByRole('status')).not.toHaveTextContent('已开通');
  });
  it('同scope的新成功清除已经失效的旧额度错误',async()=>{
   f.open.mockRejectedValueOnce(Error('AI 额度服务暂时不可用，请稍后重试'));render(<AiCreditCenterCard/>);open();
@@ -71,7 +71,7 @@ describe('T1423无感升级状态与额度卡（协调链守卫迁入automatic-l
  });
  it('切组撤掉旧成功和旧错误，组内平台筛选不丢升级状态',async()=>{
   ready();render(<AiCreditCenterCard/>);act(()=>{f.account='acct-b';window.dispatchEvent(new Event('creatoros:accounts-changed'));});
-  expect(screen.getByRole('status')).toHaveTextContent('模型权益已就绪');
+  expect(screen.getByRole('status')).toHaveTextContent('模型服务已开通。');
   act(()=>{f.group='group-b';window.dispatchEvent(new Event('creatoros:accounts-changed'));});expect(screen.queryByRole('status')).toBeNull();
  });
  it('同组筛选变化保留新额度错误，真实切组才清理',async()=>{

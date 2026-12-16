@@ -686,7 +686,7 @@ function AccountBindingCard({
             kind: "success",
             text: confirmed
               ? "抖音已连接。"
-              : "已扫码,但未检测到有效登录态,请重试。",
+              : "扫码完成了，但没能确认登录成功，请再试一次。",
           });
           // [Bug-7 T-020] 跨页失效广播:settings 路由的 router.refresh() 刷不到 layout 里的
           // AccountSwitcher 和其他打开页面的陈旧 state(loginDouyin 不重 mount 它们)。
@@ -696,13 +696,17 @@ function AccountBindingCard({
           // 超时(240s 内未扫)→ 明确提示重试,徽标保持未连接。
           setFeedback({
             kind: "error",
-            text: "未检测到登录,请重试(需在弹出的 Chrome 窗口内扫码)。",
+            text: "没有检测到扫码登录。请在弹出的浏览器窗口里扫码；开着全局代理或 VPN 时，建议先关掉再试。",
           });
         }
-      } catch {
+      } catch (err) {
+        // 后端已给出人话原因（如浏览器启动失败）时直接展示，不吞成笼统提示。
         setFeedback({
           kind: "error",
-          text: "扫码登录失败,请重试。",
+          text:
+            err instanceof Error && err.message.trim()
+              ? err.message
+              : "扫码登录失败，请重试。",
         });
       } finally {
         setPhase("idle");
@@ -713,15 +717,15 @@ function AccountBindingCard({
   const buttonLabel = busy
     ? phase === "scanning"
       ? "扫码中…"
-      : "确认登录态…"
+      : "确认登录…"
     : loggedIn
       ? "重新扫码"
-      : "连接抖音(扫码)";
+      : "扫码连接抖音";
 
   return (
     <SectionCard
       title="账号绑定"
-      description="连接平台账号,供采集作品数据 / 评论使用"
+      description="连接抖音账号后，才能读取你的作品数据和评论"
       action={
         accountRequired ? (
           // [T-332 S4] 未选号 ≠ 连接故障:徽标给绑定引导语义(点下方扫码按钮即绑定)。
@@ -732,7 +736,7 @@ function AccountBindingCard({
             variant="outline"
             className="border-brand/40 bg-brand-soft text-brand"
           >
-            未绑定账号 —— 扫码即可绑定
+            还没绑定账号
           </Badge>
         ) : loggedIn ? (
           <Badge
@@ -784,11 +788,11 @@ function AccountBindingCard({
               )}
             >
               {!loggedIn
-                ? "登录态已过期或未连接,请扫码登录以采集数据。"
+                ? "还没登录，或登录已过期。扫码登录后才能读取数据。"
                 : sourceReady
-                  ? "登录态有效,可采集你的作品数据与评论。"
+                  ? "已登录，可以读取你的作品数据和评论。"
                   : // [T-144] 去虚假承诺:登录态有效但采集源未建时,别说「可采集」。
-                  "已扫码,但还没开始同步。重新扫码,或手动同步一次即可。"}
+                  "已登录，但还没读取过作品。重新扫码或手动同步一次即可。"}
             </span>
           </div>
           <Button
@@ -800,8 +804,8 @@ function AccountBindingCard({
             onClick={connect}
             title={
               loggedIn
-                ? "重新扫码登录抖音(弹本机 Chrome 窗口)"
-                : "连接抖音 —— 点此弹本机 Chrome 窗口扫码登录"
+                ? "打开浏览器窗口，用抖音 App 重新扫码登录"
+                : "打开浏览器窗口，用抖音 App 扫码登录"
             }
           >
             {busy ? (
@@ -822,7 +826,7 @@ function AccountBindingCard({
           data-slot="accounts-manager-link"
           className="text-xs font-medium text-brand hover:underline"
         >
-          管理多账号矩阵 →
+          管理全部账号 →
         </a>
 
         {/* 扫码进行中的引导态(仿 automations loginPhase):真弹本机 Chrome,前端不假装。 */}
@@ -831,7 +835,7 @@ function AccountBindingCard({
             data-slot="douyin-binding-scanning"
             className="text-xs text-muted-foreground"
           >
-            扫码中…请在弹出的 Chrome 窗口扫码(最多 4 分钟)。
+            请在弹出的浏览器窗口里用抖音 App 扫码，4 分钟内有效。二维码过期时点一下二维码即可刷新；手机上出现安全验证时按提示完成。
           </p>
         ) : null}
 
@@ -885,7 +889,7 @@ const ACTIVATION_BADGE: Record<
     className: "border-success/40 bg-success-soft text-success",
   },
   grace: {
-    label: "离线宽限",
+    label: "离线可用期",
     className: "border-warning/40 bg-warning-soft text-warning",
   },
   expired: {
@@ -907,7 +911,7 @@ function licenseModeLabel(
   if(expiresAt === null && licenseMode !== null) return "永久激活";
   if(licenseMode === null) return "—";
   const upper = licenseMode.toUpperCase();
-  if(upper === "TIME") return "时间型";
+  if(upper === "TIME") return "按时长";
   if(upper === "PERMANENT") return "永久激活";
   return licenseMode; // 未知授权类型:透传原值,不臆造。
 }
@@ -927,7 +931,7 @@ function expiryLabel(
   expiresAt: string | null,
 ): string {
   if(expiresAt === null) return "永久";
-  if(status === "grace") return "离线宽限中";
+  if(status === "grace") return "离线可用期内";
   return formatIsoDate(expiresAt);
 }
 
@@ -1025,7 +1029,7 @@ function ActivationStatusCard({
     return (
       <SectionCard
         title="激活"
-        description="查看当前产品授权与账号设备连接"
+        description="查看激活状态和到期时间"
         action={
           <Badge
             data-slot="activation-status-badge"
@@ -1053,7 +1057,7 @@ function ActivationStatusCard({
               激活为桌面端功能
             </span>
             <span className="text-xs text-muted-foreground">
-              一机一码激活授权仅在桌面客户端生效。Web 端无需激活,可直接使用。
+              激活只在桌面客户端里需要，网页版可以直接使用。
             </span>
           </div>
         </div>
@@ -1066,7 +1070,7 @@ function ActivationStatusCard({
   return (
     <SectionCard
       title="激活"
-      description="查看当前产品授权与账号设备连接"
+      description="查看激活状态和到期时间"
       action={
         <Badge
           data-slot="activation-status-badge"
@@ -1086,7 +1090,7 @@ function ActivationStatusCard({
         <SettingsFormRow
           label="授权类型"
           controlId="activation-license-mode"
-          help="时间型有到期日;永久激活不过期。"
+          help="按时长激活的到期后需要续费；永久激活不会过期。"
         >
           <span
             id="activation-license-mode"
@@ -1099,7 +1103,7 @@ function ActivationStatusCard({
         <SettingsFormRow
           label="到期"
           controlId="activation-expires-at"
-          help="离线宽限期内仍可使用,请尽快联网复校授权。"
+          help="断网时还能继续用一段时间，请尽快联网，让软件重新确认激活。"
         >
           <span
             id="activation-expires-at"
@@ -1113,7 +1117,7 @@ function ActivationStatusCard({
           <SettingsFormRow
             label="机器码"
             controlId="activation-machine-id"
-            help="一机一码,绑定当前设备。换机请联系作者迁移授权。"
+            help="激活码绑定在这台电脑上。换电脑时请联系售后转移激活。"
           >
             <span
               id="activation-machine-id"
@@ -1130,7 +1134,7 @@ function ActivationStatusCard({
         <SettingsFormRow
           label="上次在线确认"
           controlId="activation-last-check"
-          help="上次成功与授权服务器确认的时间。买断授权离线不影响使用。"
+          help="软件上次联网确认激活的时间。永久激活断网也能正常使用。"
         >
           <span
             id="activation-last-check"
@@ -1139,16 +1143,16 @@ function ActivationStatusCard({
           >
             {activation.lastOnlineCheckAt
               ? lastConfirmedLabel(activation.lastOnlineCheckAt, nowMs)
-              : "未知(尚无在线校验记录)"}
+              : "暂无记录（还没有联网确认过）"}
           </span>
         </SettingsFormRow>
         {/* [T-372 L3] 内测离线宽限倒计时(SPEC §7:宽限窗内显示离线剩余)。数据来自 Rust
             决策链实时判定(仅 trial+grace 有值);无实时判定但镜像态已是 grace → 诚实「未知」。 */}
         {graceInfo || activation.status === "grace" ? (
           <SettingsFormRow
-            label="离线宽限剩余"
+            label="断网还能用"
             controlId="activation-grace-countdown"
-            help="内测版离线可用 24 小时,之后需联网确认一次;买断版无此限制。"
+            help="内测版断网后可以继续用 24 小时，之后需要联网确认一次；永久激活不受这个限制。"
           >
             <span
               id="activation-grace-countdown"
@@ -1163,14 +1167,14 @@ function ActivationStatusCard({
                     1000;
                   return remaining > 0
                     ? formatCountdown(remaining)
-                    : "已用尽,请联网重新校验授权";
+                    : "已用完，请联网让软件重新确认激活";
                 })()
                 : "未知"}
             </span>
           </SettingsFormRow>
         ) : null}
         <div className="grid gap-2 rounded-md border border-border p-3">
-          <p className="text-xs font-medium text-foreground">渠道服务入口</p>
+          <p className="text-xs font-medium text-foreground">购买与售后</p>
           <div className="flex flex-wrap gap-2">
             {purchaseUrl ? (
               <Button asChild variant="outline" size="sm">
@@ -1213,7 +1217,7 @@ function ActivationStatusCard({
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  商业售后
+                  售后服务
                 </a>
               </Button>
             ) : null}
@@ -1225,7 +1229,7 @@ function ActivationStatusCard({
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  渠道下载
+                  下载安装包
                 </a>
               </Button>
             ) : null}
@@ -1519,7 +1523,7 @@ function DiagnosticLogsCard() {
     return (
       <SectionCard
         title="诊断日志"
-        description="桌面端排障日志"
+        description="遇到问题时用来排查的运行记录"
         action={
           <Badge
             data-slot="diagnostic-logs-badge"
@@ -1547,7 +1551,7 @@ function DiagnosticLogsCard() {
               诊断日志为桌面端功能
             </span>
             <span className="text-xs text-muted-foreground">
-              桌面客户端把运行日志落盘到本地,撞 bug 时可一键导出发给开发者。Web 端无本地日志文件。
+              桌面客户端会把运行记录保存在本机，遇到问题时可以打开文件夹发给售后。网页版没有本机记录。
             </span>
           </div>
         </div>
@@ -1556,7 +1560,7 @@ function DiagnosticLogsCard() {
   }
 
   return (
-    <SectionCard title="诊断日志" description="打开运行日志目录用于排障">
+    <SectionCard title="诊断日志" description="遇到问题时，打开记录文件夹发给售后排查">
       <div
         data-slot="diagnostic-logs-card"
         data-desktop="true"
@@ -1574,7 +1578,7 @@ function DiagnosticLogsCard() {
               运行日志
             </span>
             <span className="text-xs text-muted-foreground">
-              撞到问题时点此打开日志文件夹,把 sidecar.log.enc 发给开发者即可定位。日志已加密并自动脱敏。
+              遇到问题时点这里打开文件夹，把里面的 sidecar.log.enc 发给售后即可。记录已加密，敏感信息会自动隐去。
             </span>
           </div>
           <Button
@@ -1693,7 +1697,7 @@ function PreferenceSettingsCard({
         <SettingsFormRow
           label="自动保存"
           controlId="pref-autosave"
-          help="开启后，脚本编辑器失焦即自动保存未保存的修改。"
+          help="开启后，离开脚本编辑区时会自动保存修改。"
         >
           <Switch
             id="pref-autosave"
@@ -1914,7 +1918,7 @@ function StorageUsageCard({
   const usedGb = gb(storage.usedBytes);
   const totalGb = storage.totalBytes > 0 ? gb(storage.totalBytes) : null;
 
-  const backendLabel = storage.backend === "s3" ? "云存储 (S3)" : "本地磁盘";
+  const backendLabel = storage.backend === "s3" ? "云存储 (S3)" : "本机硬盘";
 
   return (
     <SectionCard title="存储空间">
@@ -1924,9 +1928,9 @@ function StorageUsageCard({
         className="flex flex-col gap-3"
       >
         <SettingsFormRow
-          label="存储后端"
+          label="存放位置"
           controlId="storage-backend"
-          help="当前媒体字节落地的位置。"
+          help="素材文件现在保存在哪里。"
         >
           <Badge
             id="storage-backend"
@@ -1938,9 +1942,9 @@ function StorageUsageCard({
           </Badge>
         </SettingsFormRow>
         <SettingsFormRow
-          label="媒体路径"
+          label="素材文件夹"
           controlId="storage-root-path"
-          help="素材落盘的根目录;支持 ~ 展开。修改后点保存生效(settings.storage.put)。"
+          help="素材文件保存在这个文件夹，可以用 ~ 代表你的个人文件夹。修改后点「保存」生效。"
         >
           <div className="flex w-full items-center gap-2">
             <Input

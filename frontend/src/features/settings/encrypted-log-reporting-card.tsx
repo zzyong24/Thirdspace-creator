@@ -55,12 +55,11 @@ export function EncryptedLogReportingCard() {
   return (
     <SectionCard
       title="运行诊断共享"
-      description="按用途选择；软件运行且空闲时，每天最多上报一轮。"
+      description="可以分别选择要共享的内容；软件空闲时每天最多发送一次。"
     >
       <div className="space-y-4" data-slot="encrypted-log-reporting">
         <p className="text-sm text-muted-foreground">
-          接收方为 Growth
-          运营服务。诊断日志先在本机脱敏、加密，再发送完整运行日志，可能包含异常详情和运行上下文；管理员可解密排障，云端保留30天。运行指标仅含成功率、异常次数、耗时与随机安装别名，云端保留90天，不含正文、提示词、账号或密钥。
+          数据发给 CreatorOS 运营服务（Growth）。诊断日志先在本机隐去敏感信息并加密，再整份发送，里面可能有出错详情和当时的运行情况；只有管理员能解密查看，云端保存 30 天。运行指标只有成功率、出错次数、耗时和一个随机安装编号，云端保存 90 天，不含正文、提示词、账号或密钥。
         </p>
         {!status ? (
           <div className="flex flex-wrap items-center gap-3">
@@ -91,7 +90,7 @@ export function EncryptedLogReportingCard() {
                 <span>
                   <span className="font-medium">加密诊断日志</span>
                   <span className="mt-1 block text-muted-foreground">
-                    异常立即在本机记录，留到下一日空闲时发送。
+                    出错时先记在本机，第二天软件空闲时再发送。
                   </span>
                 </span>
               </label>
@@ -107,14 +106,14 @@ export function EncryptedLogReportingCard() {
                 <span>
                   <span className="font-medium">运行指标</span>
                   <span className="mt-1 block text-muted-foreground">
-                    任务成功、失败、取消与未知结果分别统计。
+                    分别统计任务成功、失败、取消和结果不明的次数。
                   </span>
                 </span>
               </label>
             </div>
             {!status.uploadAvailable && (
               <p role="status" className="text-sm text-muted-foreground">
-                诊断日志需从桌面软件启动后开启；运行指标仍可单独管理。
+                诊断日志要在桌面客户端里开启；运行指标可以单独设置。
               </p>
             )}
             <div className="flex flex-wrap items-center gap-3">
@@ -160,7 +159,7 @@ export function EncryptedLogReportingCard() {
                   </p>
                 )}
               {status.remotePaused && (
-                <p>运营端已暂停数据发送，后续日轮次会检查恢复配置。</p>
+                <p>运营服务暂停了接收，之后每天会自动检查是否恢复。</p>
               )}
               {status.lastErrorCode && (
                 <p>
@@ -168,7 +167,7 @@ export function EncryptedLogReportingCard() {
                   status.lastErrorCode === "LOG_PENDING_EXPIRED"
                     ? "部分旧日志已无法恢复，其余日志会继续发送。"
                     : status.lastErrorCode === "LOG_PENDING_ROUND_BUDGET"
-                      ? "本轮额度不足，剩余日志留待后续日轮次。"
+                      ? "今天的发送量已满，剩下的日志之后几天再发。"
                       : "上次发送未完成，下一日空闲时再试。"}
                 </p>
               )}
@@ -176,7 +175,7 @@ export function EncryptedLogReportingCard() {
           </>
         )}
         <p className="text-sm text-muted-foreground">
-          生成、渲染、导出和发布期间推迟发送；退出软件会取消发送。取消勾选并保存可撤回对应用途，停止后续上报，已收到的数据仍按保留期清理。
+          生成、渲染、导出和发布时不会发送；退出软件会中止发送。取消勾选并保存即可停止以后的发送，已经收到的数据会按上面的保存期限删除。
         </p>
         {error && (
           <p role="alert" className="text-sm text-destructive">

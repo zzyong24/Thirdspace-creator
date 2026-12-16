@@ -25,7 +25,7 @@ describe("T-1024 reporting settings",()=>{
     expect(screen.getByRole("checkbox",{name:"故障诊断上报偏好"})).toBeChecked();
     expect(screen.getByRole("checkbox",{name:"douyin · 主号上报偏好"})).toBeChecked();
     expect(calls.set).not.toHaveBeenCalled();
-    expect(screen.getByText(/接收服务尚未接通/)).toBeInTheDocument();
+    expect(screen.getByText(/接收服务还没接通/)).toBeInTheDocument();
   });
 
   it("grants only the selected account after an explicit click",async()=>{
@@ -54,6 +54,6 @@ describe("T-1024 reporting settings",()=>{
     calls.get.mockResolvedValueOnce({...status,preparationAvailable:false});
     render(<ReportingConsentCard/>);
     expect((await screen.findAllByRole("button",{name:"同意并开启"}))[0]).toBeDisabled();
-    expect(screen.getByText(/本机加密密钥未就绪/)).toBeInTheDocument();
+    expect(screen.getByText(/本机加密还没准备好/)).toBeInTheDocument();
   });
 });

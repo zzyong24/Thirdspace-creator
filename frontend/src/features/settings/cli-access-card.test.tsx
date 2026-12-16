@@ -86,7 +86,7 @@ describe("T-1060 WorkBuddy MCP connection handoff", () => {
     await waitFor(() => expect(clipboard).toHaveBeenCalledTimes(1));
     expect(JSON.parse(clipboard.mock.calls[0]![0])).toEqual({ mcpServers: { creatoros: { type: "stdio", ...launch } } });
     expect(await screen.findByText("已复制配置，请在 WorkBuddy 中添加并确认首次信任。")).toBeInTheDocument();
-    expect(screen.getByText(/首次信任和工具调用需在 WorkBuddy 中确认/)).toBeInTheDocument();
+    expect(screen.getByText(/第一次使用和每次调用工具都要在 WorkBuddy 里确认/)).toBeInTheDocument();
     expect(invoke).toHaveBeenCalledTimes(1);
     expect(invoke).toHaveBeenCalledWith("cli_access_status");
   });
