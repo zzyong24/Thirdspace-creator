@@ -217,7 +217,7 @@ export function WebSessionVaultCard() {
         if (res.pending && res.domain) {
           setPendingLogin({ domain: res.domain, confirming: false });
           setFeedback(
-            `已打开 ${res.domain} 的登录窗口 —— 在弹出的浏览器里自己登录(账密/扫码都行),登好后回到这里点「我登好了」。`,
+            `已打开 ${res.domain} 的登录窗口。请在弹出的浏览器里登录（账号密码或扫码都可以），完成后回到这里点「我登好了」。`,
           );
         } else {
           setFeedback("没能打开登录窗口,请重试。");
@@ -290,7 +290,7 @@ export function WebSessionVaultCard() {
         const cache = readStatusCache();
         delete cache[domain];
         writeStatusCache(cache);
-        setFeedback(`已移除 ${domain} 的登录态。`);
+        setFeedback(`已移除 ${domain} 的登录信息。`);
       } catch (err) {
         setFeedback(err instanceof Error ? err.message : "移除失败。");
       } finally {
@@ -310,12 +310,12 @@ export function WebSessionVaultCard() {
   return (
     <SectionCard
       title="网站登录保管库"
-      description="登录一次网站,编导就能读你登录后才看到的正文（ChatGPT 分享 / 知乎 / 公众号等）。登录态只存本机、绝不外传。"
+      description="在这里登录一次网站，编导就能读取你登录后才能看到的内容（如 ChatGPT 分享、知乎、公众号）。登录信息只保存在本机，不会上传。"
     >
       <div data-slot="web-session-vault" className="flex flex-col gap-3">
         {loaded && sessions.length === 0 ? (
           <p className="text-xs text-muted-foreground">
-            还没登录过任何网站。粘一个网站链接登录一次,之后编导读它的内容就能带上登录态。
+            还没有登录任何网站。粘贴一个网站链接登录一次，之后编导读取这个网站时就能看到登录后的内容。
           </p>
         ) : (
           <div
@@ -463,7 +463,7 @@ export function WebSessionVaultCard() {
             onKeyDown={(e) => {
               if (e.key === "Enter") void login();
             }}
-            placeholder="粘一个网站链接(如 https://chatgpt.com)"
+            placeholder="粘贴网站链接，如 https://chatgpt.com"
             data-slot="web-session-url-input"
             disabled={busy !== "idle" || pendingLogin !== null}
             className="h-8 min-w-0 flex-1 rounded-control border border-border bg-surface px-2 text-sm text-foreground placeholder:text-text-subtle focus:border-brand focus:outline-none disabled:opacity-50"

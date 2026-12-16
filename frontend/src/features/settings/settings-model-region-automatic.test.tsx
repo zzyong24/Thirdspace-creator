@@ -40,7 +40,7 @@ afterEach(()=>{cleanup();f.listeners.clear();vi.unstubAllGlobals()});
 
 describe('T1423 Region自动同步局部状态',()=>{
  it('旧SSR local/security_error不覆盖当前官方就绪，恢复真实连接入口且不主动请求',()=>{
-  mount();expect(screen.getByText(message)).toBeInTheDocument();expect(screen.queryByText(/当前官方配置尚未取得/)).toBeNull();expect(screen.getByRole('button',{name:'测试连接'})).toBeEnabled();expect(f.fetch).not.toHaveBeenCalled();expect(f.refresh).not.toHaveBeenCalled();
+  mount();expect(screen.getByText(message)).toBeInTheDocument();expect(screen.queryByText(/还没拿到官方模型的设置/)).toBeNull();expect(screen.getByRole('button',{name:'测试连接'})).toBeEnabled();expect(f.fetch).not.toHaveBeenCalled();expect(f.refresh).not.toHaveBeenCalled();
  });
  it('旧SSR channel hasSecretfalse不再把当前已就绪连接入口禁用',()=>{
   mount(authority(false));expect(screen.getByText(message)).toBeInTheDocument();expect(screen.getByRole('button',{name:'测试连接'})).toBeEnabled();expect(screen.queryByText('模型正在准备，请重新同步配置')).toBeNull();expect(screen.queryByRole('combobox')).toBeNull();

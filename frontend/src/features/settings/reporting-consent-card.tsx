@@ -58,11 +58,11 @@ export function ReportingConsentCard() {
       </div>
     </div>;
   };
-  return <SectionCard title="诊断与创作数据共享" description="可按用途和账号分别管理；未确认前不会采集待发数据。">
+  return <SectionCard title="诊断与创作数据共享" description="可以按用途和账号分别设置；你确认之前不会收集任何待发送的数据。">
     <div className="space-y-3" data-slot="reporting-settings">
-      <p className="text-sm text-muted-foreground">诊断仅包含故障分类、参考编号和时间；创作数据仅包含公开作品的随机别名、播放与互动数字、采集来源和时间。账号级粉丝总量只在有可信来源时提供，目前显示不可用。不会自动发送正文、标题、素材、提示词、账号原始 ID、Cookie 或原始日志。</p>
-      <p className="text-sm text-muted-foreground">用途是帮助定位故障、查看账号采集健康与公开作品趋势。计划接收方为 Growth 运营服务；接收服务尚未接通。开启后只在本机加密准备待发数据，最长保留 7 天；此版本不会向外发送。未来启用云端接收前会明确告知云端保留期并请你重新确认。</p>
-      {status&&!status.preparationAvailable&&<p role="status" className="text-sm text-amber-600">本机加密密钥未就绪，请从桌面应用正常启动后再启用。</p>}
+      <p className="text-sm text-muted-foreground">诊断只包含出错类型、参考编号和时间；创作数据只包含公开作品的随机编号、播放和互动数、数据来源和时间。账号粉丝总数只在来源可靠时提供，目前不提供。不会自动发送正文、标题、素材、提示词、账号原始 ID、登录信息或原始日志。</p>
+      <p className="text-sm text-muted-foreground">这些数据用来排查故障、查看账号数据读取是否正常，以及公开作品的趋势。计划发给 CreatorOS 运营服务（Growth），但接收服务还没接通：开启后只会在本机加密整理，最多保留 7 天，这个版本不会往外发送。以后开始接收前，会告诉你云端保存多久，并请你重新确认。</p>
+      {status&&!status.preparationAvailable&&<p role="status" className="text-sm text-amber-600">本机加密还没准备好，请从桌面客户端正常打开软件后再开启。</p>}
       {!status?error?<Button size="sm" variant="outline" onClick={()=>{
         setError(null);
         void client.getReportingStatus({params:undefined,query:undefined,body:undefined})

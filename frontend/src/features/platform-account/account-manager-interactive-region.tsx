@@ -130,7 +130,7 @@ export function CreateAccountForm({ disabled = false, targetGroupId, onBusyChang
           setPhase("refreshing");
           setFeedback({
             kind: "success",
-            text: "抖音已连接，正在读回账号…",
+            text: "抖音已连接，正在读取账号信息…",
           });
           // [Bug-7 T-020] 跨页失效广播(同 settings 页)。
           notifyAccountsChanged();
@@ -139,7 +139,7 @@ export function CreateAccountForm({ disabled = false, targetGroupId, onBusyChang
           // 超时(未扫)→ 明确提示重试,不写任何假号。
           setFeedback({
             kind: "error",
-            text: "未检测到登录，请重试（需在弹出的 Chrome 窗口内扫码）。",
+            text: "没有检测到扫码登录。请在弹出的浏览器窗口里扫码；开着全局代理或 VPN 时，建议先关掉再试。",
           });
         }
       } catch (err) {
@@ -161,7 +161,7 @@ export function CreateAccountForm({ disabled = false, targetGroupId, onBusyChang
   const scanLabel = busy
     ? phase === "scanning"
       ? "扫码中…"
-      : "读回账号…"
+      : "读取账号信息…"
     : "扫码绑定新抖音号";
 
   return (
@@ -177,7 +177,7 @@ export function CreateAccountForm({ disabled = false, targetGroupId, onBusyChang
           {scanLabel}
         </Button>
         <span className="text-xs text-muted-foreground">
-          点此弹本机 Chrome 窗口，扫码即绑定；已绑过的号会自动更新，不会重复。
+          会打开一个浏览器窗口，用抖音 App 扫码即可绑定；绑过的号会自动更新，不会重复添加。
         </span>
       </div>
       {/* 扫码进行中的引导态(仿设置页 loginPhase):真弹本机 Chrome,前端不假装。 */}
@@ -186,7 +186,7 @@ export function CreateAccountForm({ disabled = false, targetGroupId, onBusyChang
           data-slot="douyin-scan-hint"
           className="text-xs text-muted-foreground"
         >
-          扫码中…请在弹出的 Chrome 窗口扫码（最多 4 分钟）。
+          请在弹出的浏览器窗口里用抖音 App 扫码，4 分钟内有效。二维码过期时点一下二维码即可刷新；手机上出现安全验证时按提示完成。
         </p>
       ) : null}
       {feedback.kind !== "none" ? (
@@ -251,7 +251,7 @@ function ConnectLocalAccount({ platform, label, onBusyChange }: ScanProps & {
       <Button type="button" data-testid={`bind-${platform}-scan`} disabled={busy} onClick={connect}>
         {busy ? "等待登录核验…" : `扫码绑定${label}号`}
       </Button>
-      <span className="text-xs text-muted-foreground">每个账号使用独立的本机登录档案；登录后自动同步，此后每 6 小时检查是否需要更新。</span>
+      <span className="text-xs text-muted-foreground">每个账号的登录信息分开保存在本机；登录后会自动同步，之后每 6 小时检查一次更新。</span>
     </div>
     {feedback ? <p role="status" aria-live="polite" className="text-xs text-muted-foreground">{feedback}</p> : null}
     {boundAccountId ? <Button type="button" variant="outline" size="sm"

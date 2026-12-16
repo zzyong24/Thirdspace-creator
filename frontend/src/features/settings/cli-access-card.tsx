@@ -171,7 +171,7 @@ export function CliAccessCard() {
   return (
     <SectionCard
       title="Codex 与 CLI 完整访问"
-      description="让 Codex 通过 CreatorOS 的正式能力读取和操作你的定位、选题、项目、稿件、素材、作品数据与抖音账号。"
+      description="允许本机的 Codex 等命令行工具读取和操作你的定位、选题、项目、稿件、素材、作品数据和抖音账号。"
       action={
         <span
           data-slot="cli-access-status"
@@ -192,7 +192,7 @@ export function CliAccessCard() {
               {status?.installed === false ? "命令入口尚未安装" : "命令行随桌面版安装"}
             </p>
             <p className="mt-1 leading-5 text-muted-foreground">
-              CLI 默认随应用启动开启；关闭后会记住你的选择。每次启动重新签发访问凭据，退出时清理凭据。不会暴露模型密钥、登录 Cookie 或内部数据库。
+              默认随软件启动开启，关闭后会记住你的选择。每次启动都会换一把新的访问钥匙，退出时自动作废；不会把模型密钥、登录信息或数据库交给外部工具。
             </p>
             {enabled && expires ? (
               <p className="mt-1 text-xs text-muted-foreground">当前连接有效至 {expires}，应用运行期间自动续期</p>
@@ -206,7 +206,7 @@ export function CliAccessCard() {
         </div>
 
         <div className="rounded-lg border border-border p-3 text-sm text-muted-foreground">
-          Codex 并行操作多个账号时，每条命令都会显式指定真实账号；保存的默认账号只用于人工连续操作，不会改变桌面端当前账号。
+          Codex 同时操作多个账号时，每条命令都会写明是哪个账号；这里保存的默认账号只在你手动连续操作时使用，不会切换软件里当前的账号。
         </div>
 
         <div className="grid grid-cols-2 gap-2 text-xs text-muted-foreground">
@@ -226,7 +226,7 @@ export function CliAccessCard() {
         {enabled ? (
           <p className="flex items-center gap-2 text-sm text-success">
             <CheckCircle2 aria-hidden="true" className="size-4" />
-            CreatorOS 已接受当前 OS 用户发起的完整读写调用
+            已允许这台电脑当前登录的系统用户通过命令行完整读写
           </p>
         ) : null}
 
@@ -234,7 +234,7 @@ export function CliAccessCard() {
           <h3 id="workbuddy-mcp-heading" className="font-medium text-foreground">WorkBuddy 外部工具接入</h3>
           <p className="mt-2 leading-6 text-muted-foreground">
             在 WorkBuddy 的 MCP 管理中添加 CreatorOS，让其对话使用本产品的项目、稿件与素材工具。
-            首次信任和工具调用需在 WorkBuddy 中确认；这里不会修改你的 WorkBuddy 配置或选择应用内引擎。
+            第一次使用和每次调用工具都要在 WorkBuddy 里确认；这里不会改动你的 WorkBuddy 设置。
           </p>
           {canTransfer ? (
             <div className="mt-3 flex flex-wrap gap-2">
@@ -253,7 +253,7 @@ export function CliAccessCard() {
             </p>
           )}
           <p className="mt-3 leading-6 text-muted-foreground">
-            保留已有 MCP 服务器，只添加配置中的 creatoros 项。保持 CreatorOS 运行，并在 WorkBuddy 选择真实账号与项目。
+            导入时保留你已有的其它工具，只新增 creatoros 这一项。使用时请保持 CreatorOS 打开，并在 WorkBuddy 里选好账号和项目。
           </p>
           {handoffMessage ? <p role="status" className="mt-3 leading-6 text-success">{handoffMessage}</p> : null}
           {handoffError ? <p role="alert" className="mt-3 leading-6 text-danger">{handoffError}</p> : null}

@@ -165,7 +165,7 @@ export function TestConnectionButton({
         <span className="text-xs text-muted-foreground">
           {beforeTest
             ? "会先保存当前填写，再按正式调用方式测试"
-            : "测试的是已保存的配置(改动请先保存)"}
+            : "测试的是已保存的设置，改动后请先保存"}
           {quotaHint ? `;${quotaHint}` : ""}
         </span>
         <Button

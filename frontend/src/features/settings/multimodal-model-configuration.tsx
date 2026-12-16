@@ -40,7 +40,7 @@ const MULTIMODAL_META = {
     title: "图片生成与编辑模型",
     icon: Palette,
     description:
-      "录制阶段 AI 生成图片素材用;不配则录制页「AI 生成图」禁用。",
+      "录制时用 AI 生成图片素材；不设置时录制页的「AI 生成图」不能用。",
     // [T-379] openai = OpenAI 兼容 images API。
     providerSuggestions: ["openai", "minimax"] as ReadonlyArray<string>,
     providerPlaceholder: "openai",
@@ -48,34 +48,34 @@ const MULTIMODAL_META = {
       "内置适配：MiniMax / OpenAI 兼容图片接口。其他接口需要对应适配能力。",
     // [T-377] 模型 id 自由填,不预置候选 —— 供应商上新频繁,示例仅供参考。
     modelHelp:
-      "文生图模型 id 自由填(示例:gpt-image-2 / image-01;仅示例,以你的服务商最新型号为准)。",
-    modelPlaceholder: "示例:gpt-image-2(以服务商最新为准)",
+      "填服务商提供的模型 ID，例如 gpt-image-2、image-01（只是示例，以服务商的最新型号为准）。",
+    modelPlaceholder: "例如 gpt-image-2",
     baseUrlPlaceholder:
       "示例：https://api.example.com/v1（留空使用默认地址）",
-    disabledHint: "未配 → 录制页 AI 生成禁用。",
+    disabledHint: "不设置时录制页的 AI 生成不能用。",
   },
   imageEdit: {
     capability: "image.edit" as const,title: "独立编辑配置",icon: Palette,
-    description: "默认复用图片生成配置。仅需独立编辑接口时填写；已有独立配置保持。",
+    description: "默认沿用图片生成的设置，只有编辑要用另一个接口时才需要填写。",
     providerSuggestions: ["openai"] as ReadonlyArray<string>,providerPlaceholder: "openai",
     providerHelp: "使用已接入的 OpenAI 兼容图片编辑接口。",modelHelp: "填写服务商支持图片编辑的准确模型 ID。",
-    modelPlaceholder: "",baseUrlPlaceholder: "https://api.example.com/v1",disabledHint: "未配置时编辑状态由真实兼容配置核验。",
+    modelPlaceholder: "",baseUrlPlaceholder: "https://api.example.com/v1",disabledHint: "不填写时沿用图片生成的设置，能否编辑以检测结果为准。",
   },
   video: {
     capability: "video.generate" as const,
     title: "文生视频模型",
     icon: Cpu,
     description:
-      "录制阶段 AI 生成视频素材用;不配则录制页「AI 生成视频」禁用。",
+      "录制时用 AI 生成视频素材；不设置时录制页的「AI 生成视频」不能用。",
     providerSuggestions: ["seedance", "minimax"] as ReadonlyArray<string>,
     providerPlaceholder: "seedance",
     providerHelp:
       "支持已接入的视频生成接口；旧配置中的 seedance / seeddance 会自动兼容。",
     // [T-377] 模型 id 自由填,不预置候选 —— 供应商上新频繁,示例仅供参考。
-    modelHelp: "文生视频模型 id 自由填(示例:seedance/seedance-2.0-fast / MiniMax-H3;以服务商控制台为准)。",
-    modelPlaceholder: "示例:seedance/seedance-2.0-fast 或 MiniMax-H3",
+    modelHelp: "填服务商控制台里的模型 ID，例如 seedance/seedance-2.0-fast、MiniMax-H3。",
+    modelPlaceholder: "例如 seedance/seedance-2.0-fast",
     baseUrlPlaceholder: "示例：https://api.example.com/media/v1（MiniMax 留空使用官方地址）",
-    disabledHint: "未配 → 录制页 AI 生成禁用。",
+    disabledHint: "不设置时录制页的 AI 生成不能用。",
   },
   // 逐字稿 ASR(T-641)—— 建议配置但不阻断。普通用户只需要选供应商、填模型名和 Key；provider/baseUrl
   // 由预设自动填入，兼容旧配置与自定义供应商的技术字段收进「高级设置」。
@@ -84,7 +84,7 @@ const MULTIMODAL_META = {
     title: "语音转文字（建议配置）",
     icon: Cpu,
     description:
-      "建议配置 ASR 转录模型，避免本地转录时间过长。未配置时仍可使用本地 Whisper，但处理较慢；后台会按小批次慢慢补齐历史逐字稿。",
+      "建议设置一个语音转文字模型，转录会快很多。不设置也能用本机转录，只是比较慢；历史作品的逐字稿会在后台分批补齐。",
     providerSuggestions: ["qwen-asr", "xiaomi-mimo", "siliconflow", "openai", "groq"] as ReadonlyArray<string>,
     providerPlaceholder: "xiaomi-mimo",
     providerHelp:
@@ -95,7 +95,7 @@ const MULTIMODAL_META = {
     baseUrlPlaceholder:
       "https://api.xiaomimimo.com/v1",
     disabledHint:
-      "建议配置 ASR 转录模型，避免本地转录时间过长。未配置时仍可使用本地 Whisper，但处理较慢。",
+      "建议设置一个语音转文字模型，转录会快很多。不设置也能用本机转录，只是比较慢。",
   },
   // [T-093] 知识库语义搜索 embedding —— OpenAI 兼容 embedding 端点(SiliconFlow/OpenAI
   // 同形状);未配 → 知识库 AI 搜索诚实降级纯关键词。apiFormat 显式存 openai_chat
@@ -105,15 +105,15 @@ const MULTIMODAL_META = {
     title: "语义搜索模型",
     icon: Cpu,
     description:
-      "知识库 AI 搜索用(embedding 语义召回);不配则搜索为纯关键词匹配。",
+      "让知识库能按意思搜索；不设置时只能按关键词搜索。",
     providerSuggestions: ["siliconflow", "openai"] as ReadonlyArray<string>,
     providerPlaceholder: "siliconflow",
     providerHelp:
-      "OpenAI 兼容 embedding 厂商,可自定义(SiliconFlow / OpenAI 同形状)。",
-    modelHelp: "embedding 模型 id,如 BAAI/bge-m3(SiliconFlow)。",
+      "支持 OpenAI 兼容的向量模型服务，例如硅基流动、OpenAI。",
+    modelHelp: "向量模型 ID，例如硅基流动的 BAAI/bge-m3。",
     modelPlaceholder: "BAAI/bge-m3",
-    baseUrlPlaceholder: "https://api.siliconflow.cn/v1(留空=provider 默认)",
-    disabledHint: "未配 → 知识库搜索为纯关键词。",
+    baseUrlPlaceholder: "https://api.siliconflow.cn/v1（留空使用默认地址）",
+    disabledHint: "不设置时知识库只能按关键词搜索。",
   },
   // [T-055h SPEC §6.2 第二层] 素材 AI 归类 —— VLM 看图打用途标签+一句话描述(倾倒场
   // 上传后异步跑;未配置只跑确定性第一层,诚实不假装)。OpenAI 兼容 chat vision。
@@ -122,14 +122,14 @@ const MULTIMODAL_META = {
     title: "素材归类模型",
     icon: Cpu,
     description:
-      "倾倒场素材 AI 归类用(视觉模型看图打标签+描述);不配则只按文件名/类型归类。",
+      "让 AI 看图给素材打标签、写描述；不设置时只按文件名和类型归类。",
     providerSuggestions: ["siliconflow", "openai", "minimax"] as ReadonlyArray<string>,
     providerPlaceholder: "siliconflow",
-    providerHelp: "OpenAI 兼容视觉模型厂商,可自定义。",
-    modelHelp: "视觉模型 id,如 Qwen/Qwen2.5-VL-72B-Instruct(SiliconFlow)。",
+    providerHelp: "支持 OpenAI 兼容的看图模型服务。",
+    modelHelp: "看图模型 ID，例如硅基流动的 Qwen/Qwen2.5-VL-72B-Instruct。",
     modelPlaceholder: "",
-    baseUrlPlaceholder: "https://api.siliconflow.cn/v1(留空=provider 默认)",
-    disabledHint: "未配 → 素材归类只跑确定性第一层。",
+    baseUrlPlaceholder: "https://api.siliconflow.cn/v1（留空使用默认地址）",
+    disabledHint: "不设置时素材只按文件名和类型归类。",
   },
   // [T-084a SPEC §1.1] 联网搜索 —— 素材搜集(material.gather)前置真检索用。provider 用户可配
   // (博查/Tavily/SerpApi 首发);未配 → 素材来自模型记忆(卡片黄条 + 需核实徽标 + honestyBlock
@@ -426,7 +426,7 @@ export function MultimodalModelCard({
           <span>
             {isAudio
               ? "选择供应商后只需确认模型名并填写 Key；技术参数在高级设置。"
-              : "provider / model / 接口地址 / 密钥(与文本模型同款配置;密钥存本地库)"}
+              : "填写服务商、模型、接口地址和密钥，密钥只保存在本机。"}
           </span>
         </div>
         {isAudio ? (
@@ -530,7 +530,7 @@ export function MultimodalModelCard({
           <SettingsFormRow
             label="接口地址"
             controlId={`multimodal-${kind}-base-url`}
-            help="自定义 baseUrl;留空走 provider 默认。"
+            help="自定义接口地址；留空使用服务商默认地址。"
           >
             <Input
               id={`multimodal-${kind}-base-url`}
@@ -558,7 +558,7 @@ export function MultimodalModelCard({
           <SettingsFormRow
             label="接口格式"
             controlId={`multimodal-${kind}-api-format`}
-            help="鉴权与请求体格式(与主模型卡同义)。"
+            help="接口格式要和服务商文档一致。"
           >
             <Select
               value={apiFormat}
@@ -595,8 +595,8 @@ export function MultimodalModelCard({
           controlId={`multimodal-${kind}-secret`}
           help={
             state.hasSecret
-              ? "已配置;留空保持不变,填入则覆盖。"
-              : `粘贴 API Key(存于本地库)。${meta.disabledHint}`
+              ? "已填写；留空保持不变，填入新的会替换。"
+              : `粘贴 API Key，只保存在本机。${meta.disabledHint}`
           }
         >
           <div className="flex w-full items-center gap-2">
@@ -639,7 +639,7 @@ export function MultimodalModelCard({
             slotPrefix={`multimodal-${kind}`}
             quotaHint={
               kind === "image"
-                ? "生图无免费探测端点,测试会真实生成一张最小图,消耗少量额度"
+                ? "测试会真的生成一张小图，会消耗少量额度"
                 : kind === "search"
                   ? "付费搜索(bocha/tavily/serpapi)会发一次最小真实检索,消耗少量额度"
                   : null

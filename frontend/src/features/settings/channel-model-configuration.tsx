@@ -47,20 +47,20 @@ export function useAutomaticUpgradeState(): AutomaticLicenseUpgradeState {
 /** 设置只观察正常启动流程，不在挂载、点击或刷新时另起授权/赠额操作。 */
 function IncludedCreditActivation({ state }: { readonly state: AutomaticLicenseUpgradeState }) {
   let message: string | null = null;
-  if (state.status === "checking") message = "正在后台核对原授权与模型权益，你可以继续使用其它功能。";
-  if (state.status === "ready") message = "模型权益已就绪，原许可、已有钱包和个人模型来源保持不变。";
+  if (state.status === "checking") message = "正在后台确认你的激活码包含的模型服务，可以先用其他功能。";
+  if (state.status === "ready") message = "模型服务已开通。原来的激活、余额和你自己设置的模型都不受影响。";
   if (state.status === "pending") message = state.entitlementReady
-    ? "原模型权益已就绪，配置仍待核对；已有钱包和额度保持不变。"
-    : "模型权益暂未核对完成，原授权和已有数据已保留。";
+    ? "模型服务已开通，设置还在确认中；余额和额度不受影响。"
+    : "模型服务还没确认完，原来的激活和数据都已保留。";
   if (state.status === "blocked") {
     message = ["RESTORE_ACTIVE_BINDING_CONFLICT", "RESTORE_TARGET_BOUND_ELSEWHERE"].includes(state.reasonCode ?? "")
-      ? "原授权存在有效设备绑定，暂时无法自动恢复，请核对原授权的设备。"
+      ? "这个激活码已绑定在其他设备上，暂时无法自动开通，请确认激活码绑定的设备。"
       : ["UPGRADE_LICENSE_REVOKED", "UPGRADE_LICENSE_INELIGIBLE", "RESTORE_LICENSE_REVOKED", "RESTORE_LICENSE_EXPIRED", "RESTORE_COUNT_DEPLETED"].includes(state.reasonCode ?? "")
-        ? "当前原授权不符合模型权益条件，请核对原许可状态。"
-        : "当前授权暂时无法安全核对，原有工作已保留。";
+        ? "当前激活不包含模型服务，请确认激活状态。"
+        : "暂时无法确认激活状态，已有内容都已保留。";
   }
   return <div data-slot="included-credit-activation" className="flex w-full flex-col gap-3 border-b border-border/70 pb-4">
-    <p className="text-base leading-6 text-muted-foreground">模型权益会随原授权自动核对，无需手动升级。原许可期限、已有钱包与个人模型来源保持不变；模型费用和额度按原权益规则使用。</p>
+    <p className="text-base leading-6 text-muted-foreground">激活码包含的模型服务会自动确认，不用手动升级。激活期限、余额和你自己设置的模型都不变；模型费用和额度按原来的规则计算。</p>
     {message && <p role="status" className="text-base leading-6">{message}</p>}
   </div>;
 }
@@ -168,7 +168,7 @@ export function ManagedCapabilityPendingCard({
   return (
     <SectionCard
       title={title}
-      description="当前权益尚未同步这项能力。无需填写服务商、接口地址或密钥。"
+      description="当前套餐还没同步这项功能，不需要填写服务商、接口地址或密钥。"
     >
       <div
         data-slot={highlight}
@@ -177,8 +177,8 @@ export function ManagedCapabilityPendingCard({
       >
         <p className="text-xs leading-5 text-muted-foreground">
           {capability === "transcribe.audio"
-            ? "请重新校验并同步当前权益；同步完成前仍可使用本地语音转文字，只是处理时间较长。"
-            : "请重新校验并同步当前权益后再试。"}
+            ? "请重新同步一次；同步完成前仍可用本机语音转文字，只是比较慢。"
+            : "请重新同步一次后再试。"}
         </p>
       </div>
     </SectionCard>
@@ -279,7 +279,7 @@ export function ChannelManagedModelCard({
         },
         body: JSON.stringify({ capability: state.capability, optionId }),
       });
-      if(!response.ok) throw new Error("模型切换失败，请重新同步渠道配置后重试");
+      if(!response.ok) throw new Error("模型切换失败，请重新同步设置后再试");
       router.refresh();
     } catch(error) {
       setSelectionError(error instanceof Error ? error.message : "模型切换失败");
@@ -290,7 +290,7 @@ export function ChannelManagedModelCard({
   return (
     <SectionCard
       title={title}
-      description="当前权益已提供这项能力，无需填写密钥；有多个模型时可以直接选择。"
+      description="你的套餐已包含这项功能，不需要填写密钥；有多个模型时可以直接选。"
     >
       <div
         data-slot="channel-managed-model-card"

@@ -662,6 +662,20 @@ async function isLoggedIn(
   return cookies.some((c) => c.name === "sessionid" || c.name === "sessionid_ss");
 }
 
+const FIRST_SESSION_PROBE_GAP_SEC = 3;
+const MAX_SESSION_PROBE_GAP_SEC = 15;
+
+/** 只在内存里比较会话 Cookie 是否换了一份，不记录、不返回 Cookie 值。 */
+async function creatorSessionSignature(
+  ctx: Pick<import("@playwright/test").BrowserContext,'cookies'>,
+): Promise<string | null> {
+  const session = (await ctx.cookies(CREATOR_LOGIN_HOME))
+    .filter((c) => c.name === "sessionid" || c.name === "sessionid_ss")
+    .map((c) => `${c.name}=${c.value}`)
+    .sort();
+  return session.length ? session.join(";") : null;
+}
+
 function isPlaywrightTargetClosed(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error);
   return /Target page, context or browser has been closed|TargetClosedError|Browser has been closed/i.test(
@@ -707,15 +721,31 @@ export async function loginDouyin(
       .goto(CREATOR_LOGIN_HOME, { waitUntil: "domcontentloaded" })
       .catch(() => {});
     let rejectedSessionCleared = false;
+    // 读取本机 Cookie 不产生网络请求，可以每秒检查；向抖音确认会话会产生真实请求，
+    // 同一会话按退避间隔确认，只有新会话出现时才立即确认，避免等待扫码期间频繁访问接口。
+    let probedSession: string | null = null;
+    let nextProbeAt = 0;
+    let probeGap = FIRST_SESSION_PROBE_GAP_SEC;
     for (let i = 0; i < timeoutSec; i++) {
       opts.signal?.throwIfAborted();
       try {
-        if (await isLoggedIn(ctx)) {
+        const session = await creatorSessionSignature(ctx);
+        if (!session) {
+          probedSession = null;
+        } else if (session !== probedSession || i >= nextProbeAt) {
+          probeGap =
+            session === probedSession
+              ? Math.min(probeGap * 2, MAX_SESSION_PROBE_GAP_SEC)
+              : FIRST_SESSION_PROBE_GAP_SEC;
+          probedSession = session;
+          nextProbeAt = i + probeGap;
           // 在创作者中心页面内请求同源账号资料，既验证服务端确实接受会话，也不会被
           // BrowserContext.request 缺页面反爬上下文误判。扫码成功后即可自动关窗。
           const acceptance = await probeCreatorSessionAcceptance(page);
           if (acceptance === "active") {opts.signal?.throwIfAborted();return true;}
-          if (acceptance === "expired" && !rejectedSessionCleared) {
+          // 打开窗口时就存在、但抖音没有确认的旧会话不会自行恢复（失效或被风控都可能返回
+          // 非标准结果），继续保留只会让页面不显示二维码。扫码后的新会话只在明确失效时清理。
+          if (!rejectedSessionCleared && (acceptance === "expired" || i === 0)) {
             // 这是 CreatorOS 为该采集账号维护的专用 profile。只清抖音认证 Cookie，不碰
             // 其它站点或浏览数据；否则旧 Cookie 会让登录页继续把失效会话当成已登录。
             await ctx
@@ -724,6 +754,7 @@ export async function loginDouyin(
               })
               .catch(() => {});
             rejectedSessionCleared = true;
+            probedSession = null;
             await page
               .goto(CREATOR_LOGIN_HOME, { waitUntil: "domcontentloaded" })
               .catch(() => {});

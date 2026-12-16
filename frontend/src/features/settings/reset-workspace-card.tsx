@@ -50,7 +50,7 @@ const RESET_SCOPE_ITEMS: ReadonlyArray<string> = [
   "所有项目、脚本与素材记录",
   "选题、定位与知识库数据",
   "发布记录、采集数据与复盘",
-  "账号绑定与抖音 / 网站登录态",
+  "账号绑定，以及抖音和网站的登录信息",
 ];
 
 /**
@@ -60,8 +60,8 @@ const RESET_SCOPE_ITEMS: ReadonlyArray<string> = [
  */
 const RESET_KEEP_ITEMS: ReadonlyArray<string> = [
   "AI 模型配置与密钥",
-  "技能(skill)定制与版本历史",
-  "激活状态(无需重新输入激活码)",
+  "技能的自定义内容和历史版本",
+  "激活状态（不用重新输入激活码）",
   "登录身份与偏好设置",
 ];
 
@@ -147,7 +147,7 @@ export function ResetWorkspaceCard() {
     return (
       <SectionCard
         title="重置工作区"
-        description="桌面端数据重置"
+        description="清空本机数据，从头开始"
         action={
           <Badge
             data-slot="reset-workspace-badge"
@@ -175,7 +175,7 @@ export function ResetWorkspaceCard() {
               重置工作区为桌面端功能
             </span>
             <span className="text-xs text-muted-foreground">
-              桌面客户端可一键归档本机数据目录、从零开始。Web 端无本机数据目录。
+              桌面客户端可以把本机数据整体存档后从头开始。网页版没有本机数据。
             </span>
           </div>
         </div>
@@ -186,7 +186,7 @@ export function ResetWorkspaceCard() {
   return (
     <SectionCard
       title="重置工作区"
-      description="归档本机全部数据,从零开始"
+      description="把本机全部数据存档后，从头开始"
       className="border-destructive/40"
       action={
         <Badge
@@ -215,7 +215,7 @@ export function ResetWorkspaceCard() {
               已安排重置,重启应用后生效
             </p>
             <p className="text-xs text-muted-foreground">
-              下次启动时,现有数据目录会整体归档改名保留在磁盘(不物理删除),应用将以全新工作区启动,请从「绑定抖音号」重新开始。
+              下次打开软件时，现有数据会整体改名存档、留在硬盘上（不会删除），软件会以全新的工作区启动，请从「绑定抖音号」开始。
             </p>
             <div className="flex items-center justify-end gap-2">
               {relaunchState === "manual" ? (
@@ -259,7 +259,7 @@ export function ResetWorkspaceCard() {
                 重置全部数据
               </span>
               <span className="text-xs text-muted-foreground">
-                清空项目、选题、素材、发布与账号绑定,从零开始。旧数据归档保留在磁盘,不会物理删除。
+                清空项目、选题、素材、发布记录和账号绑定，从头开始。旧数据会存档留在硬盘上，不会删除。
               </span>
             </div>
             <Button
@@ -325,9 +325,9 @@ export function ResetWorkspaceCard() {
           </div>
 
           <p className="text-xs text-muted-foreground">
-            操作可逆:旧数据会整体归档保留在磁盘(目录改名为 *.archived-时间戳),
-            <strong className="font-medium text-foreground">不会物理删除</strong>
-            ;需要恢复时把归档目录改回原名即可。
+            可以恢复：旧数据会整体存档留在硬盘上（文件夹改名为“原名.archived-时间”），
+            <strong className="font-medium text-foreground">不会删除</strong>
+            ；需要恢复时把存档文件夹改回原名即可。
           </p>
 
           <button
@@ -337,7 +337,7 @@ export function ResetWorkspaceCard() {
             className="inline-flex items-center gap-1.5 self-start text-xs font-medium text-brand hover:underline"
           >
             <FolderOpen aria-hidden="true" className="size-3.5 shrink-0" />
-            重置前在 Finder 里查看数据目录
+            重置前打开数据文件夹看看
           </button>
 
           <div className="flex flex-col gap-1.5">
