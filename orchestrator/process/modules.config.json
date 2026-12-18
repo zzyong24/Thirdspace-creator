@@ -21752,6 +21752,44 @@
         ]
       }
     },
+    "T-1480": {
+      "task_id": "T-1480",
+      "archetype": ["reference-config"],
+      "tasks": ["implementation"],
+      "depends_on": [],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t1480-intel-mac-ventura-13.md",
+        "docs/research/2026-11-19-intel-mac-compatibility-audit.md",
+        "frontend/scripts/desktop/package-local.mjs"
+      ],
+      "write_set": [
+        "BACKLOG.md",
+        "PROJECT.md",
+        "docs/features/t1480-intel-mac-ventura-13.md",
+        "docs/features/t1480-intel-mac-ventura-13.review.md",
+        "docs/research/2026-11-19-intel-mac-compatibility-audit.md",
+        "docs/verification/t1480/**",
+        "orchestrator/context/T-1480.md",
+        "orchestrator/process/modules.config.json",
+        "orchestrator/progress.json",
+        "orchestrator/events.ndjson",
+        "orchestrator/review-events.ndjson",
+        "orchestrator/DECISION_LOG.md",
+        "ai-worker/src/runtime/browser/browser-launch.ts",
+        "ai-worker/src/runtime/browser/browser-launch.test.ts",
+        "backend/src/modules/execution/video-render/executor.ts",
+        "backend/src/modules/execution/video-render/executor.test.ts"
+      ],
+      "verify_commands": {
+        "implementation": [
+          "pnpm -C ai-worker exec vitest run src/runtime/browser/browser-launch.test.ts",
+          "pnpm -C backend exec vitest run src/modules/execution/video-render/executor.test.ts",
+          "node tools/timeout-policy/verify.mjs",
+          "git diff --check"
+        ]
+      }
+    },
     "T-1440": {
       "task_id": "T-1440",
       "archetype": [

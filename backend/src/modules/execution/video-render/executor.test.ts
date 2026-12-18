@@ -4,7 +4,7 @@
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   videoRenderProps,
   type RequestContext,
@@ -14,6 +14,7 @@ import type { ExecutorSandboxView } from "../executor-registry";
 import {
   buildHyperframesProcessArgs,
   calculateDeliveryBitrate,
+  createDefaultVideoRenderEngine,
   createVideoRenderExecutor,
   formatHyperframesProcessError,
   formatMediaProcessError,
@@ -318,6 +319,39 @@ describe("createVideoRenderExecutor", () => {
     } finally {
       if (before === undefined) delete process.env.CREATOROS_RENDER_CHROMIUM_PATH;
       else process.env.CREATOROS_RENDER_CHROMIUM_PATH = before;
+    }
+  });
+
+  const chromeApp = "Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing";
+  const intelChrome = `chrome-mac-x64/${chromeApp}`;
+  const armChrome = `chrome-mac-arm64/${chromeApp}`;
+  const legacyChrome = `chrome-mac/${chromeApp}`;
+  const windowsChrome = "chrome-win/chrome.exe";
+
+  it.each([
+    { platform: "darwin", arch: "x64", files: [armChrome, intelChrome], expected: intelChrome },
+    { platform: "darwin", arch: "x64", files: [armChrome, legacyChrome], expected: legacyChrome },
+    { platform: "darwin", arch: "x64", files: [armChrome], expected: undefined },
+    { platform: "darwin", arch: "arm64", files: [armChrome, intelChrome], expected: armChrome },
+    { platform: "win32", arch: "x64", files: [intelChrome, windowsChrome], expected: windowsChrome },
+  ])("$platform/$arch 渲染按内置优先选择目标路径 $expected", async ({ platform, arch, files, expected }) => {
+    const bundled = path.join(root, "chromium-1223");
+    const fallback = path.join(root, "system-chrome");
+    for (const relative of files) {
+      const candidate = path.join(bundled, relative);
+      await fs.mkdir(path.dirname(candidate), { recursive: true });
+      await fs.writeFile(candidate, "fixture");
+    }
+    await fs.writeFile(fallback, "fixture");
+    vi.stubEnv("PLAYWRIGHT_BROWSERS_PATH", root);
+    vi.stubEnv("CREATOROS_RENDER_CHROMIUM_PATH", fallback);
+    vi.stubGlobal("process", Object.create(process, { platform: { value: platform }, arch: { value: arch } }));
+    try {
+      const selected = expected === undefined ? fallback : path.join(bundled, expected);
+      await expect(createDefaultVideoRenderEngine().resolveChromium()).resolves.toBe(selected);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
     }
   });
 

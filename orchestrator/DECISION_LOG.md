@@ -4,6 +4,18 @@ Record confirmations, assumptions, tradeoffs, accepted risks, and skipped stages
 
 > 2026-10-21 上下文精简：除最近 30 条外、且不含 Status: active / needs-user-confirmation / DEC-000 / accepted-risk / Delivery-Phase 的 229 条决策已原样迁到 [archive/DECISION_LOG-archive.md](archive/DECISION_LOG-archive.md)（只进不改）。查找：`rg 'DEC-xxx' orchestrator/archive/`。
 
+## DEC-148001（2026-11-19）：先验证 Ventura 13.0，再单独打 Intel 包
+
+用户确认 [T-1480](../docs/features/t1480-intel-mac-ventura-13.md) 可以执行：先在原版 macOS 13.0 的 Intel Mac 验证 Node 22 和系统 WKWebView，通过后才产出独立 Intel 安装包。禁止以较新系统或 Rosetta 替代这项验收，不改变 Apple 芯片和 Windows 的运行时、打包链和现有制品。本次不授权推送、公开发布、更新下载地址或绕过现有签名和验签规则。
+
+## DEC-148002（2026-11-20）：Intel 支持不再以 macOS 13.0 为前提
+
+用户明确取消 DEC-148001 的原版 13.0 验收线，保留 Intel 真机验收和独立打包。复用现行 Node 25 和桌面链，不为 13.0 降级或新设 WebView；验收如实记录实际系统版本。仍不得替换现有 Apple 芯片及 Windows 制品或把本地开发包冒称可公开分发的正式包。
+
+## DEC-148003（2026-12-03）：Intel 浏览器选路修复可提草稿 PR
+
+用户反馈 Intel 开发包能实际激活并打开，明确授权排除无关改动、记录真机反馈、在当前 `main` 基线上回归，通过后从独立分支提交草稿 PR。此授权只允许草稿 PR 所需的分支推送，不包含合并、正式公证、对外发布或修改下载配置；实机反馈仍归旧开发制品，不标成当前源码或完整功能已验收。
+
 ## DEC-PERF-1404（2026-10-24）：一次修复已确认的Tab切换性能问题
 
 **Owner**：user。**Status**：confirmed。
