@@ -83,9 +83,9 @@ export type ChatWorkerDispatcherDeps = WorkerDispatcherDeps & {externalImageStor
 export interface AgenticWorkerDispatcherDeps extends WorkerDispatcherDeps {tools:Record<string,AgenticBackendTool>;browserSessions?:Pick<BrowserSessionsService,"getStateVersioned"|"saveStateVersioned">}
 export function createModelWorkerDispatcher(db:Db,deps:ModelWorkerDispatcherDeps){return createDispatcher(db,{...deps,executionMode:"model"});}
 export function createAgenticWorkerDispatcher(db:Db,deps:AgenticWorkerDispatcherDeps){return createDispatcher(db,{...deps,executionMode:"agentic.run"});}
-export function createChatWorkerDispatcher(db:Db,deps:ChatWorkerDispatcherDeps){return createDispatcher(db,{...deps,executionMode:"chat.run"});}
+export function createChatWorkerDispatcher(db:Db,deps:ChatWorkerDispatcherDeps,events?:ReturnType<typeof createExecutionStreamService>){return createDispatcher(db,{...deps,executionMode:"chat.run"},events);}
 /** 同一领取/进程池/取消/停止实现，命名端口按执行模式分别装配。 */
-function createDispatcher(db:Db,deps:(ModelWorkerDispatcherDeps&{executionMode:"model"})|(AgenticWorkerDispatcherDeps&{executionMode:"agentic.run"})|(ChatWorkerDispatcherDeps&{executionMode:"chat.run"})){
+function createDispatcher(db:Db,deps:(ModelWorkerDispatcherDeps&{executionMode:"model"})|(AgenticWorkerDispatcherDeps&{executionMode:"agentic.run"})|(ChatWorkerDispatcherDeps&{executionMode:"chat.run"}),events?:ReturnType<typeof createExecutionStreamService>){
 
   if(deps.executionMode==="chat.run" && (Boolean(deps.tools)===(typeof deps.resolveTools==="function")))throw new Error("CHAT_TOOL_RESOLVER_CONFIG_INVALID");
   const concurrency=deps.modelConcurrency ?? 2;
@@ -101,7 +101,7 @@ function createDispatcher(db:Db,deps:(ModelWorkerDispatcherDeps&{executionMode:"
   const calls=createExecutionWorkerCallPorts(db,{now,budget:deps.budget});
   const assetAsr=deps.executionMode==="model"&&deps.assetAsr?createAssetAsrPortInvoker({...deps.assetAsr,prepare:(ref)=>{const scope=activeTools.get(executionKey(ref));if(!scope)throw new Error('STALE_EXECUTION');return deps.assetAsr!.prepare(ref,scope.controller.signal);}}):null;
   const checkpoints=createExecutionCheckpointService(db,{now});
-  const streamEvents=createExecutionStreamService(db,{now});
+  const streamEvents=events??createExecutionStreamService(db,{now});
   const generation=createExecutionGenerationPorts(db,{now,budget:deps.budget});
   const topicReads=deps.executionMode==="model" ? createExecutionTopicReadService(db,{now,budget:deps.budget,buildTrendQuery,sessions:deps.browserSessions,validateDailyRun:deps.dailyTopicPorts?.validateRun}) : null;
   const scriptLocal=createExecutionScriptLocalService(db,{now,budget:deps.budget});
@@ -183,7 +183,7 @@ function createDispatcher(db:Db,deps:(ModelWorkerDispatcherDeps&{executionMode:"
   let draining:Promise<number>|undefined;
   const report=(code:string)=>{try{deps.onError?.(code);}catch{/* 诊断订阅故障不改变执行。 */}};
   const createSupervisor=()=>createWorkerSupervisor({entryPath:deps.entryPath,extraEnv:localCodexWorkerEnv(),shutdownGraceMs:1000,ports:{
-    async validate(ref,mode){if(stopping && mode==="admission")throw new Error("WORKER_HOST_STOPPING");await leases.withLease(ref,mode,async()=>{});},
+    async validate(ref,mode){if(stopping && mode==="admission")throw new Error("WORKER_HOST_STOPPING");await leases.validate(ref,mode);},
     async invoke(ref,port,raw){
       if(port==='bindCodexCall'||port==='readCodexCall'||port==='recordCodexToolCall'){
         const scope=activeTools.get(executionKey(ref));if(!scope)throw new Error('STALE_EXECUTION');
@@ -247,7 +247,9 @@ function createDispatcher(db:Db,deps:(ModelWorkerDispatcherDeps&{executionMode:"
         if(port==="commitExternalChatResult"){
           const scope=activeTools.get(executionKey(ref));if(!scope)throw new Error('STALE_EXECUTION');
           await getChatTools(ref);const tools=await scope.externalToolMap!;
-          return externalChat.commit(ref,raw,(task,rows,tool)=>createAgenticToolBinding(tools).forCall(task,rows,tool));
+          const committed=await externalChat.commit(ref,raw,(task,rows,tool)=>createAgenticToolBinding(tools).forCall(task,rows,tool));
+          streamEvents.notifyCommitted(ref.executionTaskId);
+          return committed;
         }
       }
       if(externalTaskTools&&(port==="listExternalTaskTools"||port==="executeExternalTaskTool")){
@@ -316,12 +318,14 @@ function createDispatcher(db:Db,deps:(ModelWorkerDispatcherDeps&{executionMode:"
         const scope=activeTools.get(executionKey(ref));
         const tools=scope?.chatReady&&scope.externalToolMap?await scope.externalToolMap:undefined;
         const binding=tools?createAgenticToolBinding(tools):undefined;
-        return chatReplies.commitResult(ref,raw,binding?(task,rows,call)=>{
+        const committed=await chatReplies.commitResult(ref,raw,binding?(task,rows,call)=>{
           scope!.controller.signal.throwIfAborted();
           const frozen=chatWorkerInputSchema.parse((task.payload as Record<string,unknown>).modelInput);
           for(const definition of frozen.tools){const tool=tools![definition.name];if(!tool||tool.version!==definition.version||tool.effect!==definition.effect||(tool.execution??"host")!==(definition.execution??"host"))throw Error("CHAT_TERMINAL_FROZEN_TOOL_MISMATCH");}
           return binding.forCall(task,rows,call);
         }:undefined);
+        streamEvents.notifyCommitted(ref.executionTaskId);
+        return committed;
       }
       if(port==="readWorkbenchPlan")return workbenchPlans.status(ref,raw);
       if(port==="saveWorkbenchPlan")return workbenchPlans.save(ref,workerPortInputSchemas.saveWorkbenchPlan.parse(raw));
@@ -445,11 +449,11 @@ function createDispatcher(db:Db,deps:(ModelWorkerDispatcherDeps&{executionMode:"
       }
       if(port==="resolveModelCredential"){
         const input=workerPortInputSchemas.resolveModelCredential.parse(raw);
-        const modelInput=await calls.readTaskContext(ref);
+        const scope=await calls.readModelScope(ref);
+        const modelInput=scope.input;
         if(!("capability" in modelInput)||input.capability!==modelInput.capability)throw new Error("MODEL_CAPABILITY_MISMATCH");
-        const scope=await leases.withLease(ref,"admission",async({context,task})=>({context,aiTaskId:task.ownerId,payload:task.payload as Record<string,unknown>}));
         // mode来自原宿主modelInput类型；Worker只提交与该输入一致的capability。
-        const mode:ModelRouteMode=modelInput.kind==='chat.run'?(scope.payload.chatModelMode==='vision'?'vision':'text'):modelInput.kind==='agentic.run'?'text':input.capability==='asset.classify'?'vision':'structured';
+        const mode:ModelRouteMode=modelInput.kind==='chat.run'?(scope.chatModelMode==='vision'?'vision':'text'):modelInput.kind==='agentic.run'?'text':input.capability==='asset.classify'?'vision':'structured';
         const credential=executionModelSpecSchema.parse(await deps.resolveModelCredential(scope.context,input.capability,{aiTaskId:scope.aiTaskId,executionTaskId:ref.executionTaskId,mode,signal:activeTools.get(executionKey(ref))?.controller.signal}));
         // 凭据解析期间可能取消，返回私有凭据前再检查当前执行。
         return modelIdentity.pin(ref,input.capability,credential);
@@ -496,6 +500,16 @@ function createDispatcher(db:Db,deps:(ModelWorkerDispatcherDeps&{executionMode:"
     const work=Promise.resolve().then(()=>{if(!stopping)return deps.recoverPendingPreparation!(preparationController.signal);}).catch(()=>{if(!stopping)report("PENDING_PREPARATION_RECOVERY_FAILED");});
     preparationFlight=work;void work.finally(()=>{if(preparationFlight===work)preparationFlight=undefined;});
   }
+  // 通知只唤醒现有槽。记录发起领取时看见的序号，处理提交恰好落在空查询或退出期间的情况。
+  const idleSlots=new Set<()=>void>();
+  const pollMs=Math.max(100,deps.pollMs??1000);
+  let started=false, wakeEpoch=0, lastClaimEpoch=0;
+  const releaseIdle=()=>{for(const wake of idleSlots)wake();};
+  const waitForWork=()=>new Promise<void>(resolve=>{
+    const resume=()=>{clearTimeout(timeout);idleSlots.delete(resume);resolve();};
+    const timeout=setTimeout(resume,pollMs);
+    idleSlots.add(resume);
+  });
   const drainOnce=():Promise<number>=>{
     if(draining)return draining;
     if(stopping)return Promise.resolve(0);
@@ -511,16 +525,18 @@ function createDispatcher(db:Db,deps:(ModelWorkerDispatcherDeps&{executionMode:"
         recoverPreparation();
         if(stopping)break;
         pendingClaims++;
+        const observed=lastClaimEpoch=wakeEpoch;
         let claim:Awaited<ReturnType<typeof tasks.claimNext>>;
         try{claim=await tasks.claimNext({workerId:deps.workerId,kinds:["ai_task"],executionMode:deps.executionMode});}
         finally{pendingClaims--;}
         if(stopping)break;
         if(!claim){
+          if(observed!==wakeEpoch)continue;
           // 空闲进程继续查看队列，避免新短任务被另一个长请求挡住。
           // 全局空闲时让全部槽一起结束本轮，下一轮完整重建。
           // 不能只退出最后一个 claim 返回空的槽，否则睡眠中的槽会独自接走后续长队列。
           if(activeCount===0 && pendingClaims===0){idleExit=true;break;}
-          await new Promise(resolve=>setTimeout(resolve,Math.max(100,deps.pollMs ?? 1000)));
+          await waitForWork();
           continue;
         }
         activeCount++;
@@ -541,7 +557,7 @@ function createDispatcher(db:Db,deps:(ModelWorkerDispatcherDeps&{executionMode:"
                 attempt:ref.attempt,fenceToken:ref.fenceToken,status:"failed",errorCode:"EXECUTION_DEADLINE",errorMessage:"原任务截止时间已到"});
               toolScope.controller.abort(deadlineReached?new Error("EXECUTION_DEADLINE"):undefined);supervisor.cancel(ref);
             }
-            else if(watching && deps.executionMode==="chat.run" && !toolScope.chatReady)await leases.withLease(ref,"admission",async()=>{});
+            else if(watching && deps.executionMode==="chat.run" && !toolScope.chatReady)await leases.validate(ref,"admission");
           }catch{if(watching){toolScope.controller.abort();try{supervisor.cancel(ref);}catch{/* 进程可能已经退出。 */}}}
           if(watching)controlTimer=setTimeout(()=>{void watch();},250);
         };
@@ -607,13 +623,25 @@ function createDispatcher(db:Db,deps:(ModelWorkerDispatcherDeps&{executionMode:"
     return draining;
   };
   const tick=async()=>{
-    try{await drainOnce();}catch{report("MODEL_WORKER_POLL_FAILED");}
-    if(!stopping){timer=setTimeout(()=>{void tick();},Math.max(100,deps.pollMs ?? 1000));timer.unref?.();}
+    let failed=false;
+    try{await drainOnce();}catch{failed=true;report("MODEL_WORKER_POLL_FAILED");}
+    if(stopping)return;
+    // 通知也可能落在共享 drain 已查空、定时器尚未装好的间隙。失败仍按原周期退避。
+    if(!failed&&lastClaimEpoch!==wakeEpoch){void tick();return;}
+    timer=setTimeout(()=>{timer=undefined;void tick();},pollMs);
+    timer.unref?.();
   };
+  function start(){if(started||stopping)return;started=true;void tick();}
   return {
-    drainOnce,
-    start(){if(timer || draining || stopping)return;void tick();},
-    async stop(){stopping=true;preparationController.abort();for(const scope of activeTools.values())scope.controller.abort();if(timer)clearTimeout(timer);
+    drainOnce,start,
+    wake(){
+      if(stopping)return;
+      wakeEpoch++;
+      releaseIdle();
+      if(!started)start();
+      else if(timer){clearTimeout(timer);timer=undefined;void tick();}
+    },
+    async stop(){stopping=true;releaseIdle();preparationController.abort();for(const scope of activeTools.values())scope.controller.abort();if(timer)clearTimeout(timer);
       // 有浏览器资源的执行先核实整棵子树停止，不能先让根进程退出丢失后代身份。
       const profileStops=await Promise.allSettled([...activeWorkers.values()].map(async({ref,supervisor})=>{
         if((await browserProfiles.listOwned(ref)).length)await supervisor.stopExecutionTree(ref);

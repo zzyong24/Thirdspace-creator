@@ -4,7 +4,7 @@ import {acquireWebDocument,type WebReadWorkflowPorts} from "../runtime/browser/w
 import type {ReadResult} from "../runtime/browser/web-reader";
 import {BrowserRuntimeUnavailableError} from "../runtime/browser/browser-launch";
 import {UrlBlockedError} from "../runtime/browser/url-guard";
-import {ResearchReadBlockedError} from "./research-worker-tools";
+import {ResearchReadBlockedError} from "./research-read-error";
 import {GenerationFailure} from "./generation-error";
 import {WebCaptureError} from "../runtime/browser/web-capture";
 const preparation=z.object({url:z.string().url(),observation:chatWebReadObservationSchema.nullable(),evidenceRef:z.string().nullable(),output:agenticToolOutcomeSchema.optional()}).strict();

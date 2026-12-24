@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Db } from "@creatoros/backend";
-import { workerTaskInputSchema, workerPortInputSchemas, type ExecutionRef } from "@creatoros/contract/execution-worker";
+import { executionBudgetSchema, workerTaskInputSchema, workerPortInputSchemas, type ExecutionRef } from "@creatoros/contract/execution-worker";
 import { createExecutionLeaseService } from "./execution-lease.service";
 import { createExecutionCallLedgerService } from "./execution-call-ledger.service";
 import { ConflictError } from "./execution.errors";
@@ -9,18 +9,25 @@ import { ConflictError } from "./execution.errors";
 export function createExecutionWorkerCallPorts(db: Db, deps: Parameters<typeof createExecutionCallLedgerService>[1]) {
   const leases = createExecutionLeaseService(db, deps);
   const ledger = createExecutionCallLedgerService(db, deps);
-  const readTaskContext = async (ref: ExecutionRef) => {
-    const input=await leases.withLease(ref, "admission", async ({task}) => {
-    if (task.kind !== "ai_task") throw new ConflictError("当前任务不是模型任务");
-    // modelInput 在入队后保持不变；宿主运行元数据与检查点不改变原模型输入。
-    const payload = task.payload as Record<string, unknown>;
-    return workerTaskInputSchema.parse(payload.modelInput);
+  // 同一个已验证、已加锁的任务决定模型输入、归属和路由模式。只将 input 交给 Worker。
+  const readModelScope = async (ref: ExecutionRef) => {
+    const {needsBudget, ...scope} = await leases.withLease(ref, "admission", async ({task,context}) => {
+      if (task.kind !== "ai_task") throw new ConflictError("当前任务不是模型任务");
+      const payload = task.payload as Record<string, unknown>;
+      const input = workerTaskInputSchema.parse(payload.modelInput);
+      // withLease 已检查持久期限，仍须校验预算结构。旧任务缺预算或有限期限时才由账本补齐。
+      const needsBudget = (input.kind === "agentic.run" || input.kind === "chat.run") &&
+        (task.executionBudget === null ||
+          (executionBudgetSchema.parse(task.executionBudget).deadlineMs !== null && task.deadlineAt === null));
+      return {input, context, aiTaskId:task.ownerId, chatModelMode:payload.chatModelMode, needsBudget};
     });
-    if(input.kind==="agentic.run" || input.kind==="chat.run")await ledger.initializeBudget(ref);
-    return input;
+    if (needsBudget) await ledger.initializeBudget(ref);
+    return scope;
   };
+  const readTaskContext = async (ref: ExecutionRef) => (await readModelScope(ref)).input;
   return {
     readTaskContext,
+    readModelScope,
     async reserveCall(ref: ExecutionRef, raw: unknown) {
       const request = workerPortInputSchemas.reserveCall.parse(raw);
       const input = await readTaskContext(ref);

@@ -1,6 +1,7 @@
 "use client";
 
 import { displayUserMessageText } from "./user-message-display";
+import { cn } from "@/lib/utils";
 import { PositioningConversationStart, SCRATCH_POSITIONING_PROMPT } from "./positioning-conversation";
 import positioningStyles from "./positioning-conversation.module.css";
 import {useAssistantEngine} from "./use-assistant-engine";
@@ -397,11 +398,34 @@ interface WireTask {
     | "partial";
   readonly executionTaskId?:string|null;
   readonly runtimeStatus?:string|null;
+  readonly errorCode?:string|null;
   readonly inputData?: Readonly<Record<string, unknown>>;
   readonly requestedAt: string;
   // [T-239g] 失败通知需诚实带原因 —— ai.tasks.list 返回 aiTaskResource 已含 errorMessage,
   // 此前 WireTask cast 未取(feed 用不到);通知卡要读它,故在此补齐(老调用侧零影响)。
   readonly errorMessage?: string | null;
+}
+
+// 已有任务列表按时间倒序。每条原始消息只认最新一次执行，防止已修正的任务复活旧错误。
+function chatTurnReceipts(rows: readonly WireTask[]) {
+  const seen = new Set<string>();
+  const receipts = [];
+  for (const row of rows) {
+    const data = row.inputData;
+    if (row.taskType !== "copilot.assist" || data?.kind !== "chat.run" ||
+        typeof data.conversationId !== "string" || typeof data.sourceMessageId !== "string") continue;
+    if (seen.has(data.sourceMessageId)) continue;
+    seen.add(data.sourceMessageId);
+    if (!row.executionTaskId) continue;
+    const stopped = (row.runtimeStatus === "unknown_result" && row.errorCode === "CODEX_TOOL_SCHEMA_EXHAUSTED") ||
+      (row.runtimeStatus === "failed" && row.errorCode === "STRUCTURED_OUTPUT_INVALID");
+    receipts.push({
+      conversationId:data.conversationId, sourceId:data.sourceMessageId,
+      taskId:row.executionTaskId, businessId:row.id, code:stopped ? row.errorCode : undefined,
+      observe:["queued","running","retry_wait","succeeded","partial"].includes(row.runtimeStatus ?? ""),
+    });
+  }
+  return receipts;
 }
 
 // ai_conversations 的一行(契约 aiConversationResource 的子集)—— 历史记录面板只需
@@ -621,22 +645,11 @@ const FUNCTION_KEY_PREFILL: Record<string, string> = {
 const DEFAULT_SURFACE = "topics";
 
 // T-029:AI 文本回复用 markdown 富呈现(标题/列表/表格/代码/加粗/引用),替掉纯文本直出。
-// 紧凑样式适配对话气泡(text-[11px]);GFM 表格/删除线走 remark-gfm。用户消息仍纯文本(自己打的)。
+// 用户消息仍用纯文本。仅设置样式的常见标签直接用原生元素，减少长历史的组件层数。
 const MD_COMPONENTS: Components = {
-  p: ({ children }) => (
-    <p className="mb-1.5 leading-relaxed last:mb-0">{children}</p>
-  ),
-  strong: ({ children }) => (
-    <strong className="font-semibold text-foreground">{children}</strong>
-  ),
-  em: ({ children }) => <em className="italic">{children}</em>,
-  ul: ({ children }) => (
-    <ul className="my-1 ml-3.5 list-disc space-y-0.5">{children}</ul>
-  ),
   ol: ({ children }) => (
     <ol className="my-1 ml-3.5 list-decimal space-y-0.5">{children}</ol>
   ),
-  li: ({ children }) => <li className="leading-relaxed">{children}</li>,
   h1: ({ children }) => (
     <h1 className="mb-1 mt-2 text-sm font-semibold text-foreground first:mt-0">
       {children}
@@ -693,16 +706,128 @@ const MD_COMPONENTS: Components = {
   hr: () => <hr className="my-2 border-border" />,
 };
 
-const ChatMarkdown = React.memo(function ChatMarkdown({ text }: { text: string }) {
+// SEMANTIC_BOUNDARY_ALLOW: 只按扩展语法的必要符号选择解析插件，不解析或判断正文含义。
+// 表格至少有 | 或 :，任务和脚注有 [，删除线有 ~，自动链接有 @、: 或 .
+// 涉及转义、实体或 HTML 时也走完整插件。所有路径都由 ReactMarkdown 解析。
+export function copilotMarkdownPlugins(text: string) {
+  return /[[~|@.:\\&<]/.test(text) ? [remarkGfm] : undefined;
+}
+
+const ChatMarkdown = React.memo(function ChatMarkdown({
+  text,
+  history,
+}: {
+  text: string;
+  history: boolean;
+}) {
+  const pending = React.useContext(HistoryFormatting);
+  if (history && pending) {
+    return (
+      <div data-slot="copilot-message-text" aria-busy="true" className="rounded-lg bg-surface-muted px-2.5 py-1.5 whitespace-pre-wrap text-sm leading-[1.7] text-muted-foreground">
+        {text}
+      </div>
+    );
+  }
   // [T-055b SPEC §5.3] 对话正文 14px、行高 1.7(原 11px 用户反馈「字体太小看的累」)。
   return (
-    <div data-slot="copilot-markdown" className="text-sm leading-[1.7] text-muted-foreground">
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={MD_COMPONENTS}>
+    <div
+      data-slot="copilot-markdown"
+      className={
+        "rounded-lg bg-surface-muted px-2.5 py-1.5 text-sm leading-[1.7] text-muted-foreground " +
+        "[&_p]:mb-1.5 [&_p]:leading-relaxed [&_p:last-child]:mb-0 " +
+        "[&_strong]:font-semibold [&_strong]:text-foreground [&_em]:italic " +
+        "[&_ul]:my-1 [&_ul]:ml-3.5 [&_ul]:list-disc [&_ul]:space-y-0.5 [&_li]:leading-relaxed"
+      }
+    >
+      <ReactMarkdown remarkPlugins={copilotMarkdownPlugins(text)} components={MD_COMPONENTS}>
         {text}
       </ReactMarkdown>
     </div>
   );
 });
+
+// Chat 不可变地替换变化的消息。输入框和面板更新时，未变的正文与进度无需重新计算。
+// 审批和工具内容仍由当前宿主渲染，不缓存依赖会话、选中项目和授权状态的回调。
+const CopilotMessageRow = React.memo(function CopilotMessageRow({
+  message, history, children,
+}: {
+  message: UIMessage;
+  history: boolean;
+  children: React.ReactNode;
+}) {
+  const text = joinCopilotMessageText(message.parts, {
+    dedupeConsecutive: message.role === "assistant",
+  });
+  return (
+    <li
+      data-slot="copilot-message"
+      data-role={message.role}
+      role="listitem"
+      className={
+        message.role === "user"
+          ? "flex min-w-0 max-w-[92%] flex-col gap-1 self-end"
+          : "flex w-full min-w-0 flex-col gap-1 self-start"
+      }
+    >
+      {text.trim() ? message.role === "user" ? (
+        <CopilotUserMessageText text={displayUserMessageText(text)} />
+      ) : (
+        <ChatMarkdown history={history} text={text} />
+      ) : null}
+      {visibleWorkbenchProgress(message.parts).map(([operationId,line])=>(
+        <div key={operationId} role="status"
+          className="rounded-md border border-border/60 bg-surface-subtle/40 px-2.5 py-1.5 text-xs text-muted-foreground">
+          {line}
+        </div>
+      ))}
+      {children}
+    </li>
+  );
+});
+
+// 固定从最早的消息分组。追加时不搬动已有的行，焦点、选区和工具卡状态都保留。
+// 逐行设置 content-visibility 会让长对话滚动时每帧检查数百个边界。
+const MESSAGE_GROUP_SIZE = 16;
+const HistoryFormatting = React.createContext(false);
+function MessageGroups({ rows, richFrom, follow }: {
+  rows: React.ReactElement<{history: boolean}>[];
+  richFrom: number;
+  follow: () => void;
+}) {
+  // 只在打开或切换历史时初始化。单条追加不能把已经排好的链接、选区退回纯文本。
+  const [remaining, setRemaining] = React.useState(richFrom);
+  const pending = Math.min(remaining, richFrom);
+  React.useEffect(() => {
+    if (pending === 0) return;
+    // 每次最多八组，输入可打断旧正文的排版。进度只更新列表，不重绘输入和工具栏。
+    React.startTransition(() => setRemaining(Math.max(0, pending - 8 * MESSAGE_GROUP_SIZE)));
+  }, [pending]);
+  React.useLayoutEffect(follow, [follow, pending]);
+  const groups: React.ReactNode[] = [];
+  for (let index = 0; index < rows.length; index += MESSAGE_GROUP_SIZE) {
+    const group = rows.slice(index, index + MESSAGE_GROUP_SIZE);
+    // 只在纯文字组等待排版时跳过屏外布局。完成后必须解除，否则读屏软件会遗漏历史。
+    const staging = index < pending && group.every(row => row.props.history);
+    groups.push(
+      <li key={group[0]!.key} role="presentation" className="min-w-0 [gap:inherit]">
+        <ol
+          role="presentation"
+          data-slot="copilot-message-group"
+          className={cn(
+            "flex min-w-0 flex-col [gap:inherit]",
+            staging &&
+              "[content-visibility:auto] [contain-intrinsic-block-size:auto_56rem]",
+          )}
+        >
+          <HistoryFormatting.Provider value={index < pending}>
+            {group}
+          </HistoryFormatting.Provider>
+        </ol>
+      </li>,
+    );
+  }
+  return groups;
+}
 
 /**
  * [T-473] 深链/稿面请求里的 functionKey 是一次性命令，不是会话永久上下文。
@@ -1240,6 +1365,7 @@ export function AICopilotContent({
         // body 是 Resolvable(每次发请求求值):把当前 conversationId(ref 读最新)和 chatContext
         // 一起带上。首轮 conversationId 为 null → 不带,后端 lazy 建;拿到响应头后续轮带上续接。
         body: () => {
+          if (liveSession.control.observingHistory) return {conversationId:liveSession.conversationId};
           // [T-231⑨/T-473] chip 与入口 command 都是 one-shot；chip 是更晚的用户显式动作，
           // 本轮覆盖入口 command。二者读后即清，后续自由对话不再强制重复工具。
           const quickFn = quickFunctionKeyRef.current;
@@ -1378,9 +1504,7 @@ export function AICopilotContent({
   const recoveryAttemptsRef = React.useRef(0);
   const recoveryTurnKeyRef = React.useRef("");
   const [recoveryStalled, setRecoveryStalled] = React.useState(false);
-  const recoveryTurnKey = [...messages]
-    .reverse()
-    .find((message) => message.role === "user")?.id ?? "";
+  const recoveryTurnKey = messages.findLast((message) => message.role === "user")?.id ?? "";
   const currentTaskId = taskControl.current.currentTaskId();
   const hasDurableTaskReceipt = currentTaskId !== null;
   const resetRecoveryBudget = React.useCallback(() => {
@@ -1450,30 +1574,49 @@ export function AICopilotContent({
     [pendingLocalReads, addToolApprovalResponse],
   );
 
-  // [T-105] 自动滚到最新:发消息/回复开始(条数增)强制跟随到底;流式增长按「跟随态」滚;
-  // 用户手动上滚离底则暂停跟随(读历史不被打断),滚回接近底部恢复。免得每次发消息还得手动滚。
+  // 只在打开长历史时推迟较早消息的 Markdown 排版。直接读取新消息，不复用上一会话的内容。
+  // 最近 16 条始终完整排版，较早的纯文字消息保留 DOM，避免每次打开和拖宽都为全量历史重新布局。
+  const richFrom = messages.length > 48 ? messages.length - MESSAGE_GROUP_SIZE : 0;
   const messagesScrollRef = React.useRef<HTMLDivElement | null>(null);
   const autoFollowRef = React.useRef(true);
-  const prevMsgCountRef = React.useRef(0);
+  const followAfterFormatting = React.useCallback(() => {
+    const el = messagesScrollRef.current;
+    if (el && autoFollowRef.current) el.scrollTop = el.scrollHeight;
+  }, []);
+  const scrollOwner = React.useRef<{first?: string; turn: string}>({turn:""});
   const handleMessagesScroll = React.useCallback(() => {
     const el = messagesScrollRef.current;
     if (!el) return;
     autoFollowRef.current =
       el.scrollHeight - el.scrollTop - el.clientHeight < 80;
   }, []);
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     const el = messagesScrollRef.current;
     if (!el) return;
-    if (messages.length > prevMsgCountRef.current) autoFollowRef.current = true;
-    prevMsgCountRef.current = messages.length;
+    // 切换会话和主动追问时跟随到最新。上翻后，助手分多条回答也不能抢走阅读位置。
+    const first = messages[0]?.id;
+    if (scrollOwner.current.first !== first || scrollOwner.current.turn !== recoveryTurnKey) {
+      autoFollowRef.current = true;
+      scrollOwner.current = { first, turn: recoveryTurnKey };
+    }
     if (positioning && messages.length === 0) el.scrollTop = 0;
     else if (autoFollowRef.current) el.scrollTop = el.scrollHeight;
-  }, [messages, streaming, positioning]);
+  }, [messages, streaming, positioning, recoveryTurnKey]);
 
   // [T-094] 本轮流式错误 → 人话气泡:服务端 onError 已转人话;若客户端拿到的仍是原始机器码
   // (装配期 4xx 等路径),这里再过一次共享映射兜底。命中「换模型可解」类附「去设置」链接。
   const terminalScriptSelectionError = isTerminalScriptSelectionError(error);
   const receiptForRecovery=preparedReceipt.current;
+  type TurnReceipt = ReturnType<typeof chatTurnReceipts>[number];
+  // 最近任务只含一页。另保留正在阅读的那一轮，后续同一条消息的新回执优先。
+  const [turnIndex,setTurnIndex] = React.useState<{recent:TurnReceipt[]; checked?:TurnReceipt}>({recent:[]});
+  const latest = messages.at(-1);
+  const matchesLatest = (row:TurnReceipt) =>
+    row.conversationId === conversationId && row.sourceId === latest?.id;
+  const latestTurn = !streaming && !error && !composerLifecycleError && latest?.role === "user"
+    ? turnIndex.recent.find(matchesLatest) ?? (turnIndex.checked && matchesLatest(turnIndex.checked) ? turnIndex.checked : undefined)
+    : undefined;
+  const restoredStop = !currentTaskId || latestTurn?.taskId === currentTaskId ? latestTurn?.code : undefined;
   const chatError = React.useMemo<{
     title:string;message:string;suggestSwitchModel:boolean;suggestOpenCredits:boolean;suggestOpenPositioning:boolean;
     resumableTask?:{executionTaskId:string;status:"waiting_user"|"paused";epoch:number};
@@ -1486,7 +1629,7 @@ export function AICopilotContent({
       suggestSwitchModel:true,suggestInspectTasks:true,suggestOpenCredits:false,suggestOpenPositioning:false,canRetry:false,autoRecover:false,
     };
     if(historyTransitionError)return {title:"历史记录未切换",message:historyTransitionError,suggestSwitchModel:false,suggestOpenCredits:false,suggestOpenPositioning:false,canRetry:false,autoRecover:false};
-    if (!error && !composerLifecycleError) return null;
+    if (!error && !composerLifecycleError && !restoredStop) return null;
     if(composerLifecycleError&&currentSubmissionAttempt&&!currentSubmissionAttempt.networkStarted&&currentSubmissionAttempt.preparationFailure){
       if(currentSubmissionAttempt.preparationFailure==="workspace_required"){
         return {title:"先选择账号组",message:"本轮尚未发送，原输入和附件已保留。请先选择或创建账号组；空组也可以创作，无需先绑定平台账号。",suggestSwitchModel:false,suggestOpenCredits:false,suggestOpenPositioning:false,suggestOpenWorkspace:!hasCreationWorkspace,canRetry:hasCreationWorkspace,autoRecover:false,retryLabel:"继续本轮",retryDisabled:!hasCreationWorkspace};
@@ -1539,8 +1682,8 @@ export function AICopilotContent({
         autoRecover: true,
       };
     }
-    if (!error) return null;
-    const raw = error.message || String(error);
+    if (!error && !restoredStop) return null;
+    const raw = restoredStop ?? (error?.message || String(error));
     if(/\bCHAT_MODEL_RESPONSE_INTERRUPTED\b/.test(raw))return {
       title:"本轮生成已暂停",
       message:composerLifecycleError??"模型没有返回完整结果，输入和已有内容已保留。继续前会核对原任务；无法安全恢复时会保持暂停。",
@@ -1548,9 +1691,14 @@ export function AICopilotContent({
       canRetry:Boolean(liveSession.control.originalTask)&&messages.some(message=>message.role==="user"),autoRecover:false,retryLabel:"继续原任务",
     };
     const human = humanizeAiErrorMessage(raw);
+    // 回执可能晚到或缺失。明确的格式终态不能被下面的断线恢复逻辑重新提交。
+    if (human?.code === "structured_output_invalid") return {
+      title:"本轮生成已停止",message:human.message,suggestSwitchModel:false,suggestOpenCredits:false,
+      suggestOpenPositioning:false,canRetry:false,autoRecover:false,
+    };
     if (human?.code === "result_unconfirmed") return {
       title:"本轮对话已停止",message:human.message,suggestSwitchModel:false,suggestOpenCredits:false,
-      suggestOpenPositioning:false,suggestNewPositioningConversation:positioning,canRetry:false,autoRecover:false,
+      suggestOpenPositioning:false,suggestInspectTasks:true,suggestNewPositioningConversation:positioning,canRetry:false,autoRecover:false,
     };
     // 只有最后一条助手消息与当前响应头回执匹配，才可停止断线重连。
     const last = messages.at(-1);
@@ -1640,7 +1788,7 @@ export function AICopilotContent({
       autoRecover,
     };
   }, [
-    stoppedObservation,liveSession,
+    stoppedObservation,liveSession,restoredStop,
     composerLifecycleError,
     historyTransitionError,
     currentSubmissionAttempt,
@@ -2178,6 +2326,40 @@ export function AICopilotContent({
     outputTokens: number;
   }>({ inputTokens: 0, outputTokens: 0 });
 
+  // 首次读历史与最近任务可先后到达。只共享轻量身份，任务被截出列表时再定点核对。
+  const recentChatTurns = React.useRef<Promise<ReturnType<typeof chatTurnReceipts>> | null>(null);
+  const reconnectHistory = React.useCallback(async (
+    conversation: string, source: WireAIMessage, read: HistoryRead,
+  ) => {
+    const businessId = source.modelMetadata?.chatTaskId;
+    if (source.role !== "user" || typeof businessId !== "string" || !businessId) return;
+    const owns = () => ownsHistoryRead(read) && liveSession.conversationId === conversation &&
+      liveSession.chat.messages.at(-1)?.id === source.id;
+    const receipts = await recentChatTurns.current;
+    if (!owns()) return;
+    let turn = receipts?.find(item =>
+      item.conversationId === conversation && item.sourceId === source.id);
+    if (!turn) {
+      const task = await client.getTask({params:{taskId:businessId},query:undefined,body:undefined});
+      if (!task || !owns()) return;
+      turn = chatTurnReceipts([task as unknown as WireTask])[0];
+    }
+    if (!turn || turn.businessId !== businessId || turn.conversationId !== conversation ||
+        turn.sourceId !== source.id || !owns()) return;
+    if (turn.code) {
+      const checked = turn;
+      setTurnIndex(prev => prev.recent.some(row => row.sourceId === source.id) ? prev : {...prev,checked});
+      return;
+    }
+    if (!turn.observe) return;
+    if (liveSession.control.observeHistory({
+      executionTaskId:turn.taskId, sourceMessageId:source.id, conversationId:conversation,
+    })) {
+      // SDK 沿用原消息的流状态与停止按钮。control 只允许向服务端发送原任务的 observe。
+      await liveSession.chat.regenerate({messageId:source.id});
+    }
+  }, [liveSession, ownsHistoryRead]);
+
   // 切到某个会话:拉它的历史消息 → 映射成 UIMessage → 喂 setMessages(读回);同时把
   // conversationId 设为它 + 按 surface 持久化(后续发言续接这个会话)。读回失败(会话被删/
   // 网络错)→ 静默降级(不清空当前对话、不弹错),只在控制台留日志。既服务「二次进入读回」,
@@ -2199,6 +2381,7 @@ export function AICopilotContent({
         if (liveSession.chat.status === "streaming" || liveSession.chat.status === "submitted") return true;
         const mapped = toUIMessages(rows ?? []);
         clearError?.();setComposerLifecycleError(null);resetRecoveryBudget();
+        setTurnIndex(prev => prev.checked ? {recent:prev.recent} : prev);
         // [T-239e] 会话成本角标的历史底数:落库行 token 列累计(老行/无 usage 行 null 跳过)。
         // 读回的 UIMessage 不带 metadata → 与下方流式增量(sumStreamedUsage)天然不重复计。
         setHistoryUsage(sumUsageTokens(rows ?? []));
@@ -2211,13 +2394,19 @@ export function AICopilotContent({
         setConversationId(id);
         if (!ownsHistoryRead(read)) return false;
         writeStoredConversationId(read.context.scope, id, read.context.owner);
+        const last = rows?.at(-1);
+        if (last?.role === "user") {
+          void reconnectHistory(id,last,read).catch(() => {
+            if (ownsHistoryRead(read)) setComposerLifecycleError("暂时无法核对原任务，请稍后查看历史记录或任务中心。");
+          });
+        }
         return true;
       } catch (err) {
         if (ownsHistoryRead(read)) console.error("[copilot] load conversation failed:", err);
         return false;
       }
     },
-    [setMessages, scope, liveSession,sessionOwner, ownsHistoryRead,clearError,resetRecoveryBudget],
+    [setMessages, scope, liveSession,sessionOwner, ownsHistoryRead,clearError,resetRecoveryBudget,reconnectHistory],
   );
 
   // 历史记录面板状态(声明提前:下方 scope 恢复 effect 在 scope 切换时要重置它)。
@@ -2434,14 +2623,22 @@ export function AICopilotContent({
       try {
         // [T-095③] 多拉一页(24)再过滤+截 6:调度采集任务高频刷屏,只拉 6 条会被它占满,
         // 过滤后创作任务反而显示不出来。
-        const rows = (await client.listAITasks({
+        const feed = Promise.resolve(client.listAITasks({
           params: undefined,
           query: { page: 1, pageSize: 24 },
           body: undefined,
-        })) as unknown as ReadonlyArray<WireTask> | null | undefined;
+        })) as unknown as Promise<ReadonlyArray<WireTask> | null | undefined>;
+        const turns = feed.then(rows => chatTurnReceipts(rows ?? []), () => []);
+        recentChatTurns.current = turns;
+        const [rows, receipts] = await Promise.all([feed, turns]);
         // null→[] 收敛:若 op 成功 resolve 但返回 null/undefined(空 DB 的某些 transport
         // 路径),仍要把状态推进到空数组,否则 spinner 会一直转。empty array 触发诚实空态。
         if (epoch !== tasksFetchEpochRef.current) return; // 过期请求(有更新的在途)——丢弃
+        setTurnIndex(prev => ({
+          recent:receipts,
+          checked:prev.checked && !receipts.some(row => row.sourceId === prev.checked?.sourceId)
+            ? prev.checked : undefined,
+        }));
         const creative = (rows ?? []).filter(isCreativeTask);
         setRecentTasks(creative.slice(0, 6));
         // [T-239g] 状态迁移检测:在**全量创作任务**(非仅 top 6)上 diff,避免通知被截断漏掉。
@@ -2463,7 +2660,10 @@ export function AICopilotContent({
       } catch {
         // Feed unavailable (e.g. unauthenticated dispatch) — fall back to an empty,
         // honest feed rather than fixture rows.
-        if (epoch === tasksFetchEpochRef.current) setRecentTasks([]);
+        if (epoch === tasksFetchEpochRef.current) {
+          setRecentTasks([]);
+          setTurnIndex({recent:[]});
+        }
       } finally {
         if (epoch === tasksFetchEpochRef.current) tasksFetchPendingRef.current = false;
       }
@@ -2983,42 +3183,13 @@ export function AICopilotContent({
               aria-label="助手活动记录"
               className="flex min-w-0 flex-col gap-1.5"
             >
-              {(pendingHistorySelection?.id===null?[]:messages).map((message, messageIndex) => (
-                <li
+              <MessageGroups key={messages[0]?.id} richFrom={richFrom} follow={followAfterFormatting} rows={(pendingHistorySelection?.id===null?[]:messages).map((message, messageIndex) => (
+                <CopilotMessageRow
                   key={message.id}
-                  data-slot="copilot-message"
-                  data-role={message.role}
-                  className={
-                    message.role === "user"
-                      ? "flex min-w-0 max-w-[92%] flex-col gap-1 self-end"
-                      : "flex w-full min-w-0 flex-col gap-1 self-start"
-                  }
+                  message={message}
+                  history={messageIndex < richFrom && message.parts.every(part=>part.type==="text" || part.type==="step-start")}
                 >
-                  {/* 文本 part:用户消息纯文本气泡;AI 回复走 markdown 富呈现(T-029:标题/列表/
-                      表格/代码/加粗,替掉纯文本直出)。 */}
-                  {(() => {
-                    const text = joinCopilotMessageText(message.parts, {
-                      dedupeConsecutive: message.role === "assistant",
-                    });
-                    if (!text.trim()) return null;
-                    return message.role === "user" ? (
-                      <CopilotUserMessageText text={displayUserMessageText(text)} />
-                    ) : (
-                      <div
-                        data-slot="copilot-message-text"
-                        className="rounded-lg bg-surface-muted px-2.5 py-1.5"
-                      >
-                        <ChatMarkdown text={text} />
-                      </div>
-                    );
-                  })()}
-                  {visibleWorkbenchProgress(message.parts).map(([operationId,line])=><div key={`${message.id}-progress-${operationId}`}
-                   role="status" className="rounded-md border border-border/60 bg-surface-subtle/40 px-2.5 py-1.5 text-xs text-muted-foreground">
-                   {line}
-                  </div>)}
-                  {/* generative UI:首波 5 工具结果 → 对话内候选卡(逐条/整条采纳走 confirm 门)。
-                      工具结果按 kind 分发到对应卡:选题候选 / 选题卡 / 维度诊断 / 复盘经验 / 定位提案。 */}
-                  {message.parts.map((part, idx) => {
+                  {message.parts.some(isToolUIPart) ? message.parts.map((part, idx) => {
                     if (!isToolUIPart(part)) return null;
                     const name = getToolName(part);
                     const traceLabel = CHAT_TOOL_LABELS[name]?.name ?? name;
@@ -3650,9 +3821,9 @@ export function AICopilotContent({
                     // 全量走注册表渲数据卡,不再落到这里)。
                     if ((name === "canvas.read" || name === "canvas.propose") && out.kind === name) return <React.Fragment key={key}>{traceRow}<CanvasChatResult result={out as Record<string, unknown>}/></React.Fragment>;
                     return traceRow;
-                  })}
-                </li>
-              ))}
+                  }) : null}
+                </CopilotMessageRow>
+              ))}/>
               {/* [T-094] 流式错误气泡(人话):如 MiniMax 内容安全拦截整轮输入 —— 不再静默/
                   裸机器码;「换模型可解」类附「去设置」深链(不自动切换,确认门原则)。 */}
               {chatError && (!streaming||historyTransitionError) ? (

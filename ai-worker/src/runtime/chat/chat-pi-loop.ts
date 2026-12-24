@@ -5,6 +5,7 @@ import { createAssistantMessageEventStream, type AssistantMessage } from "@earen
 import { loadChatPiAgent, type ChatPiAgent } from "./chat-pi-core";
 import { windowChatPiMessages } from "./chat-pi-context";
 import { sanitizeToolNames, sanitizeToolName, sanitizeSystemToolReferences } from "./tool-names";
+import { createSchemaFailureBudget } from "@creatoros/contract/execution-worker";
 import { buildForcedToolInstruction, buildForcedToolSequenceInstruction } from "./chat-loop-policy";
 import type { PiResultContent } from "../../capabilities/result-pages";
 
@@ -25,7 +26,7 @@ export interface ChatPlanStatus {
   hasSuccessor?: boolean;
   steps: Array<{stepId:string;title:string;status:"pending"|"running"|"waiting_user"|"succeeded"|"failed"|"cancelled"|"skipped"}>;
 }
-interface Definition {name:string;description:string;parameters:Record<string,unknown>}
+interface Definition {name:string;description:string;execution?:string;parameters:Record<string,unknown>}
 export interface ChatPiLoopOptions {
   contextPolicyVersion?:2;
   model:LanguageModel; system:string;messages:ModelMessage[];definitions:Definition[];
@@ -39,6 +40,7 @@ export interface ChatPiLoopOptions {
   /** 仅由宿主冻结的新运行策略启用；旧账本回放必须沿用原请求序列。 */
   recoverMissingFinal?:boolean;
   terminalToolFailurePolicyVersion?:1;
+  schemaFailurePolicyVersion?:1;
   /** 原 reserveAgenticTool 已绑定并结算的参数；SDK args 只是空占位。 */
   terminalToolFailureInput?(toolCallId:string):unknown;
   /** 由宿主读取原 execution_tasks 计划，不能由模型文本推断完成。 */
@@ -58,6 +60,7 @@ export async function runChatPiLoop(options:ChatPiLoopOptions){
   let agent:ChatPiAgent;
   let failure:unknown,awaitingApproval=false,finishReason="stop",turn=0;
   let completedTool=false,finalRecovery=false,lastMessageHasFile=false,lengthContinuations=0;
+  const schemaFailures=createSchemaFailureBudget(options.schemaFailurePolicyVersion);
   const terminalPlanFailureState:{stepIds:string[]|null}={stepIds:null};
   const terminalToolFailureState:{callIds:string[]|null}={callIds:null};
   const nonRetryableToolFailures=new Map<string,{callIds:string[]}>();
@@ -83,7 +86,7 @@ export async function runChatPiLoop(options:ChatPiLoopOptions){
         options.signal.throwIfAborted();
         if(awaitingApproval)throw Error("CHAT_APPROVAL_PENDING");
         const step=turn++;
-        if(terminalToolFailureState.callIds && !finalRecovery){
+        if((terminalToolFailureState.callIds || schemaFailures.exhausted()) && !finalRecovery){
           // Pi 在工具回执后会自动请求下一轮；在该轮开始时切换成无工具收口，避免重复错误再次派发。
           finalRecovery=true;
           history.push({role:"user",content:CHAT_FINAL_RECOVERY});
@@ -215,6 +218,7 @@ export async function runChatPiLoop(options:ChatPiLoopOptions){
           output=await options.execute(def.name,args,{toolCallId});
           if(part){part.state="output-available";part.output=output;}
         }
+        schemaFailures.record(def.execution,output);
         const failureRecord=output&&typeof output==="object"&&!Array.isArray(output)?output as Record<string,unknown>:{},errorRecord=failureRecord.error&&typeof failureRecord.error==="object"&&!Array.isArray(failureRecord.error)?failureRecord.error as Record<string,unknown>:{};
         if(options.terminalToolFailurePolicyVersion===1 && failureRecord.status==="error" && failureRecord.sideEffect==="none" && errorRecord.retryable===false && typeof errorRecord.code==="string"){
           const canonical=(value:unknown):unknown=>Array.isArray(value)?value.map(canonical):value&&typeof value==="object"?Object.fromEntries(Object.entries(value as Record<string,unknown>).sort(([a],[b])=>a.localeCompare(b)).map(([key,item])=>[key,canonical(item)])):value;

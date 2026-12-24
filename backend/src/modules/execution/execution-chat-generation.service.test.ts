@@ -187,7 +187,7 @@ async function fixture(repair=false,name:"topic.enrich"|"positioning.generate"|"
   const resolveCredential=vi.fn(async()=>({apiFormat:"openai_chat" as const,baseUrl:null as string|null,model:"fixture",token:"fixture-secret"}));
   const make=()=>createExecutionChatGenerationService(db,{now,budget,tools,check,resolveCredential});
   const service=make();
-  return {ctx,ref,parent,ledger,service,check,tasks,task,prepareGeneration,resolveCredential,make};
+  return {ctx,ref,parent,ledger,ports,service,check,tasks,task,prepareGeneration,resolveCredential,make};
 }
 async function next(f:Awaited<ReturnType<typeof fixture>>,receipts:Parameters<typeof replayStructuredGeneration>[0]["receipts"]=[]) {
  await f.service.resolveCredential(f.ref,{callId:f.parent.callId});
@@ -238,8 +238,24 @@ it("坏结构回执和 Worker 自报候选均不能伪造成完成",async()=>{
  const third=await next(f,[{inputDigest:row.inputDigest,status:"settled",providerResult:row.providerResult},{inputDigest:fallbackRow.inputDigest,status:"settled",providerResult:fallbackRow.providerResult}]);
  const finalRepair=await f.service.reserve(f.ref,third);await f.service.start(f.ref,{callId:finalRepair.callId});
  await f.service.settle(f.ref,{callId:finalRepair.callId,...success,providerResult:{...success.providerResult,content:[{type:"text",text:"最终仍然不是有效对象"}]}});
- expect(await f.service.complete(f.ref,{callId:f.parent.callId})).toMatchObject({status:"error",sideEffect:"none",error:{code:"transient",retryable:true,recovery:"在当前 Agent loop 中调整生成策略并继续原任务"}});
+ expect(await f.service.complete(f.ref,{callId:f.parent.callId})).toMatchObject({status:"error",sideEffect:"none",error:{code:"no_evidence",retryable:false,recovery:expect.stringContaining("停止")}});
  expect((await f.ledger.inspect(f.ref)).calls.find(call=>call.id===f.parent.callId)).toMatchObject({status:"settled"});
+ // 新模型回合换工具 ID 也不能给同一失败输入重开一组生成。参数确已修正时仍可执行。
+ const root=await f.ledger.reserve(f.ref,{operationKey:"followup",kind:"model",inputDigest:"sha256:"+"c".repeat(64),reservedTokens:20});
+ await f.ledger.start(f.ref,root.id);
+ await f.ledger.settle(f.ref,root.id,{status:"settled",usage:{},providerResult:{content:[
+   {type:"tool-call",toolCallId:"echo",toolName:"topic_enrich",input:'{"topic":" "}'},
+   {type:"tool-call",toolCallId:"edit",toolName:"topic_enrich",input:'{"topic":"修正输入"}'},
+ ],finishReason:{unified:"tool-calls"},usage:{inputTokens:{total:2},outputTokens:{total:3}},warnings:[]}});
+ const echo=await f.ports.reserve(f.ref,{modelCallId:root.id,toolCallId:"echo"});
+ expect(echo.validationOutcome).toMatchObject({status:"error",error:{code:"no_evidence",retryable:false}});
+ await f.ports.start(f.ref,{callId:echo.callId});
+ await expect(f.service.resolveCredential(f.ref,{callId:echo.callId})).rejects.toThrow();
+ await f.ports.settle(f.ref,{callId:echo.callId,status:"settled",output:echo.validationOutcome});
+ const replay=await f.ports.reserve(f.ref,{modelCallId:root.id,toolCallId:"echo"});
+ expect(replay.receipt?.output).toEqual(echo.validationOutcome);
+ expect((await f.ports.reserve(f.ref,{modelCallId:root.id,toolCallId:"edit"})).validationOutcome).toBeUndefined();
+ expect((await f.ledger.inspect(f.ref)).calls.filter(c=>c.parentCallId)).toHaveLength(3);
 });
 it("准备后取消不能启动子模型，跨任务父调用不能取凭据",async()=>{
  const f=await fixture(),other=await fixture(),request=await next(f),child=await f.service.reserve(f.ref,request);
@@ -323,7 +339,7 @@ it.each([true,false])("聊天诊断从原模型回执恢复，有效评分=%s",a
  await f.service.settle(f.ref,{callId:child.callId,...success,providerResult:{...success.providerResult,content:[{type:"text",text:JSON.stringify({dimensions:[{key:valid?"hook":"forged",score:4}]})}]}});
  const restored=f.make(),out=await restored.complete(f.ref,{callId:f.parent.callId});
  if(valid) expect(out).toMatchObject({status:"ok",sideEffect:"proposal",data:{kind:"calibration.diagnosis",diagnosis:{dimensions:[{key:"hook",score:4}],verdict:"",mainIssues:[],priorityFixes:[]}}});
- else expect(out).toMatchObject({status:"error",sideEffect:"none",error:{code:"transient",retryable:true}});
+ else expect(out).toMatchObject({status:"error",sideEffect:"none",error:{code:"no_evidence",retryable:false}});
  expect(await restored.complete(f.ref,{callId:f.parent.callId})).toEqual(out);
  expect(f.prepareGeneration).toHaveBeenCalledTimes(1);
  expect((await f.ledger.inspect(f.ref)).calls).toHaveLength(3);

@@ -172,7 +172,7 @@ export function classifyTopicPreviewFailure(error: unknown): {
   ) {
     return {
       category: "output_invalid",
-      message: "模型输出不完整，系统正在继续生成选题卡",
+      message: "模型输出不完整，已停止自动生成。已完成的步骤会保留，请检查模型后重试。",
 
     };
   }
@@ -293,7 +293,7 @@ export async function runIntelligenceTopicPreviewTask(
     const failure = classifyTopicPreviewFailure(error);
     const waitingForUser =
       failure.category === "positioning" || failure.category === "credential" || failure.category === "engine_unavailable";
-    const recoverable = ["timeout", "output_invalid", "network"].includes(
+    const recoverable = ["timeout", "network"].includes(
       failure.category,
     );
     console.warn(

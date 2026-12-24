@@ -13,6 +13,17 @@ function fixture(){
  const callbacks={onThread:vi.fn(),onAdmission:vi.fn(),onTurn:vi.fn(),onTool:vi.fn(async()=>({text:'真实工具结果',success:true})),onText:vi.fn()};
  return {rpc,callbacks};
 }
+it('连续格式失败后仍要求工具时，只中断绑定的原回合且不执行下一笔',async()=>{
+ const f=fixture();
+ const running=runCodexNativeTurn({rpc:f.rpc,mcpNames:[],cwd:'/tmp/owned-task',prompt:'目标',signal:new AbortController().signal,tools:[{name:'read_project',description:'读取',inputSchema:{type:'object'}}],...f.callbacks,toolRetriesExhausted:()=>true});
+ const stopped=running.catch(error=>error);
+ await vi.waitFor(()=>expect(f.callbacks.onTurn).toHaveBeenCalledWith('turn-actual'));
+ const request=f.rpc.onRequest('item/tool/call',{threadId:'thread-actual',turnId:'turn-actual',callId:'tc',tool:'read_project',arguments:{}});
+ await expect(request).rejects.toThrow('CODEX_TOOL_SCHEMA_EXHAUSTED');
+ expect(await stopped).toMatchObject({code:'CODEX_TOOL_SCHEMA_EXHAUSTED'});
+ expect(f.callbacks.onTool).not.toHaveBeenCalled();
+ expect(f.rpc.request).toHaveBeenCalledWith('turn/interrupt',{threadId:'thread-actual',turnId:'turn-actual'},1000);
+});
 it('线程预备和回合入场都先持久，再接受实际ID与动态工具；真实终态才完成',async()=>{
  const f=fixture(),controller=new AbortController();
  const running=runCodexNativeTurn({rpc:f.rpc,mcpNames:[],cwd:'/tmp/owned-task',prompt:'目标',signal:controller.signal,tools:[{name:'read_project',description:'读取',inputSchema:{type:'object'}}],...f.callbacks});

@@ -173,12 +173,12 @@ if(!input.stream)res.writeHead(200,{"content-type":"application/json"});if(mode=
    const rows=await db.select().from(executionCalls).where(eq(executionCalls.executionTaskId,submission.executionTaskId));
    expect(rows.find(call=>call.kind==="tool")).toMatchObject({status:"settled"});
    expect(JSON.stringify(rows.find(call=>call.kind==="tool")?.resultText)).not.toContain("真实选题卡");
-   // 原no_evidence字面预期保在首轮；此受控生成端口的已确认回执始终是transient/可恢复，不改生产码或假造已交付候选。
+   // 用完修复预算后传递真实失败，根模型不能再发起同参数生成。
    const receipt=JSON.parse(rows.find(call=>call.kind==="tool")!.resultText!);
-   expect(receipt).toMatchObject({schemaVersion:1,kind:"tool",toolCallId:"node-0",output:{status:"error",summary:"模型未返回符合要求的候选，继续当前任务",evidence:[],error:{code:"transient",retryable:true,recovery:"在当前 Agent loop 中调整生成策略并继续原任务"},continuation:null,sideEffect:"none"}});
+   expect(receipt).toMatchObject({schemaVersion:1,kind:"tool",toolCallId:"node-0",output:{status:"error",summary:expect.stringContaining("停止"),evidence:[],error:{code:"no_evidence",retryable:false,recovery:expect.stringContaining("停止")},continuation:null,sideEffect:"none"}});
    expect(receipt.output).not.toHaveProperty("data");
-   expect(JSON.stringify(requests.at(-1)?.messages)).toContain("transient");
-   expect(JSON.stringify(requests.at(-1)?.messages)).toContain("在当前 Agent loop 中调整生成策略并继续原任务");
+   expect(JSON.stringify(requests.at(-1)?.messages)).toContain("no_evidence");
+   expect(JSON.stringify(requests.at(-1)?.messages)).toContain("停止");
    expect(JSON.stringify(requests.at(-1)?.messages)).not.toContain("真实选题卡");
    const expectedModels=mode==="badOutput"?5:3,expectedChildren=mode==="badOutput"?3:1;
    expect(requests).toHaveLength(expectedModels);expect(rows.filter(call=>call.kind==="model")).toHaveLength(expectedModels);
@@ -194,7 +194,7 @@ if(!input.stream)res.writeHead(200,{"content-type":"application/json"});if(mode=
    const messages=await db.select().from(aiMessages).where(eq(aiMessages.conversationId,conversation.id));
    expect(messages.find(message=>message.role==="assistant")!.modelMetadata).toMatchObject({chatTaskId:submission.taskId,completeness:"partial",stopReason:"stop"});
    expect(JSON.stringify(messages.find(message=>message.role==="assistant")!.parts)).toContain("本次部分完成");
-   expect(JSON.stringify(messages.find(message=>message.role==="assistant")!.parts)).toContain("在当前 Agent loop 中调整生成策略并继续原任务");return;
+   expect(JSON.stringify(messages.find(message=>message.role==="assistant")!.parts)).toContain("停止");return;
   }
   const count=mode==="crashMixed"?6:mode==="crashTwoNodes"?6:mode==="crashFallback" || mode.startsWith("reject")?4:3;
   expect(requests).toHaveLength(count);

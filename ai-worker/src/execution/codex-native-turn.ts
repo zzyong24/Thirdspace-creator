@@ -38,9 +38,10 @@ export async function recoverCodexNativeTurn(rpc:CodexRpcSession,threadId:string
  return completedResult(threadId,await readCompletedTurn(rpc,threadId,providerTurnId,signal),null);
 }
 export async function runCodexNativeTurn(options:{rpc:CodexRpcSession;mcpNames:string[];cwd:string;prompt:string;signal:AbortSignal;tools:CodexDynamicTool[];
- outputSchema?:Record<string,unknown>;images?:Array<{url:string}>;model?:string;
+ outputSchema?:Record<string,unknown>;strictOutput?:{schema:Record<string,unknown>;prompt:string};images?:Array<{url:string}>;model?:string;
  onThread:(id:string)=>Promise<void>;onAdmission:(id:string)=>Promise<void>;onTurn:(id:string)=>Promise<void>;
  onUsage?:(usage:NonNullable<NativeTurnResult['usage']>)=>void|boolean|Promise<void|boolean>;
+ toolRetriesExhausted?:()=>boolean;
  onTool:(callId:string,name:string,input:unknown)=>Promise<{text:string;success:boolean}>;onText?:(text:string)=>void|Promise<void>;
 }):Promise<NativeTurnResult>{
  const {rpc,signal}=options;let threadId='',turnId='',actualModel:string|undefined,modelProvider:string|undefined;const completedItems=new Map<string,Record<string,unknown>>();let terminal=false,completionSeen=false;let usage:NativeTurnResult['usage']=null;
@@ -60,15 +61,27 @@ export async function runCodexNativeTurn(options:{rpc:CodexRpcSession;mcpNames:s
  rpc.onRequest=async(method,raw)=>{
   if(method!=='item/tool/call')throw new CodexHostError('CODEX_INTERACTION_UNSUPPORTED');
   const params=toolCall.parse(raw);
-  if(params.threadId!==threadId||params.turnId!==turnId||!acknowledged||!knownTools.has(params.tool)||params.namespace)throw new CodexHostError('CODEX_TOOL_SCOPE_MISMATCH');
-  signal.throwIfAborted();const result=await options.onTool(params.callId,params.tool,params.arguments);
+  if(terminal||params.threadId!==threadId||params.turnId!==turnId||!acknowledged||!knownTools.has(params.tool)||params.namespace)throw new CodexHostError('CODEX_TOOL_SCOPE_MISMATCH');
+  signal.throwIfAborted();
+  if(options.toolRetriesExhausted?.()){
+   // 已经给过模型收口机会。再次索取工具时只打断原回合，未确认结果继续走原账本对账。
+   terminal=true;
+   await rpc.request('turn/interrupt',{threadId,turnId},1000).catch(()=>{});
+   const error=new CodexHostError('CODEX_TOOL_SCHEMA_EXHAUSTED');
+   reject(error);throw error;
+  }
+  const result=await options.onTool(params.callId,params.tool,params.arguments);
   signal.throwIfAborted();return {contentItems:[{type:'inputText',text:result.text}],success:result.success};
  };
  rpc.onNotification=async(method,raw)=>{
   const params=record(raw);if(params.threadId!==threadId||terminal)return;
   if(method==='model/rerouted'&&params.turnId===turnId&&typeof params.toModel==='string'){actualModel=params.toModel;return;}
   if(method==='item/completed'&&params.turnId===turnId){const item=record(params.item);if(typeof item.id==='string'&&item.id&&((item.type==='agentMessage'&&typeof item.text==='string')||item.type==='imageGeneration')){
-    try{mergeCompletedItems([...completedItems.values()],[item]);completedItems.set(item.id,item);}catch(error){terminal=true;reject(error as Error);}
+    try{
+     const previous=completedItems.get(item.id);
+     if(previous)mergeCompletedItems([previous],[item]);
+     completedItems.set(item.id,item);
+    }catch(error){terminal=true;reject(error as Error);}
    }}
   if(method==='turn/started'){await bindTurn(record(params.turn).id);return;}
   if(method==='item/agentMessage/delta'&&params.turnId===turnId&&typeof params.delta==='string'){signal.throwIfAborted();await options.onText?.(params.delta);return;}
@@ -111,7 +124,10 @@ export async function runCodexNativeTurn(options:{rpc:CodexRpcSession;mcpNames:s
   actualModel=typeof response.model==='string'?response.model:undefined;modelProvider=typeof response.modelProvider==='string'?response.modelProvider:undefined;
   await options.onThread(threadId);await verifyCodexThreadMcp(rpc,threadId,options.mcpNames);
   signal.throwIfAborted();await options.onAdmission(threadId);signal.throwIfAborted();
-  const started=record(await rpc.request('turn/start',{...codexTurnParameters(threadId,options.prompt),input:[{type:'text',text:options.prompt},...(options.images??[]).map(image=>({type:'image',url:image.url}))],...(options.outputSchema?{outputSchema:options.outputSchema}:{})}));
+  // 以本次 thread/start 的真实路由为准，未知兼容端点不做计费试探。
+  const strict=!options.outputSchema && modelProvider==='openai' && actualModel==='gpt-5.4'?options.strictOutput:undefined;
+  const prompt=strict?.prompt??options.prompt,outputSchema=strict?.schema??options.outputSchema;
+  const started=record(await rpc.request('turn/start',{...codexTurnParameters(threadId,prompt),input:[{type:'text',text:prompt},...(options.images??[]).map(image=>({type:'image',url:image.url}))],...(outputSchema?{outputSchema}:{})}));
   await bindTurn(record(started.turn).id);
   return await completion;
  }finally{rpc.onFailure=undefined;rpc.onNotification=undefined;rpc.onRequest=undefined;rpc.onAbort=undefined;}

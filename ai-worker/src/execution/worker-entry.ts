@@ -1,15 +1,6 @@
-import {runAssetAsrInWorker} from './asset-asr-worker-run';
-import {runExternalChatInWorker} from "./external-chat-worker-run";
-import {runVideoDecisionsInWorker} from "./video-decisions-worker";
-import {runAssetProcessingInWorker} from "./asset-processing-worker";
-import {runTranscribeInWorker} from "./transcribe-worker-run";
-import {runCoverInWorker} from "./cover-worker-run";
-import {runAssetInWorker} from "./asset-worker-run";
 import {closeChatWebReadResources} from "./chat-web-read-resources";
 import {closeChatResearchResources} from "./chat-research-worker";
-import {runChatInWorker} from "./chat-worker-run";
 import {closeTopicWorkerResources} from "./topic-worker-reads";
-import { generateStructuredInWorker } from "./structured-worker-generation";
 import { generateText, streamText } from "ai";
 import { modelFor } from "../runtime/provider-factory";
 import { createExecutionWorker } from "./worker-runtime";
@@ -22,15 +13,17 @@ if (!process.send) throw new Error("执行 Worker 只能由宿主私有 IPC 启�
 // 包内 Pi 引擎能力尚待真实产物验证；未装配 runAgentic 时不声明该 capability。
 const worker = createExecutionWorker({
   observeException,
-  runAssetProcessing:runAssetProcessingInWorker,
-  runAsset:runAssetInWorker,
-  runVideo:runVideoDecisionsInWorker,
-  runTranscribe:runTranscribeInWorker,
-  runAssetAsr:runAssetAsrInWorker,
-  runCover:runCoverInWorker,
-  generateStructured:generateStructuredInWorker,
-  runChat:runChatInWorker,
-  runExternalChat:runExternalChatInWorker,
+  // 这些入口仍随同一份 CJS 打包，首次使用时才初始化对应模板与运行时。
+  // 普通聊天不用为转写、剪辑、封面或另一种执行引擎支付冷启动成本。
+  runAssetProcessing:async (...args) => (await import("./asset-processing-worker")).runAssetProcessingInWorker(...args),
+  runAsset:async (...args) => (await import("./asset-worker-run")).runAssetInWorker(...args),
+  runVideo:async (...args) => (await import("./video-decisions-worker")).runVideoDecisionsInWorker(...args),
+  runTranscribe:async (...args) => (await import("./transcribe-worker-run")).runTranscribeInWorker(...args),
+  runAssetAsr:async (...args) => (await import("./asset-asr-worker-run")).runAssetAsrInWorker(...args),
+  runCover:async (...args) => (await import("./cover-worker-run")).runCoverInWorker(...args),
+  generateStructured:async (...args) => (await import("./structured-worker-generation")).generateStructuredInWorker(...args),
+  runChat:async (...args) => (await import("./chat-worker-run")).runChatInWorker(...args),
+  runExternalChat:async (...args) => (await import("./external-chat-worker-run")).runExternalChatInWorker(...args),
   supportsChatWebRead:true,
   supportsChatHooks:true,
   supportsChatScriptDraft:true,

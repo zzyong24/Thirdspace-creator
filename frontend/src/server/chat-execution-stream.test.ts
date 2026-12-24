@@ -163,6 +163,24 @@ it('未知执行结果保留原回执并向页面发稳定状态码，不伪装�
  expect(body).not.toContain('请重试');
 });
 
+it.each([
+ ['unknown_result','CODEX_TOOL_SCHEMA_EXHAUSTED','result_unconfirmed','核对原任务'],
+ ['failed','STRUCTURED_OUTPUT_INVALID','structured_output_invalid','格式不符合要求'],
+] as const)('结构错误 %s 只读一次原任务并解释停止原因',async(status,errorCode,kind,detail)=>{
+ const subscribe=vi.fn(async function*(){yield {events:[],hasMore:false,status};});
+ const runtime={subscribe,get:vi.fn(async()=>({errorCode,errorMessage:'synthetic-private'}))};
+ const body=await chatExecutionResponse(runtime as unknown as Parameters<typeof chatExecutionResponse>[0],context,
+ {executionTaskId:'original',sourceMessageId:'message',conversationId:'conversation'},new AbortController().signal).text();
+ const error=body.split('\n').filter(s=>s.startsWith('data: {')).map(s=>JSON.parse(s.slice(6))).find(s=>s.type==='error');
+ const human=humanizeAiErrorMessage(error.errorText);
+ expect(human).toMatchObject({code:kind,suggestSwitchModel:false});
+ expect(human?.message).toContain(detail);
+ expect(human?.message).toContain('已停止');
+ expect(body).not.toContain('synthetic-private');
+ expect(subscribe).toHaveBeenCalledOnce();
+ expect(runtime.get).toHaveBeenCalledOnce();
+});
+
 it('旧模型断流状态保留原任务并由界面自动恢复，不要求用户刷新后台任务',async()=>{
  const runtime={subscribe:async function*(){yield {events:[],hasMore:false,status:'unknown_result'};},get:async()=>({errorCode:'MODEL_RESULT_UNKNOWN'})} as unknown as Parameters<typeof chatExecutionResponse>[0];
  const body=await chatExecutionResponse(runtime,{userId:'u',accountId:'a',requestId:'r',source:'user'},

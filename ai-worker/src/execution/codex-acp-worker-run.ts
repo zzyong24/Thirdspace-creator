@@ -1,7 +1,7 @@
 import {recoverExternalChatChildren} from './external-chat-recovery';
 import type {SessionNotification} from '@agentclientprotocol/sdk';
 import {z} from 'zod';
-import {chatWorkerInputSchema,externalChatTurnStateSchema,externalChatReceiptSchema,externalTaskToolListSchema,type WorkerPort} from '@creatoros/contract/execution-worker';
+import {createSchemaFailureBudget,chatWorkerInputSchema,externalChatTurnStateSchema,externalChatReceiptSchema,externalTaskToolListSchema,type WorkerPort} from '@creatoros/contract/execution-worker';
 import {createCodexAcpHost} from './codex-acp-host';
 import {startExternalTaskMcpBridge} from './external-task-mcp-bridge';
 import {createExternalChatImages} from './external-chat-images';
@@ -34,9 +34,22 @@ export async function runCodexAcpInWorker(input:z.infer<typeof chatWorkerInputSc
  if(reservation.status!=='reserved'||reservation.sessionId)throw new GenerationFailure('unknown_result','CODEX_ACP_RESTORE_REQUIRES_RECONCILIATION');
  let owned:Awaited<ReturnType<typeof createCodexAcpHost>>|undefined,bridge:Awaited<ReturnType<typeof startExternalTaskMcpBridge>>|undefined,admitted=false,text='',updates=Promise.resolve(),images:ReturnType<typeof createExternalChatImages>|undefined,sessionId:string|undefined;
  let providerTurnId:string|undefined,hasNativeUsage=false;
+ const schemaFailures=createSchemaFailureBudget(input.schemaFailurePolicyVersion);
+ let schemaStopped=false;
  const consumer=createExternalChatToolConsumer(input,reservation.callId,signal,call);
  const bridgeCall:Call=async(port,data,s)=>{
-  if(port==='executeExternalTaskTool'){const request=object(data);if(request.turnCallId!==reservation.callId)throw new CodexHostError('CODEX_TOOL_UNAVAILABLE');if(typeof request.toolName==='string'&&typeof request.toolCallId==='string'&&consumer.handles(request.toolName))return consumer.run(request.toolCallId,request.toolName,request.input,s);}
+  if(port==='executeExternalTaskTool'){
+   const request=object(data);
+   if(request.turnCallId!==reservation.callId)throw new CodexHostError('CODEX_TOOL_UNAVAILABLE');
+   if(schemaFailures.exhausted()){
+    if(!schemaStopped){schemaStopped=true;cancel();}
+    throw new CodexHostError('CODEX_TOOL_SCHEMA_EXHAUSTED');
+   }
+   const result=typeof request.toolName==='string'&&typeof request.toolCallId==='string'&&consumer.handles(request.toolName)
+    ?await consumer.run(request.toolCallId,request.toolName,request.input,s):await call(port,data,s);
+   schemaFailures.record(input.tools.find(tool=>tool.name===request.toolName)?.execution,object(result).outcome);
+   return result;
+  }
   return call(port,data,s);
  };
  async function recordTurn(raw:unknown){
@@ -91,6 +104,7 @@ export async function runCodexAcpInWorker(input:z.infer<typeof chatWorkerInputSc
   await recordTurn(object(object(result._meta?.creatoros).codex));
   if(result.usage&&!hasNativeUsage){const saved=await call('bindCodexCall',{callId:reservation.callId,observedUsage:{inputTokens:result.usage.inputTokens??undefined,outputTokens:result.usage.outputTokens??undefined,totalTokens:result.usage.totalTokens??undefined}}) as {budgetExceeded?:boolean};if(saved.budgetExceeded===true)throw new CodexHostError('CODEX_TOKEN_BUDGET_EXCEEDED');}
   signal.throwIfAborted();
+  if(schemaStopped)throw new CodexHostError('CODEX_TOOL_SCHEMA_EXHAUSTED');
   if(result.stopReason==='cancelled')throw new CodexHostError('CODEX_ACP_CANCELLED');
   if(!text.trim()&&!imageResult.images.length)throw new CodexHostError('CODEX_ACP_EMPTY_OUTPUT');
   if(imageResult.imageFailures.length)text+='\n\n部分图片未能保存，请在 CreatorOS 中重新生成这些图片。';
@@ -102,7 +116,9 @@ export async function runCodexAcpInWorker(input:z.infer<typeof chatWorkerInputSc
   // 断线时也保留已经实际收到的 provider turn，不能重新发送未知回合。
   if(owned)await owned.client.waitForSessionUpdatesIdle({idleMs:0,timeoutMs:120_000}).catch(()=>{});
   await updates.catch(()=>{});
-  const code=error instanceof CodexHostError?error.code:error instanceof GenerationFailure?error.errorCode:'CODEX_ACP_HOST_FAILED';
+  // 部分 ACP 客户端在取消时直接抛出连接关闭，原回合仍按未知结果对账。
+  const code=schemaStopped && !signal.aborted?'CODEX_TOOL_SCHEMA_EXHAUSTED'
+    :error instanceof CodexHostError?error.code:error instanceof GenerationFailure?error.errorCode:'CODEX_ACP_HOST_FAILED';
   try{await call('settleExternalChatTurn',admitted?{callId:reservation.callId,status:'unknown'}:{callId:reservation.callId,status:'rejected',rejectionCode:code});}catch{/* 原账本对账。 */}
   throw new GenerationFailure(admitted?'unknown_result':'waiting_user',code);
  }finally{

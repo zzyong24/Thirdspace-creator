@@ -335,11 +335,33 @@ describe("runStructuredNode 跨模型健壮性", () => {
     expect(calls).toBe(3);
   });
 
+  it.each(["text","native"] as const)("供应商已过滤时即使正文形状合法也不生成候选或重试 %s",async mode=>{
+    let calls=0;
+    const model=new MockLanguageModelV4({doGenerate:async()=>{
+      calls++;
+      return {...textResult('{"cases":[{"title":"过滤片段"}]}'),finishReason:{unified:"content-filter" as const,raw:undefined}};
+    }});
+    await expect(runStructuredNode({model,template:TEMPLATE,facets:{t:"go"},outputSchema:schema,maxRetries:0,
+      ...(mode==="text"?{structuredOutputMode:"text" as const}:{})})).rejects.toThrow("过滤");
+    expect(calls).toBe(1);
+  });
+
   it.each([0,1,2])("显式格式恢复预算 %s 严格限制总调用数",async formatRepairLimit=>{
     let calls=0;
     const model=new MockLanguageModelV4({doGenerate:async()=>{calls++;return textResult("不是 JSON");}});
     await expect(runStructuredNode({model,template:TEMPLATE,facets:{t:"go"},outputSchema:schema,maxRetries:0,formatRepairLimit})).rejects.toThrow();
     expect(calls).toBe(1+formatRepairLimit);
+  });
+
+  it.each([null, Infinity, NaN, 1.5])("旧的或非法预算 %s 不会解除格式修复上限", async formatRepairLimit => {
+    let calls = 0;
+    const model = new MockLanguageModelV4({doGenerate: async () => {
+      if (++calls > 3) throw Error("测试隔离停止额外调用");
+      return textResult("无效输出");
+    }});
+    await expect(runStructuredNode({model,template:TEMPLATE,facets:{t:"go"},outputSchema:schema,
+      formatRepairLimit: formatRepairLimit as number})).rejects.toThrow("结构化节点");
+    expect(calls).toBe(3);
   });
 
   it("文本兼容首响应失败后携带真实校验问题修复，合法结果不继续重试",async()=>{
@@ -436,6 +458,13 @@ describe("runStructuredNode reasoning 恢复边界", () => {
 });
 
 describe("extractJsonObject", () => {
+  it("残缺括号之后仍能提取独立对象，保留字符串里的转义和嵌套对象",()=>{
+    expect(extractJsonObject("{".repeat(4096))).toBeNull();
+    const sample={value:'\\}"{',nested:{one:1}};
+    expect(extractJsonObject("{".repeat(4096)+JSON.stringify(sample))).toEqual(sample);
+    expect(extractJsonObject('{ "broken" : {"ok":true}')).toEqual({ok:true});
+    expect(extractJsonObject("开头{  }结束")).toEqual({});
+  });
   it("容忍 ``` 包裹 + 前后散文", () => {
     const obj = extractJsonObject('前言\n```json\n{"a":1}\n```\n后记') as {
       a: number;

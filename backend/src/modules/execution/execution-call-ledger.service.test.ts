@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { workerPortInputSchemas } from "@creatoros/contract/execution-worker";
-import { createDb, type Db } from "@creatoros/backend";
+import { workerPortInputSchemas,createContinuousExecutionBudget } from "@creatoros/contract/execution-worker";
+import { createDb, executionTasks, sql, eq, type Db } from "@creatoros/backend";
 import { createPersistentTaskService } from "./persistent-task.service";
 import { createExecutionCallLedgerService } from "./execution-call-ledger.service";
 const ctx = {userId: "ledger-user", accountId: "ledger-account", requestId: "test", source: "user" as const};
@@ -20,6 +20,18 @@ describe("T-915 持久调用账本", () => {
     const ledger = createExecutionCallLedgerService(db, {now, budget});
     return {ref, task, tasks, ledger, now};
   }
+  it("持续预算没有截止时间，重复初始化和预留调用都不改写任务版本", async () => {
+    const f = await fixture("continuous-noop");
+    const budget = createContinuousExecutionBudget();
+    await db.update(executionTasks).set({executionBudget:budget,deadlineAt:null}).where(eq(executionTasks.id, f.task.id));
+    const version = async () => (await db.select({rev:sql<string>`xmin::text`}).from(executionTasks)
+      .where(eq(executionTasks.id, f.task.id)))[0]!.rev;
+    const original = await version();
+    await expect(f.ledger.initializeBudget(f.ref)).resolves.toEqual({budget,deadlineAt:null});
+    expect(await version()).toBe(original);
+    expect((await f.ledger.reserve(f.ref,input)).status).toBe("reserved");
+    expect(await version()).toBe(original);
+  });
   it("请求计量保留 token 未知但允许已结算 ASR 的下一片，未知请求仍阻断", async () => {
     const f = await fixture("asr-accounting", {maxCalls:3,maxTokens:50,deadlineMs:60000});
     const request = {...input, reservedTokens:0, accountingBasis:"requests" as const};

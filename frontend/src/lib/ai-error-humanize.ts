@@ -13,13 +13,14 @@
 // 原则:只翻译**能识别的**错误(规则不命中返回 null,调用方回落原始 message —— 诚实,
 // 不把未知错误包装成似是而非的人话)。规则表可扩展,其他 AI 链路直接复用。
 
-import {CHANNEL_MODEL_PAYMENT_REQUIRED_MESSAGE,redactProviderErrorDetail} from "@creatoros/contract/provider-error-detail";
+import {CODEX_TOOL_SCHEMA_EXHAUSTED_MESSAGE,STRUCTURED_OUTPUT_INVALID_MESSAGE,CHANNEL_MODEL_PAYMENT_REQUIRED_MESSAGE,redactProviderErrorDetail} from "@creatoros/contract/provider-error-detail";
 import type { ArtifactType } from "@/types/domain";
 
 /** 稳定错误分类：渲染层可依赖 code 决定动作，不必反向解析人话文案。 */
 export type AiErrorCode =
   | "task_preparation_failed"
   | "result_unconfirmed"
+  | "structured_output_invalid"
   | "model_response_interrupted"
   | "model_not_configured"
   | "positioning_required"
@@ -103,6 +104,14 @@ export const AI_ERROR_HUMAN_RULES: readonly AiErrorRule[] = [
       message: "模型回复中断，输入和已完成内容已保留，系统正在沿原任务自动恢复。",
       suggestSwitchModel: false,
     },
+  },
+  {
+    pattern: /\bCODEX_TOOL_SCHEMA_EXHAUSTED\b/,
+    human: {code:"result_unconfirmed",message:CODEX_TOOL_SCHEMA_EXHAUSTED_MESSAGE,suggestSwitchModel:false},
+  },
+  {
+    pattern: /\bSTRUCTURED_OUTPUT_INVALID\b/,
+    human: {code:"structured_output_invalid",message:STRUCTURED_OUTPUT_INVALID_MESSAGE,suggestSwitchModel:false},
   },
   {
     // SEMANTIC_BOUNDARY_ALLOW: 翻译服务端由 unknown_result 产生的稳定码；旧文本仅兼容已打开的旧连接。
@@ -232,6 +241,7 @@ export const AI_ERROR_HUMAN_RULES: readonly AiErrorRule[] = [
  */
 export function humanizeAiErrorMessage(raw: string): HumanAiError | null {
   if (!raw) return null;
+  if (raw === STRUCTURED_OUTPUT_INVALID_MESSAGE || raw === CODEX_TOOL_SCHEMA_EXHAUSTED_MESSAGE) return chatExecutionHint(raw);
   raw = raw.replace(/(?:\s*\|\s*(?:Error|AI_APICallError))+$/g, "").trim();
   if(/^上次请求被模型服务拒绝（HTTP (400|404|422)）/.test(raw))return {code:"provider_invalid",message:raw,suggestSwitchModel:true};
   // SSE 已翻译成安全中文后，客户端仍须识别其分类并展示同一原因。

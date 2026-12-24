@@ -68,7 +68,7 @@ export async function assertPreparationSource(tx:Tx,parent:Task,child:Child,refe
  }else throw new ConflictError('项目准备没有此子能力授权');
  return reference??null;
 }
-export async function findPreparationParent(tx:Tx,child:Task){
+export async function findPreparationParent(tx:Tx,child:Child){
  const proof=readPreparationParentProof(child);if(!proof)return undefined;
  // 作品转写在复用端口降为共享后由原自身workspace和期限约束，不被任一准备消费者停止。
  if(!proof.exclusive&&child.kind==='transcribe'&&child.ownerType==='item')return undefined;

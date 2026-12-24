@@ -28,8 +28,10 @@ import type { ErrorObject, ValidateFunction } from "ajv";
 /** JSON Schema 配置载体(结构化对象;序列化即 JSON,可存 DB / 下发 / 配置面编辑)。 */
 export type JsonSchema = Record<string, unknown>;
 
-/** 单个 ajv 编译器实例足够(线程内复用;每个 schema 各自 compile 出独立 validate)。 */
-const ajv = new Ajv2020({ allErrors: true, strict: false });
+// 复用编译器和元模式，不让用户快照按对象身份永久留在编译器，也不跨快照注册 $id。
+const options = { allErrors: true, strict: false, addUsedSchema: false };
+const ajv = new Ajv2020(options);
+const normalizingAjv = new Ajv2020({ ...options, removeAdditional: true });
 
 /**
  * 把一个 skill 的 outputSchema(Zod)导出成 JSON Schema(配置口子的「导出」方向)。
@@ -66,17 +68,16 @@ export function applySchemaOverride(jsonSchema: JsonSchema): SchemaValidator {
     // SEMANTIC_BOUNDARY_ALLOW: 这里只修正 JSON 协议漂移，不参与任何内容判断或创作取舍。
     // `removeAdditional:true` 只响应 schema 明确写出的 additionalProperties:false；必填
     // 缺失、类型错误和其他约束仍由严格 compiled 判失败。
-    normalizer = new Ajv2020({
-      allErrors: true,
-      strict: false,
-      removeAdditional: true,
-    }).compile(jsonSchema);
+    normalizer = normalizingAjv.compile(jsonSchema);
   } catch (err) {
     throw new Error(
       `applySchemaOverride: 下发的 JSON Schema 非法,无法编译成校验器: ${
         err instanceof Error ? err.message : String(err)
       }`,
     );
+  } finally {
+    ajv.removeSchema(jsonSchema);
+    normalizingAjv.removeSchema(jsonSchema);
   }
   return {
     jsonSchema,

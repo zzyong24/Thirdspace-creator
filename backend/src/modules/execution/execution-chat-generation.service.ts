@@ -222,9 +222,9 @@ export function createExecutionChatGenerationService(db:Db,deps:Parameters<typeo
      }
     }
    }
-   const failureMessage="模型未返回符合要求的候选，Agent 正在调整生成策略";
+   const failureMessage="模型未返回符合要求的候选，本次自动修复已停止。";
    const failureData=value.node.capability==="knowledge.distill"?{kind:"knowledge.distill",atoms:[],suggestedTags:[],originalText:value.node.originalText,coverage:value.node.coverage,error:failureMessage,suggestSwitchModel:false}:value.node.capability==="review.analyze"?{kind:"review.learnings",items:[],error:failureMessage}:value.node.capability==="topic.generate"?{kind:"topic.candidates",items:[],trendNote:failureMessage}:undefined;
-   const output=agenticToolOutcomeSchema.parse(result.status==="failed" || data===null?{status:"error",summary:"模型未返回符合要求的候选，继续当前任务",evidence:[],...(failureData?{data:failureData}:{}),error:{code:"transient",retryable:true,recovery:"在当前 Agent loop 中调整生成策略并继续原任务"},continuation:null,sideEffect:"none"}:{status:"ok",summary:"生成候选已完成，等待用户采纳",evidence:[],data:JSON.parse(JSON.stringify(data)),error:null,continuation:null,sideEffect:"proposal"});
+   const output=agenticToolOutcomeSchema.parse(result.status==="failed" || data===null?{status:"error",summary:failureMessage,evidence:[],...(failureData?{data:failureData}:{}),error:{code:"no_evidence",retryable:false,recovery:"已停止自动修复。请保留已完成的内容，说明缺少的结果，不要重复相同请求。可以修改输入或更换模型后重试。"},continuation:null,sideEffect:"none"}:{status:"ok",summary:"生成候选已完成，等待用户采纳",evidence:[],data:JSON.parse(JSON.stringify(data)),error:null,continuation:null,sideEffect:"proposal"});
    const resultText=JSON.stringify(workerToolResultReceiptSchema.parse({schemaVersion:1,kind:"tool",toolCallId:value.bound.toolCallId,toolName:value.bound.toolName,output}));
    await ledger.settle(ref,callId,{status:"settled",usage:{totalTokens:0},resultText},undefined,(calls,task)=>{
     const found=find(task,calls,callId);current(calls,found);

@@ -11,18 +11,22 @@ export function createChatProductionRuntime(db:Db,deps:ChatWorkerDispatcherDeps 
  assertProject(context:RequestContext,projectId:string):Promise<unknown>;
 }){
  let stopped=false;
- const worker=createChatWorkerDispatcher(db,deps),events=createExecutionStreamService(db),tasks=createPersistentTaskService(db);
+ const events=createExecutionStreamService(db,{now:deps.now}),worker=createChatWorkerDispatcher(db,deps,events),tasks=createPersistentTaskService(db);
  return {
   async submit(ctx:RequestContext,input:{conversationId:string;sourceMessageId:string;executionEngine?:"pi"|"codex"},assemble:(ctx:RequestContext,snapshot:ChatTurnSnapshot,options:ChatPrepareOptions)=>Promise<ChatTurnAssembly>){
    if(stopped)throw new Error("应用正在停止，无法启动新聊天");
    const result=await createChatTurnSubmissionService(db,{assemble,assertProject:deps.assertProject}).submit(ctx,input);
-   if(!stopped)worker.start();return result;
+   if(!stopped){
+    if(result.replayed)worker.start();
+    else worker.wake();
+   }
+   return result;
   },
   subscribe(ctx:RequestContext,id:string,signal:AbortSignal){return subscribeExecutionStream(events,ctx,id,{signal});},
   get:(ctx:RequestContext,id:string)=>tasks.get(ctx,id),
   async command(ctx:RequestContext,id:string,command:'cancel'|'resume'|'retry'){
    const result=await tasks.command(ctx,{taskIds:[id],command,idempotencyKey:`chat:${id}:${command}:${randomUUID()}`});
-   if(command!=='cancel' && !stopped)worker.start();return result;
+   if(command!=='cancel' && !stopped)worker.wake();return result;
   },
   start:()=>{if(!stopped)worker.start();},stop:()=>{stopped=true;return worker.stop();},
  };

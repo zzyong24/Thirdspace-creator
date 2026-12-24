@@ -45,6 +45,12 @@ function formatPositioning(value:unknown):string {
 /** 原采集任务的模型阶段；只通过宿主同任务账本和检查点端口回传。 */
 export async function generateIntelligenceInWorker(input:z.infer<typeof structuredGenerationInputSchema>,spec:z.infer<typeof executionModelSpecSchema>,signal:AbortSignal,call:(port:WorkerPort,data:unknown,signal?:AbortSignal)=>Promise<unknown>){
  let lastCallId:string|undefined;
+ let consumedSteps=0;
+ const recordedSteps=Number(input.facets.__recordedGenerationSteps);
+ // 历史回执只扩展可回读的序号。即使旧计数失真也不得多启动一次新调用。
+ function attempts(normal:number){
+  return Number.isSafeInteger(recordedSteps)?Math.max(normal,recordedSteps-consumedSteps):normal;
+ }
  // 本地模型适配器初始化失败尚未预留或启动供应商调用，不能记成结果未知。
  let model:ReturnType<typeof createDurableGenerationModel>;
  try { model=createDurableGenerationModel({model:modelFor(spec),operationKey:input.operationKey,signal,allowUnconfirmedModelRetry:input.facets.continuousRecovery==="true",ports:{
@@ -57,7 +63,11 @@ export async function generateIntelligenceInWorker(input:z.infer<typeof structur
     if(error instanceof Error&&error.message==='HOST_PORT_REJECTED')throw new GenerationFailure('failed','MODEL_RESERVATION_REJECTED');
     throw error;
    }
-   const receipt=workerReservationSchema.parse(raw);lastCallId=receipt.callId;return receipt;
+   const receipt=workerReservationSchema.parse(raw);
+   if(receipt.status==="reserved"&&Number.isSafeInteger(recordedSteps)&&consumedSteps<recordedSteps)
+    throw new GenerationFailure("failed","STRUCTURED_OUTPUT_INVALID");
+   lastCallId=receipt.callId;consumedSteps++;
+   return receipt;
   },
   async start(callId){const receipt=workerStartReceiptSchema.parse(await call("startCall",{callId},signal));if(receipt.callId!==callId)throw new Error("INTELLIGENCE_CALL_MISMATCH");},
   async settle(callId,settlement){await call("settleGenerationCall",{callId,...settlement});},
@@ -90,26 +100,28 @@ export async function generateIntelligenceInWorker(input:z.infer<typeof structur
    const {system,prompt}=bindPrompt(template,facets);
    // 这条主路径只发起一次普通文本调用；不使用 JSON/schema，也不为缺标题或段落字段重跑。
    const result=await generateText({model,system,prompt,maxOutputTokens:input.maxOutputTokens,maxRetries:0,abortSignal:AbortSignal.any([signal,AbortSignal.timeout(180000)])});
+   if(result.finishReason==="content-filter")throw new StructuredOutputError("output invalid: draft filtered");
    const adaptedDraft=stripDraftReasoning(result.text.trim());
    if(!adaptedDraft)throw new StructuredOutputError("output invalid: adapted draft is empty");
    await save({kind:"checkpoint",stage:"draft",value:{contentText:adaptedDraft,templateVersion:template.version}});
    return save({kind:"result",value:{generationMode:"rewrite_only",adaptedDraft}});
   }
-  const continuous=input.facets.continuousRecovery==="true";
-  const recovery=continuous?{formatRepairLimit:null}:{};
-  const decomposition=source.reusableDecomposition??parseGeneratedOutput(intelligenceTopicDecomposeSchema,(await runStructuredNode({model,...recovery,template:getEffectiveTemplate("intelligence.topic-decompose"),normalizeObject:normalizeIntelligenceTopicDecomposeOutput,facets,maxRetries:0,maxOutputTokens:3072,signal})).object);
+  // 仅给旧账本中已经发生的调用留出回读空间。进入下一阶段时扣除已消费的序号。
+  const decomposition=source.reusableDecomposition??parseGeneratedOutput(intelligenceTopicDecomposeSchema,(await runStructuredNode({model,formatRepairLimit:attempts(3)-1,template:getEffectiveTemplate("intelligence.topic-decompose"),normalizeObject:normalizeIntelligenceTopicDecomposeOutput,facets,maxRetries:0,maxOutputTokens:3072,signal})).object);
   // 可复用阶段没有新模型调用，其原 checkpoint 已由业务服务核验，无须伪造回执。
   if(!source.reusableDecomposition)await save({kind:"checkpoint",stage:"decomposition",value:decomposition});
-  const topic=source.reusableCandidate??parseGeneratedOutput(intelligenceTopicFromDecompositionSchema,(await runStructuredNode({model,...recovery,template:getEffectiveTemplate("intelligence.topic-from-decomposition"),facets:{...facets,decomposition:JSON.stringify(decomposition)},maxRetries:0,maxOutputTokens:2048,signal})).object);
+  const topic=source.reusableCandidate??parseGeneratedOutput(intelligenceTopicFromDecompositionSchema,(await runStructuredNode({model,formatRepairLimit:attempts(3)-1,template:getEffectiveTemplate("intelligence.topic-from-decomposition"),facets:{...facets,decomposition:JSON.stringify(decomposition)},maxRetries:0,maxOutputTokens:2048,signal})).object);
   if(!source.reusableCandidate)await save({kind:"checkpoint",stage:"topic",value:topic});
   const {system,prompt}=bindPrompt(getEffectiveTemplate("intelligence.topic-adapted-draft"),{...facets,decomposition:JSON.stringify(decomposition),topicCandidate:JSON.stringify({title:topic.title,angle:topic.angle,differentiation:topic.differentiation,sourceSummary:topic.sourceSummary,targetAudience:topic.targetAudience,audiencePain:topic.audiencePain,coreConflict:topic.coreConflict,format:topic.format,contentRole:topic.contentRole,contentRoleReason:topic.contentRoleReason}),adaptationStrategy:JSON.stringify(topic.adaptationStrategy),confirmedContext:`【已保存拆解】\n${JSON.stringify(decomposition)}\n【我的选题卡】\n${JSON.stringify(topic)}\n【改写策略】\n${JSON.stringify(topic.adaptationStrategy)}\n依据已确认选题重建表达，执行 keep/replace/add/avoid；不要冒用来源事实。`});
   let draftText="";
-  for(let attempt=0;(continuous || attempt<2);attempt++){
+  const draftAttempts=attempts(2);
+  for(let attempt=0;attempt<draftAttempts;attempt++){
    signal.throwIfAborted();
    if(attempt>0)console.info(`[intelligence-topic] recovery=empty_draft attempt=${attempt}`);
    const draft=await generateText({model,system,prompt:attempt===0?prompt:`${prompt}\n上一轮响应没有正文，请直接输出口播初稿正文。`,maxOutputTokens:input.maxOutputTokens,maxRetries:0,abortSignal:AbortSignal.any([signal,AbortSignal.timeout(180000)])});
+   if(draft.finishReason==="content-filter")throw new StructuredOutputError("output invalid: draft filtered");
    draftText=draft.text.trim();
-   if(draftText || draft.finishReason==="content-filter")break;
+   if(draftText)break;
   }
   const adaptedDraft=stripDraftReasoning(draftText);
   if(!adaptedDraft)throw new StructuredOutputError("output invalid: adapted draft is empty");

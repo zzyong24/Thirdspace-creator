@@ -2,7 +2,7 @@ import type { LanguageModelV4StreamPart } from "@ai-sdk/provider";
 import { createPersistentStreamWriter } from "./persistent-stream-writer";
 /** 仅投影模型展示内容，不把工具声明或finish当成已完成事实。 */
 export function createChatModelStreamEvents(callId:string,append:Parameters<typeof createPersistentStreamWriter>[1]) {
-  const writer=createPersistentStreamWriter(callId,append);
+  const writer=createPersistentStreamWriter(callId,append,{flushFirstText:true});
   return {
     async push(part:LanguageModelV4StreamPart) {
       if(["text-start","text-delta","text-end","reasoning-start","reasoning-delta","reasoning-end"].includes(part.type) && "id" in part) {

@@ -91,6 +91,56 @@ it("[T-1017] 显式 strategy_backed 旧链协议仍能到达模型预留", async
  expect(messages.find(m => m.type === "call" && m.port === "commitResult")).toMatchObject({ data: { errorCode: "MODEL_CALL_REQUIRES_RECONCILIATION" } });
 });
 
+it.each(["format","empty","last","recorded","old-empty","old-gap","filtered","cancel"] as const)("持续恢复的 %s 有明确的响应边界并保留原回执", async mode => {
+  const ctx = input(), draft = mode !== "format" && mode !== "filtered";
+  const history = mode === "recorded" ? [" ", " ", "", "旧回执中的正文"] : mode==="old-empty"?[" ",""," "]:mode==="old-gap"?[" "," "]:[];
+  ctx.facets.continuousRecovery = "true";
+  if (history.length) ctx.facets.__recordedGenerationSteps = String(mode==="old-gap"?4:history.length);
+  if (draft) {
+    const skillId = "intelligence.topic-adapted-draft";
+    ctx.skillSnapshot.skills = [{...ctx.skillSnapshot.skills[0]!,skillId,effective:{...ctx.skillSnapshot.skills[0]!.effective,outputSchema:null}}];
+    ctx.facets.target = JSON.stringify({...JSON.parse(ctx.facets.target!),generationMode:"strategy_backed",
+      reusableDecomposition:{hook:"钩子",structureSteps:["开头","问题"],coreClaims:["依据"],reusablePattern:"问题"},
+      reusableCandidate:{title:"选题"}});
+  }
+  const result = (text:string) => ({
+    content:[{type:"text" as const,text}],warnings:[],
+    finishReason:{unified:mode==="filtered"?"content-filter" as const:"stop" as const,raw:"stop"},
+    usage:{inputTokens:{total:2,noCache:2,cacheRead:0,cacheWrite:0},outputTokens:{total:1,text:1,reasoning:0}},
+  });
+  const controller = new AbortController();
+  let sent=0, reserved=0, started=0;
+  const saved:unknown[]=[];
+  const doGenerate=async()=>{
+    if(++sent>3)throw Error("测试隔离停止额外调用");
+    return result(mode==="last"&&sent===2?"最后一次修正成功":draft?" ":"不是 JSON");
+  };
+  vi.spyOn(providerFactory,"modelFor").mockReturnValue({specificationVersion:"v4",provider:"fixture",modelId:"fixture",supportedUrls:{},doGenerate,doStream:async()=>{throw Error("不使用流")}} as never);
+  const work=generateIntelligenceInWorker(ctx,spec,controller.signal,async (port,data)=>{
+    if(port==="reserveGenerationCall"){
+      const previous=history[reserved++];
+      const callId="model-"+reserved;
+      return previous!==undefined?{callId,status:"settled",providerResult:result(previous)}:{callId,status:"reserved"};
+    }
+    if(port==="startCall"){started++;return {callId:"model-"+reserved,status:"started"};}
+    if(port==="settleGenerationCall"){if(mode==="cancel")controller.abort(Error("原任务已停止"));return {};}
+    if(port==="saveGenerationResult"){saved.push(data);return {};}
+    throw Error("意外端口 "+port);
+  });
+  if(mode==="last"||mode==="recorded"){
+    const committed=await work;
+    expect(JSON.parse(committed.text).value.adaptedDraft).toBe(mode==="last"?"最后一次修正成功":history[3]);
+    expect(saved).toHaveLength(2);
+  }else{
+    if(mode==="cancel")await expect(work).rejects.toThrow("原任务已停止");
+    else await expect(work).rejects.toMatchObject({outcome:"failed",errorCode:"STRUCTURED_OUTPUT_INVALID"});
+    expect(saved).toEqual([]);
+  }
+  expect(sent).toBe(({format:3,empty:2,last:2,recorded:0,"old-empty":0,"old-gap":0,filtered:1,cancel:1})[mode]);
+  expect(started).toBe(sent);
+  expect(reserved).toBe(sent+history.length+(mode==="old-gap"?1:0));
+});
+
 function topicDraftRun(text: string, generationMode: "strategy_backed" | "rewrite_only") {
   const context = input();
   const skillId = "intelligence.topic-adapted-draft";

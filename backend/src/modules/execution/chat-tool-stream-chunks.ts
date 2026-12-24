@@ -6,7 +6,7 @@ import {eq,asc,executionStreamEvents,executionCalls,executionTasks,type Db} from
 import {agenticToolOutcomeSchema,chatWorkerInputSchema,externalToolInputProofSchema,externalTaskToolCallSchema,externalChatStartSchema,externalChatReceiptSchema,executionStreamChunkSchema} from '@creatoros/contract/execution-worker';
 import {applyChatToolOutcome} from '../ai/chat-receipt-projection';
 import {chatInputDigest} from '../ai/chat-turn-submission.service';
-import {requireExternalChatCallTree} from '../ai/external-chat-call-tree';
+import {externalToolInputDigest,requireExternalChatCallTree} from '../ai/external-chat-call-tree';
 import {ConflictError} from './execution.errors';
 type Tx=Parameters<Parameters<Db['transaction']>[0]>[0];
 type Task=typeof executionTasks.$inferSelect;
@@ -42,15 +42,19 @@ export function externalToolCard(task:Task,calls:Call[],call:Call){
  const proof=externalToolInputProofSchema.parse(object(object(task.payload).externalToolInputs)[call.id]);
  if(definitions.length!==1||!definition||!['none','proposal'].includes(definition.effect)||(definition.execution??'host')!=='host'||definition.version!==identity.toolVersion||proof.toolVersion!==definition.version||proof.callId!==call.id||proof.turnCallId!==parent.id||proof.toolCallId!==identity.toolCallId||proof.toolName!==identity.toolName||proof.inputDigest!==call.inputDigest)throw new ConflictError('外部工具投影冻结定义或原参数证明不符');
  if(!isAssistantEngineToolAllowed(frozen.executionEngine as 'codex'|'codebuddy',definition,frozen.workbenchCapabilities?.find(item=>item.name===definition.name))||definition.name==='plan.update'||frozen.workbenchCapabilities?.some(item=>item.name===definition.name))throw new ConflictError('外部工具投影不是原Host短工具');
- const digest=`sha256:${chatInputDigest({turnCallId:parent.id,toolCallId:identity.toolCallId,toolName:identity.toolName,version:definition.version,input:proof.input})}`;
+ const digest=externalToolInputDigest(identity,proof.input,proof.rejectedInputDigest);
  const operationKey=`external-tool:${createHash('sha256').update(JSON.stringify([parent.id,identity.toolCallId])).digest('hex')}`;
  const outcome=agenticToolOutcomeSchema.parse(JSON.parse(call.resultText));
+ if(proof.rejectedInputDigest&&(frozen.schemaFailurePolicyVersion!==1||!isDeepStrictEqual(proof.input,{})||
+   outcome.status!=='error'||outcome.error?.code!=='invalid_input'||outcome.error.retryable||
+   outcome.sideEffect!=='none'||outcome.data!==undefined||outcome.evidence.length||outcome.continuation!==null))
+  throw new ConflictError('外部工具参数拒绝与未执行回执不符');
  if(call.executionTaskId!==task.id||call.inputDigest!==digest||call.operationKey!==operationKey||!['none','proposal'].includes(outcome.sideEffect)||(definition.effect==='none'&&outcome.sideEffect!=='none'))throw new ConflictError('外部工具投影效果或参数摘要不符');
  const output=outcome.data&&typeof outcome.data==='object'&&!Array.isArray(outcome.data)?outcome.data:{kind:identity.toolName,error:outcome.summary};
  const part:Record<string,Json>={type:`tool-${identity.toolName}`,toolCallId:identity.toolCallId,state:'output-available',input:proof.input,output:z.json().parse(output)};
  if(frozen.toolOutcomeProjectionVersion===1)applyChatToolOutcome(part,call.id,outcome,false,undefined,1);
  const input=executionStreamChunkSchema.parse({type:'tool-input-available',toolCallId:identity.toolCallId,toolName:identity.toolName,input:proof.input});
- return {definition,identity,parent,part,input,outputs:chatToolOutputChunks(part,identity.toolCallId,identity.toolName,call.id)};
+ return {definition,identity,parent,outcome,part,input,outputs:chatToolOutputChunks(part,identity.toolCallId,identity.toolName,call.id)};
 }
 /** 同一原task行锁下检查全部已有字节，再原子追加缺失；不能覆盖冲突或finish后补卡。 */
 export async function ensureExternalToolCard(tx:Tx,task:Task,call:Call,card:ReturnType<typeof externalToolCard>,now:()=>string){

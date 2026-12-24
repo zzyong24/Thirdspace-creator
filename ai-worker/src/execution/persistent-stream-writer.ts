@@ -9,8 +9,9 @@ type Batch = z.infer<typeof appendExecutionStreamSchema>;
 export function createPersistentStreamWriter(
   callId: string,
   append: (batch: Batch) => Promise<unknown>,
-  options: { flushMs?: number } = {},
+  options: { flushMs?: number; flushFirstText?: boolean } = {},
 ) {
+  let waitingForText = options.flushFirstText === true;
   let chunks: Chunk[] = [],
     bytes = 0,
     index = 0,
@@ -71,11 +72,17 @@ export function createPersistentStreamWriter(
         last.delta += chunk.delta;
       else chunks.push(chunk);
       bytes += JSON.stringify(chunk).length;
+      // 首段仅等本次事件循环内的合并，避免逐字写库。后续继续按原窗口和字节上限批量提交。
+      const firstText = waitingForText && chunk.type === "text-delta" && typeof chunk.delta === "string" && chunk.delta.length > 0;
+      if (firstText) {
+        waitingForText = false;
+        clear();
+      }
       if (chunks.length >= 128 || bytes >= 8192) await flush();
       else if (!timer)
         timer = setTimeout(() => {
           void flush().catch(() => {});
-        }, options.flushMs ?? 40);
+        }, firstText ? 0 : options.flushMs ?? 40);
     },
     flush,
     async close() {

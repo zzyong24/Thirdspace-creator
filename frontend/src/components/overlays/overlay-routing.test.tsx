@@ -278,6 +278,26 @@ describe("OverlayController", () => {
     });
   });
 
+  it.each(["pointerup", "pointercancel", "blur", "unmount"])(
+    "拖动时只拦截新选区，保留页面原样式，%s 后恢复选取",
+    async end => {
+      setViewport(1600, 1100);
+      const { OverlayController } = await importOverlayController();
+      renderOpenOverlay(OverlayController);
+      const handle = screen.getByRole("separator", { name: "调整 AI 助手大小" });
+      const before = document.body.style.userSelect;
+      const select = () => document.dispatchEvent(new Event("selectstart", {bubbles: true, cancelable: true}));
+      expect(select()).toBe(true);
+      fireEvent.pointerDown(handle, { clientX: 100, clientY: 100 });
+      expect(document.body.style.userSelect).toBe(before);
+      expect(select()).toBe(false);
+      if (end === "unmount") cleanup();
+      else fireEvent(window, new Event(end));
+      expect(select()).toBe(true);
+      expect(document.body.style.userSelect).toBe(before);
+    },
+  );
+
   it("[T-906] 拖拽右下角会调整尺寸并持久化", async () => {
     setViewport(1600, 1100);
     const { OverlayController } = await importOverlayController();

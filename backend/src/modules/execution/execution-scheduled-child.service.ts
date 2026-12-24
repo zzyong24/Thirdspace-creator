@@ -141,9 +141,11 @@ export function createExecutionScheduledChildService(db:Db,deps:{now?:()=>string
 }
 
 /** 仅读真实调度运行关系；调用者随后必须统一锁父子并复查。 */
-export async function findScheduledParent(tx:Parameters<Parameters<Db['transaction']>[0]>[0],child:Row):Promise<Row|undefined>{
+export async function findScheduledParent(tx:Parameters<Parameters<Db['transaction']>[0]>[0],child:RelationshipRow):Promise<Row|undefined>{
  if(child.kind!=='ai_task')return undefined;
- const [ai]=await tx.select().from(aiTasks).where(eq(aiTasks.id,String(payload(child).aiTaskId??'')));
+ const [ai]=await tx.select({
+  id:aiTasks.id,taskType:aiTasks.taskType,executionTaskId:aiTasks.executionTaskId,userId:aiTasks.userId,accountId:aiTasks.accountId,
+ }).from(aiTasks).where(eq(aiTasks.id,String(payload(child).aiTaskId??'')));
  if(!ai||!['scheduled.topic.daily','scheduled.benchmark','scheduled.self.detail','scheduled.self.metrics','scheduled.self.traffic','scheduled.comments','scheduled.favorites'].includes(ai.taskType))return undefined;
  const input=payload(child).modelInput as {kind?:string;sourceKind?:string};
  if(ai.taskType!=='scheduled.topic.daily'&&(input?.kind!=='scheduled.flywheel'||ai.taskType!==`scheduled.${input.sourceKind}`))return undefined;

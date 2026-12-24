@@ -1,7 +1,5 @@
 import {z} from "zod";
 import {chatGenerationPreparationSchema,executionModelSpecSchema,workerReservationSchema,workerStartReceiptSchema,agenticToolOutcomeSchema,type WorkerPort} from "@creatoros/contract/execution-worker";
-import {runChatStructuredSequence} from "./chat-structured-sequence";
-import {runWithEffectiveSkillSnapshot} from "../prompt/effective-skill-runtime";
 import {modelFor} from "../runtime/provider-factory";
 import {createDurableGenerationModel} from "./durable-generation-model";
 import {findGenerationFailure,generationFailure} from "./generation-error";
@@ -18,6 +16,10 @@ export async function runChatGenerationInWorker(callId:string,signal:AbortSignal
  }});
  const complete=async()=>agenticToolOutcomeSchema.parse(await call("completeChatGeneration",{callId},signal));
  try{
+  // 在真正进入结构化工具时才装载模板注册表，保留冻结快照和原序号。
+  const {runChatStructuredSequence}=await import("./chat-structured-sequence");
+  const {runWithEffectiveSkillSnapshot}=await import("../prompt/effective-skill-runtime");
+  signal.throwIfAborted();
   await runWithEffectiveSkillSnapshot(prepared.skillSnapshot,()=>runChatStructuredSequence(prepared.node,model,prepared.maxOutputTokens,signal));
  }catch(error){
   signal.throwIfAborted();

@@ -11,12 +11,18 @@
  */
 
 import * as React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {loadAssistantEngine,loadModelRouting,writeAssistantEngine} from "./assistant-engine";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as messageText from "./copilot-message-text";
 
 const listTasks = vi.fn();
+const getTask = vi.fn();
+const observeHistory = vi.fn();
 const createCandidate = vi.fn();
 // 会话持久化(本切片):读回历史 / 历史记录列表 走这两个契约读 op。
 const listMessages = vi.fn();
@@ -57,6 +63,7 @@ vi.mock("@/lib/contract-client", () => ({
     // GAP-COP-feed: the 最近任务 / 继续任务 feeds load from the real op on mount.
     commandExecutionTasks: (...args: unknown[]) => commandExecutionTasks(...args),
     listAITasks: (...args: unknown[]) => listTasks(...args),
+    getTask: (...args: unknown[]) => getTask(...args),
     // T-004: in-chat candidate adoption goes through the candidates.create confirm gate.
     createCandidate: (...args: unknown[]) => createCandidate(...args),
     // slice 2:复盘经验候选采纳 → learnings.create 直采门。
@@ -96,9 +103,10 @@ vi.mock("./live-chat-session", () => ({
   acquireLiveChatSession: () => () => {},
   getLiveChatSession: () => {
     mockedLiveSession ??= {
-      chat: { messages: [], status: "ready", stop },
+      chat: { messages: [], status: "ready", stop, regenerate },
       control: {
         fetch: vi.fn(),
+        observeHistory,
         cancel: vi.fn(async () => true),
         currentTaskId: vi.fn(() => mockCurrentTaskId),
         get originalTask(){return mockCurrentTaskId==="resumable"?{executionTaskId:mockCurrentTaskId,conversationId:"c",sourceMessageId:"u"}:null;},
@@ -136,6 +144,7 @@ vi.mock("@ai-sdk/react", () => ({
 import {
   AICopilotContent,
   createOneShotFunctionKey,
+  copilotMarkdownPlugins,
 } from "./ai-copilot-content";
 import type { CopilotContentViewModel } from "./ai-copilot-content";
 
@@ -175,6 +184,8 @@ beforeEach(async () => {
   getPositioningCenter.mockResolvedValue({ profile: null, currentStatement: null });
   mockedLiveSession = null;
   listTasks.mockReset();
+  getTask.mockReset();
+  observeHistory.mockReset().mockReturnValue(true);
   listTasks.mockResolvedValue([]);
   createCandidate.mockReset();
   createCandidate.mockResolvedValue({ id: "cand-1" });
@@ -212,6 +223,110 @@ beforeEach(async () => {
 });
 
 describe("AI Copilot composer behavior (useChat-driven, T-004)", () => {
+  it("上翻时助手的下一条及增量不会抢走阅读位置，主动追问或换会话重新跟随",()=>{
+    const user=(id:string)=>({id,role:"user" as const,parts:[{type:"text",text:id}]});
+    const reply=(id:string,text:string)=>({id,role:"assistant" as const,parts:[{type:"text",text}]});
+    mockMessages=[user("u"),reply("a","首段")];
+    const view=render(<AICopilotContent viewModel={VM}/>);
+    const scroll=view.container.querySelector<HTMLElement>('[data-slot="copilot-message-scroll"]')!;
+    Object.defineProperties(scroll,{scrollHeight:{value:2000},clientHeight:{value:200}});
+    const readAbove=()=>{scroll.scrollTop=20;fireEvent.scroll(scroll);};
+    const update=(next:typeof mockMessages)=>{
+      mockMessages=next;
+      view.rerender(<AICopilotContent viewModel={VM}/>);
+      return scroll.scrollTop;
+    };
+    readAbove();
+    expect(update([...mockMessages,reply("b","续段")])).toBe(20);
+    expect(update([...mockMessages.slice(0,-1),reply("b","续段已更新")])).toBe(20);
+    expect(update([...mockMessages,user("u2")])).toBe(2000);
+    readAbove();
+    expect(update([user("other"),reply("new","另一条对话")])).toBe(2000);
+    scroll.scrollTop=1760;fireEvent.scroll(scroll);
+    expect(update([...mockMessages,reply("next","追答")])).toBe(2000);
+  });
+  it("消息追加跨过分批阈值时保留之前的链接焦点和原节点",()=>{
+    mockMessages=Array.from({length:48},(_,i)=>({id:"keep-"+i,role:"assistant",parts:[{type:"text",text:"[查看来源](https://example.invalid/"+i+")"}]}));
+    const view=render(<AICopilotContent viewModel={VM}/>);
+    const list=screen.getByLabelText("助手活动记录");
+    const link=list.querySelector("a")!;
+    link.focus();
+    expect(link).toHaveFocus();
+    mockMessages=[...mockMessages,{id:"keep-48",role:"user",parts:[{type:"text",text:"补充一句"}]}];
+    view.rerender(<AICopilotContent viewModel={VM}/>);
+    expect(list.querySelector("a")).toBe(link);
+    expect(link).toHaveFocus();
+  });
+
+  it("助手正文只用一个容器渲染气泡，保留表格、链接、删除线和列表", () => {
+    mockMessages=[{id:"table",role:"assistant",parts:[{type:"text",
+      text:"**来源**\n\n- a\n- b\n\n| 来源 | 内容 |\n| --- | --- |\n| https://example.invalid/ | ~~草稿~~ 已完成 |",
+    }]}];
+    const view=render(<AICopilotContent viewModel={VM}/>);
+    const row=view.container.querySelector('[data-slot=copilot-message][data-role=assistant]')!;
+    const body = row.querySelector("[data-slot=copilot-markdown]");
+    expect(body?.querySelector("table del")).toHaveTextContent("草稿");
+    expect(body?.querySelector("a")).toHaveAttribute("href","https://example.invalid/");
+    expect(body?.querySelector("a")).toHaveAttribute("rel","noreferrer");
+    expect(body?.querySelectorAll("ul li")).toHaveLength(2);
+    expect(body?.parentElement===row).toBe(true);
+    expect(body).toHaveClass("rounded-lg","bg-surface-muted","px-2.5","py-1.5");
+  });
+
+  it("只省略不可能用到的 GFM 插件，普通正文、扩展语法与全量解析一致", () => {
+    const plain = [
+      "你好，下一步请告诉我你的目标。",
+      "**建议**\n\n- 先看 *第一步*\n- 再看第二步",
+      "# 标题\n\n> 引用\n\n`代码`",
+      "标题\n---\n\n正文",
+    ];
+    const extended = [
+      "甲 | 乙\n---|---\n一 | 二", "甲\n:---:\n内容",
+      "联系 a@example.test 或 www.example.test", "https://example.test/path",
+      "a&#64;example&#46;test", "www\\.example.test", "~~旧稿~~ 或 ~校对~",
+      "引用[^1]\n\n[^1]: **说明**", "- [x] 复核\n- [ ] 交付",
+      "[来源](https://example.test/)", "<kbd>Enter</kbd>",
+    ];
+    for (const text of [...plain, ...extended]) {
+      const plugins = copilotMarkdownPlugins(text);
+      expect(plugins, text).toEqual(plain.includes(text) ? undefined : [remarkGfm]);
+      expect(renderToStaticMarkup(<ReactMarkdown remarkPlugins={plugins}>{text}</ReactMarkdown>), text)
+        .toEqual(renderToStaticMarkup(<ReactMarkdown remarkPlugins={[remarkGfm]}>{text}</ReactMarkdown>));
+    }
+  });
+
+  it("长历史保留完整富文本和操作，输入时不再重拼未变消息，流式尾行可更新",async()=>{
+    mockMessages=Array.from({length:100},(_,index)=>({
+      id:"long-"+index,role:index%2?"assistant":"user",
+      parts:[{type:"text",text:index%2?`**答复 ${index}**\n\n- 细节 [来源](https://example.invalid/${index})`:`问题 ${index}`}],
+    }));
+    const join=vi.spyOn(messageText,"joinCopilotMessageText");
+    try{
+      const view=render(<AICopilotContent viewModel={VM}/>);
+      const list=screen.getByLabelText("助手活动记录");
+      await waitFor(()=>expect(list.querySelectorAll("strong")).toHaveLength(50));
+      const rows=()=>Array.from(list.querySelectorAll('[data-slot="copilot-message"]'));
+      expect(rows()).toHaveLength(100);
+      const groups=list.querySelectorAll('[data-slot="copilot-message-group"]');
+      expect(groups.length).toBeGreaterThan(1);
+      expect(groups.length).toBeLessThan(10);
+      // 排版结束后不得继续跳过旧消息，否则读屏软件只能看到窗口附近的行。
+      expect(Array.from(groups).some(group=>group.className.includes("content-visibility:auto"))).toBe(false);
+      expect(groups[groups.length-1]?.className).not.toContain("content-visibility:auto");
+      expect(rows()[0]).toHaveTextContent("问题 0");
+      expect(list.querySelector("a")).toHaveAttribute("href","https://example.invalid/1");
+      expect(rows().at(-1)).toHaveTextContent("答复 99");
+      join.mockClear();
+      fireEvent.change(view.container.querySelector("textarea")!,{target:{value:"继续追问"}});
+      expect(join).not.toHaveBeenCalled();
+      mockMessages=[...mockMessages.slice(0,-1),{id:"long-99",role:"assistant",parts:[{type:"text",text:"**已更新**"}]}];
+      view.rerender(<AICopilotContent viewModel={VM}/>);
+      expect(rows().at(-1)?.querySelector("strong")).toHaveTextContent("已更新");
+      expect(join).toHaveBeenCalledTimes(1);
+      expect(view.container.querySelector("textarea")).toHaveValue("继续追问");
+      expect(sendMessage).not.toHaveBeenCalled();
+    }finally{join.mockRestore();}
+  });
   it("T-1408 空账号组直接描述定位，无抖音登录或自动发送前提",async()=>{
     mockSearch="copilot=open&surface=positioning";
     render(<AICopilotContent viewModel={VM}/>);
@@ -1560,6 +1675,144 @@ describe("AI Copilot composer behavior (useChat-driven, T-004)", () => {
     expect(screen.getByText(/外部操作未返回确认结果/)).toBeInTheDocument();
     expect(document.querySelector('[data-slot="copilot-error-retry"]')).toBeNull();
     expect(screen.queryByText("刚才输入的内容还在，可以直接再试一次。")).not.toBeInTheDocument();
+    expect(regenerate).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["STRUCTURED_OUTPUT_INVALID", "格式不符合要求"],
+    ["模型返回的格式不符合要求，已停止自动重试。已完成内容已保留，你可以调整要求后重新生成。", "格式不符合要求"],
+    ["CODEX_TOOL_SCHEMA_EXHAUSTED", "核对原任务"],
+  ])("格式错误已经停止时即使末条元数据缺失也不进入自动恢复 %s", (message, hint) => {
+    mockError = new Error(message);
+    mockMessages = [{ id: "failed-turn", role: "user", parts: [{ type: "text", text: "请求一次" }] }];
+    render(<AICopilotContent viewModel={VM} />);
+    const error = document.querySelector('[data-slot="copilot-error"]')!;
+    expect(error).toHaveTextContent(hint);
+    expect(error).not.toHaveTextContent("自动恢复");
+    expect(document.querySelector('[data-slot="copilot-error-retry"]')).toBeNull();
+    if (message === "CODEX_TOOL_SCHEMA_EXHAUSTED") {
+      expect(document.querySelector('[data-slot="copilot-error-task-center-link"]')).toHaveAttribute("href","/automations");
+    }
+    expect(regenerate).not.toHaveBeenCalled();
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
+
+  function pendingChat() {
+    window.localStorage.removeItem("creatoros:current-group");
+    window.localStorage.setItem("copilot:conv:global","conversation-one");
+    listMessages.mockResolvedValue([{id:"original",role:"user",content:"待答复的问题",modelMetadata:{chatTaskId:"saved-task"}}]);
+    setMessages.mockImplementation((rows) => {
+      const session = mockedLiveSession as {chat:{messages:typeof rows}};
+      session.chat.messages = rows;
+    });
+    return {
+      id:"saved-task", taskType:"copilot.assist", runtimeStatus:"running", executionTaskId:"saved-execution",
+      inputData:{kind:"chat.run",sourceMessageId:"original",conversationId:"conversation-one"},
+    };
+  }
+  it.each(["running","succeeded"])("刷新后只订阅原回合，复用任务列表且不提交新消息 %s",async(runtimeStatus)=>{
+    const row=pendingChat();
+    listTasks.mockResolvedValue([{...row,runtimeStatus}]);
+    const view=render(<AICopilotContent viewModel={VM}/>);
+    await waitFor(()=>expect(observeHistory).toHaveBeenCalledWith({
+      conversationId:"conversation-one",sourceMessageId:"original",executionTaskId:"saved-execution",
+    }));
+    expect(regenerate).toHaveBeenCalledWith({messageId:"original"});
+    view.rerender(<AICopilotContent viewModel={VM}/>);
+    expect(regenerate).toHaveBeenCalledOnce();
+    expect(getTask).not.toHaveBeenCalled();
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
+  it.each([
+    ["CODEX_TOOL_SCHEMA_EXHAUSTED","unknown_result","已停止自动调用"],
+    ["STRUCTURED_OUTPUT_INVALID","failed","已停止自动重试"],
+  ])("列表外的停止回执 %s 按历史身份核对，恢复提示且不启动观察",async(errorCode,runtimeStatus,hint)=>{
+    getTask.mockResolvedValue({...pendingChat(),runtimeStatus,errorCode});
+    const view=render(<AICopilotContent viewModel={VM}/>);
+    await waitFor(()=>expect(getTask).toHaveBeenCalledOnce());
+    mockMessages=[{id:"original",role:"user",parts:[{type:"text",text:"待答复的问题"}]}];
+    view.rerender(<AICopilotContent viewModel={VM}/>);
+    await waitFor(()=>expect(document.querySelector("[data-slot=copilot-error]")?.textContent).toContain(hint));
+    expect(document.querySelector("[data-slot=copilot-error-retry]")).toBeNull();
+    expect(observeHistory).not.toHaveBeenCalled();
+    expect(regenerate).not.toHaveBeenCalled();
+    expect(sendMessage).not.toHaveBeenCalled();
+    expect(getTask).toHaveBeenCalledOnce();
+    mockMessages=[...mockMessages,{id:"reply",role:"assistant",parts:[{type:"text",text:"已答复"}]}];
+    view.rerender(<AICopilotContent viewModel={VM}/>);
+    expect(document.querySelector("[data-slot=copilot-error]")).toBeNull();
+  });
+  it("刷新后只订阅原回合，记录被挤出列表时按历史任务身份核对一次",async()=>{
+    getTask.mockResolvedValue(pendingChat());
+    render(<AICopilotContent viewModel={VM}/>);
+    await waitFor(()=>expect(regenerate).toHaveBeenCalledOnce());
+    expect(getTask).toHaveBeenCalledOnce();
+    expect(getTask).toHaveBeenCalledWith(expect.objectContaining({params:{taskId:"saved-task"}}));
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
+  it.each(["cancelled","unknown_result","waiting_user","paused","failed","other-task","other-source","other-conversation","answered"])("刷新后只订阅原回合，不接管 %s",async(mode)=>{
+    const row=pendingChat();
+    if(mode==="answered")listMessages.mockResolvedValue([
+      {id:"original",role:"user",content:"历史",modelMetadata:{chatTaskId:"saved-task"}},
+      {id:"response",role:"assistant",content:"答复"},
+    ]);
+    if(mode==="other-task")row.id="newer";
+    else if(mode==="other-source")row.inputData.sourceMessageId="other";
+    else if(mode==="other-conversation")row.inputData.conversationId="another";
+    else if(mode!=="answered")row.runtimeStatus=mode;
+    listTasks.mockResolvedValue([row]);
+    getTask.mockResolvedValue(row);
+    render(<AICopilotContent viewModel={VM}/>);
+    await waitFor(()=>expect(setMessages).toHaveBeenCalled());
+    expect(observeHistory).not.toHaveBeenCalled();
+    expect(regenerate).not.toHaveBeenCalled();
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
+  it("刷新后只订阅原回合，查找期间切到新对话就丢弃迟到回执",async()=>{
+    const row=pendingChat();
+    let resolve!: (task:typeof row)=>void;
+    getTask.mockReturnValue(new Promise(done=>{resolve=done;}));
+    const view=render(<AICopilotContent viewModel={VM}/>);
+    await waitFor(()=>expect(getTask).toHaveBeenCalledOnce());
+    fireEvent.click(view.container.querySelector('[data-slot="ai-copilot-new"]')!);
+    await act(async()=>{resolve(row);});
+    expect(regenerate).not.toHaveBeenCalled();
+    expect(observeHistory).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["CODEX_TOOL_SCHEMA_EXHAUSTED","unknown_result","已停止自动调用"],
+    ["STRUCTURED_OUTPUT_INVALID","failed","已停止自动重试"],
+  ])("历史末条匹配服务端格式错误时恢复提示，不新增请求 %s",async(errorCode,runtimeStatus,hint)=>{
+    window.localStorage.removeItem("creatoros:current-group");
+    window.localStorage.setItem("copilot:conv:global","conversation-one");
+    listMessages.mockResolvedValue([{id:"original",role:"user",content:"历史问题"}]);
+    const issue={id:"task",taskType:"copilot.assist",executionTaskId:"failed-execution",inputData:{kind:"chat.run",sourceMessageId:"original",conversationId:"conversation-one"},errorCode,runtimeStatus};
+    listTasks.mockResolvedValue([issue]);
+    const view=render(<AICopilotContent viewModel={VM}/>);
+    await waitFor(()=>expect(setMessages).toHaveBeenCalledWith([expect.objectContaining({id:"original"})]));
+    mockMessages=[{id:"original",role:"user",parts:[{type:"text",text:"历史问题"}]}];
+    view.rerender(<AICopilotContent viewModel={VM}/>);
+    expect(document.querySelector("[data-slot=copilot-error]")?.textContent).toContain(hint);
+    expect(document.querySelector("[data-slot=copilot-error-retry]")).toBeNull();
+    mockMessages=[...mockMessages,{id:"reply",role:"assistant",parts:[{type:"text",text:"这轮已经答复"}]}];
+    view.rerender(<AICopilotContent viewModel={VM}/>);
+    expect(document.querySelector("[data-slot=copilot-error]")).toBeNull();
+    expect(sendMessage).not.toHaveBeenCalled();
+    expect(regenerate).not.toHaveBeenCalled();
+    expect(listTasks).toHaveBeenCalledOnce();
+  });
+  it.each(["other","newer"])("不展示其他会话或已被后续执行取代的停止回执 %s",async(mode)=>{
+    window.localStorage.removeItem("creatoros:current-group");
+    window.localStorage.setItem("copilot:conv:global","conversation-one");
+    listMessages.mockResolvedValue([{id:"original",role:"user",content:"历史问题"}]);
+    const issue={id:"task",taskType:"copilot.assist",executionTaskId:"old",inputData:{kind:"chat.run",sourceMessageId:"original",conversationId:mode==="other"?"conversation-two":"conversation-one"},errorCode:"CODEX_TOOL_SCHEMA_EXHAUSTED",runtimeStatus:"unknown_result"};
+    listTasks.mockResolvedValue(mode==="other"?[issue]:[{...issue,id:"newer",runtimeStatus:"running",executionTaskId:"new",errorCode:null},issue]);
+    const view=render(<AICopilotContent viewModel={VM}/>);
+    await waitFor(()=>expect(setMessages).toHaveBeenCalledWith([expect.objectContaining({id:"original"})]));
+    mockMessages=[{id:"original",role:"user",parts:[{type:"text",text:"历史问题"}]}];
+    view.rerender(<AICopilotContent viewModel={VM}/>);
+    expect(document.querySelector("[data-slot=copilot-error]")).toBeNull();
     expect(regenerate).not.toHaveBeenCalled();
   });
 

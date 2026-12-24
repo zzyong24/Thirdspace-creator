@@ -30,7 +30,24 @@ export function createExecutionStreamService(
 ) {
   const now = deps.now ?? (() => new Date().toISOString()),
     leases = createExecutionLeaseService(db, { now });
+  // 只在本宿主内通知重读，不传递内容或授予访问权。没有订阅就不留任务记录。
+  type Listener = (terminal: boolean) => void;
+  const listeners = new Map<string, Set<Listener>>();
+  function notifyCommitted(taskId: string, terminal = true) {
+    listeners.get(taskId)?.forEach(listener => {
+      try { listener(terminal); } catch { /* 观察者异常不能覆盖已提交的事务，订阅仍有轮询兜底。 */ }
+    });
+  }
   return {
+    notifyCommitted,
+    watch(taskId: string, listener: Listener) {
+      const group = listeners.get(taskId) ?? new Set<Listener>();
+      group.add(listener);
+      listeners.set(taskId, group);
+      return () => {
+        if (group.delete(listener) && !group.size) listeners.delete(taskId);
+      };
+    },
     /** 仅供 backend 宿主调用；Worker 的 appendStreamEvents 端口不得接收工具进度。 */
     async appendWorkbenchProgress(ref: ExecutionRef, callId: string, raw: unknown) {
       const parsed = workbenchResultSchema.parse(raw);
@@ -69,7 +86,7 @@ export function createExecutionStreamService(
     async append(ref: ExecutionRef, raw: unknown) {
       const input = appendExecutionStreamSchema.parse(raw),
         end = input.startIndex + input.chunks.length;
-      return leases.withLease(ref, "settlement", async ({ tx, task }) => {
+      const result = await leases.withLease(ref, "settlement", async ({ tx, task }) => {
         const [call] = await tx
           .select()
           .from(executionCalls)
@@ -145,12 +162,15 @@ export function createExecutionStreamService(
           );
         return { nextIndex: end, lastSequence: sequence + input.chunks.length };
       });
+      if (input.chunks.some(chunk => chunk.type === "text-delta" && chunk.delta))
+        notifyCommitted(ref.executionTaskId, false);
+      return result;
     },
     async read(ctx: RequestContext, taskId: string, raw: unknown = {}) {
       const input = readExecutionStreamSchema.parse(raw);
       return db.transaction(async (tx) => {
         const [task] = await tx
-          .select()
+          .select({id: executionTasks.id, status: executionTasks.status, attempt: executionTasks.attempt})
           .from(executionTasks)
           .where(
             and(
@@ -162,7 +182,12 @@ export function createExecutionStreamService(
           .for("share");
         if (!task) throw new OwnershipError("执行任务不存在");
         const rows = await tx
-          .select()
+          .select({
+            sequence: executionStreamEvents.sequence,
+            callId: executionStreamEvents.callId,
+            callIndex: executionStreamEvents.callIndex,
+            chunk: executionStreamEvents.chunk,
+          })
           .from(executionStreamEvents)
           .where(
             and(
@@ -172,14 +197,7 @@ export function createExecutionStreamService(
           )
           .orderBy(asc(executionStreamEvents.sequence))
           .limit(input.limit + 1);
-        const events = rows
-          .slice(0, input.limit)
-          .map(({ sequence, callId, callIndex, chunk }) => ({
-            sequence,
-            callId,
-            callIndex,
-            chunk,
-          }));
+        const events = rows.slice(0, input.limit);
         return {
           events,
           nextSequence: events.at(-1)?.sequence ?? input.afterSequence,
@@ -193,35 +211,50 @@ export function createExecutionStreamService(
 }
 
 /** 订阅只读持久事件。关闭页面仅结束这个迭代器，不拥有取消任务的能力。 */
+type StreamService = ReturnType<typeof createExecutionStreamService>;
 export async function* subscribeExecutionStream(
-  service: Pick<ReturnType<typeof createExecutionStreamService>, "read">,
+  service: Pick<StreamService, "read"> & Partial<Pick<StreamService,"watch">>,
   ctx: RequestContext,
   taskId: string,
   options: { afterSequence?: number; signal: AbortSignal; pollMs?: number },
 ) {
-  let cursor = options.afterSequence ?? 0,
-    lastState = "";
-  while (!options.signal.aborted) {
-    const page = await service.read(ctx, taskId, { afterSequence: cursor });
-    if (options.signal.aborted) return;
-    const state = JSON.stringify([page.status, page.attempt]);
-    if (page.events.length || state !== lastState) {
-      lastState = state;
-      cursor = page.nextSequence;
-      yield page;
+  const {signal} = options;
+  if(signal.aborted)return;
+  let cursor = options.afterSequence ?? 0, lastState = "";
+  let dirty = false, sawText = false, resume: (() => void) | undefined;
+  // 在读取之前登记，读取或 yield 期间的多次通知合并。首段之后继续批量读，不逐字查询。
+  const unwatch = service.watch?.(taskId, terminal => {
+    if (!terminal && sawText) return;
+    dirty = true;
+    resume?.();
+  });
+  const stop = () => { unwatch?.(); resume?.(); };
+  signal.addEventListener("abort", stop, {once:true});
+  try {
+    while (!signal.aborted) {
+      dirty = false;
+      const page = await service.read(ctx, taskId, { afterSequence: cursor });
+      if (signal.aborted) return;
+      const state = JSON.stringify([page.status, page.attempt]);
+      if (page.events.length || state !== lastState) {
+        lastState = state;
+        cursor = page.nextSequence;
+        sawText ||= page.events.some(({chunk}) => chunk.type === "text-delta" && chunk.delta);
+        yield page;
+      }
+      if (signal.aborted) return;
+      if (page.hasMore) continue;
+      if (["succeeded", "partial", "failed", "cancelled"].includes(page.status))
+        return;
+      if (dirty) continue;
+      await new Promise<void>(resolve => {
+        const done = () => { clearTimeout(timer); resume = undefined; resolve(); };
+        const timer = setTimeout(done, Math.max(10, options.pollMs ?? 100));
+        resume = done;
+      });
     }
-    if (page.hasMore) continue;
-    if (["succeeded", "partial", "failed", "cancelled"].includes(page.status))
-      return;
-    await new Promise<void>((resolve) => {
-      const done = () => {
-        clearTimeout(timer);
-        options.signal.removeEventListener("abort", done);
-        resolve();
-      };
-      const timer = setTimeout(done, Math.max(10, options.pollMs ?? 100));
-      options.signal.addEventListener("abort", done, { once: true });
-      if (options.signal.aborted) done();
-    });
+  } finally {
+    signal.removeEventListener("abort", stop);
+    unwatch?.();
   }
 }

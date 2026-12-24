@@ -77,6 +77,28 @@ function fixture() {
 }
 afterEach(()=>{vi.resetAllMocks();});
 
+it('连续三次参数不合法后只取消原回合，客户端断开也要保留原因和未知回执',async()=>{
+  const f=fixture();
+  f.ports.executeExternalTaskTool=()=>({status:'settled',outcome:{
+    status:'error',sideEffect:'none',error:{code:'invalid_input',retryable:false}
+  }});
+  f.client.prompt.mockImplementationOnce(async()=>{
+    const {call}=boundaries.bridge.mock.calls[0]![0] as {call:Call};
+    const invoke=(id:number)=>call('executeExternalTaskTool',{
+      turnCallId:callId,toolName:'read_project',toolCallId:String(id),input:{projectId:id},
+    },f.controller.signal);
+    for(let i=1;i<=3;i++)await invoke(i);
+    await expect(invoke(4)).rejects.toMatchObject({code:'CODEX_TOOL_SCHEMA_EXHAUSTED'});
+    throw Error('取消导致连接关闭');
+  });
+  await expect(runCodexAcpInWorker({...input,tools:[],schemaFailurePolicyVersion:1},f.controller.signal,f.call as Call))
+    .rejects.toMatchObject({errorCode:'CODEX_TOOL_SCHEMA_EXHAUSTED'});
+  expect(f.called('executeExternalTaskTool')).toHaveLength(3);
+  expect(f.client.cancel).toHaveBeenCalledExactlyOnceWith(sessionId);
+  expect(f.client.prompt).toHaveBeenCalledTimes(1);
+  expect(f.settlements()).toEqual([{callId,status:'unknown'}]);
+});
+
 it('原 Worker 等待后台持久入场确认后才 prompt，客户端观察写请求不能替代确认',async()=>{
   const f=fixture(),ack=deferred<unknown>();f.ports.startExternalChatTurn=()=>ack.promise;
   const running=f.run();

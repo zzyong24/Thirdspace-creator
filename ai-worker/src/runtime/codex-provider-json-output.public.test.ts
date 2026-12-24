@@ -13,7 +13,7 @@ vi.mock('../execution/codex-app-server',async original=>({
   const rpc:any={closed:false,onFailure:undefined,onAbort:undefined,onNotification:undefined,onRequest:undefined,
    async request(method:string,params:any,timeoutMs=120000){
     boundary.requests.push({method,params:structuredClone(params),timeoutMs,threadId,turnId});
-    if(method==='thread/start')return {thread:{id:threadId},model:'explicit-fixture-model',modelProvider:'openai'};
+    if(method==='thread/start')return {thread:{id:threadId},model:scenario.model??'gpt-5.4',modelProvider:scenario.provider??'openai'};
     if(method==='mcpServerStatus/list')return {data:[],nextCursor:null};
     if(method==='turn/interrupt')return {};
     if(method==='thread/read'){
@@ -40,7 +40,7 @@ vi.mock('../execution/codex-app-server',async original=>({
   };
   const abort=()=>void (async()=>{try{await rpc.onAbort?.();}finally{await rpc.close();}})();signal.addEventListener('abort',abort,{once:true});
   boundary.session=rpc;boundary.sessions.push({rpc,cwd,signal});
-  return {rpc,authenticated:scenario.authenticated!==false,mcpNames:[],loginStatus:'authenticated' as const};
+  return {rpc,authenticated:scenario.authenticated!==false,mcpNames:[],loginStatus:scenario.noLogin?'not-required':'authenticated',defaultModelEndpoint:!scenario.customEndpoint};
  }),
 }));
 import {createCodexProviderModel} from './codex-provider';
@@ -77,7 +77,7 @@ it.each(originalCases)('原公共 $name Zod/default/refine 不被native strict�
  const turn=singleTurn();expect(turn.params).not.toHaveProperty('outputSchema');expect(turn.params.input[0].text).toContain(JSON.stringify(await asSchema(business).jsonSchema));onlyOriginalBindings();
 },180000);
 const structureCases:Array<{name:string;schema:z.ZodType;value:unknown}>=[
- {name:'严格合法闭合对象',schema:z.object({required:z.string()}),value:{required:'fixture'}},
+ {name:'嵌套字段含未核实的正则约束',schema:z.object({required:z.string().regex(/^fix/)}),value:{required:'fixture'}},
  {name:'optional字段省略仍合法',schema:z.object({required:z.string(),optional:z.string().optional()}),value:{required:'fixture'}},
  {name:'嵌套optional/default',schema:z.object({nested:z.object({key:z.string(),optional:z.string().optional(),defaulted:z.string().default('original-default')})}),value:{nested:{key:'fixture'}}},
  {name:'nullable原样',schema:z.object({value:z.string().nullable()}),value:{value:null}},
@@ -85,6 +85,26 @@ const structureCases:Array<{name:string;schema:z.ZodType;value:unknown}>=[
  {name:'数组元素optional',schema:z.object({items:z.array(z.object({key:z.string(),optional:z.string().optional()}))}),value:{items:[{key:'fixture'}]}},
  {name:'联合合法分支',schema:z.object({branch:z.union([z.object({tag:z.literal('a'),x:z.string()}),z.object({tag:z.literal('b'),y:z.number()})])}),value:{branch:{tag:'b',y:2}}},
 ];
+it.each([
+ {schema:z.object({required:z.string()}),value:{required:'fixture'}},
+ {schema:z.object({required:z.string().min(1).max(32)}),value:{required:'fixture'}},
+ {schema:z.object({items:z.array(z.number().min(0).max(10)).min(1).max(3)}),value:{items:[1,2]}},
+ {schema:z.object({rows:z.array(z.object({ok:z.boolean(),label:z.enum(['a','b'])}))}),value:{rows:[{ok:true,label:'b'}]}},
+])('经过验证的闭合必填对象原样交给模型约束，提示中不重复整份协议',async({schema,value})=>{
+ const original=await asSchema<unknown>(schema).jsonSchema;
+ const result=await publicGenerate(schema,value);
+ expect(result.output).toEqual(value);
+ const turn=singleTurn();expect(turn.params.outputSchema).toEqual(original);
+ expect(turn.params.input[0].text).not.toContain(JSON.stringify(original));
+ onlyOriginalBindings();
+});
+it.each([{provider:'compatible'},{model:'untested'},{customEndpoint:true},{noLogin:true}])('未知供应商或模型维持原文本协议且不试探',async scenario=>{
+ boundary.scenario=scenario;
+ const schema=z.object({answer:z.string()});
+ await publicGenerate(schema,{answer:'ok'});
+ const turn=singleTurn();expect(turn.params).not.toHaveProperty('outputSchema');
+ expect(turn.params.input[0].text).toContain(JSON.stringify(await asSchema(schema).jsonSchema));
+});
 it.each(structureCases)('公共AI SDK原schema族：$name',async({schema,value})=>{
  const originalSchema=await asSchema<unknown>(schema).jsonSchema,before=JSON.stringify(originalSchema);const result=await publicGenerate(schema,value);expect(result.output).toEqual(schema.parse(value));
  const turn=singleTurn();expect(turn.params).not.toHaveProperty('outputSchema');expect(turn.params.input[0].text).toContain(before);expect(JSON.stringify(await asSchema<unknown>(schema).jsonSchema)).toBe(before);onlyOriginalBindings();
@@ -94,7 +114,7 @@ it('recursive/ref家族原结构不展平，不截合法后代',async()=>{
  const result=await publicGenerate(recursive,value);expect(result.output).toEqual(recursive.parse(value));expect(singleTurn().params.input[0].text).toContain(original);expect(JSON.stringify(await asSchema(recursive).jsonSchema)).toBe(original);
 },180000);
 it.each(['not-json','{"required":17}'])('不合法原输出 %s 仍由公共SDK/Zod拒绝，无第二turn',async rawText=>{
- await expect(publicGenerate(z.object({required:z.string()}),null,{rawText})).rejects.toBeTruthy();expect(singleTurn().params).not.toHaveProperty('outputSchema');
+ await expect(publicGenerate(z.object({required:z.string()}),null,{rawText})).rejects.toBeTruthy();expect(singleTurn().params).toHaveProperty('outputSchema');
 },180000);
 it('原业务空论点仍拒绝，不以文本协议放宽refine',async()=>{
  await expect(publicGenerate(planningThesisOutputSchema,{core:{title:''},branches:[]})).rejects.toBeTruthy();singleTurn();

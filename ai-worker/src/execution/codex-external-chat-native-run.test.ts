@@ -26,7 +26,19 @@ it.each([false,true])('原生external根实际回调消费者，工具绑定真�
   throw Error(`非预期端口${port}`);
  });
  boundaries.native.mockImplementation(async options=>{expect(options.images).toEqual([{url:'data:image/png;base64,AA=='}]);await options.onThread('actual-thread');await options.onAdmission('actual-thread');await options.onTurn('actual-turn');expect(await options.onTool('actual-tool','topic_enrich',{})).toMatchObject({success:true});return {sessionId:'actual-thread',providerTurnId:'actual-turn',text:'最终正文',usage:null};});
- expect(await runExternalChatInWorker(input,new AbortController().signal,ports)).toEqual({callId:'external-root'});
+ let release!:()=>void;
+ const exit=new Promise<void>(resolve=>{release=resolve;});
+ const commit=vi.fn(async()=>{});
+ boundaries.close.mockReturnValueOnce(exit);
+ let finished=false;
+ const run=runExternalChatInWorker(input,new AbortController().signal,ports,undefined,commit).finally(()=>{finished=true;});
+ try{
+  await vi.waitFor(()=>expect(commit).toHaveBeenCalledExactlyOnceWith({callId:'external-root'}));
+  expect(ports.mock.calls.at(-1)?.[0]).toBe('settleExternalChatTurn');
+  expect(boundaries.close).toHaveBeenCalledTimes(1);
+  expect(finished).toBe(false);
+ }finally{release();await run;}
+ expect(await run).toEqual({callId:'external-root'});
  expect(boundaries.session).toHaveBeenLastCalledWith(expect.anything(),expect.anything(),undefined,!fallback,true);
  expect(ports).toHaveBeenCalledWith('bindCodexCall',{callId:'external-root',threadId:'actual-thread',turnId:'actual-turn'},expect.anything());
  expect(ports).toHaveBeenCalledWith('recordCodexToolCall',{callId:'external-root',toolCallId:'actual-tool',toolName:'topic_enrich',input:'{}'},expect.anything());

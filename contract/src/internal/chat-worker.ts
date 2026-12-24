@@ -3,6 +3,25 @@ import { z } from "zod";
 import { workbenchCapabilitySchema } from "./agent-workbench";
 /** SEMANTIC_BOUNDARY_ALLOW:仅编码供应商工具标识符，不判断意图。 */
 export const chatToolProviderName = (name: string) => name.replace(/[^a-zA-Z0-9_-]/g, "_");
+/**
+ * SEMANTIC_BOUNDARY_ALLOW: 只读已结算工具的协议错误与副作用，不检查正文。
+ * 同参重复由宿主的冻结输入处理。即使改参数，连续三次没有合法结果也只允许说明结果。
+ */
+export function createSchemaFailureBudget(version: 1 | undefined) {
+  let consecutive = 0;
+  return {
+    exhausted: () => consecutive >= 3,
+    record(execution: string | undefined, raw: unknown) {
+      if (version !== 1) return;
+      const result = raw as { status?: string; sideEffect?: string; error?: { code?: string; retryable?: boolean } } | null;
+      const failed = result?.status === "error" && result.sideEffect === "none" &&
+        result.error?.retryable === false && (result.error.code === "invalid_input" ||
+          (execution === "worker.structured-node" && result.error.code === "no_evidence"));
+      consecutive = failed ? consecutive + 1 : 0;
+    },
+  };
+}
+
 export const codexAcpBinding={protocolKind:"acp",clientCommit:"27efb1b57b9de22105a91e9154b1d29b51ede8cb",adapterVersion:"2.1.1",runtimeVersion:"0.159.3",policy:"creatoros-acp-readonly-v2"} as const;
 export const externalAgentBindingSchema=z.object({protocolKind:z.literal(codexAcpBinding.protocolKind),clientCommit:z.literal(codexAcpBinding.clientCommit),adapterVersion:z.literal(codexAcpBinding.adapterVersion),runtimeVersion:z.literal(codexAcpBinding.runtimeVersion),policy:z.enum(["creatoros-acp-readonly-v1","creatoros-acp-readonly-v2"])}).strict();
 export const chatWorkerInputSchema = z.object({
@@ -14,6 +33,8 @@ export const chatWorkerInputSchema = z.object({
   requestedModel:z.string().min(1).max(512).optional(),
   recoverMissingFinal:z.boolean().optional(),
   terminalToolFailurePolicyVersion:z.literal(1).optional(),
+  /** 新任务冻结连续格式失败的收口规则，历史任务仍按原提示与调用摘要恢复。 */
+  schemaFailurePolicyVersion:z.literal(1).optional(),
   contextPolicyVersion:z.literal(2).optional(),
   toolOutcomeProjectionVersion:z.literal(1).optional(),
   externalToolProjectionVersion:z.literal(1).optional(),

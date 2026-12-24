@@ -19,8 +19,26 @@ beforeAll(async()=>{
  // 正式构建消费者证据，私有测试包不得把官方 external 内联成错误的 import.meta。
  expect(productionBuild.slice(productionBuild.indexOf('../src/execution/worker-entry.ts'),productionBuild.indexOf('../src/execution/agentic-worker-entry.ts'))).toContain('external: ["@openclaw/fs-safe", "mammoth", "pdf-parse", "@playwright/test", "jsdom", "@mozilla/readability", "@xenova/transformers"]');
  for(const [source,outfile,external] of [['./intelligence-generation-worker-entry.ts',entry,commonExternal],['./worker-entry.ts',executionEntry,executionExternal],['../io/model-probe-worker-entry.ts',probeEntry,[]]] as const)
-  await build({entryPoints:[fileURLToPath(new URL(source,import.meta.url))],outfile,bundle:true,platform:'node',target:'node24',format:'cjs',logLevel:'silent',external:[...external],plugins:[piRuntimeInitializationPlugin()]});
+  {
+   const result=await build({entryPoints:[fileURLToPath(new URL(source,import.meta.url))],outfile,bundle:true,platform:'node',target:'node24',format:'cjs',logLevel:'silent',external:[...external],plugins:[piRuntimeInitializationPlugin()],metafile:outfile===executionEntry});
+   if(outfile===executionEntry) workerModules=result.metafile!.inputs;
+  }
 },480000);
+let workerModules:import('esbuild').Metafile['inputs'];
+it.each(['worker-entry','chat-worker-run','external-chat-worker-run'])('%s 普通聊天不提前初始化无关工具和模板，打包保留按需入口',name=>{
+ const entry=Object.keys(workerModules).find(file=>file.endsWith('src/execution/'+name+'.ts'));
+ expect(entry).toBeDefined();
+ const eager=new Set([entry!]);
+ for(const file of eager){
+  for(const edge of workerModules[file]?.imports??[]){
+   if(edge.kind!=='dynamic-import')eager.add(edge.path);
+  }
+ }
+ for(const module of ['prompt/registry.ts','execution/asset-asr-worker-run.ts','execution/codex-acp-host.ts','execution/research-worker-tools.ts']){
+  expect(Object.keys(workerModules).some(file=>file.endsWith(module))).toBe(true);
+  expect([...eager].filter(file=>file.endsWith(module))).toEqual([]);
+ }
+});
 afterAll(async()=>{if(directory)await rm(directory,{recursive:true,force:true});},180000);
 function childEnvironment(){
  const env:NodeJS.ProcessEnv={...process.env,NODE_PATH:[fileURLToPath(new URL('../../node_modules',import.meta.url)),process.env.NODE_PATH].filter(Boolean).join(delimiter)};

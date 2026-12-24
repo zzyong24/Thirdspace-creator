@@ -184,12 +184,14 @@ export function createExecutionWorker(deps: WorkerDependencies) {
       if(input.kind==="chat.run"){
         if(input.executionEngine==="codex"){
           if(!deps.runExternalChat)throw new GenerationFailure("waiting_user","CODEX_WORKER_UNAVAILABLE");
-          const result=await deps.runExternalChat(input,signal,(port,data,portSignal)=>call(execution,port,data,portSignal),async text=>{
+          await deps.runExternalChat(input,signal,(port,data,portSignal)=>call(execution,port,data,portSignal),async text=>{
             if(!signal.aborted)send({version:1,type:"progress",requestId,execution,seq:seq++,text});
+          },async result=>{
+            signal.throwIfAborted();committing=true;
+            const receipt=chatCommitReceiptSchema.parse(await call(execution,"commitExternalChatResult",result,signal));
+            if(receipt.messageId!==`chat:${input.sourceMessageId}`)throw new Error("CODEX_COMMIT_RECEIPT_MISMATCH");
           });
-          signal.throwIfAborted();committing=true;
-          const receipt=chatCommitReceiptSchema.parse(await call(execution,"commitExternalChatResult",result,signal));
-          if(receipt.messageId!==`chat:${input.sourceMessageId}`)throw new Error("CODEX_COMMIT_RECEIPT_MISMATCH");
+          if(!committing)throw new Error("CODEX_COMMIT_RECEIPT_MISSING");
           reason="completed";return;
         }
         if(input.tools.some(tool=>tool.execution==="worker.web-read") && !capabilities.includes("chat.web-read"))throw new GenerationFailure("waiting_user","CHAT_WEB_READ_WORKER_UNAVAILABLE");

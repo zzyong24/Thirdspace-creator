@@ -273,14 +273,16 @@ export function OverlayController({
         startSize: visibleSizeRef.current,
       };
 
-      const previousUserSelect = document.body.style.userSelect;
-      document.body.style.userSelect = "none";
+      // 只在拖动期间阻止新选区。改 body 上的 user-select 会重算整个工作区及长历史的样式。
+      const blockSelection = (event: Event) => event.preventDefault();
+      document.addEventListener("selectstart", blockSelection, true);
 
       function stopResize() {
         window.removeEventListener("pointermove", onPointerMove);
         window.removeEventListener("pointerup", onPointerUp);
         window.removeEventListener("pointercancel", onPointerUp);
-        document.body.style.userSelect = previousUserSelect;
+        window.removeEventListener("blur", onPointerUp);
+        document.removeEventListener("selectstart", blockSelection, true);
         resizeSessionRef.current = null;
         stopResizeRef.current = null;
       }
@@ -314,6 +316,7 @@ export function OverlayController({
       window.addEventListener("pointermove", onPointerMove, { passive: false });
       window.addEventListener("pointerup", onPointerUp);
       window.addEventListener("pointercancel", onPointerUp);
+      window.addEventListener("blur", onPointerUp);
     },
     [],
   );

@@ -43,3 +43,19 @@ it("连续相同的不可重试失败以可信宿主说明收口为partial",()=>
  expect(result.outcome).toBe("partial");
  expect(result.content).toContain("本次部分完成。工具 plan_update 对相同参数连续返回不可重试错误（invalid_input），系统已停止重复调用。");
 });
+
+it("连续三次不合规后即使收到 stop 也要说明部分完成，保留旧策略和成功更正",()=>{
+ const invalid=Array.from({length:3},(_,i)=>{
+  const toolCallId="read-"+i;
+  return [model("model-"+i,[{type:"tool-call",toolCallId,toolName:"web_read",input:JSON.stringify({query:i})}],"tool-calls"),
+    {id:"tool-"+i,kind:"tool",providerResult:null,resultText:JSON.stringify({schemaVersion:1,kind:"tool",toolCallId,toolName:"web_read",output:failed})}];
+ }).flat();
+ const stop=model("last",[{type:"text",text:"说明"}],"stop");
+ const request={...input,schemaFailurePolicyVersion:1 as const};
+ const blocked=projectChatReceipts([...invalid,stop],request);
+ expect(blocked.outcome).toBe("partial");
+ expect(blocked.partialNotice).toContain("已停止自动重试");
+ expect(projectChatReceipts([...invalid,stop],input).outcome).toBe("succeeded");
+ const corrected={...failed,status:"ok",summary:"已读取",error:null,data:{text:"资料"}};
+ expect(projectChatReceipts([...invalid.slice(0,4),model("m",[{type:"tool-call",toolCallId:"read",toolName:"web_read",input:'{}'}],"tool-calls"),receipt(corrected),stop],request).outcome).toBe("succeeded");
+});

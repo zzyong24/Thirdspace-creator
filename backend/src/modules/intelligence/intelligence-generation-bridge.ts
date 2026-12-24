@@ -85,6 +85,13 @@ export function createIntelligenceGenerationBridge(db:Db,deps:IntelligenceGenera
   }
   const readRecoveryOnly=recovery!==undefined||state.calls.some(call=>['started','unknown'].includes(call.status));
   const originalOperations=new Set(recovery?.operationKeys??state.calls.map(call=>call.operationKey));
+  // 只允许按原序号核对旧调用。预留但未发出的请求、重派发记录和缺号均不能放大修复预算。
+  const recorded=new Set(state.calls.filter(call=>call.kind==="model"&&(
+   call.status==="settled"||call.status==="started"||call.status==="unknown"||
+   (call.status==="rejected"&&call.rejectionCode==="STRUCTURED_PROTOCOL_UNSUPPORTED")
+  )).map(call=>call.operationKey));
+  let recordedSteps=0;
+  while(recorded.has(`${saved.input.operationKey}/model/${recordedSteps+1}`))recordedSteps++;
   const prior=state.calls.at(-1);
   if(prior?.status==="settled" && prior.resultText){const value=z.object({kind:z.literal("result"),value:z.json()}).parse(JSON.parse(prior.resultText));return mode==="topic_preview"?parseTopicResult(value.value,saved.input):z.object({text:z.string().min(1)}).parse(value.value);}
   let completed:unknown, persistedStatus:string|undefined,requestSequence=0,closedPorts=false;
@@ -92,7 +99,11 @@ export function createIntelligenceGenerationBridge(db:Db,deps:IntelligenceGenera
    async validate(current,kind){if(closedPorts)throw new Error("INTELLIGENCE_PORTS_CLOSED");if(!isDeepStrictEqual(current,ref))throw new Error("INTELLIGENCE_CLAIM_MISMATCH");await leases.withLease(ref,kind,async()=>{});},
    async invoke(current,port,raw){
     if(port==='bindCodexCall'||port==='readCodexCall'||port==='recordCodexToolCall')return createExecutionCodexCallService(db).invoke(current,port,raw);
-    if(port==="readTaskContext"){await verify();return saved.input;}
+    if(port==="readTaskContext"){
+     await verify();
+     // 此计数不写入冻结任务或模型提示，不能由外部输入指定。
+     return {...saved.input,facets:{...saved.input.facets,__recordedGenerationSteps:String(recordedSteps)}};
+    }
     if(port==="resolveModelCredential"){await verify();if(workerPortInputSchemas.resolveModelCredential.parse(raw).capability!==capability)throw new Error("INTELLIGENCE_CAPABILITY_MISMATCH");return spec;}
     if(port==="heartbeat"){await verify();return deps.tasks.heartbeat({taskId:ref.executionTaskId,workerId:claim.lease.workerId,attempt:ref.attempt,leaseSeconds:300});}
     if(port==="reserveGenerationCall"){

@@ -227,7 +227,7 @@ export async function runChatInWorker(rawInput:z.infer<typeof chatWorkerInputSch
   // 所有可执行聊天只进入 Pi；旧非终态在任何工具恢复之前已明确暂停。
     const result=await runChatPiLoop({model,system:input.system,messages:input.messages.map(message=>modelMessageSchema.parse(message)) as ModelMessage[],
       definitions:input.tools,maxOutputTokens:input.maxOutputTokens,signal,messageId:`chat:${input.sourceMessageId}`,
-      recoverMissingFinal:input.recoverMissingFinal,terminalToolFailurePolicyVersion:input.terminalToolFailurePolicyVersion,contextPolicyVersion:input.contextPolicyVersion,forcedTool:input.forcedTool,forcedToolSequence:input.forcedToolSequence,onChunk:ports.onChunk,
+      recoverMissingFinal:input.recoverMissingFinal,terminalToolFailurePolicyVersion:input.terminalToolFailurePolicyVersion,schemaFailurePolicyVersion:input.schemaFailurePolicyVersion,contextPolicyVersion:input.contextPolicyVersion,forcedTool:input.forcedTool,forcedToolSequence:input.forcedToolSequence,onChunk:ports.onChunk,
       terminalToolFailureInput:toolCallId=>{
         if(!terminalToolInputs.has(toolCallId))throw new GenerationFailure("unknown_result","CHAT_TERMINAL_TOOL_FAILURE_RECEIPT_MISSING");
         return terminalToolInputs.get(toolCallId);

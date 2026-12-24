@@ -1,0 +1,691 @@
+/** 独立正式页面补测。仅上游模型使用固定响应，走真实设置、提交、持久任务和刷新回读。 */
+import { runJourney } from "./app-harness.mjs";
+import { createServer } from "node:http";
+import { once } from "node:events";
+import { join } from "node:path";
+import { writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { setTimeout as delay } from "node:timers/promises";
+import assert from "node:assert/strict";
+import { respond } from "./loopback.mts";
+
+async function exercise(
+  name,
+  origin,
+  { expected, turns, fault, interrupt },
+  destination,
+) {
+  const { writeFile } = await import("node:fs/promises");
+  const existing = (await listTaskSpaces()).find((s) => s.name === name);
+  const task = existing
+    ? await useTaskSpace(name)
+    : await createTaskSpace(name);
+  const p = task.page("p1");
+  const until = (fn, v) => p.waitForFunction(fn, v, { timeout: 45_000 });
+  const go = (path) => p.goto(origin + path, { timeout: 90_000 });
+  await p.cdp("Emulation.setDeviceMetricsOverride", {
+    width: 3440,
+    height: 1370,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  let stage = "新建账号组";
+  try {
+    await go("/accounts");
+    await until(() => document.querySelector("#new-group-name:enabled"));
+    await p.fill("#new-group-name", "首段回读验证");
+    await until(() =>
+      document.querySelector("#new-group-name + button:enabled"),
+    );
+    await p.click("#new-group-name + button");
+    await until(() =>
+      document
+        .querySelector('[data-slot="sidebar-workspace"]')
+        ?.textContent.includes("首段回读验证"),
+    );
+    const group = await p.evaluate(() =>
+      localStorage.getItem("creatoros:current-group"),
+    );
+    if (!group) throw Error("缺少账号组");
+    stage = "文本来源";
+    await go("/settings?highlight=text-model");
+    const sel = '[data-model-family="text"] select';
+    await until((sel) => document.querySelector(sel + ":enabled"), sel);
+    if (
+      await p.evaluate((s) => document.querySelector(s).value !== "codex", sel)
+    ) {
+      await p.selectOption(sel, "codex");
+      const label = "保存模型来源";
+      await until(
+        (label) =>
+          [
+            ...document.querySelectorAll(
+              "[data-slot=model-capability-source] button:enabled",
+            ),
+          ].some((el) => el.innerText === label),
+        label,
+      );
+      await p.evaluate((label) => {
+        const el = [
+          ...document.querySelectorAll(
+            "[data-slot=model-capability-source] button:enabled",
+          ),
+        ].find((el) => el.innerText === label);
+        el.focus();
+        if (document.activeElement !== el) throw Error("未选中保存按钮");
+      }, label);
+      await p.keyboard.press("Enter");
+      await until(() =>
+        [
+          ...document.querySelectorAll(
+            "[data-slot=model-capability-source] [role=status]",
+          ),
+        ].some((el) => el.innerText.includes("已保存")),
+      );
+    }
+    stage = "模型配置回读";
+    await p.reload({ timeout: 90_000 });
+    await until(
+      (s) => document.querySelector(s + ":enabled")?.value === "codex",
+      sel,
+    );
+    stage = "主界面打开助手";
+    await go("/intelligence");
+    await until(() => document.querySelector('[aria-label="打开 AI 助手"]'));
+    await p.click('[aria-label="打开 AI 助手"]');
+    await until(() =>
+      document.querySelector("[data-slot=prompt-input]:enabled"),
+    );
+    if (interrupt) {
+      // 只在隔离目录中传递测试时点。应用并不知道测试信号，使用真实 POST、断连和恢复。
+      const { existsSync } = await import("node:fs");
+      const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+      const reload = async () => {
+        await p.reload({ timeout: 90000 });
+        if (
+          !(await p.evaluate(() => location.search.includes("copilot=open")))
+        ) {
+          await until(() =>
+            document.querySelector('[aria-label="打开 AI 助手"]'),
+          );
+          await p.click('[aria-label="打开 AI 助手"]');
+        }
+        await until(() => document.querySelector("[data-slot=prompt-input]"));
+      };
+      const check = () =>
+        p.evaluate(
+          ({ group, expected }) => ({
+            group: localStorage.getItem("creatoros:current-group") === group,
+            prompts: document.querySelectorAll(
+              "[data-role=user][data-slot=copilot-message]",
+            ).length,
+            replies: document.querySelectorAll(
+              "[data-role=assistant] [data-slot=copilot-markdown]",
+            ).length,
+            correct:
+              document
+                .querySelector(
+                  "[data-role=assistant] [data-slot=copilot-markdown] p",
+                )
+                ?.innerText.trim() === expected,
+            stop: !!document.querySelector("[data-slot=prompt-stop]"),
+            retry: !!document.querySelector("[data-slot=copilot-error-retry]"),
+            posts: performance
+              .getEntriesByType("resource")
+              .filter((r) => r.name.endsWith("/api/chat")).length,
+          }),
+          { group, expected },
+        );
+      stage = "发送后等待上游入场";
+      await p.fill(
+        "[data-slot=prompt-input]",
+        "把 48 条素材平均分给 6 组，每组分到几条？",
+      );
+      await until(() =>
+        document.querySelector("[data-slot=submit-button]:enabled"),
+      );
+      await p.evaluate(() =>
+        document.addEventListener(
+          "click",
+          (e) => {
+            window.trustedSend =
+              e.isTrusted && !!e.target.closest("[data-slot=submit-button]");
+          },
+          { capture: true, once: true },
+        ),
+      );
+      await p.click("[data-slot=submit-button]");
+      const untilTime = Date.now() + 45000;
+      while (!existsSync(destination + ".pending")) {
+        if (Date.now() > untilTime) throw Error("未收到上游请求");
+        await pause(50);
+      }
+      await until(() =>
+        document.querySelector(
+          '[data-slot=prompt-stop][aria-label="停止生成"]:enabled',
+        ),
+      );
+      const start = await check(),
+        trusted = await p.evaluate(() => window.trustedSend);
+      stage = "原回合尚未回复时" + interrupt;
+      if (interrupt !== "stop") await reload();
+      if (interrupt !== "reload") {
+        // 重载后必须真正拿到原任务响应头。只有停止等待按钮时不能宣称已取消任务。
+        await until(() =>
+          document.querySelector(
+            '[data-slot=prompt-stop][aria-label="停止生成"]:enabled',
+          ),
+        );
+        await p.evaluate(() =>
+          document.addEventListener(
+            "click",
+            (e) => {
+              window.trustedStop =
+                e.isTrusted && !!e.target.closest("[data-slot=prompt-stop]");
+            },
+            { capture: true, once: true },
+          ),
+        );
+        await p.click("[data-slot=prompt-stop]");
+        if (!(await p.evaluate(() => window.trustedStop)))
+          throw Error("取消点击没有送达");
+        await until(() => !document.querySelector("[data-slot=prompt-stop]"));
+      }
+      await pause(1200);
+      const held = await check();
+      await writeFile(destination + ".release", "1");
+      stage = "等待原回合结束";
+      // 与 8 秒任务刷新周期错开，再给一个可回读的时间窗口，保留慢次和未恢复状态。
+      await pause(interrupt === "reload" ? 12500 : 4000);
+      const ended = await check();
+      stage = "再次打开核对消息";
+      await reload();
+      await pause(4000);
+      const reopened = await check();
+      await writeFile(
+        destination,
+        JSON.stringify({ interrupt, trusted, start, held, ended, reopened }),
+      );
+      return;
+    }
+    if (fault) {
+      stage = "连续工具参数错误";
+      await p.fill("[data-slot=prompt-input]", "请阅读这次会话可用的方法。");
+      await until(() =>
+        document.querySelector("[data-slot=submit-button]:enabled"),
+      );
+      await p.evaluate(() => {
+        document.addEventListener(
+          "click",
+          (e) => {
+            window.faultTrusted =
+              e.isTrusted && !!e.target.closest("[data-slot=submit-button]");
+          },
+          { capture: true, once: true },
+        );
+      });
+      await p.click("[data-slot=submit-button]");
+      await until(
+        () =>
+          document.querySelector("[data-slot=copilot-error]") ||
+          document.querySelector("[data-slot=copilot-markdown] p"),
+      );
+      const read = () =>
+        p.evaluate(() => ({
+          posts: performance
+            .getEntriesByType("resource")
+            .filter((e) => e.name.endsWith("/api/chat")).length,
+          prompts: document.querySelectorAll(
+            "[data-role=user][data-slot=copilot-message]",
+          ).length,
+          retry: !!document.querySelector("[data-slot=copilot-error-retry]"),
+          hasNotice:
+            document
+              .querySelector("[data-slot=copilot-conversation]")
+              ?.innerText.includes("已停止自动调用") ?? false,
+          tasksLink: !!document.querySelector(
+            '[data-slot=copilot-conversation] a[href="/automations"]',
+          ),
+          text: document
+            .querySelector("[data-slot=copilot-error]")
+            ?.innerText?.slice(0, 250),
+          task:
+            document
+              .querySelector("[data-slot=copilot-error-task-center-link]")
+              ?.getAttribute("href") === "/automations",
+          stopped: !document.querySelector("[data-slot=prompt-stop]"),
+        }));
+      const trusted = await p.evaluate(() => window.faultTrusted);
+      // 超过首次自动恢复的 1s 与下一次 2s 间距。
+      await new Promise((resolve) => setTimeout(resolve, 4000));
+      const stopped = await read();
+      stage = "故障刷新回读";
+      await p.reload({ timeout: 90000 });
+      if (!(await p.evaluate(() => location.search.includes("copilot=open")))) {
+        await until(() =>
+          document.querySelector('[aria-label="打开 AI 助手"]'),
+        );
+        await p.click('[aria-label="打开 AI 助手"]');
+      }
+      await until(() => document.querySelector("[data-slot=prompt-input]"));
+      await new Promise((resolve) => setTimeout(resolve, 4000));
+      await writeFile(
+        destination,
+        JSON.stringify({ trusted, stopped, reloaded: await read() }),
+      );
+      return;
+    }
+    const timings = [];
+    const taskMs = async () => {
+      const { metrics } = await p.cdp("Performance.getMetrics");
+      return 1000 * metrics.find((x) => x.name === "TaskDuration").value;
+    };
+    for (let i = 0; i < turns; i++) {
+      if (i) {
+        stage = "新建对话";
+        await until(() =>
+          document.querySelector("[data-slot=ai-copilot-new]:enabled"),
+        );
+        await p.click("[data-slot=ai-copilot-new]");
+        await until(
+          () =>
+            !document.querySelector("[data-slot=copilot-message]") &&
+            document.querySelector("[data-slot=prompt-input]:enabled"),
+        );
+        await new Promise((resolve) => setTimeout(resolve, (i * 370) % 2000));
+      }
+      const question =
+        "第" + (i + 1) + "轮。把 48 条素材平均分给 6 组，每组分到几条？";
+      stage = "点击发送";
+      await p.fill("[data-slot=prompt-input]", question);
+      await until(() =>
+        document.querySelector("[data-slot=submit-button]:enabled"),
+      );
+      await p.evaluate((expected) => {
+        const state = (window.testTimes = {});
+        document.addEventListener(
+          "click",
+          (e) => {
+            if (!e.target.closest("[data-slot=submit-button]")) return;
+            state.wall = Date.now();
+            state.sent = performance.now();
+            state.trusted = e.isTrusted;
+            function check() {
+              const t = document.querySelector(
+                "[data-role=assistant] [data-slot=copilot-markdown] p",
+              );
+              if (!t || t.innerText.trim() !== expected) return;
+              const r = t.getBoundingClientRect(),
+                s = document
+                  .querySelector("[data-slot=copilot-message-scroll]")
+                  .getBoundingClientRect();
+              if (
+                r.top < s.top - 1 ||
+                r.bottom > s.bottom + 1 ||
+                !t.contains(
+                  document.elementFromPoint(r.left + 8, r.top + r.height / 2),
+                )
+              )
+                return;
+              if (!state.first) {
+                state.first = performance.now() - state.sent;
+                observer.disconnect();
+                requestAnimationFrame(() => {
+                  state.frame = performance.now() - state.sent;
+                });
+              }
+            }
+            const observer = new MutationObserver(check);
+            observer.observe(document.body, {
+              subtree: true,
+              childList: true,
+              characterData: true,
+              attributes: true,
+            });
+          },
+          { capture: true, once: true },
+        );
+      }, expected);
+      await p.cdp("Performance.enable");
+      const startTask = await taskMs();
+      await p.click("[data-slot=submit-button]");
+      stage = "确认正文与任务完成";
+      await until(
+        () =>
+          window.testTimes?.frame &&
+          document.querySelector("[data-slot=submit-button]") &&
+          !document.querySelector("[data-slot=prompt-stop]"),
+      );
+      const timing = await p.evaluate(() => {
+        const { first, frame, sent, trusted } = window.testTimes;
+        const resources = performance
+          .getEntriesByType("resource")
+          .filter((e) => e.name.endsWith("/api/chat") && e.startTime >= sent);
+        const round = (x) => Math.round(x * 100) / 100;
+        return {
+          trusted,
+          wall: window.testTimes.wall,
+          first: round(first),
+          frame: round(frame),
+          posts: resources.length,
+          headers: round(resources[0].responseStart - sent),
+          streamEnd: round(resources[0].responseEnd - sent),
+        };
+      });
+      const elapsedTask = (await taskMs()) - startTask;
+      await p.cdp("Performance.disable");
+      timings.push({ ...timing, pageTaskMs: +elapsedTask.toFixed(2) });
+      stage = "重载回读";
+      await p.reload({ timeout: 90_000 });
+      if (
+        !(await p.evaluate(() =>
+          document.querySelector("[data-slot=ai-copilot-dialog]") ||
+          location.search.includes("copilot=open")
+            ? true
+            : false,
+        ))
+      ) {
+        await until(() =>
+          document.querySelector('[aria-label="打开 AI 助手"]'),
+        );
+        await p.click('[aria-label="打开 AI 助手"]');
+      }
+      await until(
+        (expected) =>
+          document
+            .querySelector(
+              "[data-role=assistant] [data-slot=copilot-markdown] p",
+            )
+            ?.innerText.trim() === expected,
+        expected,
+      );
+      await until(
+        (question) =>
+          document
+            .querySelector("[data-slot=copilot-message][data-role=user]")
+            ?.innerText.trim() === question,
+        question,
+      );
+      const state = await p.evaluate(
+        (group) => ({
+          sameGroup: localStorage.getItem("creatoros:current-group") === group,
+          replies: document.querySelectorAll(
+            "[data-slot=copilot-message][data-role=assistant]",
+          ).length,
+          prompts: document.querySelectorAll(
+            "[data-slot=copilot-message][data-role=user]",
+          ).length,
+        }),
+        group,
+      );
+      if (!state.sameGroup || state.replies !== 1 || state.prompts !== 1)
+        throw Error("重载回读不唯一");
+    }
+    await writeFile(
+      destination,
+      JSON.stringify({ timings, verified: timings.length }),
+    );
+  } catch (e) {
+    const diag = await p.evaluate(() => ({
+      path: location.pathname,
+      engine: document
+        .querySelector("[data-slot=assistant-engine-status]")
+        ?.innerText?.slice(0, 75),
+      model: document
+        .querySelector("[data-slot=model-capability-source] [role=status]")
+        ?.innerText?.slice(0, 70),
+      panel: document
+        .querySelector("[data-slot=copilot-conversation]")
+        ?.innerText?.slice(0, 125),
+    }));
+    throw Error(
+      stage + " " + JSON.stringify(diag) + " " + String(e).slice(0, 160),
+    );
+  }
+}
+
+const turns = Number(
+  process.argv.find((a) => a.startsWith("--turns="))?.slice(8) ?? 1,
+);
+const fault = process.argv.includes("--schema-fault");
+const interrupt = process.argv.includes("--reload-stop")
+  ? "reload-stop"
+  : process.argv.includes("--reload")
+    ? "reload"
+    : process.argv.includes("--stop")
+      ? "stop"
+      : null;
+let signalPath,
+  closed = false;
+if (interrupt) assert(!fault && turns === 1);
+const toolOutputs = [],
+  clientFailures = [];
+const legacy = process.argv.includes("--baseline");
+if (legacy) assert(fault || interrupt === "reload");
+assert(Number.isSafeInteger(turns) && turns >= 1 && turns <= 32);
+let requests = 0;
+const upstreamRuns = [];
+const reply = "48 除以 6 等于 8，每组分到 8 条素材。";
+const upstream = createServer((req, res) => {
+  let bytes = 0;
+  const data = [];
+  req.on("data", (part) => {
+    bytes += part.length;
+    if (fault) data.push(part);
+  });
+  req.on("end", async () => {
+    if (req.url !== "/v1/responses") {
+      res.writeHead(404);
+      return res.end();
+    }
+    requests++;
+    res.writeHead(200, { "Content-Type": "text/event-stream" });
+    const entry = { start: Date.now(), bytes };
+    upstreamRuns.push(entry);
+    if (interrupt && requests === 1) {
+      await writeFile(signalPath + ".pending", "1");
+      const deadline = Date.now() + 65000;
+      while (
+        !res.destroyed &&
+        !existsSync(signalPath + ".release") &&
+        Date.now() < deadline
+      )
+        await delay(50);
+      if (res.destroyed) {
+        closed = true;
+        return;
+      }
+    }
+    if (fault) {
+      const body = JSON.parse(Buffer.concat(data).toString("utf8"));
+      const offered =
+        body.input.find((m) => m.type === "additional_tools")?.tools ??
+        body.tools ??
+        [];
+      const functions =
+        offered.find((t) => t.type === "namespace" && t.name === "functions")
+          ?.tools ?? offered;
+      const tool = functions.find(
+        (t) => t.type === "function" && t.name === "skill_read",
+      );
+      if (!tool) {
+        console.error(
+          "未找到冻结的 skill_read 工具。",
+          offered.map((t) => Object.keys(t)).slice(0, 2),
+        );
+        return respond(res, reply, () => {});
+      }
+      const results = body.input.filter(
+        (x) => x.type === "function_call_output",
+      );
+      clientFailures.push(
+        results.filter((x) => x.output === "dynamic tool request failed")
+          .length,
+      );
+      toolOutputs.push(
+        results.filter((x) =>
+          JSON.stringify(x.output).includes("invalid_input"),
+        ).length,
+      );
+      // 第五个请求只作实验保护，旧版到这里仍未自行停止。
+      if (requests > 4)
+        return respond(
+          res,
+          "本地实验已到保护上限，本次没有读取资料。",
+          () => {},
+        );
+      const id = "resp_" + requests,
+        name = tool.name;
+      const emit = (type, params) =>
+        res.write(
+          "event: " +
+            type +
+            "\ndata: " +
+            JSON.stringify({ type, ...params }) +
+            "\n\n",
+        );
+      const item = {
+        type: "function_call",
+        id: "fc_" + id,
+        call_id: "call_" + id,
+        name,
+        arguments: JSON.stringify({ skillId: requests }),
+      };
+      emit("response.created", {
+        response: { id, status: "in_progress", output: [] },
+      });
+      emit("response.output_item.added", {
+        output_index: 0,
+        item: { ...item, arguments: "" },
+      });
+      emit("response.output_item.done", {
+        output_index: 0,
+        item: { ...item, status: "completed" },
+      });
+      emit("response.completed", {
+        response: {
+          id,
+          status: "completed",
+          output: [item],
+          usage: { input_tokens: 2, output_tokens: 3, total_tokens: 5 },
+        },
+      });
+      return res.end();
+    }
+    respond(res, reply, () => {
+      entry.end = Date.now();
+    });
+  });
+});
+upstream.listen(0, "127.0.0.1");
+await once(upstream, "listening");
+try {
+  const result = await runJourney(
+    exercise,
+    { expected: reply, turns, fault, interrupt },
+    async (home) => {
+      signalPath = join(home, "..", "result.json");
+      return writeFile(
+        join(home, "config.toml"),
+        `model_provider="loopback"
+model="gpt-5.4"
+[model_providers.loopback]
+name="Local Test"
+base_url="http://127.0.0.1:${upstream.address().port}/v1"
+wire_api="responses"
+requires_openai_auth=false
+request_max_retries=0
+stream_max_retries=0
+`,
+      );
+    },
+  );
+  if (interrupt) {
+    console.log(JSON.stringify({ requests, closed, ...result }));
+    assert.equal(requests, 1);
+    assert(
+      result.trusted &&
+        result.start.stop &&
+        result.start.prompts === 1 &&
+        !result.start.replies,
+    );
+    const resume = interrupt === "reload";
+    for (const state of [result.ended, result.reopened]) {
+      assert(state.group && state.prompts === 1 && !state.stop);
+      const expectedReply = resume && (!legacy || state === result.reopened);
+      assert.equal(state.replies, expectedReply ? 1 : 0);
+      assert.equal(state.correct, expectedReply);
+    }
+    assert.equal(result.reopened.posts, 0);
+    if (resume) {
+      // 新版刷新后用既有 /api/chat 只读观察原回合，服务端模型仍然只收到一次。
+      assert.equal(result.held.stop, !legacy);
+      assert.equal(result.ended.posts, legacy ? 0 : 1);
+    } else {
+      assert(closed);
+      assert.equal(result.ended.posts, 1);
+    }
+  } else if (fault) {
+    console.log(
+      JSON.stringify({ requests, toolOutputs, clientFailures, ...result }),
+    );
+    if (legacy) {
+      assert.equal(requests, 5);
+      assert.deepEqual(clientFailures, [0, 1, 2, 3, 4]);
+      assert(result.trusted && result.stopped.posts === 1);
+    } else {
+      assert.deepEqual(clientFailures, [0, 0, 0, 0]);
+      assert.equal(requests, 4);
+      assert.deepEqual(toolOutputs, [0, 1, 2, 3]);
+      assert(
+        result.trusted &&
+          result.stopped.stopped &&
+          !result.stopped.retry &&
+          result.stopped.task,
+      );
+      assert.equal(result.stopped.posts, 1);
+      assert.equal(result.stopped.prompts, 1);
+      assert(result.stopped.text.includes("已停止自动调用"));
+      assert(result.reloaded.hasNotice && result.reloaded.task);
+      assert(
+        result.reloaded.stopped &&
+          !result.reloaded.retry &&
+          result.reloaded.posts === 0 &&
+          result.reloaded.prompts === 1,
+      );
+    }
+  } else {
+    assert.equal(requests, turns);
+    assert.equal(result.verified, turns);
+    assert(
+      result.timings.every(
+        (t) =>
+          t.trusted &&
+          t.first > 0 &&
+          t.posts === 1 &&
+          t.frame >= t.first &&
+          t.headers > 0,
+      ),
+    );
+    result.timings = result.timings.map(({ wall, ...row }, i) => {
+      const { start, end, bytes } = upstreamRuns[i];
+      // 本机挂钟只用于分段诊断，首段始终取自页面同一 performance 时钟。
+      const toUpstream = start - wall,
+        upstreamMs = end - start;
+      assert(
+        bytes > 0 && toUpstream >= 0 && upstreamMs > 0 && row.pageTaskMs >= 0,
+      );
+      return {
+        ...row,
+        bytes,
+        toUpstream,
+        upstreamMs,
+        afterUpstream: +(row.first - toUpstream - upstreamMs).toFixed(2),
+      };
+    });
+    console.log(JSON.stringify({ requests, ...result }));
+  }
+} finally {
+  upstream.closeAllConnections();
+  upstream.close();
+}

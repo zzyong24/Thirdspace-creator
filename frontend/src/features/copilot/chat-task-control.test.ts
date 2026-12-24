@@ -6,6 +6,32 @@ afterEach(() => {
 });
 
 describe("chat task receipt", () => {
+  const receipt = {conversationId:"conversation",sourceMessageId:"source",executionTaskId:"saved"};
+  it("刷新后只订阅原回合，发出最小只读请求且不能覆盖活动连接",async()=>{
+    const fetchMock=vi.fn<typeof fetch>(async()=>new Response("ok",{headers:{"x-execution-task-id":"saved","x-source-message-id":"source","x-conversation-id":"conversation"}}));
+    vi.stubGlobal("fetch",fetchMock);
+    const control=createChatTaskControl();
+    control.release();
+    expect(control.observeHistory(receipt)).toBe(true);
+    expect(control.observeHistory(receipt)).toBe(false);
+    const body=JSON.stringify({trigger:"regenerate-message",conversationId:"conversation",messages:[{id:"source",role:"user",content:"历史原文"}]});
+    await control.fetch("/api/chat",{body});
+    expect(JSON.parse(String(fetchMock.mock.calls[0]![1]?.body))).toEqual({originalTask:{...receipt,intent:"observe"}});
+    expect(control.observeHistory(receipt)).toBe(false);
+    expect(control.currentTaskId()).toBe("saved");
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+  it.each(["resume","other","released"])("刷新后只订阅原回合，拒绝错误意图、来源或过期观察 %s",async(mode)=>{
+    const fetchMock=vi.fn();
+    vi.stubGlobal("fetch",fetchMock);
+    const control=createChatTaskControl();
+    expect(control.observeHistory(receipt)).toBe(true);
+    if(mode==="released")control.release();
+    const body=JSON.stringify({trigger:"regenerate-message",conversationId:"conversation",messages:[{id:mode==="other"?"other":"source",role:"user"}],...(mode==="resume"?{recoveryIntent:"resume"}:{})});
+    await expect(control.fetch("/api/chat",{body})).rejects.toThrow();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it.each(["none","partial"])("T-1408 缺完整原轮回执%s时拒绝自动重发，不能退回submit",async receipt=>{
     const fetchMock=vi.fn(async()=>new Response("unknown",{status:503,headers:receipt==="partial"?{"x-execution-task-id":"original"}:{}}));
     vi.stubGlobal("fetch",fetchMock);const control=createChatTaskControl();
@@ -41,7 +67,7 @@ describe("chat task receipt", () => {
   });
   it("T-1407 原轮重连只观察真实三元回执，不再重新提交已取消的消息", async () => {
     const headers={"x-execution-task-id":"execution-original","x-conversation-id":"conversation-original","x-source-message-id":"server-user"};
-    const fetchMock=vi.fn().mockImplementation(async(_input:RequestInfo,_init?:RequestInit)=>new Response("ok",{headers}));
+    const fetchMock=vi.fn().mockImplementation(async()=>new Response("ok",{headers}));
     vi.stubGlobal("fetch",fetchMock);
     const control=createChatTaskControl();
     const messages=[{id:"client-user",role:"user",parts:[{type:"text",text:"原请求"}]}];

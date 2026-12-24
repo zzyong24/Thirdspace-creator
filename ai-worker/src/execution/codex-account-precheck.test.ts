@@ -95,6 +95,32 @@ beforeEach(()=>{
 });
 
 describe('T1294 原 factory 的 account/read 单次有限恢复（全 stub，无 CLI/网络）',()=>{
+ it('未配置 MCP 时在同一受控进程校验所有开关和账号，不另启进程',async()=>{
+  fixture.firstConfig={config:{...configuration().config,mcp_servers:{}}};
+  const result=await create(new AbortController());
+  try{
+   expect(fixture.sessions).toHaveLength(1);
+   expect(result).toMatchObject({authenticated:true,mcpNames:[],defaultModelEndpoint:true});
+   expect(requests(0).map(r=>r.method)).toEqual(['initialize','config/read','account/read']);
+   expect(session(0).close).not.toHaveBeenCalled();
+  }finally{await result.rpc.close();}
+  expect(session(0).close).toHaveBeenCalledTimes(1);
+ });
+ it('自定义端点不借用官方模型能力，不回传地址',async()=>{
+  fixture.firstConfig={config:{...configuration().config,mcp_servers:{},openai_base_url:'https://fixture.invalid/v1'}};
+  const result=await create(new AbortController());
+  try{
+   expect(result).toMatchObject({authenticated:true,defaultModelEndpoint:false});
+   expect(JSON.stringify({...result,rpc:undefined})).not.toContain('fixture.invalid');
+  }finally{await result.rpc.close();}
+ });
+ it('无 MCP 但权限配置不可信时仍须拒绝，关闭后不读取账号',async()=>{
+  fixture.firstConfig={config:{...configuration().config,mcp_servers:{},web_search:'enabled'}};
+  await expect(create(new AbortController())).rejects.toMatchObject({code:'CODEX_CAPABILITY_UNVERIFIED'});
+  expect(fixture.sessions).toHaveLength(1);
+  expect(requests(0).map(r=>r.method)).toEqual(['initialize','config/read']);
+  expect(session(0).close).toHaveBeenCalledTimes(1);
+ });
  it('首次成功只读一次，保持原两个会话、配置/MCP、版本/权限路径及正常close',async()=>{
   const c=new AbortController();const result=await create(c);
   try{expect(CODEX_RUNTIME_VERSION).toBe('0.159.3');expect(result).toMatchObject({authenticated:true,loginStatus:'authenticated',mcpNames:['fixture-mcp']});

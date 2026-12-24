@@ -64,7 +64,8 @@ export function createExecutionCallLedgerService(db: Db, deps: {now?: () => stri
         const budget=task.executionBudget===null?configuredBudget:budgetSchema.parse(task.executionBudget);
         const deadlineAt=task.deadlineAt ?? executionBudgetDeadline(budget,task.createdAt);
         if(deadlineAt !== null && !(Date.parse(deadlineAt)>Date.parse(now())))throw new ConflictError("执行截止时间已到");
-        if(task.executionBudget===null || task.deadlineAt===null)await tx.update(executionTasks).set({executionBudget:budget,deadlineAt}).where(eq(executionTasks.id,task.id));
+        // 持续预算允许没有截止时间。相同的 null 无需改写整行。
+        if(task.executionBudget===null || task.deadlineAt!==deadlineAt)await tx.update(executionTasks).set({executionBudget:budget,deadlineAt}).where(eq(executionTasks.id,task.id));
         return {budget,deadlineAt};
       });
     },
@@ -100,7 +101,7 @@ export function createExecutionCallLedgerService(db: Db, deps: {now?: () => stri
         if ((budget.maxCalls !== null && calls.length >= budget.maxCalls) || (budget.maxTokens !== null && used.knownSpentTokens + used.reservedTokens + input.reservedTokens > budget.maxTokens)) {
           throw new ExecutionBudgetError("执行调用次数或用量预算不足");
         }
-        if (task.executionBudget === null || task.deadlineAt === null) {
+        if (task.executionBudget === null || task.deadlineAt !== deadlineAt) {
           await tx.update(executionTasks).set({executionBudget: budget, deadlineAt}).where(eq(executionTasks.id, task.id));
         }
         const [created] = await tx.insert(executionCalls).values({

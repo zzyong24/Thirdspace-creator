@@ -10,16 +10,13 @@ import { readUrl, WebReaderLoginRequiredError, type ReadResult } from "../runtim
 import { assertUrlAllowed, collectRedirectChainUrls, UrlBlockedError } from "../runtime/browser/url-guard";
 import { GenerationFailure } from "./generation-error";
 import { launchWithBrowser, BrowserRuntimeUnavailableError } from "../runtime/browser/browser-launch";
+import {ResearchReadBlockedError} from "./research-read-error";
 import { webDomainFromUrl } from "../runtime/browser/web-session";
 
 export interface ResearchToolExecutor {
   execute(name: string, input: unknown, scope: { callId: string; signal: AbortSignal }): Promise<AgenticToolOutcome>;
 }
-/** 浏览器准备被宿主明确阻止；原始读取不能把它改成 HTTP 或网络错误。 */
-export class ResearchReadBlockedError extends Error {
-  readonly outcome: AgenticToolOutcome;
-  constructor(outcome: AgenticToolOutcome) { super("BROWSER_READ_BLOCKED"); this.outcome=structuredClone(outcome); }
-}
+export {ResearchReadBlockedError} from "./research-read-error";
 interface Dependencies {
   call(port: WorkerPort, input: unknown, signal?: AbortSignal): Promise<unknown>;
   signal: AbortSignal;

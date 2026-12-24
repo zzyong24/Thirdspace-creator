@@ -1,6 +1,7 @@
 import { z } from "zod";
-import { chatProviderNonTextSchema, agenticToolOutcomeSchema, checkpointToolCallSchema, workerProviderReceiptSchema, workerToolResultReceiptSchema, chatToolProviderName, type chatWorkerInputSchema } from "@creatoros/contract/execution-worker";
+import { createSchemaFailureBudget, chatProviderNonTextSchema, agenticToolOutcomeSchema, checkpointToolCallSchema, workerProviderReceiptSchema, workerToolResultReceiptSchema, chatToolProviderName, type chatWorkerInputSchema } from "@creatoros/contract/execution-worker";
 import { ConflictError } from "../execution/execution.errors";
+export const SCHEMA_RETRY_STOP_NOTICE = "\n\n本次部分完成。连续三次工具参数或生成结果不符合要求，已停止自动重试。请检查输入或更换模型后再试。";
 type Json = z.infer<ReturnType<typeof z.json>>;
 type Call = {
     id: string;
@@ -14,6 +15,7 @@ const object = (value: unknown): Record<string, unknown> => value && typeof valu
 /** 私有持久协议到既有聊天 parts 的投影；不执行模型、不采纳工具候选。 */
 export function projectChatReceipts(calls: Call[], input: z.infer<typeof chatWorkerInputSchema>, approvals:ReadonlyMap<string,ChatApprovalFact>=new Map(), terminalFailureTitles?:TerminalPlanIssue[],terminalToolFailures?:Array<{toolName:string;errorCode:string}>,options:{toolFailureReceiptVersion?:1}={}) {
     const parts: Record<string, Json>[] = [], pending = new Map<string, Record<string, Json>>(), seen = new Set<string>(), invalidInputs = new Set<string>();
+    const schemaFailures=createSchemaFailureBudget(input.schemaFailurePolicyVersion);
     let finishReason = "", hasOutput = false;
     let lastToolOutcome:ReturnType<typeof agenticToolOutcomeSchema.parse>|undefined,hasDeliveredResult=false;
     for (const call of calls) {
@@ -79,6 +81,10 @@ export function projectChatReceipts(calls: Call[], input: z.infer<typeof chatWor
                 throw new ConflictError("工具回执未关联模型调用");
             hasOutput = applyChatToolOutcome(part,call.id,receipt.output,invalidInputs.has(receipt.toolCallId),approvals.get(receipt.toolCallId),input.toolOutcomeProjectionVersion) || hasOutput;
             lastToolOutcome=agenticToolOutcomeSchema.parse(receipt.output);
+            if(input.schemaFailurePolicyVersion===1){
+              const definition=input.tools.find(def=>chatToolProviderName(def.name)===receipt.toolName);
+              schemaFailures.record(definition?.execution,lastToolOutcome);
+            }
             if(lastToolOutcome.status==="ok" && (lastToolOutcome.sideEffect==="proposal" || lastToolOutcome.sideEffect==="committed"))hasDeliveredResult=true;
             pending.delete(receipt.toolCallId);
         }
@@ -89,7 +95,7 @@ export function projectChatReceipts(calls: Call[], input: z.infer<typeof chatWor
         throw new ConflictError("聊天仍有待授权或未完成工具");
     // SEMANTIC_BOUNDARY_ALLOW: 只按可信根回执核对交付与末次失败，不判断用户意图或创作质量。
     const tailFailed=options.toolFailureReceiptVersion===1 && finishReason==="stop" && calls.at(-1)?.kind==="model" && !hasDeliveredResult && lastToolOutcome?.sideEffect==="none" && (lastToolOutcome.status==="error" || lastToolOutcome.status==="blocked");
-    const partialNotice=terminalFailureTitles?.length?`\n\n本次部分完成。${terminalFailureTitles.every(step=>step.status==="failed")?"失败步骤":"未成功步骤"}：${terminalFailureTitles.map(step=>step.title).join("、")}。`:terminalToolFailures?.length?`\n\n本次部分完成。工具 ${terminalToolFailures.map(failure=>failure.toolName).join("、")} 对相同参数连续返回不可重试错误（${terminalToolFailures.map(failure=>failure.errorCode).join("、")}），系统已停止重复调用。`:tailFailed?"\n\n本次部分完成。最后一次工具操作未成功，尚未交付可采用候选或已提交结果。请查看上方真实错误与恢复说明。":undefined;
+    const partialNotice=terminalFailureTitles?.length?`\n\n本次部分完成。${terminalFailureTitles.every(step=>step.status==="failed")?"失败步骤":"未成功步骤"}：${terminalFailureTitles.map(step=>step.title).join("、")}。`:terminalToolFailures?.length?`\n\n本次部分完成。工具 ${terminalToolFailures.map(failure=>failure.toolName).join("、")} 对相同参数连续返回不可重试错误（${terminalToolFailures.map(failure=>failure.errorCode).join("、")}），系统已停止重复调用。`:schemaFailures.exhausted()?SCHEMA_RETRY_STOP_NOTICE:tailFailed?"\n\n本次部分完成。最后一次工具操作未成功，尚未交付可采用候选或已提交结果。请查看上方真实错误与恢复说明。":undefined;
     if(partialNotice){parts.push({type:"text",text:partialNotice,state:"done"});hasOutput=true;}
     if (!hasOutput)
         throw new ConflictError("聊天没有可保存产物");

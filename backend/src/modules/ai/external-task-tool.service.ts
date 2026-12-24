@@ -12,7 +12,7 @@ import { chatInputDigest } from "./chat-turn-submission.service";
 import {workspaceFilter} from "../../workspace-scope";
 import {isAssistantEngineToolAllowed} from "@creatoros/contract";
 
-import {requireExternalChatCallTree} from './external-chat-call-tree';
+import {externalToolInputDigest,requireExternalChatCallTree} from './external-chat-call-tree';
 import {createAgenticToolBinding} from '../execution/agentic-tool-binding';
 type Tools=Record<string,ChatBackendTool>;
 const object=(value:unknown):Record<string,unknown>=>value&&typeof value==="object"&&!Array.isArray(value)?value as Record<string,unknown>:{};
@@ -56,23 +56,33 @@ export function createExternalTaskToolService(db:Db,deps:{now?:()=>string}){
    const def=available(frozen,tools).find(item=>item.name===request.toolName),tool=tools[request.toolName];
    if(!def||!tool||(def.execution??"host")!=="host"||!["none","proposal"].includes(def.effect)||def.name==='plan.update'||frozen.workbenchCapabilities?.some(item=>item.name===def.name))throw new ConflictError("外部工具未获当前任务授权");
    const parsed=tool.parameters.safeParse(request.input);
-   if(!parsed.success)throw new ConflictError("外部工具参数不符合冻结定义");
-   const input=z.json().parse(parsed.data),digest=`sha256:${chatInputDigest({turnCallId:request.turnCallId,toolCallId:request.toolCallId,toolName:def.name,version:def.version,input})}`;
+   if(!parsed.success&&(frozen.schemaFailurePolicyVersion!==1||frozen.externalToolProjectionVersion!==1))
+    throw new ConflictError("外部工具参数不符合冻结定义");
+   // 只把已授权但格式不合规的请求记为未执行。未知字段可能包含隐私，不存原文。
+   const input=parsed.success?z.json().parse(parsed.data):{};
+   const rejectedInputDigest=parsed.success?undefined:chatInputDigest(request.input);
    const rows=await tx.select().from(executionCalls).where(eq(executionCalls.executionTaskId,task.id)).orderBy(asc(executionCalls.sequence));
    const turn=rows.find(row=>row.id===request.turnCallId);
    if(!turn||turn.kind!=="external_agent"||turn.status!=="started"||turn.parentCallId||turn.inputDigest!==chatInputDigest(frozen)||!externalChatStartSchema.safeParse(turn.providerResult).success)throw new ConflictError("外部工具缺少已启动的 Agent 回合");
    requireExternalChatCallTree(task,rows,turn.id);for(const row of rows.filter(row=>row.kind==='tool'))createAgenticToolBinding(tools).forCall(task,rows,row);
    const operationKey=`external-tool:${createHash("sha256").update(JSON.stringify([request.turnCallId,request.toolCallId])).digest("hex")}`;
    const identity=externalTaskToolCallSchema.parse({schemaVersion:1,kind:"external_tool",turnCallId:turn.id,toolCallId:request.toolCallId,toolName:def.name,toolVersion:def.version});
+   const digest=externalToolInputDigest(identity,input,rejectedInputDigest);
    const existing=rows.find(row=>row.operationKey===operationKey);
    if(existing){if(existing.kind!=="external_tool"||existing.parentCallId!==turn.id||existing.inputDigest!==digest||!isDeepStrictEqual(existing.providerResult,identity))throw new ConflictError("外部工具调用 ID 已绑定不同参数");return {call:existing,input,replayed:true};}
    if(rows.some(row=>row.kind==="external_tool" && (row.status==="started" || row.status==="unknown")))throw new ConflictError("已有外部工具结果尚未对账，不能启动新调用");
    const budget=task.executionBudget;
    const maxCalls=budget&&typeof budget==="object"?object(budget).maxCalls:null;
    if((typeof maxCalls==="number"&&rows.length>=maxCalls)||rows.length>=1000)throw new ExecutionBudgetError("外部工具调用次数已达上限");
-   const stamp=now(),[call]=await tx.insert(executionCalls).values({id:`call_${randomUUID()}`,executionTaskId:task.id,sequence:rows.length+1,operationKey,parentCallId:turn.id,kind:"external_tool",inputDigest:digest,status:"started",startedAttempt:ref.attempt,reservedTokens:0,accountingBasis:"requests",providerResult:identity,createdAt:stamp,updatedAt:stamp}).returning();
+   // 格式拒绝与预留同事务结算，进程退出也不会变成一笔“可能已经执行”的调用。
+   const invalid=!parsed.success?agenticToolOutcomeSchema.parse({
+    status:"error",summary:"工具参数不符合定义，本次没有执行操作",evidence:[],
+    error:{code:"invalid_input",retryable:false,recovery:"请按工具定义修正参数后再调用。"},
+    continuation:null,sideEffect:"none",
+   }):null;
+   const stamp=now(),[call]=await tx.insert(executionCalls).values({id:`call_${randomUUID()}`,executionTaskId:task.id,sequence:rows.length+1,operationKey,parentCallId:turn.id,kind:"external_tool",inputDigest:digest,status:invalid?"settled":"started",resultText:invalid?JSON.stringify(invalid):null,startedAttempt:ref.attempt,reservedTokens:0,accountingBasis:"requests",providerResult:identity,createdAt:stamp,updatedAt:stamp}).returning();
    if(!call)throw new ConflictError("外部工具预留失败");
-   const proof=externalToolInputProofSchema.parse({schemaVersion:1,callId:call.id,turnCallId:turn.id,toolCallId:request.toolCallId,toolName:def.name,toolVersion:def.version,inputDigest:digest,input});
+   const proof=externalToolInputProofSchema.parse({schemaVersion:1,callId:call.id,turnCallId:turn.id,toolCallId:request.toolCallId,toolName:def.name,toolVersion:def.version,inputDigest:digest,input,...(rejectedInputDigest?{rejectedInputDigest}:{})});
    await tx.update(executionTasks).set({payload:{...object(task.payload),externalToolInputs:{...object(object(task.payload).externalToolInputs),[call.id]:proof}},updatedAt:stamp}).where(eq(executionTasks.id,task.id));
    return {call,input,replayed:false};
   });

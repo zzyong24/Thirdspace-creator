@@ -54,7 +54,7 @@ describe("[T-633] 选题卡失败诊断脱敏", () => {
       ),
     ).toEqual({
       category: "output_invalid",
-      message: "模型输出不完整，系统正在继续生成选题卡",
+      message: "模型输出不完整，已停止自动生成。已完成的步骤会保留，请检查模型后重试。",
 
     });
   });
@@ -134,10 +134,10 @@ describe("[T-646] 内容雷达分段生成", () => {
       }),
     );
     expect(finishTopicPreview).not.toHaveBeenCalled();
-    expect(markTopicPreviewStageFailed).not.toHaveBeenCalled();
+    expect(markTopicPreviewStageFailed).toHaveBeenCalledWith(ctx,"transform-1",expect.objectContaining({errorCode:"output_invalid"}));
     expect(finishTask).toHaveBeenCalledWith(
       expect.objectContaining({
-        status: "retry_wait",
+        status: "failed",
         fenceToken: "fence-1",
         errorCode: "TOPIC_PREVIEW_OUTPUT_INVALID",
       }),

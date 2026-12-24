@@ -1,5 +1,30 @@
-import { expect,it } from "vitest";
+import { expect,it,vi } from "vitest";
 import { createChatModelStreamEvents } from "./chat-model-stream-events";
+it("第一段正文在下一次事件循环写入，保留同批合并，之后仍按窗口限频",async()=>{
+ vi.useFakeTimers();
+ try{
+  const batches:Array<{startIndex:number;chunks:unknown[]}>=[];
+  const writer=createChatModelStreamEvents("answer",async batch=>{
+   batches.push(batch);
+   return {nextIndex:batch.startIndex+batch.chunks.length,lastSequence:batches.length};
+  });
+  await writer.push({type:"text-start",id:"t"});
+  await vi.advanceTimersByTimeAsync(2);
+  expect(batches).toHaveLength(0);
+  await writer.push({type:"text-delta",id:"t",delta:"甲"});
+  await writer.push({type:"text-delta",id:"t",delta:"乙"});
+  await vi.advanceTimersByTimeAsync(1);
+  expect(batches).toHaveLength(1);
+  expect(batches[0]?.chunks[1]).toMatchObject({delta:"甲乙"});
+  await writer.push({type:"text-delta",id:"t",delta:"丙"});
+  await vi.advanceTimersByTimeAsync(39);
+  expect(batches).toHaveLength(1);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(batches[1]).toMatchObject({startIndex:2,chunks:[{delta:"丙"}]});
+  await writer.close();
+  expect(vi.getTimerCount()).toBe(0);
+ }finally{vi.useRealTimers();}
+});
 it("展示事件保留模型附件与来源，隔离跨调用文本ID，不冒充工具或终态",async()=>{
  const chunks:Array<Record<string,unknown>>=[];
  const writer=createChatModelStreamEvents("model-2",async batch=>{chunks.push(...batch.chunks);return {nextIndex:batch.startIndex+batch.chunks.length,lastSequence:chunks.length};});

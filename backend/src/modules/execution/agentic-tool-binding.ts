@@ -1,4 +1,6 @@
 import {isAssistantEngineToolAllowed} from "@creatoros/contract";
+import {isDeepStrictEqual} from "node:util";
+import {workerToolResultReceiptSchema} from "@creatoros/contract/execution-worker";
 import {createHash} from "node:crypto";
 import {z} from "zod";
 import type {executionCalls,executionTasks} from "@creatoros/backend";
@@ -45,7 +47,7 @@ export function agenticModelToolParts(task:Task,model:Call,options?:{readonlyRec
 }
 /** 冻结工具身份与参数的唯一解析规则，工具执行和证据结算共用。 */
 export function createAgenticToolBinding(tools:Record<string,AgenticBackendTool>){
- function binding(task:Task,calls:Call[],request:{modelCallId:string;toolCallId:string},options?:{readonlyRecovery:true}){
+ function originalBinding(task:Task,calls:Call[],request:{modelCallId:string;toolCallId:string},options?:{readonlyRecovery:true}){
   if(task.kind!=="ai_task")throw new ConflictError("当前任务不是Agent执行");
   const rawInput=(task.payload as Record<string,unknown>).modelInput;
   const chat=chatWorkerInputSchema.safeParse(rawInput);
@@ -88,18 +90,43 @@ export function createAgenticToolBinding(tools:Record<string,AgenticBackendTool>
   if(validationOutcome)identity.push({validationOutcome});
   return {modelCallId:model.id,toolCallId:proposed.toolCallId,toolName:proposed.toolName,executionToolName:toolName!,execution,reuseWithinRound:chat.success,input,validationOutcome,dryRun:frozen.dryRun===true,effect:definition.effect,operationKey:operationKey(model.id,proposed.toolCallId),inputDigest:`sha256:${hash(identity)}`};
  }
- function bindingForCall(task:Task,calls:Call[],call:Call,options?:{readonlyRecovery:true}){
+ function binding(...args:Parameters<typeof originalBinding>):ReturnType<typeof originalBinding>{
+  const [task,calls,,options]=args;
+  const bound=originalBinding(...args);
+  if(bound.execution!=="worker.structured-node" || bound.validationOutcome ||
+     (task.payload as {modelInput?:{schemaFailurePolicyVersion?:unknown}}).modelInput?.schemaFailurePolicyVersion!==1)return bound;
+  // SEMANTIC_BOUNDARY_ALLOW: 仅同一任务内，按冻结的工具和参数核对已耗尽的结构化回执。
+  // 已入场的原调用不能因为并行调用稍后完成而改变身份。新操作不再获得同一轮修复预算。
+  const existing=calls.find(c=>c.operationKey===bound.operationKey);
+  if(existing?.inputDigest===bound.inputDigest)return bound;
+  const parents=new Set(calls.filter(c=>c.kind==="model" && c.status==="settled" && c.parentCallId).map(c=>c.parentCallId));
+  for(const prior of calls){
+   if(!parents.has(prior.id)||prior.kind!=="tool"||prior.status!=="settled"||!prior.resultText||
+      (existing && prior.sequence>=existing.sequence))continue;
+   const receipt=workerToolResultReceiptSchema.parse(JSON.parse(prior.resultText));
+   const output=agenticToolOutcomeSchema.parse(receipt.output);
+   if(receipt.toolName!==bound.toolName || output.status!=="error" || output.sideEffect!=="none" ||
+      output.error?.code!=="no_evidence" || output.error.retryable)continue;
+   const previous=resolveBinding(task,calls,prior,originalBinding,options);
+   if(previous.toolCallId!==receipt.toolCallId || previous.executionToolName!==bound.executionToolName ||
+      previous.execution!==bound.execution || !isDeepStrictEqual(previous.input,bound.input))continue;
+   const inputDigest="sha256:"+hash([bound.inputDigest,prior.id]);
+   if(!existing || existing.inputDigest===inputDigest)return {...bound,validationOutcome:output,inputDigest};
+  }
+  return bound;
+ }
+ function resolveBinding(task:Task,calls:Call[],call:Call,bind:typeof originalBinding,options?:{readonlyRecovery:true}){
   if(call.kind!=="tool")throw new ConflictError("工具端口不能处理模型调用");
   for(const model of calls.filter(candidate=>!candidate.parentCallId&&(candidate.kind==='model'||candidate.kind==='external_agent'))){
    // SEMANTIC_BOUNDARY_ALLOW: 原生长回合内工具使用已绑定的真实调用事实；不替模型决定工具或内容。
    const parts=agenticModelToolParts(task,model,options);
    for(const part of parts){
     const parsed=checkpointToolCallSchema.safeParse(part);if(!parsed.success || operationKey(model.id,parsed.data.toolCallId)!==call.operationKey)continue;
-    const bound=binding(task,calls,{modelCallId:model.id,toolCallId:parsed.data.toolCallId},options);
+    const bound=bind(task,calls,{modelCallId:model.id,toolCallId:parsed.data.toolCallId},options);
     if(bound.inputDigest!==call.inputDigest)throw new ConflictError("工具调用与冻结参数不符");return bound;
    }
   }
   throw new ConflictError("工具调用来源缺失");
  }
- return {bind:binding,forCall:bindingForCall};
+ return {bind:binding,forCall:(task:Task,calls:Call[],call:Call,options?:{readonlyRecovery:true})=>resolveBinding(task,calls,call,binding,options)};
 }

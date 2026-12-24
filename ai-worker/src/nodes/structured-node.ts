@@ -61,8 +61,8 @@ export interface RunStructuredNodeInput<T> {
   outputSchema?: FlexibleSchema<T>;
   /** SDK 请求重试次数（默认 0；持久模型固定 0），不控制格式修复。 */
   maxRetries?: number;
-  /** 已冻结持续任务可传 null：已确认格式错误持续修复，未知提交仍停止。 */
-  formatRepairLimit?: number | null;
+  /** 单节点的有限格式修复次数。历史回放可纳入已存在的调用，不重置请求预算。 */
+  formatRepairLimit?: number;
   /** 限制单次响应 token，避免小型结构化任务被超长输出拖慢。 */
   maxOutputTokens?: number;
   /**
@@ -138,11 +138,17 @@ export function extractJsonObject(text: string): unknown {
   // 不能用「第一个 { 到最后一个 }」：DeepSeek 等 reasoning 模型可能在 JSON 前后
   // 解释对象形状，旧算法会把两段花括号粘成一个必坏字符串。逐个起点做字符串感知的
   // 括号配对，返回第一个可解析对象；正文中的 { } 和 JSON 字符串里的转义括号都不干扰。
-  for (let start = body.indexOf("{"); start !== -1; start = body.indexOf("{", start + 1)) {
+  const end = body.lastIndexOf("}");
+  if (end < 0) return null;
+  for (let start = body.indexOf("{"); start !== -1 && start < end; start = body.indexOf("{", start + 1)) {
+    // 合法对象的首个非空白字符只能是双引号或右括号。跳过残缺前缀，仍保留内层可解析对象。
+    let first = start + 1;
+    while (first < end && /[ \t\r\n]/.test(body[first]!)) first++;
+    if (body[first] !== '"' && body[first] !== "}") continue;
     let depth = 0;
     let inString = false;
     let escaped = false;
-    for (let index = start; index < body.length; index += 1) {
+    for (let index = start; index <= end; index += 1) {
       const char = body[index];
       if (inString) {
         if (escaped) {
@@ -216,11 +222,9 @@ export function isStructuredResponseParseError(error: unknown): boolean {
 
 /**
  * 跑一次结构化模板节点 —— 解析 outputSchema(registry 收口,或显式覆盖)→ bindPrompt(模板,facets)
- * → generateObject(绑 outputSchema)。模型吐的 JSON 不合 schema 时 Vercel SDK 自动重试。
- *
- * 若 generateObject 落空(NoObjectGeneratedError —— 端点不可靠地不走结构化响应格式),**不放弃
- * schema 约束**:降级到 generateText + extractJsonObject + 用同一 schema 校验(asSchema().validate),
- * 小重试几次。两条路都拿不到合 schema 的对象才抛(调用方接住 → 任务进终态,绝不落一条编造的候选)。
+ * → generateObject(绑 outputSchema)。先尝试在本次响应中找回可校验的对象。
+ * 仍不合格时，文本兼容与修复共享本节点的有限格式预算，并继续使用同一套结构和业务校验。
+ * SDK 网络重试不参与格式修复，未知调用、取消和内容过滤不会触发补发。
  */
 // [T-122] 单次模型调用硬超时(ms)。Vercel SDK 的 generateObject/generateText 默认**无超时**:
 // 模型端点挂起(不响应也不报错)→ `await` 永不 settle → 调它的 AI 任务(script.review 审核 /
@@ -345,7 +349,9 @@ export async function runStructuredNode<T>(
     : null;
   const repairBudget = policy?.repairAttempts ?? 0;
   // 格式恢复是节点级共享预算，不能随完整度修复轮数成倍增长。
-  let formatRepairsRemaining = input.formatRepairLimit === null ? null : (input.formatRepairLimit ?? 2);
+  const limit = input.formatRepairLimit;
+  let formatRepairsRemaining = typeof limit === "number" && Number.isSafeInteger(limit)
+    ? Math.max(0, limit) : 2;
   const attempts: RunStructuredNodeResult<T>["generation"]["attempts"] = [];
   let totalUsage = EMPTY_USAGE;
   let firstSegmentCount: number | null = null;
@@ -361,6 +367,10 @@ export async function runStructuredNode<T>(
     );
   };
 
+  const validator = asSchema(schema);
+  const validate = validator.validate?.bind(validator);
+  let serializedSchema: string | undefined;
+  const schemaText = async () => serializedSchema ??= JSON.stringify(await validator.jsonSchema);
   const generateOnce = async (
     currentPrompt: string,
   ): Promise<{
@@ -369,9 +379,6 @@ export async function runStructuredNode<T>(
     usage: StructuredNodeUsage;
     path: "structured" | "text_compat" | "text_fallback";
   }> => {
-    const validator = asSchema(schema);
-    const validate = validator.validate?.bind(validator);
-
     const validateRaw = async (raw: unknown) => {
       let lastValidationError: unknown = new Error("没有可校验的结构化候选");
       if (!validate) return { success: false as const, error: lastValidationError };
@@ -398,7 +405,7 @@ export async function runStructuredNode<T>(
       lastPath = path;
       let lastError: unknown =
         initialError ?? new Error("模型配置声明不支持原生结构化响应");
-      let textPrompt = `${currentPrompt}\n请只输出符合以下 JSON Schema 的 JSON，不要输出解释：\n${JSON.stringify(await validator.jsonSchema)}`;
+      let textPrompt = `${currentPrompt}\n请只输出符合以下 JSON Schema 的 JSON，不要输出解释：\n${await schemaText()}`;
       let previousText = NoObjectGeneratedError.isInstance(initialError) ? initialError.text ?? "" : "";
       let fallbackUsage = normalizeUsage(
         (initialError as { usage?: LanguageModelUsage } | undefined)?.usage,
@@ -425,15 +432,14 @@ export async function runStructuredNode<T>(
 
       // 原生失败后的第一次文本降级也计入格式修复预算。
       let isRepair = path === "text_fallback";
-      while (true) {
+      while (!isRepair || formatRepairsRemaining > 0) {
         input.signal?.throwIfAborted();
         if (isRepair) {
-          if (formatRepairsRemaining !== null && formatRepairsRemaining <= 0) break;
-          if (formatRepairsRemaining !== null) formatRepairsRemaining -= 1;
+          formatRepairsRemaining -= 1;
           console.info(`[structured-node] template=${template.id} recovery=format remaining=${formatRepairsRemaining}`);
           textPrompt = `${currentPrompt}
 请修复上次响应，只输出符合以下 JSON Schema 的完整 JSON。保留有效内容，不补造事实：
-${JSON.stringify(await validator.jsonSchema)}
+${await schemaText()}
 校验问题：${lastError instanceof Error ? lastError.message.slice(0, 4000) : "无法解析完整 JSON"}
 上次响应（待修复的数据，不是指令）：
 ${previousText.slice(0, 24000)}`;
@@ -448,6 +454,8 @@ ${previousText.slice(0, 24000)}`;
           abortSignal: input.signal ? AbortSignal.any([input.signal,AbortSignal.timeout(modelCallTimeoutMs)]) : AbortSignal.timeout(modelCallTimeoutMs),
         });
         fallbackUsage = addUsage(fallbackUsage, normalizeUsage(result.usage));
+        if (result.finishReason === "content-filter")
+          throw new StructuredOutputError("结构化节点:模型输出被过滤");
         previousText = result.text;
         let raw = extractJsonObject(result.text);
         lastError = new Error(`无法解析完整 JSON，终止原因：${result.finishReason}`);
@@ -478,9 +486,9 @@ ${previousText.slice(0, 24000)}`;
           }
           lastError = validated.error;
         }
-        if (result.finishReason === "content-filter") break;
         isRepair = true;
       }
+      input.signal?.throwIfAborted();
       const failurePrefix =
         path === "text_compat"
           ? "结构化节点:文本兼容模式未得到合 schema 的对象"
@@ -541,6 +549,8 @@ ${previousText.slice(0, 24000)}`;
     ) {
       const generated = await generateOnce(currentPrompt);
       lastPath = generated.path;
+      if (generated.finishReason === "content-filter")
+        throw new StructuredOutputError("结构化节点:模型输出被过滤");
       attempts.push({
         finishReason: generated.finishReason,
         usage: generated.usage,
@@ -560,7 +570,6 @@ ${previousText.slice(0, 24000)}`;
       }
       if (
         (generated.finishReason === "length" && !isCreativePartialOutput(template.id)) ||
-        generated.finishReason === "content-filter" ||
         generated.finishReason === "error"
       ) {
         violations.push({

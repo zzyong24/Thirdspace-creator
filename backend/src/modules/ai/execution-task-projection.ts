@@ -8,7 +8,11 @@ import { ConflictError } from "./ai.errors";
 export async function projectExecutionTasks(db:Db,ctx:RequestContext,rows:TaskRow[]):Promise<AITaskResource[]>{
   const ids=rows.flatMap(row=>row.executionTaskId ? [row.executionTaskId] : []);
   if(!ids.length)return rows.map(toTaskDto);
-  const executions=await db.select().from(executionTasks).where(and(inArray(executionTasks.id,ids),eq(executionTasks.userId,ctx.userId),workspaceFilter(executionTasks,ctx)));
+  // 任务列表会在打开对话与结束生成时刷新。状态投影不需要把每轮工具和历史一并传回。
+  const executions=await db.select({
+    id:executionTasks.id,kind:executionTasks.kind,ownerType:executionTasks.ownerType,ownerId:executionTasks.ownerId,
+    status:executionTasks.status,lastErrorCode:executionTasks.lastErrorCode,lastErrorMessage:executionTasks.lastErrorMessage,
+  }).from(executionTasks).where(and(inArray(executionTasks.id,ids),eq(executionTasks.userId,ctx.userId),workspaceFilter(executionTasks,ctx)));
   return rows.map(row=>{
     const dto=toTaskDto(row);if(!row.executionTaskId)return dto;
     const execution=executions.find(item=>item.id===row.executionTaskId && item.kind==="ai_task" && item.ownerType==="ai_task" && item.ownerId===row.id);

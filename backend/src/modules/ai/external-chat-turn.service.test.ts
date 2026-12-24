@@ -1,4 +1,5 @@
-import { afterAll,beforeAll,expect,it } from "vitest";
+import { afterAll,beforeAll,expect,it,vi } from "vitest";
+import {createExecutionWorkerCallPorts} from "../execution/execution-worker-call-ports.service";
 import { createDb, aiConversations, aiMessages, aiTasks, aiTaskResults, executionTasks, executionCalls, executionStreamEvents, eq, type Db } from "@creatoros/backend";
 import { createAiRepository } from "./ai.repository";
 import {chatInputDigest} from "./chat-turn-submission.service";
@@ -34,6 +35,36 @@ async function fixture(legacy=false,displayLegacy=false,legacyExternal=false){
  const rows=async()=>({messages:await repo.listMessages(conversation.id),results:await db.select().from(aiTaskResults).where(eq(aiTaskResults.aiTaskId,submission.taskId)),task:(await db.select().from(executionTasks).where(eq(executionTasks.id,submission.executionTaskId)))[0]!,business:(await db.select().from(aiTasks).where(eq(aiTasks.id,submission.taskId)))[0]!});
  return {ctx,repo,conversation,source,submission,ref,service,rows,storage};
 }
+it("已冻结的聊天上下文一次带锁读取，后台凭据范围不传给 Worker",async()=>{
+ const f=await fixture(),ports=createExecutionWorkerCallPorts(db,{now,budget});
+ const transactions=vi.spyOn(db,"transaction");
+ try {
+   const input=await ports.readTaskContext(f.ref);
+   expect(input.kind).toBe("chat.run");
+   expect(input).not.toHaveProperty("context");
+   expect(input).not.toHaveProperty("aiTaskId");
+   expect(transactions).toHaveBeenCalledTimes(1);
+   transactions.mockClear();
+   const scope=await ports.readModelScope(f.ref);
+   expect(scope.input).toEqual(input);
+   expect(scope.context.userId).toBe(f.ctx.userId);
+   expect(scope.aiTaskId).toBe(f.submission.taskId);
+   expect(transactions).toHaveBeenCalledTimes(1);
+ }finally{transactions.mockRestore();}
+});
+it("缺失的旧预算继续初始化，过期或损坏的预算仍阻止调用",async()=>{
+ const f=await fixture(),ports=createExecutionWorkerCallPorts(db,{now,budget});
+ const condition=eq(executionTasks.id,f.ref.executionTaskId);
+ await db.update(executionTasks).set({executionBudget:null,deadlineAt:null}).where(condition);
+ await ports.readTaskContext(f.ref);
+ const [task]=await db.select().from(executionTasks).where(condition);
+ expect(task!.executionBudget).toEqual(budget);
+ expect(task!.deadlineAt).toBe("2026-09-28T10:02:00.000Z");
+ await db.update(executionTasks).set({executionBudget:{bad:true}}).where(condition);
+ await expect(ports.readTaskContext(f.ref)).rejects.toThrow();
+ await db.update(executionTasks).set({executionBudget:budget,deadlineAt:"2026-09-28T09:59:59.000Z"}).where(condition);
+ await expect(ports.readTaskContext(f.ref)).rejects.toThrow("租约到期");
+});
 const receipt=(callId:string)=>({schemaVersion:1 as const,engine:"codex" as const,protocolKind:"acp" as const,protocolVersion:1,sessionId:"session-real",turnId:callId,stopReason:"end_turn" as const,text:"真实 ACP 回复",usage:null});
 
 it.each([false,true])("ACP 展示旧版=%s：失败/拒绝/部分结果与终态事件一致，完成回放不改字节",async displayLegacy=>{
@@ -210,4 +241,26 @@ it('原图片附件public Assets服务读取真实字节，图片不存在/跨�
  const base={userId:'chat-image-group-owner',requestId:'group-image',source:'user' as const},deps={db,now,nextId:(p:string)=>`${p}-${++counter}`},groups=createAccountGroupService(deps),a=await groups.create(base,{name:'图片所属组',idempotencyKey:'image-a'}),b=await groups.create(base,{name:'另一组',idempotencyKey:'image-b'});
  const root=await mkdtemp(join(tmpdir(),'t1238-owned-image-'));storageRoots.push(root);const storage=createLocalFsObjectStorage({rootPath:root,publicBaseUrl:'/blob'},{nextKey:()=>`owned-${++counter}`}),objectStorageForCtx=async()=>storage,pending=createPendingGeneratedAssetService({...deps,objectStorageForCtx,authorize:async()=>{}}),bytes=new Uint8Array([137,80,78,71,13,10,26,10,0,0,0,0]),owner={...base,groupId:a.id};
  const image=await pending.submit(owner,{operationKey:'owned-chat-image',assetType:'image',mimeType:'image/png',name:'已授权图片',bytes}),assetsService=createAssetsService(createAssetRepository(db,deps),objectStorageForCtx,deps);expect((await assetsService.getAssetBytes(owner,image.assetId))?.bytes).toEqual(bytes);await expect(assetsService.getAssetBytes({...base,groupId:b.id},image.assetId)).rejects.toThrow();await expect(assetsService.getAssetBytes(owner,'missing-image')).rejects.toThrow();
+});
+
+it("连续三次不合规后 end_turn 按部分完成回读一次，不篡改或重复外部回执",async()=>{
+ const f=await fixture(false,false,true),turn=await f.service.reserve(f.ref,{});
+ await f.service.start(f.ref,{callId:turn.callId,sessionId:"session-real",protocolKind:"acp",protocolVersion:1});
+ const output={status:"error",summary:"参数无效",evidence:[],data:null,error:{code:"invalid_input",retryable:false,recovery:"请修正"},continuation:null,sideEffect:"none"};
+ for(let i=0;i<3;i++){
+  await db.insert(executionCalls).values({id:"schema-"+(++counter),executionTaskId:f.submission.executionTaskId,
+   sequence:2+i,operationKey:"schema-"+counter,parentCallId:turn.callId,kind:"external_tool",inputDigest:"sha256:test",status:"settled",
+   reservedTokens:0,accountingBasis:"requests",providerResult:{schemaVersion:1,kind:"external_tool",turnCallId:turn.callId,
+    toolCallId:"read-"+i,toolName:"context.projects",toolVersion:"1"},resultText:JSON.stringify(output),createdAt:now(),updatedAt:now()});
+ }
+ await f.service.settle(f.ref,{callId:turn.callId,status:"settled",receipt:receipt(turn.callId)});
+ for(let i=0;i<2;i++)await f.service.commit(f.ref,{callId:turn.callId});
+ const rows=await f.rows();
+ expect(rows.task.status).toBe("partial");
+ expect(rows.messages).toHaveLength(2);
+ expect(rows.messages[1]?.content).toContain("已停止自动重试");
+ const [original]=await db.select().from(executionCalls).where(eq(executionCalls.id,turn.callId));
+ expect(original?.resultText).toBe(receipt(turn.callId).text);
+ const events=await db.select().from(executionStreamEvents).where(eq(executionStreamEvents.executionTaskId,f.submission.executionTaskId));
+ expect(events.filter(e=>e.chunk.type==="text-delta").map(e=>e.chunk.delta).join("")).toBe(rows.messages[1]?.content);
 });

@@ -1,3 +1,5 @@
+import {isDeepStrictEqual} from "node:util";
+import {executionRefSchema, sameExecution} from "@creatoros/contract/execution-worker";
 import {workspaceFilter} from "../../workspace-scope";
 import { pageChatToolResult } from "./chat-tool-result-page";
 import { and,eq,aiTasks,executionCalls,type Db } from "@creatoros/backend";
@@ -59,4 +61,49 @@ export function createChatHostContextReader(db:Db,deps:{now?:()=>string}={}) {
     if(!hostContext)throw new ConflictError("旧聊天任务缺少宿主上下文，不能按当前配置重建");
     return {context,aiTaskId:business.id,hostContext,modelInput,snapshot,...(payload.toolFailureReceiptVersion===1?{toolFailureReceiptVersion:1 as const}:{})};
   })};
+}
+
+type ChatReader = ReturnType<typeof createChatHostContextReader>;
+
+/**
+ * 仅限一次工具目录装配。每个工厂获得独立的冻结副本，工具还没有执行权。
+ * 离开此作用域后，即使工具保留了 reader 引用，也必须重新读库验证。
+ */
+export async function withChatToolAssembly<T>(
+  live: ChatReader,
+  ref: ExecutionRef,
+  signal: AbortSignal,
+  assemble: (reader: ChatReader) => Promise<T>,
+): Promise<T> {
+  signal.throwIfAborted();
+  const owner = executionRefSchema.parse(ref);
+  let frozen: Awaited<ReturnType<ChatReader["read"]>> | undefined = await live.read(owner);
+  const scoped: ChatReader = {
+    ...live,
+    async read(request, mode = "admission") {
+      if (!frozen || mode !== "admission" || !sameExecution(owner, executionRefSchema.parse(request))) {
+        return live.read(request, mode);
+      }
+      signal.throwIfAborted();
+      return structuredClone(frozen);
+    },
+  };
+  try {
+    signal.throwIfAborted();
+    const result = await assemble(scoped);
+    signal.throwIfAborted();
+    // 解析可能跨越取消、切组或历史变化。发放工具目录前重验完整映射及冻结来源。
+    const latest = await live.read(owner);
+    signal.throwIfAborted();
+    if (latest.aiTaskId !== frozen.aiTaskId ||
+        latest.toolFailureReceiptVersion !== frozen.toolFailureReceiptVersion ||
+        !isDeepStrictEqual(latest.modelInput, frozen.modelInput) ||
+        !isDeepStrictEqual(latest.hostContext, frozen.hostContext) ||
+        chatHistoryDigest(latest.snapshot) !== chatHistoryDigest(frozen.snapshot)) {
+      throw new ConflictError("聊天工具装配期间来源已变化");
+    }
+    return result;
+  } finally {
+    frozen = undefined;
+  }
 }

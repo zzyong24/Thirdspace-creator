@@ -77,6 +77,18 @@ describe("applySchemaOverride(回灌方向)", () => {
     expect(validator.validate(sample).valid).toBe(true);
   });
 
+  it("各技能快照互相隔离，重复 $id 不共享校验器或归一化结果",()=>{
+    const original={$id:"https://example.invalid/snapshot",type:"object",properties:{value:{type:"string"}},required:["value"],additionalProperties:false};
+    const first=applySchemaOverride(original);
+    const second=applySchemaOverride({...structuredClone(original),properties:{value:{type:"number"}}});
+    const raw={value:"文本",extra:1};
+    expect(first.normalize(raw)).toEqual({value:"文本"});
+    expect(raw.extra).toEqual(1);
+    expect(first.validate(raw).valid).toBe(false);
+    expect(first.validate({value:"文本"}).valid).toBe(true);
+    expect(second.validate({value:"文本"}).valid).toBe(false);
+    expect(second.validate({value:1}).valid).toBe(true);
+  });
   it("非法 JSON Schema(ajv 编译失败)→ 显式抛错(不静默放过卡不住的契约)", () => {
     // type 取了 ajv 不认的值 → compile 抛。
     expect(() =>

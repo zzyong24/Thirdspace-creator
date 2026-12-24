@@ -19,6 +19,20 @@ describe("持久重试调度",()=>{
     const ref={executionTaskId:task.id,attempt:claim.lease.attempt,fenceToken:claim.lease.fenceToken};
     return {clock,now,tasks,ref,ports:createExecutionWorkerCallPorts(db,deps),ledger:createExecutionCallLedgerService(db,deps),outcomes:createExecutionWorkerOutcomeService(db,{now,random:()=>0})};
   }
+  it.each([
+    ["unknown_result","CODEX_TOOL_SCHEMA_EXHAUSTED","核对原任务"],
+    ["failed","STRUCTURED_OUTPUT_INVALID","格式不符合要求"],
+  ] as const)("结构错误 %s 持久保存停止原因，不进入自动重试",async(outcome,errorCode,detail)=>{
+    const f=await fixture(errorCode);
+    if(outcome==="unknown_result"){
+      const call=await f.ledger.reserve(f.ref,{operationKey:"interrupted-turn",kind:"tool",inputDigest:"sha256:"+"f".repeat(64),reservedTokens:0});
+      await f.ledger.start(f.ref,call.id);
+      await f.ledger.settle(f.ref,call.id,{status:"unknown"});
+    }
+    expect(await f.outcomes.recordFailure(f.ref,{outcome,errorCode})).toMatchObject({status:outcome,retryAt:null});
+    expect(await f.tasks.get(ctx,f.ref.executionTaskId)).toMatchObject({errorCode,errorMessage:expect.stringContaining(detail)});
+    expect((await f.tasks.recoverExpiredLeases({includeSafeUnknownResults:true})).requeued).toBe(0);
+  });
   it("拒绝诊断保存在原调用并到达任务错误，持久前再次脱敏",async()=>{
     const f=await fixture("provider-detail");const call=await f.ports.reserveCall(f.ref,{operationKey:"generate",maxOutputTokens:128});
     await f.ports.startCall(f.ref,{callId:call.callId});

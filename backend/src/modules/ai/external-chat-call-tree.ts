@@ -3,6 +3,16 @@ import {isAssistantEngineToolAllowed} from '@creatoros/contract';
 import type {executionCalls,executionTasks} from '@creatoros/backend';
 import {agenticToolOperationKey} from '../execution/agentic-tool-binding';
 import {ConflictError} from '../execution/execution.errors';
+import {chatInputDigest} from './chat-turn-submission.service';
+
+/** 已验证参数保留原摘要格式。拒绝的参数与合法空对象分开绑定，不能借旧调用 ID 更换输入。 */
+export function externalToolInputDigest(
+ identity: {turnCallId:string;toolCallId:string;toolName:string;toolVersion:string},
+ input: unknown, rejectedInputDigest?:string,
+) {
+ const {turnCallId,toolCallId,toolName,toolVersion:version}=identity;
+ return `sha256:${chatInputDigest({turnCallId,toolCallId,toolName,version,input,...(rejectedInputDigest?{rejectedInputDigest}:{})})}`;
+}
 type Task=typeof executionTasks.$inferSelect;type Call=typeof executionCalls.$inferSelect;
 const object=(raw:unknown):Record<string,unknown>=>raw&&typeof raw==='object'&&!Array.isArray(raw)?raw as Record<string,unknown>:{};
 /** 仅验证真实外部根、冻结工具、两种原账本及其子模型关系；不决定业务内容。 */

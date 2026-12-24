@@ -2,7 +2,7 @@ import {externalToolCard,ensureExternalToolCard,chatToolDiagnostic} from '../exe
 import { createHash,randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { and, asc, eq, aiTasks, aiMessages, aiConversations, aiTaskResults, executionTasks, executionCalls, executionStreamEvents, type Db } from "@creatoros/backend";
-import {externalToolInputProofSchema, agenticToolOutcomeSchema, chatWorkerInputSchema, externalChatReceiptSchema, externalChatStartSchema, externalChatTurnStateSchema, externalTaskToolCallSchema, executionBudgetSchema, workerPortInputSchemas, type ExecutionRef } from "@creatoros/contract/execution-worker";
+import {createSchemaFailureBudget, externalToolInputProofSchema, agenticToolOutcomeSchema, chatWorkerInputSchema, externalChatReceiptSchema, externalChatStartSchema, externalChatTurnStateSchema, externalTaskToolCallSchema, executionBudgetSchema, workerPortInputSchemas, type ExecutionRef } from "@creatoros/contract/execution-worker";
 import { createExecutionLeaseService } from "../execution/execution-lease.service";
 import { ConflictError, ExecutionBudgetError } from "../execution/execution.errors";
 import { createAiRepository } from "./ai.repository";
@@ -11,7 +11,7 @@ import {readCommittedGeneratedAssetFile} from "../assets/generated-asset-candida
 import { chatHistoryDigest, chatInputDigest } from "./chat-turn-submission.service";
 import { selectFrozenChatHistory } from "./chat-turn-history";
 import {workspaceFilter} from "../../workspace-scope";
-import {applyChatToolOutcome,readChatApprovalFacts} from "./chat-receipt-projection";
+import {SCHEMA_RETRY_STOP_NOTICE,applyChatToolOutcome,readChatApprovalFacts} from "./chat-receipt-projection";
 import {z} from "zod";
 
 import {requireExternalChatCallTree} from './external-chat-call-tree';
@@ -189,6 +189,7 @@ export function createExternalChatTurnService(db:Db,deps:{now?:()=>string;budget
     const allCalls=await calls(tx,task.id),call=requireCall(allCalls,callId,task),receipt=externalChatReceiptSchema.parse(call.providerResult);
     let events=await tx.select().from(executionStreamEvents).where(eq(executionStreamEvents.executionTaskId,task.id)).orderBy(asc(executionStreamEvents.sequence));
     const approvals=readChatApprovalFacts(events.map(event=>event.chunk));
+    const schemaFailures=createSchemaFailureBudget(frozen.schemaFailurePolicyVersion);
     const toolCards:Array<{callId:string;toolCallId:string;toolName:string;output:unknown;part:Record<string,unknown>;ordinary?:boolean;external?:ReturnType<typeof externalToolCard>}>=[];
     for(const tool of allCalls.filter(row=>row.id!==call.id&&row.kind!=="model")){
       if(tool.kind==='tool'){
@@ -200,16 +201,19 @@ export function createExternalChatTurnService(db:Db,deps:{now?:()=>string;budget
        const part:Record<string,z.infer<ReturnType<typeof z.json>>>={type:`tool-${bound.toolName}`,toolCallId:bound.toolCallId,state:'input-available',input:z.json().parse(input)};
        if(fact.providerMetadata)part.callProviderMetadata=z.json().parse(fact.providerMetadata);
        let approval=approvals.get(bound.toolCallId);if(approval?.id===`chat-approval:${call.id}:${bound.toolCallId}`&&ordinaryOutcome.sideEffect==='none'&&ordinaryOutcome.error?.code==='permission')approval={id:approval.id,approved:false,reason:ordinaryOutcome.summary};
+       schemaFailures.record(bound.execution,ordinaryOutcome);
        applyChatToolOutcome(part,tool.id,result.output,invalid,approval,frozen.toolOutcomeProjectionVersion);
        toolCards.push({callId:tool.id,toolCallId:bound.toolCallId,toolName:bound.toolName,output:part.output,part,ordinary:true});continue;
       }
       if(tool.status!=="settled"||!tool.resultText)throw new ConflictError("外部聊天工具结果尚未确认");
       if(frozen.externalToolProjectionVersion===1){
        const card=externalToolCard(task,allCalls,tool);
+       schemaFailures.record(card.definition.execution,card.outcome);
        toolCards.push({callId:tool.id,toolCallId:card.identity.toolCallId,toolName:card.identity.toolName,output:card.part.output,part:card.part,external:card});continue;
       }
       const identity=externalTaskToolCallSchema.parse(tool.providerResult),outcome=agenticToolOutcomeSchema.parse(JSON.parse(tool.resultText));
       if(identity.turnCallId!==call.id||tool.parentCallId!==call.id||!["none","proposal"].includes(outcome.sideEffect))throw new ConflictError("外部聊天工具回执归属或效果无效");
+      schemaFailures.record(undefined,outcome);
       // 候选与读取结果来自已结算的宿主工具回执，不能只依赖 Agent 正文自述。
       const output=outcome.data && typeof outcome.data==="object" && !Array.isArray(outcome.data)
         ? outcome.data : {kind:identity.toolName,error:outcome.summary};
@@ -221,12 +225,14 @@ export function createExternalChatTurnService(db:Db,deps:{now?:()=>string;budget
       toolCards.push({callId:tool.id,toolCallId:identity.toolCallId,toolName:identity.toolName,output:part.output,part});
     }
     if(call.status!=="settled"||call.inputDigest!==chatInputDigest(frozen)||receipt.engine!==engine||receipt.turnId!==call.id||call.resultText!==receipt.text)throw new ConflictError("外部聊天缺少已结算的真实回执");
-    const resultId=`chat:${business.id}`,messageId=`chat:${source.id}`,outcome=receipt.stopReason==="end_turn"&&!receipt.imageFailures?.length?"succeeded" as const:"partial" as const;
+    // 供应商回执保持原文。与普通聊天一致，仅在用户可见消息和事件中附加可信失败说明。
+    const displayText=receipt.text+(schemaFailures.exhausted()?SCHEMA_RETRY_STOP_NOTICE:"");
+    const resultId=`chat:${business.id}`,messageId=`chat:${source.id}`,outcome=receipt.stopReason==="end_turn"&&!receipt.imageFailures?.length&&!schemaFailures.exhausted()?"succeeded" as const:"partial" as const;
     for(const image of receipt.images??[]){const key=imageKey(call.id,image.toolCallId,image.imageIndex),output={kind:"native.image",asset:{id:image.assetId,name:image.name,previewUrl:null,sourceUrl:""},fileId:image.fileId};toolCards.push({callId:call.id,toolCallId:key,toolName:"native.image",output,part:{type:"tool-native.image",toolCallId:key,state:"output-available",input:{},output}});}
-    const parts=[{type:"step-start"},...toolCards.map(card=>card.part),{type:"text",text:receipt.text,state:"done"}],metadata={chatTaskId:business.id,sourceMessageId:source.id,actualEngine:engine,protocolVersion:receipt.protocolVersion,...(receipt.protocolKind?{protocolKind:receipt.protocolKind}:{}),...(receipt.providerTurnId?{providerTurnId:receipt.providerTurnId}:{}),sessionId:receipt.sessionId,turnId:receipt.turnId,stopReason:receipt.stopReason,completeness:outcome==="succeeded"?"completed":"partial"};
+    const parts=[{type:"step-start"},...toolCards.map(card=>card.part),{type:"text",text:displayText,state:"done"}],metadata={chatTaskId:business.id,sourceMessageId:source.id,actualEngine:engine,protocolVersion:receipt.protocolVersion,...(receipt.protocolKind?{protocolKind:receipt.protocolKind}:{}),...(receipt.providerTurnId?{providerTurnId:receipt.providerTurnId}:{}),sessionId:receipt.sessionId,turnId:receipt.turnId,stopReason:receipt.stopReason,completeness:outcome==="succeeded"?"completed":"partial"};
     const resultData={conversationId:conversation.id,sourceMessageId:source.id,messageId,actualEngine:engine,protocolVersion:receipt.protocolVersion,...(receipt.protocolKind?{protocolKind:receipt.protocolKind}:{}),...(receipt.providerTurnId?{providerTurnId:receipt.providerTurnId}:{}),sessionId:receipt.sessionId,turnId:receipt.turnId,stopReason:receipt.stopReason,completeness:metadata.completeness};
     const [existing]=await tx.select().from(aiTaskResults).where(eq(aiTaskResults.id,resultId));
-    if(existing){const saved=messages.find(message=>message.id===messageId);if(existing.aiTaskId!==business.id||existing.executionCallId!==call.id||chatInputDigest(existing.resultData)!==chatInputDigest(resultData)||!saved||saved.role!=="assistant"||saved.content!==receipt.text||chatInputDigest(saved.parts)!==chatInputDigest(parts)||chatInputDigest(saved.modelMetadata)!==chatInputDigest(metadata)||call.resultRef!==resultId||business.status!==outcome||task.status!==outcome)throw new ConflictError("外部聊天完成回执不一致");return {resultId,aiTaskId:business.id,messageId,outcome};}
+    if(existing){const saved=messages.find(message=>message.id===messageId);if(existing.aiTaskId!==business.id||existing.executionCallId!==call.id||chatInputDigest(existing.resultData)!==chatInputDigest(resultData)||!saved||saved.role!=="assistant"||saved.content!==displayText||chatInputDigest(saved.parts)!==chatInputDigest(parts)||chatInputDigest(saved.modelMetadata)!==chatInputDigest(metadata)||call.resultRef!==resultId||business.status!==outcome||task.status!==outcome)throw new ConflictError("外部聊天完成回执不一致");return {resultId,aiTaskId:business.id,messageId,outcome};}
     const stamp=now();if(call.resultRef||task.status!=="running"||!task.leaseOwner||!task.leaseExpiresAt||Date.parse(task.leaseExpiresAt)<=Date.parse(stamp)||(task.deadlineAt&&Date.parse(task.deadlineAt)<=Date.parse(stamp))||!["queued","running"].includes(business.status))throw new ConflictError("外部聊天当前不可提交");
     if(events.some(event=>object(event.chunk).type==="finish"))throw new ConflictError("外部聊天结束事件已存在");
     for(const card of toolCards){if(!card.external)continue;
@@ -238,7 +244,7 @@ export function createExternalChatTurnService(db:Db,deps:{now?:()=>string;budget
     }
     events=await tx.select().from(executionStreamEvents).where(eq(executionStreamEvents.executionTaskId,task.id)).orderBy(asc(executionStreamEvents.sequence));
     const repo=createAiRepository(tx as unknown as Db,{now:()=>stamp,nextId:()=>messageId,userId:context.userId,accountId:context.accountId??null,groupId:context.groupId});
-    await repo.createMessage(conversation.id,{role:"assistant",content:receipt.text,parts,attachments:[],modelMetadata:metadata,usage:{inputTokens:receipt.usage?.inputTokens??null,outputTokens:receipt.usage?.outputTokens??null,cachedTokens:receipt.usage?.cachedReadTokens??null}});
+    await repo.createMessage(conversation.id,{role:"assistant",content:displayText,parts,attachments:[],modelMetadata:metadata,usage:{inputTokens:receipt.usage?.inputTokens??null,outputTokens:receipt.usage?.outputTokens??null,cachedTokens:receipt.usage?.cachedReadTokens??null}});
     await tx.insert(aiTaskResults).values({id:resultId,aiTaskId:business.id,resultType:"conversation_reply",executionCallId:call.id,resultData});
     await tx.update(executionCalls).set({resultRef:resultId,updatedAt:stamp}).where(eq(executionCalls.id,call.id));
     await tx.update(aiTasks).set({status:outcome,completedAt:stamp,errorMessage:null,leaseOwner:null,leaseToken:null,leaseExpiresAt:null}).where(eq(aiTasks.id,business.id));
@@ -264,7 +270,7 @@ export function createExternalChatTurnService(db:Db,deps:{now?:()=>string;budget
     });
     // 实际正文沿UI消息协议交付；进程 progress 仅用于任务进度，不能代替正文事件。
     const textId=`external-${call.id}`;
-    streamRows.push(append(call.id,{type:"text-start",id:textId}),append(call.id,{type:"text-delta",id:textId,delta:receipt.text}),append(call.id,{type:"text-end",id:textId}));
+    streamRows.push(append(call.id,{type:"text-start",id:textId}),append(call.id,{type:"text-delta",id:textId,delta:displayText}),append(call.id,{type:"text-end",id:textId}));
     streamRows.push(append(call.id,{type:"finish",finishReason:receipt.stopReason==="end_turn"?"stop":receipt.stopReason==="max_tokens"?"length":"other",messageMetadata:metadata}));
     await tx.insert(executionStreamEvents).values(streamRows);
     await tx.update(executionTasks).set({status:outcome,leaseOwner:null,leaseExpiresAt:null,heartbeatAt:null,retryAt:null,retryOfCallId:null,lastErrorCode:null,lastErrorMessage:null,updatedAt:stamp}).where(eq(executionTasks.id,task.id));

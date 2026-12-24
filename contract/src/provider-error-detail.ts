@@ -3,6 +3,12 @@ export const CHANNEL_MODEL_PAYMENT_REQUIRED_MESSAGE =
   "官方模型服务返回支付或权益核验拒绝（HTTP 402）。请在设置查看 AI 额度与消耗，核对后继续原任务。";
 export const MANAGED_AI_CREDIT_EXHAUSTED_MESSAGE = "AI 额度不足，请充值后再试。";
 
+/** 固定的停止原因。已确认格式错误与未取得最终回执不能共用恢复动作。 */
+export const CODEX_TOOL_SCHEMA_EXHAUSTED_MESSAGE =
+  "模型连续三次返回无效的工具参数或结果，已停止自动调用。已完成内容已保留，请在任务中心核对原任务，避免重复执行。";
+export const STRUCTURED_OUTPUT_INVALID_MESSAGE =
+  "模型返回的格式不符合要求，已停止自动重试。已完成内容已保留，你可以调整要求后重新生成。";
+
 /** 供应商诊断只保留短消息；不接受请求、响应头或任意 JSON 正文。 */
 export function redactProviderErrorDetail(value: string, secrets: readonly string[] = []): string {
   let text = value;

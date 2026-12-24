@@ -5,10 +5,9 @@ import {tmpdir} from 'node:os';
 import {isAbsolute,join,relative,sep} from 'node:path';
 import {z} from 'zod';
 import {isCanonicalBase64} from '@creatoros/contract/agent-workbench';
-import {chatWorkerInputSchema,executionModelSpecSchema,agenticToolOutcomeSchema,workerStartReceiptSchema,chatToolProviderName,externalChatTurnStateSchema,externalChatReceiptSchema,externalTaskToolListSchema,externalTaskToolResultSchema,type WorkerPort} from '@creatoros/contract/execution-worker';
+import {createSchemaFailureBudget,chatWorkerInputSchema,executionModelSpecSchema,agenticToolOutcomeSchema,workerStartReceiptSchema,chatToolProviderName,externalChatTurnStateSchema,externalChatReceiptSchema,externalTaskToolListSchema,externalTaskToolResultSchema,type WorkerPort} from '@creatoros/contract/execution-worker';
 import {createControlledCodexSession,CodexHostError} from './codex-app-server';
 import {runCodexNativeTurn,recoverCodexNativeTurn} from './codex-native-turn';
-import {runCodexAcpInWorker} from './codex-acp-worker-run';
 import {runChatTextNodeInWorker} from './chat-text-node-worker';
 import {runChatGenerationInWorker} from './chat-generation-worker';
 import {modelFor} from '../runtime/provider-factory';
@@ -106,22 +105,29 @@ async function recoverRoutedChatChildren(signal:AbortSignal,call:Call){
  for(const callId of checkpoint.resumableToolCallIds)await run(callId,'hooks');
  for(const callId of checkpoint.replayableScriptDraftToolCallIds)await run(callId,'script-draft');
 }
-export async function runExternalChatInWorker(raw:ChatInput,signal:AbortSignal,call:Call,onText?:(text:string)=>void|Promise<void>):Promise<{callId:string}>{
+export async function runExternalChatInWorker(raw:ChatInput,signal:AbortSignal,call:Call,onText?:(text:string)=>void|Promise<void>,commit?:(result:{callId:string})=>Promise<void>):Promise<{callId:string}>{
  const input=chatWorkerInputSchema.parse(raw);
  let cwd:string|undefined;
+ let closing:Promise<unknown>|undefined;
  const directory=async()=>cwd??=await externalAgentWorkingDirectory(input);
  try{
-  return await runExternalTurn(input,signal,call,onText,directory);
+  const result=await runExternalTurn(input,signal,call,onText,directory,cleanup=>{closing=cleanup;});
+  // 仅在原账本确认结算后提交。提交错误不改写结算，清理完成前 Worker 不归还槽位。
+  await commit?.(result);
+  return result;
  }finally{
+  await closing;
   // 只清理本次创建的空目录。保留包含产物的目录及 POSIX 原任务路径。
   if(process.platform==='win32'&&cwd)await rmdir(cwd).catch(()=>{});
  }
 }
 
-async function runExternalTurn(input:ChatInput,signal:AbortSignal,call:Call,onText:((text:string)=>void|Promise<void>)|undefined,directory:()=>Promise<string>){
+async function runExternalTurn(input:ChatInput,signal:AbortSignal,call:Call,onText:((text:string)=>void|Promise<void>)|undefined,directory:()=>Promise<string>,onClosing:(cleanup:Promise<unknown>)=>void){
  signal.throwIfAborted();
  if(input.externalAgentBinding){
   if(input.modelRoutingVersion===2)throw new GenerationFailure('waiting_user','CODEX_V2_PROTOCOL_MISMATCH');
+  const {runCodexAcpInWorker}=await import("./codex-acp-worker-run");
+  signal.throwIfAborted();
   return runCodexAcpInWorker(input,signal,call,onText,directory);
  }
  if(input.modelRoutingVersion===2&&(!input.requestedModel||input.codexNativeImageGeneration!==false))throw new GenerationFailure('waiting_user','MODEL_ROUTE_NOT_FROZEN');
@@ -162,6 +168,7 @@ async function runExternalTurn(input:ChatInput,signal:AbortSignal,call:Call,onTe
   throw new GenerationFailure('waiting_user',localRejection?'CODEX_SESSION_PRECHECK_REJECTED':rejectionCode);
  }
  let admission=reservation.status==='started'||reservation.status==='unknown',sessionId:string|undefined,actualTurnId:string|undefined,recoveredFacts:{model:string|null;modelProvider:string|null}|undefined;
+ const schemaFailures=createSchemaFailureBudget(input.schemaFailurePolicyVersion);
  const consumer=createExternalChatToolConsumer(input,reservation.callId,signal,call);
  try{
   let result;
@@ -182,10 +189,12 @@ async function runExternalTurn(input:ChatInput,signal:AbortSignal,call:Call,onTe
     onThread:async threadId=>{sessionId=threadId;const saved=externalChatTurnStateSchema.parse(await call('prepareExternalChatThread',{callId:reservation.callId,sessionId:threadId,protocolKind:'codex-app-server',protocolVersion:1},signal));if(saved.callId!==reservation.callId||saved.sessionId!==threadId||saved.status!=='reserved')throw new CodexHostError('CODEX_THREAD_RECEIPT_UNKNOWN');},
     onAdmission:async sessionId=>{admission=true;const saved=externalChatTurnStateSchema.parse(await call('startExternalChatTurn',{callId:reservation.callId,sessionId,protocolKind:'codex-app-server',protocolVersion:1},signal));if(saved.callId!==reservation.callId||saved.status!=='started')throw new CodexHostError('CODEX_START_RECEIPT_UNKNOWN');},
     onTurn:async providerTurnId=>{const saved=externalChatTurnStateSchema.parse(await call('recordExternalChatProviderTurn',{callId:reservation.callId,providerTurnId},signal));if(saved.callId!==reservation.callId||saved.providerTurnId!==providerTurnId)throw new CodexHostError('CODEX_TURN_RECEIPT_UNKNOWN');if(!sessionId)throw new CodexHostError('CODEX_THREAD_RECEIPT_UNKNOWN');await call('bindCodexCall',{callId:reservation.callId,threadId:sessionId,turnId:providerTurnId},signal);actualTurnId=providerTurnId;},
+    toolRetriesExhausted:schemaFailures.exhausted,
     onTool:async(toolCallId,name,toolInput)=>{
      const toolName=names.get(name);if(!toolName)throw new CodexHostError('CODEX_TOOL_UNAVAILABLE');
      const saved=externalTaskToolResultSchema.parse(consumer.handles(toolName)?await consumer.run(toolCallId,toolName,toolInput):await call('executeExternalTaskTool',{turnCallId:reservation.callId,toolCallId,toolName,input:toolInput},signal));
      if(saved.turnCallId!==reservation.callId||saved.toolCallId!==toolCallId||saved.status!=='settled'||!saved.outcome)throw new CodexHostError('CODEX_TOOL_RESULT_UNKNOWN');
+     schemaFailures.record(input.tools.find(tool=>tool.name===toolName)?.execution,saved.outcome);
      return {text:JSON.stringify(saved.outcome),success:saved.outcome.status==='ok'||saved.outcome.status==='partial'};
     },onText});
   }
@@ -201,5 +210,5 @@ async function runExternalTurn(input:ChatInput,signal:AbortSignal,call:Call,onTe
   const errorCode=error instanceof CodexHostError?error.code:'CODEX_HOST_FAILED';
   try{await call('settleExternalChatTurn',admission?{callId:reservation.callId,status:'unknown'}:{callId:reservation.callId,status:'rejected',rejectionCode:errorCode});}catch{/* 原始故障与账本留给宿主对账。 */}
   throw new GenerationFailure(admission?'unknown_result':'waiting_user',errorCode);
- }finally{await Promise.allSettled([consumer.close(),owned.rpc.close()]);}
+ }finally{onClosing(Promise.allSettled([consumer.close(),owned.rpc.close()]));}
 }

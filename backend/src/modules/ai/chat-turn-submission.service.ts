@@ -18,7 +18,7 @@ import { selectFrozenChatHistory } from "./chat-turn-history";
 type ChatInput=z.infer<typeof chatWorkerInputSchema>;
 type Message=typeof aiMessages.$inferSelect;
 export type ChatTurnSnapshot={conversation:typeof aiConversations.$inferSelect;messages:Message[];sourceMessage:Message};
-export type ChatTurnAssembly=Omit<ChatInput,"kind"|"operationKey"|"userId"|"accountId"|"groupId"|"groupVersion"|"membershipVersion"|"conversationId"|"sourceMessageId"|"externalAgentBinding"|"toolOutcomeProjectionVersion"|"externalToolProjectionVersion"> & {hostContext?:ChatHostContext;executionRoute?:ExecutionRoute;chatModelMode?:"text"|"vision"};
+export type ChatTurnAssembly=Omit<ChatInput,"kind"|"operationKey"|"userId"|"accountId"|"groupId"|"groupVersion"|"membershipVersion"|"conversationId"|"sourceMessageId"|"externalAgentBinding"|"toolOutcomeProjectionVersion"|"externalToolProjectionVersion"|"schemaFailurePolicyVersion"> & {hostContext?:ChatHostContext;executionRoute?:ExecutionRoute;chatModelMode?:"text"|"vision"};
 export type ChatPrepareOptions={executionEngine?:"pi"|"codex";executionRoute?:ExecutionRoute};
 const object=(value:unknown):Record<string,unknown>=>value && typeof value==="object" && !Array.isArray(value)?value as Record<string,unknown>:{};
 export const chatInputDigest=(value:unknown)=>createHash("sha256").update(canonicalJson(value)).digest("hex");
@@ -129,7 +129,7 @@ export function createChatTurnSubmissionService(db:Db,deps:{
       }
       const mainRoute=executionRoute.schemaVersion===2?executionRoute.routes[`${chatModelMode}:${assembly.capability}`]:undefined;
       const routingInput=executionRoute.schemaVersion===2?{modelRoutingVersion:2 as const,codexNativeImageGeneration:false as const,...(mainRoute?.readiness==='configured'&&mainRoute.source==='codex'?{requestedModel:mainRoute.identity.requestedModel}:{})}:{};
-      const modelInput=JSON.parse(JSON.stringify(chatWorkerInputSchema.parse({...assembly,executionEngine,...routingInput,toolOutcomeProjectionVersion:1,externalToolProjectionVersion:1,...(executionEngine==="codex"&&executionRoute.schemaVersion===1?{externalAgentBinding:codexAcpBinding}:{}),recoverMissingFinal:true,terminalToolFailurePolicyVersion:1,...(assembly.tools.some(tool=>tool.name==="history.read")?{contextPolicyVersion:2}:{}),kind:"chat.run",operationKey:`chat:${snapshot.sourceMessage.id}`,userId:ctx.userId,accountId:ctx.accountId??null,groupId:ctx.groupId??null,groupVersion:ctx.groupVersion??null,membershipVersion:ctx.membershipVersion??null,conversationId:snapshot.conversation.id,sourceMessageId:snapshot.sourceMessage.id}))) as ChatInput;
+      const modelInput=JSON.parse(JSON.stringify(chatWorkerInputSchema.parse({...assembly,executionEngine,...routingInput,toolOutcomeProjectionVersion:1,externalToolProjectionVersion:1,...(executionEngine==="codex"&&executionRoute.schemaVersion===1?{externalAgentBinding:codexAcpBinding}:{}),recoverMissingFinal:true,terminalToolFailurePolicyVersion:1,schemaFailurePolicyVersion:1,...(assembly.tools.some(tool=>tool.name==="history.read")?{contextPolicyVersion:2}:{}),kind:"chat.run",operationKey:`chat:${snapshot.sourceMessage.id}`,userId:ctx.userId,accountId:ctx.accountId??null,groupId:ctx.groupId??null,groupVersion:ctx.groupVersion??null,membershipVersion:ctx.membershipVersion??null,conversationId:snapshot.conversation.id,sourceMessageId:snapshot.sourceMessage.id}))) as ChatInput;
 
       return db.transaction(async tx=>{
         const frozenScope=await lockWorkspaceMembership(tx,ctx);

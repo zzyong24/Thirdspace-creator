@@ -23,7 +23,7 @@ function getLiveChatSession(key: string) {
 
 const query='copilot=open&selKind=project&selId=revisit';
 vi.mock('next/navigation',()=>({usePathname:()=>'/projects/revisit',useSearchParams:()=>new URLSearchParams(query),useRouter:()=>({push:vi.fn(),replace:vi.fn(),refresh:vi.fn()})}));
-const api=vi.hoisted(()=>({listAITasks:vi.fn(async()=>[]),listConversations:vi.fn(async()=>[]),listMessages:vi.fn(),getPreferences:vi.fn(),getModelRouting:vi.fn(),patchPreferences:vi.fn()}));
+const api=vi.hoisted(()=>({listAITasks:vi.fn(async()=>[]),commandExecutionTasks:vi.fn(async()=>({})),listConversations:vi.fn(async()=>[]),listMessages:vi.fn(),getPreferences:vi.fn(),getModelRouting:vi.fn(),patchPreferences:vi.fn()}));
 vi.mock('@/lib/contract-client',()=>({client:api}));
 beforeEach(async()=>{
  // 真实SDK消费者提交前仍须取得后端引擎偏好；不让SSE fetch替身冒充偏好回执。
@@ -127,24 +127,36 @@ it('卸载/切scope后迟到waiting metadata只保护原会话，不改新scope'
  expect(getLiveChatSession(key)).toBe(original);
  expect(original.chat.messages.at(-1)?.metadata).toEqual({execution:{executionTaskId:'original-execution',status:'waiting_user'}});
 });
-it('完整生产回执下沿原任务observe waiting→succeeded后解除保护，不重新提交或冒充resume',async()=>{
+it.each(['running','waiting_user'] as const)('完整回执下 %s→succeeded 只观察原任务，等待用户时必须明确继续',async state=>{
+ const waiting=state==='waiting_user';
+ const expected=waiting?2:5;
+ api.commandExecutionTasks.mockClear();
  let submissions=0;
  const request=vi.fn(async(_url:RequestInfo|URL,init?:RequestInit)=>{
   const body=JSON.parse(init?.body as string) as {messages:UIMessage[]};
-  return sseResponse(++submissions===5?'succeeded':'waiting_user','original-execution','original-execution',body.messages.findLast(message=>message.role==='user')?.id);
+  return sseResponse(++submissions===expected?'succeeded':state,'original-execution','original-execution',body.messages.findLast(message=>message.role==='user')?.id);
  });
  vi.stubGlobal('fetch',request);
- const {mounted,key,original}=await startConsumer('resume-metadata');
+ const {mounted,key,original}=await startConsumer(`resume-metadata-${state}`);
  await waitFor(()=>expect(original.chat.status).toBe('error'));
  expect(request).toHaveBeenCalledTimes(1);
- expect(screen.getByText('自动恢复中')).toBeInTheDocument();
- // 三次自动重连与明确继续均只观察原任务，不触发模型resume或新submit。
- const continueButton=await screen.findByRole('button',{name:'继续恢复'},{timeout:120000});
- expect(request).toHaveBeenCalledTimes(4);
+ if(waiting){
+  expect(screen.getByText('本轮需要你处理')).toBeInTheDocument();
+  expect(screen.queryByText('自动恢复中')).toBeNull();
+ }else{
+  expect(screen.getByText('自动恢复中')).toBeInTheDocument();
+ }
+ const continueButton=await screen.findByRole('button',{name:waiting?'继续原任务':'继续恢复'},{timeout:120000});
+ expect(api.commandExecutionTasks).not.toHaveBeenCalled();
+ expect(request).toHaveBeenCalledTimes(expected-1);
  expect(original.chat.status).toBe('error');
  expect(original.control.currentTaskId()).toBe('original-execution');
  fireEvent.click(continueButton);
- await waitFor(()=>expect(request).toHaveBeenCalledTimes(5),{timeout:120000});
+ await waitFor(()=>expect(request).toHaveBeenCalledTimes(expected),{timeout:120000});
+ expect(api.commandExecutionTasks).toHaveBeenCalledTimes(waiting?1:0);
+ if(waiting)expect(api.commandExecutionTasks).toHaveBeenCalledWith(expect.objectContaining({
+  body:{taskIds:['original-execution'],command:'resume',idempotencyKey:expect.any(String)},
+ }));
  await waitFor(()=>expect(original.chat.status).toBe('ready'),{timeout:120000});
  const initial=JSON.parse(request.mock.calls[0]![1]?.body as string) as {messages:UIMessage[]};
  const sourceId=initial.messages.findLast(message=>message.role==='user')?.id;

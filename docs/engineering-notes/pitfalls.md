@@ -333,3 +333,9 @@ PGlite.close不等于解除所有引用：Vitest4的vi.fn初始实现被mock注�
 - T-1435：合法原生依赖在production closure搬运后已没有node_modules路径；污染分类必须用固定vendor位置+真实包锁定身份+worker图原字节与入口边核验，不能只按旧目录或全局setup后缀豁免。守卫：`pnpm -C frontend exec vitest run scripts/desktop/build-sidecar.test.mjs`（真实分层路径RED、图/身份/边负族与外层包保护）。
 
 - T-1435：GitHub continue-on-error 可把真实失败步骤的API conclusion显示为success；安装交付必须核原始日志的真实exit及原生成功标志。守卫：`python3 docs/verification/t1435/audit_ci.py <run-id>`，并核实际安装报告/CSP/下载包完整性，不能只看绿勾。
+
+### T-1497 · 聊天等待、重复生成和长历史
+
+- 工具目录装配可能隐含同一冻结上下文的多次读库和摘要核对。请在完整页面记录装配前后时间与事务数。只在一次装配内分发独立副本，离开后每次执行重新校验权限、原任务和租约。对应回归为 `backend/src/modules/ai/chat-tool-assembly.test.ts`。
+- 持续任务的期限可以合法为空。不能把每次发现空期限都当成需要重新初始化。格式修复也要有自己的有限次数，检查节点、外层任务、工具调用、客户端恢复四个位置。旧调用仍需按原顺序对账。复测入口见 [T-1497](../verification/t1497/README.md)。
+- 长历史首屏提前可用时，单看输入框出现会漏掉后续排版、滚动卡顿、读屏缺项。实测需同时覆盖完整富文本、查找、复制、焦点和真实滚轮。拖宽弹层期间全局改动 user-select 可能使整页重新计算样式。

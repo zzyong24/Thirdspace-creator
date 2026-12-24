@@ -1,8 +1,8 @@
-import { beforeAll, afterAll, it, expect } from "vitest";
+import { beforeAll, afterAll, it, expect, vi } from "vitest";
 import { createDb, executionCalls, executionTasks, eq, type Db } from "@creatoros/backend";
 import { createPersistentTaskService } from "./persistent-task.service";
 import { createExecutionCallLedgerService } from "./execution-call-ledger.service";
-import { createExecutionStreamService } from "./execution-stream.service";
+import { createExecutionStreamService, subscribeExecutionStream } from "./execution-stream.service";
 import type { WorkbenchResult } from "@creatoros/contract/agent-workbench";
 const ctx = {
     userId: "stream-u",
@@ -54,6 +54,33 @@ async function fixture(id: string) {
   };
 }
 const chunk = (delta: string) => ({ type: "text-delta", id: "text", delta });
+it("订阅在首次读取和等待之间也能收到首段，断开释放订阅且不影响其他任务",async()=>{
+  const f=await fixture("notify"), other=await fixture("notify-other");
+  const controller=new AbortController();
+  const a=subscribeExecutionStream(f.stream,ctx,f.task.id,{signal:controller.signal,pollMs:5000});
+  const b=subscribeExecutionStream(f.stream,ctx,f.task.id,{signal:controller.signal,pollMs:5000});
+  const c=subscribeExecutionStream(f.stream,ctx,other.task.id,{signal:controller.signal,pollMs:5000});
+  const read=vi.spyOn(f.stream,"read");
+  try {
+    for(const iter of [a,b,c]) expect((await iter.next()).value?.events).toEqual([]);
+    const pending=b.next(), unrelated=c.next();
+    const batch={callId:f.call.id,startIndex:0,chunks:[chunk("首段")]};
+    await f.stream.append(f.ref,batch);
+    const seen:number[]=[];
+    const pages=Promise.all([a.next(),pending]).then(list=>list.forEach(page=>{
+      expect(page.value?.events.map(event=>event.chunk)).toEqual(batch.chunks);
+      seen.push(page.value!.nextSequence);
+    }));
+    await vi.waitFor(()=>expect(seen).toEqual([1,1]),{timeout:1000});
+    await pages;
+    await f.stream.append(f.ref,batch);
+    expect(read.mock.calls.filter(([,id])=>id===other.task.id)).toHaveLength(1);
+    controller.abort();
+    expect((await unrelated).done).toBe(true);
+    expect((await a.next()).done).toBe(true);
+    expect((await b.next()).done).toBe(true);
+  }finally{controller.abort();read.mockRestore();}
+});
 it("流事件同批并发重投幂等，重建服务按游标续读，展示finish不完成任务", async () => {
   const f = await fixture("once"),
     input = {

@@ -5,9 +5,10 @@ import type {LanguageModelV4,LanguageModelV4CallOptions,LanguageModelV4GenerateR
 import type {CodexModelSpec} from '@creatoros/contract/execution-worker';
 import {createControlledCodexSession,CodexHostError} from '../execution/codex-app-server';
 import {runCodexNativeTurn,recoverCodexNativeTurn} from '../execution/codex-native-turn';
+import {canConstrainCodexOutput} from './codex-output-schema';
 import {codexCallAuthority,codexWorkerPorts} from '../execution/codex-call-context';
 /** 只投影已经授权给原模型的文本/图片，不下载URL、不读取宿主路径。 */
-export function codexPrompt(request:LanguageModelV4CallOptions){
+export function codexPrompt(request:LanguageModelV4CallOptions,allowStrictOutput=false){
  const images:Array<{url:string}>=[];
  const prompt=request.prompt.map(message=>{
   if(message.role==='system')return {role:message.role,content:message.content};
@@ -24,7 +25,9 @@ export function codexPrompt(request:LanguageModelV4CallOptions){
  // SEMANTIC_BOUNDARY_ALLOW: 仅序列化原输出协议，保留完整schema和业务验证；不选择创作内容。
  const compiledPrompt=JSON.stringify(prompt),format=request.responseFormat;
  const jsonGuidance=format?.type==='json'?'\n\n【原结构化输出协议】\n只输出合法JSON，不要Markdown代码块或解释。'+(format.schema===undefined?'':'\n严格遵守以下原完整JSON Schema，字段可选性、默认值及开放键以它为准：\n'+JSON.stringify(format.schema)):'';
- return {prompt:compiledPrompt+jsonGuidance,images};
+ const strictOutput=allowStrictOutput&&format?.type==='json'&&canConstrainCodexOutput(format.schema)
+  ? {schema:format.schema,prompt:compiledPrompt+'\n\n只输出符合指定结构的 JSON。'}:undefined;
+ return {prompt:compiledPrompt+jsonGuidance,images,...(strictOutput?{strictOutput}:{})};
 }
 export function createCodexProviderModel(spec:CodexModelSpec):LanguageModelV4{
  return {specificationVersion:'v4',provider:'codex-app-server',modelId:spec.requestedModel??'codex-default',supportedUrls:{},
@@ -39,7 +42,7 @@ export function createCodexProviderModel(spec:CodexModelSpec):LanguageModelV4{
     session=await createControlledCodexSession(cwd,signal);
     const {rpc,authenticated,mcpNames}=session;
     if(!authenticated)throw new CodexHostError('CODEX_LOGIN_REQUIRED');
-    const input=codexPrompt(request);
+    const input=codexPrompt(request,session.defaultModelEndpoint && session.loginStatus==='authenticated');
     const binding=authority.recover?await call('readCodexCall',{callId:authority.callId},signal) as {threadId?:string;turnId?:string;modelFacts?:{model:string|null;modelProvider:string|null}}:undefined;
     const result=authority.recover?
      await recoverCodexNativeTurn(rpc,binding?.threadId??'',binding?.turnId):

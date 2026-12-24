@@ -71,15 +71,27 @@ async function initialized(binary:string,cwd:string,names:readonly string[],sign
 }
 /** The only executable path is the locked bundled artifact. Test probes may
  * inject a fake HOME; production callers never accept artifact/argv from UI. */
-export async function createControlledCodexSession(cwd:string,signal:AbortSignal,probeEnv?:NodeJS.ProcessEnv,imageGeneration=false,taskTools=false,omitAutomaticSkillInstructions=false):Promise<{rpc:CodexRpcSession;authenticated:boolean;loginStatus:"authenticated"|"not-required"|"unauthenticated";mcpNames:string[]}>{
+export async function createControlledCodexSession(cwd:string,signal:AbortSignal,probeEnv?:NodeJS.ProcessEnv,imageGeneration=false,taskTools=false,omitAutomaticSkillInstructions=false):Promise<{rpc:CodexRpcSession;authenticated:boolean;loginStatus:"authenticated"|"not-required"|"unauthenticated";defaultModelEndpoint:boolean;mcpNames:string[]}>{
   const binary=await resolveBundledCodex(),env=codexRuntimeEnvironment(probeEnv),first=await initialized(binary,cwd,[],signal,env,imageGeneration,taskTools,omitAutomaticSkillInstructions);
-  let names:string[];
-  try {const summary=readCodexConfigSummary(await first.request('config/read',{includeLayers:false,cwd}));names=summary.mcpServers.map(server=>server.name);}
-  finally {await first.close();}
-  signal.throwIfAborted();
-  const rpc=await initialized(binary,cwd,names,signal,env,imageGeneration,taskTools,omitAutomaticSkillInstructions);
+  const readConfig=(session:CodexRpcSession)=>session.request('config/read',{includeLayers:false,cwd});
+  let config:unknown;
+  try {config=await readConfig(first);signal.throwIfAborted();}
+  catch(error){await first.close();throw error;}
+  const names=readCodexConfigSummary(config).mcpServers.map(server=>server.name);
+  // 只有需要按名关闭 MCP 才改变启动参数。无 MCP 时沿用本次进程，仍完整核验配置、账号和线程权限。
+  let rpc=first;
+  if(names.length){
+    await first.close();
+    signal.throwIfAborted();
+    rpc=await initialized(binary,cwd,names,signal,env,imageGeneration,taskTools,omitAutomaticSkillInstructions);
+  }
   try {
-    const summary=assertConfiguration(await rpc.request('config/read',{includeLayers:false,cwd}),imageGeneration,taskTools,omitAutomaticSkillInstructions);
+    const effective=rpc===first?config:await readConfig(rpc);
+    const summary=assertConfiguration(effective,imageGeneration,taskTools,omitAutomaticSkillInstructions);
+    const route=record(record(effective).config);
+    // 仅投影是否覆盖官方地址，不让自定义路径或查询参数跨出受控进程。
+    const defaultModelEndpoint=route.openai_base_url==null && route.openaiBaseUrl==null &&
+      !Object.hasOwn(record(route.model_providers),"openai") && !Object.hasOwn(record(route.modelProviders),"openai");
     if(summary.mcpServers.some(server=>!names.includes(server.name)))throw new CodexHostError('CODEX_CONFIG_CHANGED');
     const accountParams={refreshToken:false};
     let accountResponse:unknown;
@@ -98,7 +110,7 @@ export async function createControlledCodexSession(cwd:string,signal:AbortSignal
       const models=record(await rpc.request('model/list',{includeHidden:false}));
       if(!Array.isArray(models.data)||!models.data.some(raw=>{const model=record(raw);return model.isDefault===true&&Array.isArray(model.inputModalities)&&model.inputModalities.includes('image');}))throw new CodexHostError('CODEX_IMAGE_MODEL_UNAVAILABLE');
     }
-    return {rpc,loginStatus:account.account?"authenticated":account.requiresOpenaiAuth===false?"not-required":"unauthenticated",authenticated:Boolean(account.account)||account.requiresOpenaiAuth===false,mcpNames:summary.mcpServers.map(server=>server.name)};
+    return {rpc,defaultModelEndpoint,loginStatus:account.account?"authenticated":account.requiresOpenaiAuth===false?"not-required":"unauthenticated",authenticated:Boolean(account.account)||account.requiresOpenaiAuth===false,mcpNames:summary.mcpServers.map(server=>server.name)};
   }catch(error){await rpc.close();throw error;}
 }
 export async function verifyCodexThreadMcp(rpc:CodexRpcSession,threadId:string,expectedNames:readonly string[]){

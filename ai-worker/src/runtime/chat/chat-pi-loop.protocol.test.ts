@@ -229,6 +229,7 @@ it('已结算长结果只把分页投影送回模型，UI仍持有完整结果',
 
 // 参数签名只比较宿主绑定的机械事实，不进行内容或创作判断。
 it.each([
+ {label:'参数一直变动但连续三次不合格，关闭工具后说明原因',inputs:[{revision:0},{revision:1},{revision:2}],terminal:true},
  {label:'不同参数可继续纠错',inputs:[{revision:0},{revision:1}],terminal:false},
  {label:'相同参数两次有限收口',inputs:[{revision:0},{revision:0}],terminal:true},
  {label:'对象键顺序不制造新调用',inputs:[{a:1,b:2},{b:2,a:1}],terminal:true},
@@ -240,12 +241,12 @@ it.each([
  const model={specificationVersion:'v4',provider:'fixture',modelId:'fixture',supportedUrls:{},doGenerate:async()=>{throw Error('forbidden')},doStream:async(request:any)=>{
   requests.push(request);const turn=++calls;
   return {stream:new ReadableStream({start(c){c.enqueue({type:'stream-start',warnings:[]});
-   if(turn<=2)c.enqueue({type:'tool-call',toolCallId:`owned-${turn}`,toolName:names?.[turn-1]??'read',input:JSON.stringify(inputs[turn-1])});
+   if(turn<=inputs.length)c.enqueue({type:'tool-call',toolCallId:`owned-${turn}`,toolName:names?.[turn-1]??'read',input:JSON.stringify(inputs[turn-1])});
    else {c.enqueue({type:'text-start',id:'final'});c.enqueue({type:'text-delta',id:'final',delta:'已说明结果'});c.enqueue({type:'text-end',id:'final'});}
-   c.enqueue({type:'finish',finishReason:{unified:turn<=2?'tool-calls':'stop',raw:null},usage});c.close();}})};
+   c.enqueue({type:'finish',finishReason:{unified:turn<=inputs.length?'tool-calls':'stop',raw:null},usage});c.close();}})};
  }};
- const result=await runChatPiLoop({model:model as never,system:'读取并核实',messages:[{role:'user',content:'读取资料'}],definitions:['read','other'].map(name=>({name,description:'读取',parameters:{type:'object',properties:{}}})),execute:async(_name,_args,{toolCallId})=>{executions++;return {status:'error',sideEffect:'none',error:{code:codes?.[Number(toolCallId.slice(-1))-1]??'invalid_input',retryable:false}};},approve:async()=> 'approved',approvalId:()=> 'approval',signal:AbortSignal.timeout(120000),maxOutputTokens:256,messageId:'bound-input',terminalToolFailurePolicyVersion:1,terminalToolFailureInput:(id:string)=>structuredClone(inputs[Number(id.slice(-1))-1])} as Parameters<typeof runChatPiLoop>[0]);
- assert.equal(calls,3);assert.equal(executions,2);assert.equal(requests[2].toolChoice?.type==='none',terminal);assert.equal(Object.keys(requests[2].tools??{}).length===0,terminal);assert.deepEqual(result.terminalToolFailureCallIds,terminal?['owned-1','owned-2']:undefined);
+ const result=await runChatPiLoop({model:model as never,system:'读取并核实',messages:[{role:'user',content:'读取资料'}],definitions:['read','other'].map(name=>({name,description:'读取',parameters:{type:'object',properties:{}}})),execute:async(_name,_args,{toolCallId})=>{executions++;return {status:'error',sideEffect:'none',error:{code:codes?.[Number(toolCallId.slice(-1))-1]??'invalid_input',retryable:false}};},approve:async()=> 'approved',approvalId:()=> 'approval',signal:AbortSignal.timeout(120000),maxOutputTokens:256,messageId:'bound-input',schemaFailurePolicyVersion:1,terminalToolFailurePolicyVersion:1,terminalToolFailureInput:(id:string)=>structuredClone(inputs[Number(id.slice(-1))-1])} as Parameters<typeof runChatPiLoop>[0]);
+ assert.equal(calls,inputs.length+1);assert.equal(executions,inputs.length);assert.equal(requests.at(-1).toolChoice?.type==='none',terminal);assert.equal(Object.keys(requests.at(-1).tools??{}).length===0,terminal);assert.deepEqual(result.terminalToolFailureCallIds,terminal && inputs.length===2?['owned-1','owned-2']:undefined);
 },120000);
 
 it('缺宿主绑定参数不把 SDK 空占位当真实重复调用',async()=>{

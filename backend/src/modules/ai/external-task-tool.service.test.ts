@@ -9,6 +9,8 @@ import { createExternalTaskToolService } from "./external-task-tool.service";
 import type { ChatBackendTool } from "../execution/execution-chat-tool-ports.service";
 import {externalToolCard} from '../execution/chat-tool-stream-chunks';
 import {chatInputDigest} from './chat-turn-submission.service';
+import {projectExecutionTasks} from './execution-task-projection';
+import {aiTasks} from '@creatoros/backend';
 
 let db:Db,close:()=>Promise<void>,counter=0;
 const now=()=>"2026-09-28T10:00:00.000Z",budget={maxCalls:4,maxTokens:10000,deadlineMs:120000};
@@ -55,6 +57,56 @@ it("只列当前任务的短读取工具；真实执行结算后可回放，不�
  const final=await db.select().from(executionStreamEvents).where(eq(executionStreamEvents.executionTaskId,f.ref.executionTaskId));
  expect(final.filter(row=>row.chunk.type==='tool-input-available')).toHaveLength(1);
  expect(final.filter(row=>row.chunk.type==='tool-output-available')).toHaveLength(1);
+});
+
+it("任务列表只加载执行归属和状态，保留错误码并核实原任务",async()=>{
+ const f=await fixture(),id=f.ref.executionTaskId;
+ const [business]=await db.select().from(aiTasks).where(eq(aiTasks.executionTaskId,id));
+ await db.update(executionTasks).set({lastErrorCode:"CODEX_TOOL_SCHEMA_EXHAUSTED",lastErrorMessage:"格式有误",status:"unknown_result"}).where(eq(executionTasks.id,id));
+ const select=vi.spyOn(db,"select");
+ try{
+  expect(await projectExecutionTasks(db,f.ctx,[business!])).toMatchObject([{id:business!.id,executionTaskId:id,errorCode:"CODEX_TOOL_SCHEMA_EXHAUSTED",errorMessage:"格式有误",runtimeStatus:"unknown_result"}]);
+  expect(select).toHaveBeenCalledOnce();
+  expect(Object.keys(select.mock.calls[0]?.[0]??{}).sort()).toEqual(["id","kind","lastErrorCode","lastErrorMessage","ownerId","ownerType","status"]);
+  await expect(projectExecutionTasks(db,f.ctx,[{...business!,id:"another-task"}])).rejects.toThrow("归属");
+  await expect(projectExecutionTasks(db,{...f.ctx,accountId:"other"},[business!])).rejects.toThrow("归属");
+ }finally{select.mockRestore();}
+});
+
+it("错误参数按原工具身份结算，回放不执行也不落错误原文，修正后可用新 ID 执行",async()=>{
+ const f=await fixture(),read=f.tools["context.projects"];
+ const approve=vi.spyOn(read,"approve");
+ const request={turnCallId:f.turn.callId,toolCallId:"bad-1",toolName:"context.projects",input:{unexpected:"不应持久化的错误原文"}};
+ const first=await f.service.execute(f.ref,request,f.tools,f.signal);
+ expect(first).toMatchObject({status:"settled",outcome:{status:"error",sideEffect:"none",error:{code:"invalid_input",retryable:false}}});
+ expect(await f.service.execute(f.ref,request,f.tools,f.signal)).toEqual(first);
+ await expect(f.service.execute(f.ref,{...request,input:{unexpected:"更换错误参数"}},f.tools,f.signal)).rejects.toThrow("已绑定不同参数");
+ await expect(f.service.execute(f.ref,{...request,input:{}},f.tools,f.signal)).rejects.toThrow("已绑定不同参数");
+ expect(approve).not.toHaveBeenCalled();
+ expect(f.count()).toBe(0);
+ const rows=await db.select().from(executionCalls).where(eq(executionCalls.executionTaskId,f.ref.executionTaskId));
+ const [task]=await db.select().from(executionTasks).where(eq(executionTasks.id,f.ref.executionTaskId));
+ const events=await db.select().from(executionStreamEvents).where(eq(executionStreamEvents.executionTaskId,f.ref.executionTaskId));
+ expect(rows).toHaveLength(2);
+ expect(JSON.stringify([first,rows,task,events])).not.toContain(request.input.unexpected);
+ expect(events.map(e=>e.chunk.type)).toEqual(["tool-input-available","tool-output-available"]);
+ const call=rows.find(r=>r.id===first.callId)!;
+ const card=externalToolCard(task!,rows,call);
+ expect(card.input).toMatchObject({input:{}});
+ expect(()=>externalToolCard(task!,rows,{...call,resultText:JSON.stringify({...first.outcome,status:"ok",error:null})})).toThrow();
+ expect(await f.service.execute(f.ref,{...request,toolCallId:"fixed",input:{}},f.tools,f.signal)).toMatchObject({status:"settled",outcome:{status:"ok"}});
+ expect(f.count()).toBe(1);
+});
+
+it("三次外部工具参数错误后即使回合自行收尾，也只能落部分完成",async()=>{
+ const f=await fixture();
+ for(const i of [1,2,3]){
+  const request={turnCallId:f.turn.callId,toolCallId:"invalid-"+i,toolName:"context.projects",input:{unexpected:i}};
+  expect(await f.service.execute(f.ref,request,f.tools,f.signal)).toMatchObject({outcome:{error:{code:"invalid_input"}}});
+ }
+ expect(f.count()).toBe(0);
+ await f.chat.settle(f.ref,{callId:f.turn.callId,status:"settled",receipt:{schemaVersion:1,engine:"codex",protocolKind:"acp",protocolVersion:1,sessionId:"session-real",turnId:f.turn.callId,stopReason:"end_turn",text:"本次读取失败",usage:null}});
+ expect(await f.chat.commit(f.ref,{callId:f.turn.callId})).toMatchObject({outcome:"partial"});
 });
 
 it("发布工具、伪造回合、账号变更和旧 fence 均被拒绝",async()=>{

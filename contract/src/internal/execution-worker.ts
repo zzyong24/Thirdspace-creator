@@ -34,7 +34,7 @@ import {chatHooksParentRequestSchema,chatHooksReserveRequestSchema} from "./exec
 export {chatHooksPreparationSchema} from "./execution-chat-hooks";
 export { chatProviderNonTextSchema } from "./chat-provider-content";
 import { chatWorkerInputSchema } from "./chat-worker";
-export { chatWorkerInputSchema, chatToolProviderName, codexAcpBinding, externalAgentBindingSchema } from "./chat-worker";
+export { chatWorkerInputSchema, chatToolProviderName, createSchemaFailureBudget, codexAcpBinding, externalAgentBindingSchema } from "./chat-worker";
 import {appendExecutionStreamSchema} from "./execution-stream";
 export {appendExecutionStreamSchema,readExecutionStreamSchema,executionStreamChunkSchema} from "./execution-stream";
 import {topicReadPortInputSchemas} from "./execution-topic-read";
@@ -495,5 +495,5 @@ export * from "./asset-asr-timing";
 
 export {asrTranscriptSchema} from "./execution-asr";
 
-/** 原外部宿主调用的受控原参数证明，不更改providerResult身份。 */
-export const externalToolInputProofSchema=z.object({schemaVersion:z.literal(1),callId:z.string().min(1),turnCallId:z.string().min(1),toolCallId:z.string().min(1),toolName:z.string().min(1),toolVersion:z.string().min(1),inputDigest:z.string().min(1),input:z.json()}).strict().superRefine((value,ctx)=>{if(JSON.stringify(value.input).length>1_000_000)ctx.addIssue({code:'custom',message:'外部工具参数过大'});});
+/** 外部宿主调用保留已验证输入。未执行的格式拒绝仅保留摘要，input 为空对象。 */
+export const externalToolInputProofSchema=z.object({schemaVersion:z.literal(1),callId:z.string().min(1),turnCallId:z.string().min(1),toolCallId:z.string().min(1),toolName:z.string().min(1),toolVersion:z.string().min(1),inputDigest:z.string().min(1),input:z.json(),rejectedInputDigest:z.string().regex(/^[0-9a-f]{64}$/).optional()}).strict().superRefine((value,ctx)=>{if(JSON.stringify(value.input).length>1_000_000)ctx.addIssue({code:'custom',message:'外部工具参数过大'});});

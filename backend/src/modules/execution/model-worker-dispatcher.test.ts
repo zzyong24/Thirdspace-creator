@@ -19,10 +19,51 @@ describe("真实模型调度宿主",()=>{
     await db.insert(aiTasks).values({id,userId:ctx.userId,accountId:ctx.accountId,taskType:"script.draft",idempotencyKey:id,requestedAt:new Date().toISOString()});
     return createExecutionAuthorityService(db).bindAiTask(ctx,id,prepared ? {requestFingerprint:"sha256:"+"0".repeat(64),modelInput,budget} : undefined);
   }
-  function dispatcher(port:number,store:Db=db,modelConcurrency=2,recoverPendingPreparation?:(signal:AbortSignal)=>Promise<void>){return createModelWorkerDispatcher(store,{entryPath:resolve("../ai-worker/dist/execution-worker.cjs"),workerId:"host",budget,pollMs:100,modelConcurrency,recoverPendingPreparation,
+  function dispatcher(port:number,store:Db=db,modelConcurrency=2,recoverPendingPreparation?:(signal:AbortSignal)=>Promise<void>,pollMs=100){return createModelWorkerDispatcher(store,{entryPath:resolve("../ai-worker/dist/execution-worker.cjs"),workerId:"host",budget,pollMs,modelConcurrency,recoverPendingPreparation,
     async resolveModelCredential(context,capability){expect(context.userId).toBe(ctx.userId);expect(context.accountId).toBe(ctx.accountId);expect(capability).toBe("script");return {apiFormat:"openai_chat",baseUrl:`http://127.0.0.1:${port}/v1`,model:"test",token:"fixture"};},
     projectCandidate(_context,input){return {resultType:"artifact_version",artifactId:"fixture-artifact",resultData:{body:input.text}};},
   });}
+  it.each(["claim","idle","timer","busy"] as const)("入队通知在 %s 时唤醒空槽，合并通知且停机不等巡检",async phase=>{
+    const replies:import("node:http").ServerResponse[]=[];
+    const server=createServer((req,res)=>{req.resume();replies.push(res);res.writeHead(200,{"content-type":"text/event-stream"});res.write(": wait\n\n");});
+    await new Promise<void>(resolve=>server.listen(0,"127.0.0.1",resolve));
+    function latch(){
+      let release!:()=>void;
+      const promise=new Promise<void>(resolve=>{release=resolve;});
+      return {promise,resolve:release};
+    }
+    const entered=latch(),held=latch();
+    let empties=0, claimed=0;
+    if(phase==="busy")await prepare("busy-first");
+    const store=new Proxy(db,{get(target,prop){
+      if(prop==="transaction")return async(...args:Parameters<Db["transaction"]>)=>{
+        const result=await target.transaction(...args);
+        if(result===null && ++empties===(phase==="busy"||phase==="timer"?1:2)){
+          entered.resolve();
+          if(phase==="claim")await held.promise;
+        }
+        if((result as {lease?:unknown}|null)?.lease)claimed++;
+        return result;
+      };
+      return Reflect.get(target,prop,target);
+    }});
+    const host=dispatcher((server.address() as {port:number}).port,store,phase==="timer"?1:2,undefined,5000);
+    try{
+      host.start();
+      await entered.promise;
+      if(phase==="busy")await vi.waitFor(()=>expect(replies).toHaveLength(1),{timeout:8000});
+      const next=await prepare("wake-"+phase);
+      for(let i=0;i<20;i++)host.wake();
+      held.resolve();
+      await vi.waitFor(async()=>expect((await createPersistentTaskService(db).get(ctx,next.executionTaskId)).status).toBe("running"),{timeout:1500});
+      await vi.waitFor(()=>expect(replies).toHaveLength(phase==="busy"?2:1),{timeout:8000});
+      expect(claimed).toBe(replies.length);
+      expect(empties).toBeLessThan(10);
+      const beforeStop=Date.now();await host.stop();
+      expect(Date.now()-beforeStop).toBeLessThan(4000);
+      const stopped=empties;host.wake();host.start();await host.drainOnce();expect(empties).toBe(stopped);
+    }finally{held.resolve();await host.stop();server.closeAllConnections();await new Promise<void>(ok=>server.close(()=>ok()));}
+  },20000);
   it("真实429自动等待后重试，最终只写一个候选",async()=>{
     const mapped=await prepare("retry-complete");let requests=0;
     const server=createServer((req,res)=>{req.resume();requests++;

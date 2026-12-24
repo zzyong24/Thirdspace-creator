@@ -1,7 +1,7 @@
 import type {WorkEditorPorts} from "./work-editor-candidate";
 import type {ChatWorkCreationToolPorts} from "./chat-work-creation-tool-host";
 import type {Db} from "@creatoros/backend";
-import {createChatHostContextReader} from "../ai/chat-host-context.service";
+import {createChatHostContextReader,withChatToolAssembly} from "../ai/chat-host-context.service";
 import {createChatProductionRuntime} from "./chat-production-runtime";
 import {createChatCanvasToolHost} from "./chat-canvas-tool-host";
 import {createChatSystemToolHost,type ChatSystemToolPorts} from './chat-system-tool-host';
@@ -67,11 +67,8 @@ export interface ChatProductionCompositionDeps {
 /** 装配原持久聊天运行时与全部真实工具；不增加运行时或任务账本。 */
 export function composeChatProduction(db:Db,deps:ChatProductionCompositionDeps){
  const chatRuntime=deps.runtime;
- const hostReader=createChatHostContextReader(db);
- const canvasTools=deps.canvas?createChatCanvasToolHost(hostReader,deps.canvas):null;
- const systemTools=deps.assistantSystem?createChatSystemToolHost(hostReader,deps.assistantSystem):null;
- const ingestionTools=createChatIngestionTaskToolHost(hostReader,chatRuntime);
- const taskTools=createChatTaskToolHost(hostReader,chatRuntime.contextReaders,{
+ const hostReader=createChatHostContextReader(db,{now:deps.now});
+ const taskPorts:Parameters<typeof createChatTaskToolHost>[2]={
   webRead:true,research:true,editor:deps.editor,creation:deps.creation,
   cover:{prepareTaskCommit:deps.prepareTaskCommit,wakeTask:chatRuntime.wakeChatCoverTask},
   agenticResearch:{prepareTaskCommit:deps.prepareTaskCommit,wakeTask:chatRuntime.wakeChatResearchTask},
@@ -97,7 +94,7 @@ export function composeChatProduction(db:Db,deps:ChatProductionCompositionDeps){
     readWorks:(c,limit)=>loadPositioningWorksBrief(c,chatRuntime.context.positioningWorks,limit),
     getPositioningDiscovery:(c,id)=>chatRuntime.getPositioningDiscovery(c,id),
   },
- });
+ };
  const planTools=createChatWorkbenchPlanToolHost(db,{verifyArtifacts:deps.verifyWorkbenchArtifacts});
  const leases=createExecutionLeaseService(db,{now:deps.now});
  const workbenchProgress=createExecutionStreamService(db,{now:deps.now});
@@ -110,7 +107,20 @@ export function composeChatProduction(db:Db,deps:ChatProductionCompositionDeps){
   assertProject:deps.assertProject,
   resolveModelCredential:deps.resolveModelCredential,
   resolveFallbackModelCredential:deps.resolveFallbackModelCredential,
-  resolveTools:async(c,input,ref,signal)=>Object.assign({},await taskTools(c,input,ref,signal),await ingestionTools(c,input,ref,signal),await planTools(c,input,ref,signal),workbenchTools?await workbenchTools(c,input,ref,signal):{},canvasTools?await canvasTools(c,input,ref,signal):{},systemTools?await systemTools(c,input,ref,signal):{}),
+  resolveTools:(c,input,ref,signal)=>withChatToolAssembly(hostReader,ref,signal,async reader=>{
+    const taskTools=createChatTaskToolHost(reader,chatRuntime.contextReaders,taskPorts);
+    const ingestionTools=createChatIngestionTaskToolHost(reader,chatRuntime);
+    const canvasTools=deps.canvas?createChatCanvasToolHost(reader,deps.canvas):null;
+    const systemTools=deps.assistantSystem?createChatSystemToolHost(reader,deps.assistantSystem):null;
+    return Object.assign({},
+      await taskTools(c,input,ref,signal),
+      await ingestionTools(c,input,ref,signal),
+      await planTools(c,input,ref,signal),
+      workbenchTools?await workbenchTools(c,input,ref,signal):{},
+      canvasTools?await canvasTools(c,input,ref,signal):{},
+      systemTools?await systemTools(c,input,ref,signal):{},
+    );
+  }),
   webRead:deps.webRead,externalImageStorage:deps.externalImageStorage,
   resolveWorkbenchScreenshot:deps.resolveWorkbenchScreenshot,
   onError:deps.onError,

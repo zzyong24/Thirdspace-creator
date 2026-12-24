@@ -7,6 +7,7 @@ const diagnosticCodes = new Set([
  'CODEX_WORKSPACE_UNSAFE','CODEX_SESSION_PRECHECK_REJECTED','CODEX_LOGIN_REQUIRED','CODEX_RUNTIME_UNAVAILABLE',
  'MODEL_AUTHORITY_CHANGED','MODEL_ROUTE_IDENTITY_CHANGED','MODEL_CREDENTIAL_UNAVAILABLE',
  'AI_CREDIT_EXHAUSTED','CHANNEL_MODEL_PAYMENT_REQUIRED','MODEL_REQUEST_BUILD_FAILED',
+ 'CODEX_TOOL_SCHEMA_EXHAUSTED','STRUCTURED_OUTPUT_INVALID',
  'MODEL_RESULT_UNKNOWN','RETRY_BUDGET_EXHAUSTED','GENERATION_RECOVERY_EXHAUSTED',
  'CHAT_WORKER_INPUT_UNAVAILABLE','MODEL_WORKER_RUN_INTERRUPTED','EXECUTION_DEADLINE',
  'CODEX_HOST_FAILED','CODEX_TURN_RESULT_UNKNOWN','CODEX_PRECHECK_RESULT_UNKNOWN',
@@ -47,7 +48,9 @@ export function chatExecutionResponse(runtime:ChatRuntime['durable'],ctx:Request
      if(subscription.signal.aborted)return;
      reportChatIssue(status,task?.errorCode);
      if(status==='unknown_result'){
-      yield {type:'error',errorText:task?.errorCode==='MODEL_RESULT_UNKNOWN'?'CHAT_MODEL_RESPONSE_INTERRUPTED':'CHAT_RESULT_UNCONFIRMED'};
+      const errorText=task?.errorCode==='MODEL_RESULT_UNKNOWN'?'CHAT_MODEL_RESPONSE_INTERRUPTED'
+       :task?.errorCode==='CODEX_TOOL_SCHEMA_EXHAUSTED'?'CODEX_TOOL_SCHEMA_EXHAUSTED':'CHAT_RESULT_UNCONFIRMED';
+      yield {type:'error',errorText};
      }else{
       const hint=chatExecutionHint(task?.errorCode??'') ??
        humanizeAiError(new Error([task?.errorCode,task?.errorMessage].filter(Boolean).join(': ')));
