@@ -12,7 +12,7 @@ import { respond } from "./loopback.mts";
 async function exercise(
   name,
   origin,
-  { expected, turns, fault, interrupt, positioning, authFault },
+  { expected, turns, fault, interrupt, positioning, authFault, probeFrames },
   destination,
 ) {
   const { writeFile } = await import("node:fs/promises");
@@ -353,7 +353,7 @@ async function exercise(
       const ms = (key) => 1000 * metrics.find((x) => x.name === key).value;
       return {
         pageTaskMs: ms("TaskDuration"),
-        ...(positioning
+        ...(positioning || probeFrames
           ? {
               pageScriptMs: ms("ScriptDuration"),
               pageLayoutMs: ms("LayoutDuration"),
@@ -385,9 +385,9 @@ async function exercise(
         document.querySelector("[data-slot=submit-button]:enabled"),
       );
       await p.evaluate(
-        ({ expected, positioning }) => {
+        ({ expected, observeLongTasks, probeFrames }) => {
           const state = (window.testTimes = {});
-          if (positioning) {
+          if (observeLongTasks) {
             state.longTasks = [];
             state.record = (entries) => {
               for (const task of entries)
@@ -406,6 +406,18 @@ async function exercise(
               state.wall = Date.now();
               state.sent = performance.now();
               state.trusted = e.isTrusted;
+              if (probeFrames) {
+                // 独立诊断组持续观察帧间隔。主实验不运行该采样循环。
+                state.gaps = [];
+                let previous = state.sent;
+                const tick = () => {
+                  const now = performance.now();
+                  state.gaps.push(now - previous);
+                  previous = now;
+                  if (!state.first) requestAnimationFrame(tick);
+                };
+                requestAnimationFrame(tick);
+              }
               function check() {
                 const t = document.querySelector(
                   "[data-role=assistant] [data-slot=copilot-markdown] p",
@@ -442,7 +454,7 @@ async function exercise(
             { capture: true, once: true },
           );
         },
-        { expected, positioning },
+        { expected, observeLongTasks: positioning || probeFrames, probeFrames },
       );
       await p.cdp("Performance.enable");
       const startTask = await pageMetrics();
@@ -471,6 +483,18 @@ async function exercise(
             ? {
                 longCount: longTasks.length,
                 longMaxMs: Math.max(0, ...longTasks),
+              }
+            : {}),
+          ...(window.testTimes.gaps
+            ? {
+                clickFrameMs: round(window.testTimes.gaps[0]),
+                intervals: window.testTimes.gaps.length - 1,
+                gapsOver50: window.testTimes.gaps
+                  .slice(1)
+                  .filter((ms) => ms >= 50).length,
+                maxIntervalMs: round(
+                  Math.max(0, ...window.testTimes.gaps.slice(1)),
+                ),
               }
             : {}),
           wall: window.testTimes.wall,
@@ -730,7 +754,15 @@ await once(upstream, "listening");
 try {
   const result = await runJourney(
     exercise,
-    { expected: reply, turns, fault, interrupt, positioning, authFault },
+    {
+      expected: reply,
+      turns,
+      fault,
+      interrupt,
+      positioning,
+      authFault,
+      probeFrames: process.argv.includes("--probe-frames"),
+    },
     async (home) => {
       signalPath = join(home, "..", "result.json");
       return writeFile(

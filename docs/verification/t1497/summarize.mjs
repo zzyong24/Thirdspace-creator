@@ -28,8 +28,13 @@ const out = {};
 for (const phase of ["before", "after"]) {
   const sample = results[phase];
   const summary = (out[phase] = {});
-  for (const key of ["formal", "positioning"]) {
+  for (const key of [
+    "formal",
+    "positioning",
+    ...(sample.frames ? ["frames"] : []),
+  ]) {
     const positioning = key === "positioning",
+      frames = key === "frames",
       blocks = sample[key];
     assert.equal(blocks.length, 10);
     const visits = blocks.flatMap((block) => {
@@ -60,9 +65,10 @@ for (const phase of ["before", "after"]) {
         "toUpstream",
         "upstreamMs",
         "afterUpstream",
-        ...(positioning
+        ...(positioning || frames
           ? ["pageScriptMs", "pageLayoutMs", "pageStyleMs", "longMaxMs"]
           : []),
+        ...(frames ? ["clickFrameMs", "maxIntervalMs"] : []),
       ]),
       cold: stats(blocks.map((b) => b.timings[0].first)),
       warmPerBlock: blocks.map(
@@ -70,11 +76,28 @@ for (const phase of ["before", "after"]) {
       ),
       overTwoSeconds: visits.filter((t) => t.first > 2000).length,
       warmCount: visits.length,
-      ...(positioning
+      ...(positioning || frames
         ? { withLongTasks: visits.filter((t) => t.longCount > 0).length }
         : {}),
       verified: sum(blocks.map((b) => b.verified)),
     };
+    if (frames) {
+      assert(
+        visits.every(
+          (t) =>
+            t.intervals > 0 && t.gapsOver50 >= 0 && t.gapsOver50 <= t.intervals,
+        ),
+      );
+      summary[key].frames = {
+        total: sum(visits.map((t) => t.intervals)),
+        over50: sum(visits.map((t) => t.gapsOver50)),
+        count: visits.filter((t) => t.gapsOver50 > 0).length,
+        worstMs: Math.max(...visits.map((t) => t.maxIntervalMs)),
+        largestPageTask: visits
+          .slice()
+          .sort((x, y) => y.pageTaskMs - x.pageTaskMs)[0],
+      };
+    }
   }
   const newVersion = phase === "after";
   summary.authorization = sample.authorization.map(({ status, run }) => {
@@ -104,6 +127,7 @@ for (const phase of ["before", "after"]) {
   const pages = [
     ...sample.formal,
     ...sample.positioning,
+    ...(sample.frames ?? []),
     ...sample.authorization.map((x) => x.run),
     sample.fault,
     sample.reload,
@@ -273,12 +297,12 @@ for (const phase of ["before", "after"]) {
       ]),
     };
   }
-  summary.steady = sample.steady.map((record) => {
+  function atFixedRate(record, engine, count) {
     const { period, snapshots } = record;
-    assert.equal(record.engine, "codex");
+    assert.equal(record.engine, engine);
     const requests = rows(record);
-    assert.equal(requests.length, 31);
-    assert.equal(snapshots.length, 32);
+    assert.equal(requests.length, count + 1);
+    assert.equal(snapshots.length, count + 2);
     assert(
       requests.every(
         (r) => r.requests === 1 && r.ledger === 1 && r.messages === 2,
@@ -292,7 +316,7 @@ for (const phase of ["before", "after"]) {
       last = snapshots.at(-1),
       observed = snapshots.slice(1, -1);
     assert(first.stage === "start" && last.stage === "final");
-    assert(Math.abs(last.elapsed - 30 * period) < 250);
+    assert(Math.abs(last.elapsed - count * period) < 250);
     assert(
       observed.every(
         (s, i) =>
@@ -311,7 +335,48 @@ for (const phase of ["before", "after"]) {
       reads: last.fsRead - first.fsRead,
       writes: last.fsWrite - first.fsWrite,
     };
-  });
+  }
+  summary.steady = sample.steady.map((record) =>
+    atFixedRate(record, "codex", 30),
+  );
+  if (sample.soak) {
+    summary.soak = {};
+    for (const engine of ["pi", "codex"]) {
+      const d = sample.soak[engine];
+      assert.equal(d.timing.period, 4000);
+      assert.deepEqual(d.treeColumns, ["elapsedMs", "processes", "sumRssMiB"]);
+      const snapshots = d.tree;
+      assert(
+        snapshots.length > 1000 &&
+          snapshots.every(
+            ([time, n, size], i) =>
+              (!i || snapshots[i - 1][0] < time) && n >= 1 && size >= 0,
+          ),
+      );
+      const peakProcesses = Math.max(...snapshots.map((r) => r[1]));
+      assert(peakProcesses >= (engine === "codex" ? 3 : 2));
+      const cpu = d.userSeconds + d.systemSeconds;
+      const rss = snapshots.map((r) => r[2]);
+      const first = rows(d.timing)
+        .slice(1)
+        .map((r) => r.firstTextMs);
+      summary.soak[engine] = {
+        ...atFixedRate(d.timing, engine, 180),
+        time: d.elapsedSeconds,
+        totalCpuSeconds: round(cpu),
+        msPerSuccessIncludingStartup: round(
+          (1000 * cpu) / d.timing.rows.length,
+        ),
+        readings: rss.length,
+        treeMiB: stats(rss),
+        peakTreeMiB: Math.max(...rss),
+        peakProcesses,
+        blocks: [d.fsBlockIn, d.fsBlockOut],
+        first30: stats(first.slice(0, 30)),
+        last30: stats(first.slice(-30)),
+      };
+    }
+  }
   assert.equal(sample.queue.rows.length, 13);
   summary.queue = groups(rows(sample.queue), ["waitMs"]);
   summary.read = Object.fromEntries(
@@ -545,6 +610,7 @@ function pairedSpeed(name) {
   ]);
   return { blocks: ids.length, p50, p95 };
 }
+out.setupFailures = results.setupFailures;
 out.paired = Object.fromEntries(
   ["formal", "positioning", "pi", "codex"].map((name) => [
     name,

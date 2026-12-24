@@ -13,8 +13,9 @@ import { setTimeout as delay } from "node:timers/promises";
 import assert from "node:assert/strict";
 import { isolate, respond, codexAssembly, codexSpec } from "./loopback.mts";
 const codex = process.argv.includes("--codex");
-const steady = process.argv.includes("--steady");
-const period = 3400;
+const soak = process.argv.includes("--soak");
+const steady = soak || process.argv.includes("--steady");
+const period = soak ? 4000 : 3400;
 let origin, initialCpu;
 const snapshots = [];
 function captureMemory(stage) {
@@ -162,8 +163,11 @@ try {
   const offsets = [
     0, 80, 250, 540, 900, 1250, 1740, 50, 530, 1050, 1400, 1950, 70, 280, 730,
   ];
-  for (const [i, offset] of [-1, ...offsets, ...offsets]
-    .slice(0, process.argv.includes("--probe") ? 1 : 31)
+  const schedule = soak
+    ? [-1, ...Array(180).fill(0)]
+    : [-1, ...offsets, ...offsets];
+  for (const [i, offset] of schedule
+    .slice(0, process.argv.includes("--probe") ? 1 : schedule.length)
     .entries()) {
     if (steady && i > 0) {
       // 发送间隔取同一时钟上的绝对时点，避免把新版提前结束观察当成额外内存。

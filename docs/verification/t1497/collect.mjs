@@ -1,6 +1,6 @@
 /** 只收集本目录隔离实验的 JSON 结果，不采集服务器/模型原始日志。 */
 import { createHash } from "node:crypto";
-import { readFileSync, writeFileSync, existsSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { arch, cpus, platform, release, totalmem } from "node:os";
 import assert from "node:assert/strict";
@@ -28,11 +28,42 @@ function blocks(engine, phase) {
     return { ...header, samples };
   });
 }
+const files = readdirSync(logRoot);
+const hasFrames = files.some((f) => /^frames-(before|after)-\d+\.log$/.test(f));
+const hasSoak = files.some((f) =>
+  /^soak-(pi|codex)-(before|after)\.log$/.test(f),
+);
+// 账号页首次导航即 404，两次 GET 后只重启实验站点，不重发用户操作。
+const setupFailures = files.sort().flatMap((name) => {
+  const m =
+    /^setup(?:-404-|404-)(next|position|frames|reload|stop|fault)-(before|after)-(\d+)(?:-(\d+))?\.log$/.exec(
+      name,
+    );
+  if (!m) return [];
+  const log = readFileSync(resolve(logRoot, name), "utf8");
+  assert(log.includes("新建账号组") && log.includes("账号页 HTTP 404,404"));
+  return [
+    {
+      group: m[1],
+      version: m[2],
+      block: +m[3],
+      launch: Number(m[4] ?? 1),
+      responses: [404, 404],
+    },
+  ];
+});
 function capture(phase) {
   return {
     pi: blocks("pi", phase),
     codex: blocks("codex", phase),
     formal: Array.from({ length: 10 }, (_, i) => one(`next-${phase}-${i}`)),
+    ...(hasFrames
+      ? {
+          frames: Array.from({ length: 10 }, (_, i) =>
+            one(`frames-${phase}-${i}`),
+          ),
+        }
+      : {}),
     positioning: Array.from({ length: 10 }, (_, i) =>
       one(`position-${phase}-${i}`),
     ),
@@ -51,6 +82,14 @@ function capture(phase) {
     access: one("access-" + phase),
     service: { pi: one("chat-" + phase), codex: one("chat-codex-" + phase) },
     steady: [0, 1].map((i) => one("steady-" + phase + "-" + i)),
+    ...(hasSoak
+      ? {
+          soak: {
+            pi: one("soak-pi-" + phase),
+            codex: one("soak-codex-" + phase),
+          },
+        }
+      : {}),
     queue: one("queue-" + phase),
     schema: one("schema-" + phase),
     stream: one("stream-" + phase),
@@ -62,6 +101,7 @@ const sha = (path) =>
 const workerSha = (root) =>
   sha(resolve(root, "ai-worker/dist/execution-worker.cjs"));
 const assembly = resolve(logRoot, "assembly-times.json");
+const setupTrace = resolve(logRoot, "notfound-trace.json");
 const result = {
   manifest: {
     base: "507a8df57b0c8cf6b7200ab383af961b7f50e242",
@@ -82,6 +122,22 @@ const result = {
   },
   before: capture("before"),
   after: capture("after"),
+  setupFailures,
+  ...(existsSync(setupTrace) && files.includes("checkSetupV.log")
+    ? {
+        setupDiagnostics: {
+          traceColumns: ["action", "route", "ms"],
+          trace: JSON.parse(readFileSync(setupTrace, "utf8")),
+          getOnly: lines("checkSetupV").map(({ checks }) =>
+            checks.map(({ http, route, resp }) => ({
+              http,
+              route,
+              responseEndMs: resp,
+            })),
+          ),
+        },
+      }
+    : {}),
   reloadStop: one("reload-stop-after"),
   ready: lines("cold-final"),
   strict: lines("strict-final"),
