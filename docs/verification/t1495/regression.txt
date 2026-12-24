@@ -1,0 +1,37 @@
+2026-12-24 回归命令输出节选，北京时间
+
+前端、聊天流、路由与页面
+ Test Files  20 passed (20)
+      Tests  677 passed (677)
+   Start at  21:04:42
+   Duration  43.32s (transform 19.77s, setup 1.88s, import 33.28s, tests 57.75s, environment 6.83s)
+
+界面字体
+ Test Files  1 passed (1)
+      Tests  8 passed (8)
+   Start at  21:09:24
+   Duration  870ms (transform 31ms, setup 180ms, import 12ms, tests 15ms, environment 549ms)
+
+Worker 与本地 Codex 协议
+ Test Files  14 passed (14)
+      Tests  198 passed (198)
+   Start at  21:08:32
+   Duration  3.56s (transform 1.22s, setup 0ms, import 4.90s, tests 3.51s, environment 1ms)
+
+后端、任务回执与子进程环境
+ Test Files  6 passed (6)
+      Tests  81 passed (81)
+   Start at  21:07:22
+   Duration  22.49s (transform 3.83s, setup 0ms, import 8.84s, tests 29.95s, environment 0ms)
+
+真实临时数据库和 Worker 集成
+ Test Files  4 passed (4)
+      Tests  25 passed (25)
+   Start at  21:03:48
+   Duration  219.66s (transform 9.21s, setup 430ms, import 14.85s, tests 203.64s, environment 298ms)
+
+界面性能 LED-047，已计入前端回归
+ Test Files  8 passed (8)
+      Tests  209 passed (209)
+   Start at  20:55:45
+   Duration  9.30s (transform 9.31s, setup 2.24s, import 14.00s, tests 5.51s, environment 7.42s)
