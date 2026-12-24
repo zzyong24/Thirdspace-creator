@@ -114,6 +114,17 @@ function getViewportLimit(): DialogSize {
   };
 }
 
+// 自动尺寸跟随当前窗口，只有用户主动拖拽、按方向键才写入偏好。
+function defaultDialogSize(viewport: DialogSize): DialogSize {
+  const width = viewport.width + COPILOT_VIEWPORT_GUTTER;
+  const height = viewport.height + COPILOT_VIEWPORT_GUTTER;
+  if (width <= 1600) return COPILOT_DEFAULT_SIZE;
+  return {
+    width: Math.min(1560, Math.max(COPILOT_DEFAULT_SIZE.width, width * 0.64)),
+    height: Math.min(1240, Math.max(COPILOT_DEFAULT_SIZE.height, height * 0.82)),
+  };
+}
+
 function clampDialogSize(size: DialogSize, viewport: DialogSize): DialogSize {
   const minWidth = Math.min(COPILOT_MIN_SIZE.width, viewport.width);
   const minHeight = Math.min(COPILOT_MIN_SIZE.height, viewport.height);
@@ -148,9 +159,13 @@ function readSavedDialogSize(): DialogSize | null {
   }
 }
 
-function saveDialogSize(size: DialogSize): void {
+function saveDialogSize(size: DialogSize | null): void {
   if (typeof window === "undefined") return;
   try {
+    if (size === null) {
+      window.localStorage.removeItem(COPILOT_SIZE_STORAGE_KEY);
+      return;
+    }
     window.localStorage.setItem(
       COPILOT_SIZE_STORAGE_KEY,
       JSON.stringify(size),
@@ -210,14 +225,12 @@ export function OverlayController({
   const resizeSessionRef = React.useRef<ResizeSession | null>(null);
   const stopResizeRef = React.useRef<(() => void) | null>(null);
   const restoreSizeTimeoutRef = React.useRef<number | null>(null);
-  const [preferredSize, setPreferredSize] = React.useState<DialogSize>(
-    COPILOT_DEFAULT_SIZE,
-  );
+  const [preferredSize, setPreferredSize] = React.useState<DialogSize | null>(null);
   const [viewportLimit, setViewportLimit] = React.useState<DialogSize>(
     COPILOT_DEFAULT_SIZE,
   );
   const visibleSize = React.useMemo(
-    () => clampDialogSize(preferredSize, viewportLimit),
+    () => clampDialogSize(preferredSize ?? defaultDialogSize(viewportLimit), viewportLimit),
     [preferredSize, viewportLimit],
   );
   const visibleSizeRef = React.useRef(visibleSize);
@@ -305,8 +318,20 @@ export function OverlayController({
     [],
   );
 
+  const resetDialogSize = React.useCallback(() => {
+    stopResizeRef.current?.();
+    setViewportLimit(getViewportLimit());
+    setPreferredSize(null);
+    saveDialogSize(null);
+  }, []);
+
   const resizeWithKeyboard = React.useCallback(
     (event: React.KeyboardEvent<HTMLDivElement>) => {
+      if (event.key === "Home") {
+        event.preventDefault();
+        resetDialogSize();
+        return;
+      }
       const step = event.shiftKey ? 64 : 32;
       const delta =
         event.key === "ArrowRight"
@@ -331,7 +356,7 @@ export function OverlayController({
       setPreferredSize(nextSize);
       saveDialogSize(nextSize);
     },
-    [],
+    [resetDialogSize],
   );
 
   const close = React.useCallback(() => {
@@ -509,7 +534,9 @@ export function OverlayController({
             aria-valuetext={`${visibleSize.width} × ${visibleSize.height}`}
             aria-orientation="vertical"
             data-slot="ai-copilot-resize-handle"
-            title="拖拽调整窗口大小"
+            title="拖拽调整大小，双击或按 Home 恢复自动大小"
+            aria-keyshortcuts="Home"
+            onDoubleClick={resetDialogSize}
             onPointerDown={beginResize}
             onKeyDown={resizeWithKeyboard}
             className="group absolute bottom-0 right-0 z-20 size-8 cursor-nwse-resize touch-none select-none rounded-tl-lg outline-none focus-visible:bg-muted/70"

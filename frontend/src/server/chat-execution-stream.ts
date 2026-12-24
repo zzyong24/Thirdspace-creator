@@ -1,6 +1,20 @@
-import {humanizeAiError} from '@/lib/ai-error-humanize';
+import {chatExecutionHint,humanizeAiError} from '@/lib/ai-error-humanize';
 import type {RequestContext} from '@creatoros/contract';
 import type {ChatRuntime} from './persistence-client';
+
+// 任务报错不会经过 dispatch。只记录已知状态和协议码，不写任务内容、异常或凭据。
+const diagnosticCodes = new Set([
+ 'CODEX_WORKSPACE_UNSAFE','CODEX_SESSION_PRECHECK_REJECTED','CODEX_LOGIN_REQUIRED','CODEX_RUNTIME_UNAVAILABLE',
+ 'MODEL_AUTHORITY_CHANGED','MODEL_ROUTE_IDENTITY_CHANGED','MODEL_CREDENTIAL_UNAVAILABLE',
+ 'AI_CREDIT_EXHAUSTED','CHANNEL_MODEL_PAYMENT_REQUIRED','MODEL_REQUEST_BUILD_FAILED',
+ 'MODEL_RESULT_UNKNOWN','RETRY_BUDGET_EXHAUSTED','GENERATION_RECOVERY_EXHAUSTED',
+ 'CHAT_WORKER_INPUT_UNAVAILABLE','MODEL_WORKER_RUN_INTERRUPTED','EXECUTION_DEADLINE',
+ 'CODEX_HOST_FAILED','CODEX_TURN_RESULT_UNKNOWN','CODEX_PRECHECK_RESULT_UNKNOWN',
+ 'auth_401','auth_403','http_400','http_402','http_404','http_422','http_429',
+]);
+function reportChatIssue(status:'waiting_user'|'failed'|'paused'|'blocked'|'unknown_result'|'stream_interrupted',code?:string|null){
+ console.warn('[chat-execution]',JSON.stringify({status,errorCode:code&&diagnosticCodes.has(code)?code:'other'}));
+}
 
 /** 将既有持久事件传给 useChat；HTTP 只拥有订阅，不拥有持久任务。 */
 export function chatExecutionResponse(runtime:ChatRuntime['durable'],ctx:RequestContext,
@@ -21,29 +35,37 @@ export function chatExecutionResponse(runtime:ChatRuntime['durable'],ctx:Request
     if(page.hasMore)continue;
     // SDK 原有 metadata 通道传递持久状态；错误文案不能表达资源的释放归属。
     yield {type:'message-metadata',messageMetadata:{execution:{executionTaskId:input.executionTaskId,status:page.status}}};
-    if(['waiting_user','paused','unknown_result','blocked'].includes(page.status)){
-     if(page.status==='waiting_user'&&!approvalPending){
-      const task=await runtime.get(ctx,input.executionTaskId);
-      if(subscription.signal.aborted)return;
-      yield {type:'error',errorText:humanizeAiError(new Error([task.errorCode,task.errorMessage].filter(Boolean).join(': ')))?.message??'本次执行需要你处理权限、登录或模型配置，处理后再继续。'};
-     }
-     if(page.status==='unknown_result'){
-      const task=await runtime.get(ctx,input.executionTaskId);
-      if(subscription.signal.aborted)return;
-      yield {type:'error',errorText:task?.errorCode==='MODEL_RESULT_UNKNOWN'?'CHAT_MODEL_RESPONSE_INTERRUPTED':'CHAT_RESULT_UNCONFIRMED'};
-     }else if(page.status!=='waiting_user')yield {type:'error',errorText:'本次对话已停止，已完成内容已保留。'};
+    const status=page.status;
+    if(status==='waiting_user' && approvalPending)break;
+    if(status==='paused'||status==='blocked'){
+     reportChatIssue(status);
+     yield {type:'error',errorText:'本次对话已停止，已完成内容已保留。'};
      break;
     }
-    if(page.status==='failed'){
+    if(status==='waiting_user'||status==='failed'||status==='unknown_result'){
      const task=await runtime.get(ctx,input.executionTaskId);
      if(subscription.signal.aborted)return;
-     yield {type:'error',errorText:humanizeAiError(new Error([task.errorCode,task.errorMessage].filter(Boolean).join(': ')))?.message??'本次执行未完成，请检查模型配置后重试。'};
+     reportChatIssue(status,task?.errorCode);
+     if(status==='unknown_result'){
+      yield {type:'error',errorText:task?.errorCode==='MODEL_RESULT_UNKNOWN'?'CHAT_MODEL_RESPONSE_INTERRUPTED':'CHAT_RESULT_UNCONFIRMED'};
+     }else{
+      const hint=chatExecutionHint(task?.errorCode??'') ??
+       humanizeAiError(new Error([task?.errorCode,task?.errorMessage].filter(Boolean).join(': ')));
+      const fallback=status==='waiting_user'
+       ? '本次执行需要你处理权限、登录或模型配置，处理后再继续。'
+       : '本次执行未完成，请检查模型配置后重试。';
+      yield {type:'error',errorText:hint?.message??fallback};
+     }
+     break;
     }
     if(page.status==='cancelled')yield {type:'abort'};
    }
    if(!subscription.signal.aborted)yield '[DONE]';
   }catch{
-   if(!subscription.signal.aborted)yield {type:'error',errorText:'聊天事件连接中断，已完成内容仍保存在原任务中。'};
+   if(!subscription.signal.aborted){
+    reportChatIssue('stream_interrupted');
+    yield {type:'error',errorText:'聊天事件连接中断，已完成内容仍保存在原任务中。'};
+   }
   }finally{subscription.abort();}
  }
  const iterator=chunks();

@@ -1,0 +1,77 @@
+/* 仅限独立助手窗口。嵌入稿面、视频等窄栏的助手沿用各自的排版。 */
+[data-overlay-panel="copilot"] { container: copilot-panel / size; }
+[data-slot="ai-copilot-dialog"] {
+  container-type: inline-size;
+  --chat-copy: clamp(16px, min(.72vw, 1.6vh), 21px);
+  --chat-control: clamp(14px, min(.64vw, 1.35vh), 17px);
+  --chat-note: clamp(13px, min(.6vw, 1.15vh), 15px);
+}
+[data-slot="ai-copilot-dialog"] > header h2 { font-size: calc(var(--chat-copy) + 3px); }
+[data-slot="ai-copilot-dialog"] [data-slot="ai-copilot-close"] { min-width: 36px; min-height: 36px; }
+[data-slot="ai-copilot-dialog"] [data-slot="copilot-header"] > span,
+[data-slot="ai-copilot-dialog"] [data-slot="copilot-header"] > div:first-of-type { display: none; }
+
+@container (min-width: 620px) {
+  [data-slot="ai-copilot-dialog"][data-mode="chat"] [data-slot="ai-copilot-content"] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  [data-slot="ai-copilot-dialog"][data-mode="chat"] [data-slot="copilot-header"] { grid-area: 1 / 2; }
+  [data-slot="ai-copilot-dialog"][data-mode="chat"] [data-slot="copilot-context-chips"] { grid-area: 1 / 1; align-self: center; }
+  [data-slot="ai-copilot-dialog"][data-mode="chat"] [data-slot="copilot-conversation"] { grid-area: 2 / 1 / 3 / -1; }
+}
+
+/* 拖到全屏后保持双方消息在同一个阅读栏内，输入区与阅读栏居中。 */
+[data-slot="ai-copilot-dialog"] [data-slot="copilot-messages"] {
+  max-width: 60em;
+  margin-inline: auto;
+  font-size: var(--chat-copy);
+  gap: .75em;
+}
+[data-slot="ai-copilot-dialog"] [data-slot="prompt-form"] { max-width: 1300px; margin-inline: auto; }
+[data-slot="ai-copilot-dialog"] :is([data-slot="copilot-message-text"], [data-slot="copilot-markdown"], [data-slot="prompt-input"], [data-slot="copilot-thinking"], [data-slot="copilot-empty"] > p:first-of-type) {
+  font-size: var(--chat-copy);
+  line-height: 1.7;
+  color: var(--creatoros-text);
+  overflow-wrap: anywhere;
+}
+[data-slot="ai-copilot-dialog"] [data-slot="copilot-markdown"] :is(h1, h2, h3) { font-size: 1.1em; line-height: 1.55; }
+[data-slot="ai-copilot-dialog"] [data-slot="copilot-markdown"] :is(ul, ol) { margin-left: 1.4em; }
+[data-slot="ai-copilot-dialog"] [data-slot="copilot-markdown"] :is(table, pre, code) { font-size: var(--chat-control); }
+[data-slot="ai-copilot-dialog"] :is([data-slot="context-chip"], [data-slot="context-chip-empty"], [data-slot="copilot-usage-badge"], [data-slot="prompt-send-hint"], [data-slot="copilot-attachment-picker"] > div > span, [data-slot="copilot-empty"] > p:last-of-type, [data-slot="assistant-engine-status"]) {
+  font-size: var(--chat-note);
+  line-height: 1.5;
+}
+[data-slot="ai-copilot-dialog"] :is([data-slot="copilot-header"] button, [data-slot="copilot-attachment-picker"] button, [data-slot="suggested-chip"], [data-slot="prompt-clear"], [data-slot="prompt-stop"]) {
+  font-size: var(--chat-control);
+  min-height: 2.35em;
+}
+[data-slot="ai-copilot-dialog"] [data-slot="suggested-action-chips"] > div:last-child { margin-left: auto; }
+[data-slot="ai-copilot-dialog"] [data-slot="prompt-send-hint"] { white-space: normal; }
+@container copilot-panel (min-width: 1300px) and (min-height: 790px) {
+  [data-slot="ai-copilot-dialog"] [data-slot="copilot-message-scroll"] { padding: 24px; }
+  [data-slot="ai-copilot-dialog"] [data-slot="prompt-composer"] { padding: 18px; }
+  [data-slot="ai-copilot-dialog"] [data-slot="submit-button"] { min-width: 44px; min-height: 44px; }
+  [data-slot="ai-copilot-dialog"] [data-slot="ai-copilot-close"] svg,
+  [data-slot="ai-copilot-dialog"] :is([data-slot="prompt-form"], [data-slot="copilot-header"]) button > svg,
+  [data-slot="ai-copilot-dialog"] [data-slot="suggested-chip"] svg { width: 1.15em; height: 1.15em; }
+}
+
+/* 在大屏上也可把助手拖小，此时按实际面板收紧垂直间距。 */
+@container copilot-panel (max-height: 660px) or (max-width: 900px) {
+  [data-slot="ai-copilot-dialog"] {
+    --chat-copy: 16px;
+    --chat-control: 14px;
+    --chat-note: 13px;
+  }
+}
+@container copilot-panel (max-height: 660px) {
+  [data-slot="ai-copilot-dialog"],
+  [data-slot="ai-copilot-dialog"] :is([data-slot="ai-copilot-content"], [data-slot="copilot-conversation"]) { gap: 8px; }
+  [data-slot="ai-copilot-dialog"] > header { padding-bottom: 6px; }
+  [data-slot="ai-copilot-dialog"] [data-slot="copilot-message-scroll"] { min-height: 96px; padding: 12px; }
+  [data-slot="ai-copilot-dialog"] [data-slot="prompt-form"] { gap: 6px; }
+  [data-slot="ai-copilot-dialog"] [data-slot="prompt-composer"] { padding: 8px; }
+  [data-slot="ai-copilot-dialog"] [data-slot="prompt-input"] { min-height: 44px; }
+}

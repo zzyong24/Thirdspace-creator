@@ -51,9 +51,11 @@ vi.mock("next/navigation", () => ({
 }));
 
 const createLearning = vi.fn();
+const commandExecutionTasks = vi.fn();
 vi.mock("@/lib/contract-client", () => ({
   client: {
     // GAP-COP-feed: the 最近任务 / 继续任务 feeds load from the real op on mount.
+    commandExecutionTasks: (...args: unknown[]) => commandExecutionTasks(...args),
     listAITasks: (...args: unknown[]) => listTasks(...args),
     // T-004: in-chat candidate adoption goes through the candidates.create confirm gate.
     createCandidate: (...args: unknown[]) => createCandidate(...args),
@@ -79,6 +81,7 @@ const setMessages = vi.fn();
 let mockMessages: Array<{
   id: string;
   role: "user" | "assistant";
+  metadata?: {execution:{executionTaskId:string;status:string}};
   parts: Array<Record<string, unknown>>;
 }> = [];
 let mockStatus = "ready";
@@ -98,6 +101,7 @@ vi.mock("./live-chat-session", () => ({
         fetch: vi.fn(),
         cancel: vi.fn(async () => true),
         currentTaskId: vi.fn(() => mockCurrentTaskId),
+        get originalTask(){return mockCurrentTaskId==="resumable"?{executionTaskId:mockCurrentTaskId,conversationId:"c",sourceMessageId:"u"}:null;},
       },
       conversationId: null,
       epoch: 0,
@@ -1405,6 +1409,111 @@ describe("AI Copilot composer behavior (useChat-driven, T-004)", () => {
     fireEvent.click(continueButton);
     expect(regenerate).toHaveBeenCalledTimes(4);
     vi.useRealTimers();
+  });
+
+  it.each([
+    ["failed", "本轮生成失败"],
+    ["waiting_user", "本轮需要你处理"],
+    ["paused", "本轮生成已暂停"],
+    ["blocked", "本轮生成受阻"],
+  ])("[T-1495] 原任务 %s 不再反复重连并覆盖原因", async (status,title) => {
+    vi.useFakeTimers();
+    try {
+      mockCurrentTaskId = "original";
+      mockError = new Error("private upstream details");
+      mockMessages = [
+        {id:"u",role:"user",parts:[{type:"text",text:"帮我梳理账号定位"}]},
+        {id:"a",role:"assistant",parts:[],metadata:{execution:{executionTaskId:"original",status}}},
+      ];
+      render(<AICopilotContent viewModel={VM} />);
+      await act(async () => { await vi.advanceTimersByTimeAsync(7100); });
+      expect(regenerate).not.toHaveBeenCalled();
+      expect(screen.getByText(title)).toBeVisible();
+      expect(screen.queryByText(/private upstream details|自动恢复暂未取得进展/)).toBeNull();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("[T-1495] 定位对话保留 Codex 预检原因和设置入口", () => {
+    mockSearch = "copilot=open&surface=positioning";
+    mockCurrentTaskId = "current";
+    mockError = new Error("本地 Codex 会话预检查未通过，本轮尚未开始。请检查本地 Codex 的登录与配置后再试。");
+    mockMessages = [
+      {id:"u",role:"user",parts:[{type:"text",text:"帮我梳理账号定位"}]},
+      {id:"a",role:"assistant",parts:[],metadata:{execution:{executionTaskId:"current",status:"waiting_user"}}},
+    ];
+    render(<AICopilotContent viewModel={VM} />);
+    expect(screen.getByText(mockError.message)).toBeVisible();
+    expect(screen.getByRole("link",{name:"去设置 AI 模型"})).toBeVisible();
+    expect(screen.queryByText("自动恢复中")).toBeNull();
+  });
+
+  it("[T-1495] Codex 目录不可用时指向引擎设置，保留原对话", () => {
+    mockCurrentTaskId = "current";
+    mockError = new Error("CODEX_WORKSPACE_UNSAFE");
+    mockMessages = [
+      {id:"u",role:"user",parts:[{type:"text",text:"你好"}]},
+      {id:"a",role:"assistant",parts:[],metadata:{execution:{executionTaskId:"current",status:"waiting_user"}}},
+    ];
+    render(<AICopilotContent viewModel={VM} />);
+    expect(screen.getByText(/无法创建独立工作目录/)).toBeVisible();
+    expect(screen.getByRole("link",{name:"检查编导引擎"})).toHaveAttribute("href","/settings?highlight=assistant-engine");
+    expect(screen.queryByText("自动恢复中")).toBeNull();
+  });
+
+  it.each(["waiting_user","paused"])("[T-1495] %s 只在明确继续时控制原任务并观察回执", async (status) => {
+    mockSearch = "copilot=open&surface=positioning";
+    mockCurrentTaskId = "resumable";
+    mockError = new Error("本次执行需要你处理权限、登录或模型配置，处理后再继续。");
+    mockMessages = [
+      {id:"u",role:"user",parts:[{type:"text",text:"帮我梳理账号定位"}]},
+      {id:"a",role:"assistant",parts:[],metadata:{execution:{executionTaskId:"resumable",status}}},
+    ];
+    commandExecutionTasks.mockClear().mockResolvedValue({});
+    render(<AICopilotContent viewModel={VM} />);
+    expect(commandExecutionTasks).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button",{name:"继续原任务"}));
+    await waitFor(()=>expect(regenerate).toHaveBeenCalledTimes(1));
+    expect(commandExecutionTasks).toHaveBeenCalledWith(expect.objectContaining({body:{taskIds:["resumable"],command:"resume",idempotencyKey:expect.any(String)}}));
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
+
+  it("[T-1495] 原回执核验被拒后不沿用旧消息的等待状态", () => {
+    mockCurrentTaskId = "resumable";
+    mockError = new Error("CHAT_RESULT_UNCONFIRMED");
+    mockMessages = [
+      {id:"u",role:"user",parts:[{type:"text",text:"帮我梳理账号定位"}]},
+      {id:"a",role:"assistant",parts:[],metadata:{execution:{executionTaskId:"resumable",status:"waiting_user"}}},
+    ];
+    render(<AICopilotContent viewModel={VM} />);
+    expect(screen.queryByRole("button",{name:"继续原任务"})).toBeNull();
+    expect(screen.getByText("本轮对话已停止")).toBeVisible();
+  });
+
+  it("[T-1495] 继续回执晚到不触发下一轮观察", async () => {
+    mockCurrentTaskId = "resumable";
+    mockError = new Error("需要处理");
+    mockMessages = [
+      {id:"u",role:"user",parts:[{type:"text",text:"帮我梳理账号定位"}]},
+      {id:"a",role:"assistant",parts:[],metadata:{execution:{executionTaskId:"resumable",status:"waiting_user"}}},
+    ];
+    let finish!:()=>void;
+    commandExecutionTasks.mockReturnValueOnce(new Promise<void>(resolve=>{finish=resolve;}));
+    render(<AICopilotContent viewModel={VM} />);
+    fireEvent.click(screen.getByRole("button",{name:"继续原任务"}));
+    mockCurrentTaskId="next";
+    await act(async()=>{finish();});
+    expect(regenerate).not.toHaveBeenCalled();
+  });
+
+  it("[T-1495] 旧任务失败不能阻止本轮断线恢复", () => {
+    mockCurrentTaskId = "current";
+    mockError = new Error("connection lost");
+    mockMessages = [
+      {id:"u",role:"user",parts:[{type:"text",text:"帮我梳理账号定位"}]},
+      {id:"a",role:"assistant",parts:[],metadata:{execution:{executionTaskId:"old",status:"failed"}}},
+    ];
+    render(<AICopilotContent viewModel={VM} />);
+    expect(screen.getByText("正在恢复本轮生成")).toBeVisible();
   });
 
   it("[TEST-T1023-04] 已有后台任务时停止重连也不把任务说成失败", async () => {

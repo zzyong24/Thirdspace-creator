@@ -14,13 +14,13 @@ import {saveNativeChatImages} from './external-chat-native-images';
 type Call=(port:WorkerPort,data:unknown,signal?:AbortSignal)=>Promise<unknown>;
 const object=(value:unknown):Record<string,unknown>=>value&&typeof value==='object'&&!Array.isArray(value)?value as Record<string,unknown>:{};
 /** 使用复用客户端；任务权威与入场/结算全部在原后台。 */
-export async function runCodexAcpInWorker(input:z.infer<typeof chatWorkerInputSchema>,signal:AbortSignal,call:Call,onText?:(text:string)=>void|Promise<void>){
+export async function runCodexAcpInWorker(input:z.infer<typeof chatWorkerInputSchema>,signal:AbortSignal,call:Call,onText?:(text:string)=>void|Promise<void>,directory=()=>externalAgentWorkingDirectory(input)){
  const reservation=externalChatTurnStateSchema.parse(await call('reserveExternalChatTurn',{},signal));
  if(reservation.status==='settled')return {callId:reservation.callId};
  if((reservation.status==='started'||reservation.status==='unknown')&&reservation.protocolKind==='acp'&&reservation.sessionId&&reservation.providerTurnId){
   const binding=await call('readCodexCall',{callId:reservation.callId},signal) as {threadId?:string;turnId?:string};
   if(binding.threadId!==reservation.sessionId||binding.turnId!==reservation.providerTurnId)throw new GenerationFailure('unknown_result','CODEX_ACP_RESTORE_REQUIRES_RECONCILIATION');
-  const cwd=await externalAgentWorkingDirectory(input),session=await createControlledCodexSession(cwd,signal);
+  const cwd=await directory(),session=await createControlledCodexSession(cwd,signal);
   try{
    await recoverExternalChatChildren(signal,call);
    const recovered=await recoverCodexNativeTurn(session.rpc,reservation.sessionId,reservation.providerTurnId,signal),imageResult=await saveNativeChatImages(recovered,reservation.callId,signal,call,'acp');
@@ -70,7 +70,7 @@ export async function runCodexAcpInWorker(input:z.infer<typeof chatWorkerInputSc
  };
  const cancel=()=>{if(owned&&sessionId)void owned.client.cancel(sessionId).catch(()=>{});};
  try{
-  const cwd=await externalAgentWorkingDirectory(input),inputImages:Array<{url:string}>=[],prompt=externalChatPrompt(input,inputImages);
+  const cwd=await directory(),inputImages:Array<{url:string}>=[],prompt=externalChatPrompt(input,inputImages);
   const promptInput=inputImages.length?[{type:'text' as const,text:prompt},...inputImages.map(({url})=>{const comma=url.indexOf(',');return {type:'image' as const,mimeType:url.slice(5,comma-7),data:url.slice(comma+1)};})]:prompt;
   const tools=externalTaskToolListSchema.parse(await call('listExternalTaskTools',{},signal)).tools;
   const profile=input.externalAgentBinding?.policy??'creatoros-acp-readonly-v1';

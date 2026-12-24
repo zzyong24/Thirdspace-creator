@@ -13,11 +13,12 @@
 // 原则:只翻译**能识别的**错误(规则不命中返回 null,调用方回落原始 message —— 诚实,
 // 不把未知错误包装成似是而非的人话)。规则表可扩展,其他 AI 链路直接复用。
 
-import {redactProviderErrorDetail} from "@creatoros/contract/provider-error-detail";
+import {CHANNEL_MODEL_PAYMENT_REQUIRED_MESSAGE,redactProviderErrorDetail} from "@creatoros/contract/provider-error-detail";
 import type { ArtifactType } from "@/types/domain";
 
 /** 稳定错误分类：渲染层可依赖 code 决定动作，不必反向解析人话文案。 */
 export type AiErrorCode =
+  | "task_preparation_failed"
   | "result_unconfirmed"
   | "model_response_interrupted"
   | "model_not_configured"
@@ -39,10 +40,40 @@ export interface HumanAiError {
   message: string;
   /** true = 建议用户换模型(渲染层附「去设置」链接;不做自动切换 —— 确认门原则)。 */
   suggestSwitchModel: boolean;
+  /** 本地引擎准备失败时直达引擎选择，避免只改模型名称。 */
+  suggestOpenEngine?: boolean;
   /** true = 受管平台额度不足，渲染层应打开安全的 Growth 用户额度入口。 */
   suggestOpenCredits?: boolean;
   /** true = 当前账号定位未完成，渲染层应直达定位中心。 */
   suggestOpenPositioning?: boolean;
+}
+
+// 聊天流只发送固定提示。客户端按同一份提示恢复操作入口，不展示任意异常正文。
+const chatSettingsHints = new Map<string,string>([
+  ["MODEL_ROUTE_IDENTITY_CHANGED", "模型授权或配置已变化，请在设置中核对当前模型后再试。"],
+  ["MODEL_AUTHORITY_CHANGED", "模型授权已变化，请在设置中重新核对模型来源。"],
+  ["MODEL_CREDENTIAL_UNAVAILABLE", "当前模型凭据不可用，请在设置中检查模型配置。"],
+  ["CODEX_LOGIN_REQUIRED", "本地 Codex 尚未登录，请登录后检查模型设置。"],
+  ["CODEX_RUNTIME_UNAVAILABLE", "本地 Codex 暂不可用，请在设置中检查引擎状态。"],
+  ["auth_401", "模型服务未通过身份验证，请在设置中核对模型授权。"],
+  ["auth_403", "模型服务拒绝访问，请在设置中核对模型权限。"],
+  ["CHANNEL_MODEL_PAYMENT_REQUIRED", CHANNEL_MODEL_PAYMENT_REQUIRED_MESSAGE],
+]);
+const workspaceUnavailable = "本地 Codex 无法创建独立工作目录。请检查当前用户的目录权限，或在设置中切换到可用的非 Codex 引擎后新建对话。";
+const preparationFailed = "对话任务准备失败。请重新打开软件后再试，若仍失败，请提供诊断日志。";
+export function chatExecutionHint(value:string):HumanAiError|null {
+  if(value==="CODEX_WORKSPACE_UNSAFE" || value===workspaceUnavailable){
+    return {code:"task_preparation_failed",message:workspaceUnavailable,suggestSwitchModel:false,suggestOpenEngine:true};
+  }
+  if(value==="CHAT_WORKER_INPUT_UNAVAILABLE" || value===preparationFailed){
+    return {code:"task_preparation_failed",message:preparationFailed,suggestSwitchModel:false};
+  }
+  const message=chatSettingsHints.get(value);
+  if(message)return {code:"provider_auth",message,suggestSwitchModel:true};
+  for(const text of chatSettingsHints.values()){
+    if(value===text)return {code:"provider_auth",message:text,suggestSwitchModel:true};
+  }
+  return AI_ERROR_HUMAN_RULES.find(rule=>rule.human.message===value)?.human??null;
 }
 
 interface AiErrorRule {

@@ -1,0 +1,35 @@
+2026-12-24 本次修改前各次 Vitest 失败输出节选，北京时间
+
+ FAIL  src/components/overlays/overlay-routing.test.tsx > OverlayController > [T-1495] 超宽屏默认放大，移回常规显示器自动恢复且不覆盖个人尺寸
+- height: 1123px;
+- width: 1560px;
++ height: 800px;
++ width: 1080px;
+      Tests  1 failed | 16 skipped (17)
+   Start at  20:43:50
+
+ FAIL  src/execution/codex-workspace.test.ts > Windows 合法用户目录不按 POSIX 模式位拒绝，每次使用空目录
+Error: CODEX_WORKSPACE_UNSAFE
+ FAIL  src/execution/codex-workspace.test.ts > Windows 原生对话能走到原调用账本，已结算时清理空目录且不再次请求
+Error: CODEX_WORKSPACE_UNSAFE
+      Tests  2 failed | 3 passed (5)
+   Start at  20:44:03
+
+ FAIL  src/features/copilot/ai-copilot-interactions.test.tsx > AI Copilot composer behavior (useChat-driven, T-004) > [T-1495] Codex 目录不可用时指向引擎设置，保留原对话
+TestingLibraryElementError: Unable to find an accessible element with the role "link" and name "检查编导引擎"
+      Tests  1 failed | 75 skipped (76)
+   Start at  20:52:41
+
+ FAIL  src/components/overlays/overlay-routing.test.tsx > OverlayController > [T-1495] 已拖到超宽的窗口可用双击恢复当前屏幕的自动尺寸
+ FAIL  src/components/overlays/overlay-routing.test.tsx > OverlayController > [T-1495] 已拖到超宽的窗口可用Home恢复当前屏幕的自动尺寸
+- height: 1123px;
+- width: 1560px;
++ height: 1300px;
++ width: 3010px;
+      Tests  2 failed | 17 skipped (19)
+   Start at  20:55:21
+
+ FAIL  src/test/tokens.test.ts > CreatorOS design tokens > [T-1495] 优先使用随包字体，Windows 中文回退在通用系统字体之前
+AssertionError: expected '"Noto Sans SC Variable", "Noto Sans S…' to match /"Noto Sans SC Variable".*"Microsoft …/s
+      Tests  1 failed | 7 skipped (8)
+   Start at  21:06:20

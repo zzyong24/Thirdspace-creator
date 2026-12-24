@@ -244,3 +244,15 @@ html.dark { color-scheme:dark; }
   [role="group"][aria-label="平台筛选"] { flex-wrap:wrap; overflow:visible; }
   [role="group"][aria-label="平台筛选"] button { flex-shrink:0; min-height:40px; }
 }
+
+/* 按有效窗口大小放大导航与助手相关页面，保留画布和编辑器坐标。 */
+@media (min-width: 2200px) and (min-height: 1000px) {
+  :is([data-slot="app-sidebar"], [data-slot="app-top-header"], [data-page="intelligence"],
+      [data-page="positioning"], [data-page="settings"]) { zoom: 1.15; }
+  /* 相对壳层取高，100dvh 会随 zoom 一起放大并裁掉底部账号区。 */
+  [data-slot="app-sidebar"] { height: 100%; }
+}
+@media (min-width: 2800px) and (min-height: 1250px) {
+  :is([data-slot="app-sidebar"], [data-slot="app-top-header"], [data-page="intelligence"],
+      [data-page="positioning"], [data-page="settings"]) { zoom: 1.3; }
+}

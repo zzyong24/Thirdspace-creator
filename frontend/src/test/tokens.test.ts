@@ -195,6 +195,13 @@ describe("CreatorOS design tokens", () => {
     }
   });
 
+  test("[T-1495] 优先使用随包字体，Windows 中文回退在通用系统字体之前", () => {
+    const stack = tokensCss.match(/--creatoros-font-sans:\s*([^;]+);/)?.[1];
+    expect(stack?.replace(/\s+/g, " ")).toMatch(
+      /"Noto Sans SC Variable".*"Microsoft YaHei UI".*"Microsoft YaHei".*system-ui/,
+    );
+  });
+
   test("bundles the approved local font without Google font imports", () => {
     expect(packageSource).toMatch(
       /"@fontsource-variable\/noto-sans-sc"\s*:\s*"5\.2\.10"/,

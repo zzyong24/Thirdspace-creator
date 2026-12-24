@@ -194,6 +194,7 @@ function hasCompletedScriptPatch(messages: readonly UIMessage[]): boolean {
 }
 // [T-094] AI 链路错误 → 人话共享映射(与服务端同一张表;客户端兜底二次转译)。
 import {
+  chatExecutionHint,
   humanizeAiErrorMessage,
   describeUserError,
 } from "@/lib/ai-error-humanize";
@@ -1380,7 +1381,8 @@ export function AICopilotContent({
   const recoveryTurnKey = [...messages]
     .reverse()
     .find((message) => message.role === "user")?.id ?? "";
-  const hasDurableTaskReceipt = taskControl.current.currentTaskId() !== null;
+  const currentTaskId = taskControl.current.currentTaskId();
+  const hasDurableTaskReceipt = currentTaskId !== null;
   const resetRecoveryBudget = React.useCallback(() => {
     recoveryAttemptsRef.current = 0;
     setRecoveryStalled(false);
@@ -1474,6 +1476,7 @@ export function AICopilotContent({
   const receiptForRecovery=preparedReceipt.current;
   const chatError = React.useMemo<{
     title:string;message:string;suggestSwitchModel:boolean;suggestOpenCredits:boolean;suggestOpenPositioning:boolean;
+    resumableTask?:{executionTaskId:string;status:"waiting_user"|"paused";epoch:number};
     suggestOpenEngine?:boolean;suggestOpenWorkspace?:boolean;suggestInspectTasks?:boolean;suggestNewPositioningConversation?:boolean;canRetry:boolean;autoRecover:boolean;retryLabel?:string;retryDisabled?:boolean;canRetryWithoutMessages?:boolean;
   }|null>(() => {
     const waitingStopped=stoppedObservation?.session===liveSession&&stoppedObservation.epoch===liveSession.epoch&&liveSession.control.stopOutcome==="waiting_stopped";
@@ -1545,6 +1548,35 @@ export function AICopilotContent({
       canRetry:Boolean(liveSession.control.originalTask)&&messages.some(message=>message.role==="user"),autoRecover:false,retryLabel:"继续原任务",
     };
     const human = humanizeAiErrorMessage(raw);
+    if (human?.code === "result_unconfirmed") return {
+      title:"本轮对话已停止",message:human.message,suggestSwitchModel:false,suggestOpenCredits:false,
+      suggestOpenPositioning:false,suggestNewPositioningConversation:positioning,canRetry:false,autoRecover:false,
+    };
+    // 只有最后一条助手消息与当前响应头回执匹配，才可停止断线重连。
+    const last = messages.at(-1);
+    const execution = (last?.metadata as {execution?:{executionTaskId?:unknown;status?:unknown}}|undefined)?.execution;
+    const state = currentTaskId && last?.role==="assistant" && execution?.executionTaskId===currentTaskId
+      ? execution.status : undefined;
+    if(state==="failed" || state==="waiting_user" || state==="paused" || state==="blocked"){
+      const hint = chatExecutionHint(raw) ?? human;
+      const titles = {failed:"本轮生成失败",waiting_user:"本轮需要你处理",paused:"本轮生成已暂停",blocked:"本轮生成受阻"};
+      const fallback = {
+        failed:"任务已结束，未能完成生成。请检查模型连接后再试。",
+        waiting_user:"请检查模型配置、登录状态或待确认的操作。原对话已保留。",
+        paused:"任务已暂停，已完成的内容仍在原对话中。",
+        blocked:"任务暂时无法继续，请核对当前账号组和访问权限。",
+      };
+      return {
+        title:titles[state],message:hint?.message??fallback[state],
+        suggestSwitchModel:hint?.suggestSwitchModel??(state==="failed"||state==="waiting_user"),
+        suggestOpenEngine:hint?.suggestOpenEngine,
+        suggestOpenCredits:hint?.suggestOpenCredits??false,suggestOpenPositioning:hint?.suggestOpenPositioning??false,
+        suggestNewPositioningConversation:positioning&&state==="failed",
+        resumableTask:currentTaskId && liveSession.control.originalTask?.executionTaskId===currentTaskId &&
+          (state==="waiting_user"||state==="paused") ? {executionTaskId:currentTaskId,status:state,epoch:liveSession.epoch} : undefined,
+        canRetry:false,autoRecover:false,
+      };
+    }
     const chatApiPublicError = extractChatApiPublicError(error);
     const localPatchWasPreserved =
       (pendingComposerRequest?.functionKey === "script.patch" ||
@@ -1566,17 +1598,15 @@ export function AICopilotContent({
     const suggestOpenCredits = human?.suggestOpenCredits ?? false;
     const suggestOpenPositioning = human?.suggestOpenPositioning ?? false;
     const isMissingModel = human?.code === "model_not_configured";
-    const resultUnconfirmed = human?.code === "result_unconfirmed";
     const autoRecover =
       messages.some(message=>message.role==="user") &&
       !recoveryStalled &&
-      !resultUnconfirmed &&
       !terminalScriptSelectionError &&
       !suggestOpenCredits &&
       !suggestOpenPositioning &&
       !suggestSwitchModel;
     return {
-      title: recoveryStalled ? "自动恢复暂未取得进展" : autoRecover ? "正在恢复本轮生成" : resultUnconfirmed ? "本轮对话已停止" : suggestOpenCredits
+      title: recoveryStalled ? "自动恢复暂未取得进展" : autoRecover ? "正在恢复本轮生成" : suggestOpenCredits
         ? "AI 额度需要补充"
         : suggestOpenPositioning
           ? "先完成账号定位"
@@ -1592,7 +1622,7 @@ export function AICopilotContent({
         ? hasDurableTaskReceipt
           ? "后台任务和已完成内容都已保留。连接暂未恢复，你可以稍后回来，或继续恢复当前轮次。"
           : "输入和已完成内容已保留，但后台任务尚未建立。你可以继续恢复当前轮次。"
-        : human?.code === "provider_invalid" ? publicMessage : resultUnconfirmed ? human!.message : suggestOpenCredits
+        : human?.code === "provider_invalid" ? publicMessage : suggestOpenCredits
         ? "刚才输入的内容已经保留。补充额度后，回来即可继续。"
         : suggestOpenPositioning
           ? "刚才输入的内容已经保留。保存一版定位后，回来即可继续。"
@@ -1606,7 +1636,6 @@ export function AICopilotContent({
       suggestSwitchModel,
       suggestOpenCredits,
       suggestOpenPositioning,
-      suggestNewPositioningConversation: resultUnconfirmed && positioning,
       canRetry: recoveryStalled,
       autoRecover,
     };
@@ -1627,6 +1656,7 @@ export function AICopilotContent({
     assistantEngine.canSubmitVision,
     error,
     messages,
+    currentTaskId,
     hasDurableTaskReceipt,
     pendingComposerRequest?.functionKey,
     recoveryStalled,
@@ -3638,6 +3668,19 @@ export function AICopilotContent({
                     {chatError.message}
                   </span>
                   <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                    {chatError.resumableTask ? (
+                      <TaskRuntimeActions
+                        key={chatError.resumableTask.executionTaskId}
+                        task={chatError.resumableTask}
+                        onUpdated={async () => {
+                          const task = chatError.resumableTask;
+                          if (!task || !recoveryMounted.current || liveSessionRef.current!==liveSession ||
+                              liveSession.epoch!==task.epoch || liveSession.control.originalTask?.executionTaskId!==task.executionTaskId ||
+                              liveSession.chat.status==="submitted" || liveSession.chat.status==="streaming") return;
+                          await retryLastTurn("observe");
+                        }}
+                      />
+                    ) : null}
                     {chatError.suggestInspectTasks?<Link href="/automations" data-slot="copilot-error-task-center-link" className="inline-flex min-h-10 items-center rounded-md border border-border px-3 text-base font-medium">核对原任务</Link>:null}
                     {chatError.suggestOpenWorkspace ? <Link href="/accounts" onClick={preserveWorkspaceReturnDraft} data-slot="copilot-error-workspace-link" className="inline-flex h-8 items-center rounded-md bg-brand px-3 text-[11px] font-medium text-white">选择或创建账号组</Link> : null}
                     {chatError.suggestOpenEngine ? (
@@ -3645,7 +3688,7 @@ export function AICopilotContent({
                         href="/settings?highlight=assistant-engine"
                         onClick={preserveModelSettingsReturnDraft}
                         data-slot="copilot-error-engine-settings-link"
-                        className="inline-flex h-8 items-center rounded-md bg-brand px-3 text-[11px] font-medium text-white transition-opacity hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                        className="inline-flex min-h-10 items-center rounded-md bg-brand px-3 text-base font-medium text-white transition-opacity hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
                       >
                         检查编导引擎
                       </Link>

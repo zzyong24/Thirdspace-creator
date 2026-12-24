@@ -31,7 +31,8 @@
   --creatoros-radius-panel: 16px;
 
   --creatoros-font-sans:
-    "Noto Sans SC Variable", "Noto Sans SC", ui-sans-serif, system-ui,
+    "Noto Sans SC Variable", "Noto Sans SC", "Microsoft YaHei UI", "Microsoft YaHei",
+    ui-sans-serif, system-ui,
     -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --creatoros-text-xs: 12px;
   --creatoros-text-sm: 14px;

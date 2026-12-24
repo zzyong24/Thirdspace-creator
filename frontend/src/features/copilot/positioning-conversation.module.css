@@ -103,7 +103,17 @@
   .workspace :global([data-slot="prompt-clear"]),
   .workspace :global([data-slot="submit-button"]) { min-height:44px; }
 }
-@media (max-height:700px) and (min-width:768px) {
+@container (min-width:1100px) {
+  .body { grid-template-columns:clamp(236px,20cqw,292px) minmax(0,1fr); }
+  .start { max-width:calc(var(--chat-copy) * 46); }
+  .guideIntro h3, .start h3 { font-size:calc(var(--chat-copy) + 6px); }
+  .guideSteps strong, .starters strong, .start > p, .inputLabel { font-size:var(--chat-control); }
+  .guideIntro p, .guideSteps p, .guideSteps li > span, .assurance, .starters small, .eyebrow { font-size:var(--chat-note); }
+  .starters { gap:12px; }
+  .starters button { padding:16px; }
+  .workspace :global([data-slot="submit-button"]) { font-size:var(--chat-control); }
+}
+@media (max-height:760px) and (min-width:768px) {
   .guide { gap:16px; padding:16px; }
   .guideIntro h3 { margin:12px 0 8px; }
   .guideSteps { gap:12px; }
@@ -120,6 +130,11 @@
 @media (max-width:640px) {
   .panel { min-width:calc(100vw - 24px); max-width:calc(100vw - 24px); min-height:calc(100dvh - 24px); max-height:calc(100dvh - 24px); padding:16px; }
   .dialog { gap:12px; }
+}
+@container copilot-panel (max-height:660px) and (max-width:848px) {
+  .body { gap:8px; }
+  .guide { padding:6px 12px; }
+  .workspace :global([data-slot="suggested-action-chips"]) { padding-top:4px; }
 }
 @media (max-height:500px) {
   .guide { display:none; }

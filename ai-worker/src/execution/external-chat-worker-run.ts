@@ -1,8 +1,8 @@
 import {recoverExternalChatChildren} from './external-chat-recovery';
 import {createHash} from 'node:crypto';
-import {lstat,mkdir} from 'node:fs/promises';
+import {lstat,mkdir,mkdtemp,realpath,rmdir} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {isAbsolute,join,relative,sep} from 'node:path';
 import {z} from 'zod';
 import {isCanonicalBase64} from '@creatoros/contract/agent-workbench';
 import {chatWorkerInputSchema,executionModelSpecSchema,agenticToolOutcomeSchema,workerStartReceiptSchema,chatToolProviderName,externalChatTurnStateSchema,externalChatReceiptSchema,externalTaskToolListSchema,externalTaskToolResultSchema,type WorkerPort} from '@creatoros/contract/execution-worker';
@@ -19,6 +19,24 @@ type ChatInput=z.infer<typeof chatWorkerInputSchema>;
 type Call=(port:WorkerPort,data:unknown,signal?:AbortSignal)=>Promise<unknown>;
 /** 私有空cwd避免项目文件自动进入上下文；不把目录本身当权限边界。 */
 export async function externalAgentWorkingDirectory(input:Pick<ChatInput,'userId'|'accountId'|'sourceMessageId'>){
+ // Windows 的 mode 不表达 NTFS 访问控制。只在当前用户本地应用目录内
+ // 原子创建新目录，继承该用户的 ACL，不接受公共 TEMP 或复用已有任务文件。
+ if(process.platform==='win32'){
+  const {USERPROFILE:profile,LOCALAPPDATA:local}=process.env;
+  const unsafe=()=>new GenerationFailure('waiting_user','CODEX_WORKSPACE_UNSAFE');
+  if(!profile||!local||!isAbsolute(profile)||!isAbsolute(local))throw unsafe();
+  try{
+   const owner=await realpath(profile),base=await realpath(local);
+   const child=relative(owner,base);
+   const stat=await lstat(local);
+   if(!child||child==='..'||child.startsWith('..'+sep)||isAbsolute(child)||
+      !stat.isDirectory()||stat.isSymbolicLink()||relative(local,base)!=='')throw unsafe();
+   const cwd=await mkdtemp(join(base,'creatoros-codex-'));
+   const entry=await lstat(cwd);
+   if(!entry.isDirectory()||entry.isSymbolicLink()||relative(cwd,await realpath(cwd))!=='')throw unsafe();
+   return cwd;
+  }catch{throw unsafe();}
+ }
  const key=createHash('sha256').update(JSON.stringify([input.userId,input.accountId,input.sourceMessageId])).digest('hex');
  const root=join(tmpdir(),'creatoros-native-codex-workspaces');
  for(const path of [root,join(root,key)]){
@@ -90,14 +108,25 @@ async function recoverRoutedChatChildren(signal:AbortSignal,call:Call){
 }
 export async function runExternalChatInWorker(raw:ChatInput,signal:AbortSignal,call:Call,onText?:(text:string)=>void|Promise<void>):Promise<{callId:string}>{
  const input=chatWorkerInputSchema.parse(raw);
+ let cwd:string|undefined;
+ const directory=async()=>cwd??=await externalAgentWorkingDirectory(input);
+ try{
+  return await runExternalTurn(input,signal,call,onText,directory);
+ }finally{
+  // 只清理本次创建的空目录。保留包含产物的目录及 POSIX 原任务路径。
+  if(process.platform==='win32'&&cwd)await rmdir(cwd).catch(()=>{});
+ }
+}
+
+async function runExternalTurn(input:ChatInput,signal:AbortSignal,call:Call,onText:((text:string)=>void|Promise<void>)|undefined,directory:()=>Promise<string>){
  signal.throwIfAborted();
  if(input.externalAgentBinding){
   if(input.modelRoutingVersion===2)throw new GenerationFailure('waiting_user','CODEX_V2_PROTOCOL_MISMATCH');
-  return runCodexAcpInWorker(input,signal,call,onText);
+  return runCodexAcpInWorker(input,signal,call,onText,directory);
  }
  if(input.modelRoutingVersion===2&&(!input.requestedModel||input.codexNativeImageGeneration!==false))throw new GenerationFailure('waiting_user','MODEL_ROUTE_NOT_FROZEN');
  if(input.executionEngine!=='codex')throw new GenerationFailure('waiting_user','CODEX_ENGINE_UNAVAILABLE');
- const images:Array<{url:string}>=[],prompt=externalChatPrompt(input,images),cwd=await externalAgentWorkingDirectory(input);
+ const images:Array<{url:string}>=[],prompt=externalChatPrompt(input,images),cwd=await directory();
  let reservation:z.infer<typeof externalChatTurnStateSchema>;
  try{reservation=externalChatTurnStateSchema.parse(await call('reserveExternalChatTurn',{},signal));}
  catch(error){signal.throwIfAborted();if(error instanceof Error&&error.name==='AbortError')throw error;throw new GenerationFailure('unknown_result','CODEX_RESERVATION_RESULT_UNKNOWN');}

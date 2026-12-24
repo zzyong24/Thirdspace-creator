@@ -19,15 +19,7 @@
  *    centered, not a right-side drawer),
  *  - the mount for the page-specs §16 component tree (`AICopilotContent`).
  *
- * The `pathname` is forwarded so the content can show the current
- * page context inside the dashboard. The dialog never makes a real
- * network request — submit is fixture-only local action.
- *
- * The keyboard-shortcut hint ("按 Esc 关闭 · ↑↓ 切换 · Enter 执行")
- * is rendered by `AICopilotShortcutHint` and dispatched by
- * `CopilotOverlayBridge` so the hint can sit on the dimmer layer
- * BELOW the dialog panel (it is part of the visual reference and
- * must not be clipped by the panel's overflow-y-auto).
+ * 快捷键说明跟随实际按钮和输入区，避免拖大弹窗后遮住消息。
  */
 
 import * as React from "react";
@@ -36,6 +28,7 @@ import { Sparkles, X } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { PositioningConversationGuide } from "@/features/copilot/positioning-conversation";
 import styles from "@/features/copilot/positioning-conversation.module.css";
+import "./ai-copilot-dialog.css";
 
 import { AICopilotContent } from "@/features/copilot/ai-copilot-content";
 
@@ -52,6 +45,7 @@ export function AICopilotDialog({ pathname }: AICopilotDialogProps) {
     <div
       className={`flex h-full min-h-0 flex-col gap-3 ${positioning ? styles.dialog : ""}`}
       data-slot="ai-copilot-dialog"
+      data-mode={positioning ? "positioning" : "chat"}
       data-current-path={pathname}
     >
       <header className="flex shrink-0 items-center justify-between gap-3 border-b border-border pb-3">
@@ -73,6 +67,7 @@ export function AICopilotDialog({ pathname }: AICopilotDialogProps) {
             type="button"
             aria-label={positioning ? "关闭定位对话" : "关闭 AI 助手"}
             data-overlay-close
+            title="关闭（Esc）"
             data-slot="ai-copilot-close"
             data-testid="ai-copilot-close"
             className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus:outline-none focus:ring-0 focus-visible:ring-0"

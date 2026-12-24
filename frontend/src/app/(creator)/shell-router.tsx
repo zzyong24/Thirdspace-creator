@@ -36,7 +36,6 @@ import type {
 } from "@/components/shell/top-header";
 import { OverlayController } from "@/components/overlays/overlay-controller";
 import { AICopilotDialog } from "@/components/overlays/ai-copilot-dialog";
-import { CopilotOverlayBridge } from "@/components/overlays/copilot-overlay-bridge";
 import { projectWorkspaces } from "@/features/projects/project-workspaces";
 import { canonicalDataset } from "@/fixtures/canonical";
 import type { NotificationsViewModel } from "@/fixtures/selectors";
@@ -431,7 +430,6 @@ function ShellRouterContents({
       <React.Suspense fallback={null}>
         <OverlayController>
           <AICopilotDialog pathname={pathname} />
-          <CopilotOverlayBridge />
         </OverlayController>
       </React.Suspense>
       </WorkspaceInitializationBoundary>

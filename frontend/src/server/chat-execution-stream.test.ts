@@ -304,3 +304,35 @@ it('合成 DeepSeek 400 经真实 worker 流包装、调用结算、任务落库
   expect(body).toContain('模型服务拒绝了请求：');expect(body).toContain('invalid tool_choice');expect(body).not.toContain('synthetic-private');expect(body).not.toContain(' | Error');expect(fetchMock).toHaveBeenCalledTimes(1);
  }finally{vi.unstubAllGlobals();await connection.client.close();}
 });
+
+it.each(['MODEL_ROUTE_IDENTITY_CHANGED','CODEX_WORKSPACE_UNSAFE','private-token'])('[T-1495] 无正文的失败轮次保留真实 SDK 状态，诊断只写白名单字段 %s',async(errorCode)=>{
+ const runtime={subscribe:async function*(){yield {events:[],hasMore:false,status:'waiting_user'};},get:async()=>({errorCode,errorMessage:'private message'})} as unknown as Parameters<typeof chatExecutionResponse>[0];
+ const warn=vi.spyOn(console,'warn').mockImplementation(()=>{});
+ try{
+  const chat=new Chat<UIMessage>({transport:new DefaultChatTransport({fetch:async()=>chatExecutionResponse(runtime,context,input,new AbortController().signal)})});
+  await chat.sendMessage({text:'private prompt'});
+  expect(chat.status).toBe('error');
+  expect(chat.messages.at(-1)?.metadata).toMatchObject({execution:{executionTaskId:'original',status:'waiting_user'}});
+  if(errorCode==='MODEL_ROUTE_IDENTITY_CHANGED')expect(chat.error?.message).toContain('模型授权或配置已变化');
+  if(errorCode==='CODEX_WORKSPACE_UNSAFE')expect(chat.error?.message).toContain('无法创建独立工作目录');
+  expect(warn.mock.calls).toEqual([['[chat-execution]',JSON.stringify({status:'waiting_user',errorCode:errorCode==='private-token'?'other':errorCode})]]);
+ }finally{warn.mockRestore();}
+});
+
+it('[T-1495] 订阅断线与任务失败分别记诊断，私有报错不出流',async()=>{
+ const runtime={subscribe:async function*(){yield {events:[],hasMore:false,status:'running'};throw Error('private upstream');}} as unknown as Parameters<typeof chatExecutionResponse>[0];
+ const warn=vi.spyOn(console,'warn').mockImplementation(()=>{});
+ try{
+  const body=await chatExecutionResponse(runtime,context,input,new AbortController().signal).text();
+  expect(body).toContain('聊天事件连接中断');
+  expect(body).not.toContain('private upstream');
+  expect(warn.mock.calls).toEqual([['[chat-execution]',JSON.stringify({status:'stream_interrupted',errorCode:'other'})]]);
+ }finally{warn.mockRestore();}
+});
+
+it.each([['auth_401','模型服务未通过身份验证'],['CHAT_WORKER_INPUT_UNAVAILABLE','对话任务准备失败']])('[T-1495] 同一条流按已知原因 %s 给出安全提示',async(errorCode,expected)=>{
+ const runtime={subscribe:async function*(){yield {events:[],hasMore:false,status:errorCode==='auth_401'?'waiting_user':'failed'};},get:async()=>({errorCode,errorMessage:'private content'})} as unknown as Parameters<typeof chatExecutionResponse>[0];
+ const body=await chatExecutionResponse(runtime,context,input,new AbortController().signal).text();
+ expect(body).toContain(expected);
+ expect(body).not.toContain('private content');
+});

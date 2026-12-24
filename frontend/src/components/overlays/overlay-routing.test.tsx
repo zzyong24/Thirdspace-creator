@@ -221,6 +221,33 @@ describe("OverlayController", () => {
     expect(dialog).toHaveStyle({ width: "1080px", height: "800px" });
   });
 
+  it("[T-1495] 超宽屏默认放大，移回常规显示器自动恢复且不写个人尺寸", async () => {
+    setViewport(3440, 1370);
+    const { OverlayController } = await importOverlayController();
+    renderOpenOverlay(OverlayController);
+    const dialog = screen.getByRole("dialog", { name: "AI 助手" });
+    await waitFor(() => expect(dialog).toHaveStyle({ width: "1560px", height: "1123px" }));
+    setViewport(1440, 1000);
+    fireEvent(window, new Event("resize"));
+    await waitFor(() => expect(dialog).toHaveStyle({ width: "1080px", height: "800px" }));
+    expect(window.localStorage.getItem("creatoros_ai_copilot_size_v1")).toBeNull();
+  });
+
+  it.each(["双击", "Home"])("[T-1495] 已拖到超宽的窗口可用%s恢复当前屏幕的自动尺寸", async (action) => {
+    setViewport(3440, 1370);
+    const key = "creatoros_ai_copilot_size_v1";
+    window.localStorage.setItem(key, JSON.stringify({ width: 3010, height: 1300 }));
+    const { OverlayController } = await importOverlayController();
+    renderOpenOverlay(OverlayController);
+    const dialog = screen.getByRole("dialog", { name: "AI 助手" });
+    const handle = screen.getByRole("separator", { name: "调整 AI 助手大小" });
+    await waitFor(() => expect(dialog).toHaveStyle({ width: "3010px", height: "1300px" }));
+    if (action === "双击") fireEvent.doubleClick(handle);
+    else fireEvent.keyDown(handle, { key: "Home" });
+    expect(dialog).toHaveStyle({ width: "1560px", height: "1123px" });
+    expect(window.localStorage.getItem(key)).toBeNull();
+  });
+
   it("[T-906] 启动时恢复上次保存的窗口尺寸", async () => {
     setViewport(1440, 1000);
     window.localStorage.setItem(
