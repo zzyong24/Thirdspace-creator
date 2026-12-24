@@ -199,6 +199,7 @@ import {
   humanizeAiErrorMessage,
   describeUserError,
 } from "@/lib/ai-error-humanize";
+import { isCodexTurnStopCode } from "@creatoros/contract/provider-error-detail";
 import { openAiCreditCenter } from "@/lib/open-ai-credit-center";
 import { client } from "@/lib/contract-client";
 import {useDraftChatRequest,type PreparedEditorTurn} from "@/features/draft-workbench/draft-chat-request";
@@ -417,7 +418,7 @@ function chatTurnReceipts(rows: readonly WireTask[]) {
     if (seen.has(data.sourceMessageId)) continue;
     seen.add(data.sourceMessageId);
     if (!row.executionTaskId) continue;
-    const stopped = (row.runtimeStatus === "unknown_result" && row.errorCode === "CODEX_TOOL_SCHEMA_EXHAUSTED") ||
+    const stopped = (row.runtimeStatus === "unknown_result" && isCodexTurnStopCode(row.errorCode)) ||
       (row.runtimeStatus === "failed" && row.errorCode === "STRUCTURED_OUTPUT_INVALID");
     receipts.push({
       conversationId:data.conversationId, sourceId:data.sourceMessageId,
@@ -1698,7 +1699,8 @@ export function AICopilotContent({
     };
     if (human?.code === "result_unconfirmed") return {
       title:"本轮对话已停止",message:human.message,suggestSwitchModel:false,suggestOpenCredits:false,
-      suggestOpenPositioning:false,suggestInspectTasks:true,suggestNewPositioningConversation:positioning,canRetry:false,autoRecover:false,
+      suggestOpenPositioning:false,suggestOpenEngine:human.suggestOpenEngine,
+      suggestInspectTasks:true,suggestNewPositioningConversation:positioning,canRetry:false,autoRecover:false,
     };
     // 只有最后一条助手消息与当前响应头回执匹配，才可停止断线重连。
     const last = messages.at(-1);

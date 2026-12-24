@@ -33,6 +33,13 @@ function capture(phase) {
     pi: blocks("pi", phase),
     codex: blocks("codex", phase),
     formal: Array.from({ length: 10 }, (_, i) => one(`next-${phase}-${i}`)),
+    positioning: Array.from({ length: 10 }, (_, i) =>
+      one(`position-${phase}-${i}`),
+    ),
+    authorization: [401, 403].map((status) => ({
+      status,
+      run: one(`auth-${phase}-${status}`),
+    })),
     fault: one("fault-" + phase),
     reload: one("reload-" + phase),
     stop: one("stop-" + phase),

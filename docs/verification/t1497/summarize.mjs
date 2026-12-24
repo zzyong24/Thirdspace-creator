@@ -28,42 +28,95 @@ const out = {};
 for (const phase of ["before", "after"]) {
   const sample = results[phase];
   const summary = (out[phase] = {});
-  assert.equal(sample.formal.length, 10);
-  const visits = sample.formal.flatMap((block) => {
-    assert.equal(block.timings.length, 11);
-    assert.equal(block.requests, block.verified);
-    assert.equal(block.verified, 11);
-    assert(
-      block.timings.every(
-        (t) =>
-          t.trusted &&
-          t.posts === 1 &&
-          t.frame >= t.first &&
-          t.first > t.headers &&
-          t.headers > 0,
+  for (const key of ["formal", "positioning"]) {
+    const positioning = key === "positioning",
+      blocks = sample[key];
+    assert.equal(blocks.length, 10);
+    const visits = blocks.flatMap((block) => {
+      assert.equal(block.timings.length, 11);
+      if (positioning) assert.equal(block.distinct, 11);
+      assert.equal(block.requests, block.verified);
+      assert.equal(block.verified, 11);
+      assert(
+        block.timings.every(
+          (t) =>
+            t.trusted &&
+            t.posts === 1 &&
+            t.frame >= t.first &&
+            t.first > t.headers &&
+            t.headers > 0,
+        ),
+      );
+      return block.timings.slice(1);
+    });
+    summary[key] = {
+      warm: groups(visits, [
+        "headers",
+        "first",
+        "frame",
+        "streamEnd",
+        "pageTaskMs",
+        "bytes",
+        "toUpstream",
+        "upstreamMs",
+        "afterUpstream",
+        ...(positioning
+          ? ["pageScriptMs", "pageLayoutMs", "pageStyleMs", "longMaxMs"]
+          : []),
+      ]),
+      cold: stats(blocks.map((b) => b.timings[0].first)),
+      warmPerBlock: blocks.map(
+        (b) => stats(b.timings.slice(1).map((t) => t.first))[0],
       ),
-    );
-    return block.timings.slice(1);
+      overTwoSeconds: visits.filter((t) => t.first > 2000).length,
+      warmCount: visits.length,
+      ...(positioning
+        ? { withLongTasks: visits.filter((t) => t.longCount > 0).length }
+        : {}),
+      verified: sum(blocks.map((b) => b.verified)),
+    };
+  }
+  const newVersion = phase === "after";
+  summary.authorization = sample.authorization.map(({ status, run }) => {
+    assert.equal(run.requests, 1);
+    assert(run.trusted && run.stopped.posts === 1 && run.reloaded.posts === 0);
+    for (const frame of [run.stopped, run.reloaded]) {
+      assert(
+        frame.stopped &&
+          !frame.retry &&
+          !frame.automatic &&
+          !frame.hasAnswer &&
+          frame.prompts === 1,
+      );
+      if (newVersion)
+        assert(
+          frame.settings && frame.task && frame.text.includes(String(status)),
+        );
+      assert(!frame.text?.includes("local-auth-probe-denied"));
+    }
+    return {
+      status,
+      requests: run.requests,
+      retainedSettings: run.reloaded.settings,
+      retainedReason: !!run.reloaded.text?.includes(String(status)),
+    };
   });
-  summary.formal = {
-    warm: groups(visits, [
-      "headers",
-      "first",
-      "frame",
-      "streamEnd",
-      "pageTaskMs",
-      "bytes",
-      "toUpstream",
-      "upstreamMs",
-      "afterUpstream",
-    ]),
-    cold: stats(sample.formal.map((b) => b.timings[0].first)),
-    warmPerBlock: sample.formal.map(
-      (b) => stats(b.timings.slice(1).map((t) => t.first))[0],
-    ),
-    overTwoSeconds: visits.filter((t) => t.first > 2000).length,
-    warmCount: visits.length,
-    verified: sum(sample.formal.map((b) => b.verified)),
+  const pages = [
+    ...sample.formal,
+    ...sample.positioning,
+    ...sample.authorization.map((x) => x.run),
+    sample.fault,
+    sample.reload,
+    sample.stop,
+    ...(newVersion ? [results.reloadStop] : []),
+  ];
+  for (const page of pages) {
+    const codes = page.setupResponses;
+    assert.deepEqual(codes, codes.length === 1 ? [200] : [404, 200]);
+  }
+  summary.setup = {
+    launches: pages.length,
+    initial404: pages.filter((p) => p.setupResponses[0] === 404).length,
   };
   const { fault } = sample;
   assert(
@@ -455,7 +508,7 @@ out.strict = {
 function pairedSpeed(name) {
   const blocks = (phase) =>
     results[phase][name].map((s) =>
-      (name === "formal"
+      (name === "formal" || name === "positioning"
         ? s.timings.slice(1)
         : s.samples.flatMap(rows).filter((r) => r.offset >= 0)
       ).map((r) => r.first),
@@ -493,6 +546,9 @@ function pairedSpeed(name) {
   return { blocks: ids.length, p50, p95 };
 }
 out.paired = Object.fromEntries(
-  ["formal", "pi", "codex"].map((name) => [name, pairedSpeed(name)]),
+  ["formal", "positioning", "pi", "codex"].map((name) => [
+    name,
+    pairedSpeed(name),
+  ]),
 );
 console.log(JSON.stringify(out, null, 2));

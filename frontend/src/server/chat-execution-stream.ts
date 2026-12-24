@@ -1,3 +1,4 @@
+import {CODEX_TURN_STOP_MESSAGES,isCodexTurnStopCode} from '@creatoros/contract/provider-error-detail';
 import {chatExecutionHint,humanizeAiError} from '@/lib/ai-error-humanize';
 import type {RequestContext} from '@creatoros/contract';
 import type {ChatRuntime} from './persistence-client';
@@ -7,7 +8,7 @@ const diagnosticCodes = new Set([
  'CODEX_WORKSPACE_UNSAFE','CODEX_SESSION_PRECHECK_REJECTED','CODEX_LOGIN_REQUIRED','CODEX_RUNTIME_UNAVAILABLE',
  'MODEL_AUTHORITY_CHANGED','MODEL_ROUTE_IDENTITY_CHANGED','MODEL_CREDENTIAL_UNAVAILABLE',
  'AI_CREDIT_EXHAUSTED','CHANNEL_MODEL_PAYMENT_REQUIRED','MODEL_REQUEST_BUILD_FAILED',
- 'CODEX_TOOL_SCHEMA_EXHAUSTED','STRUCTURED_OUTPUT_INVALID',
+ ...Object.keys(CODEX_TURN_STOP_MESSAGES),'STRUCTURED_OUTPUT_INVALID',
  'MODEL_RESULT_UNKNOWN','RETRY_BUDGET_EXHAUSTED','GENERATION_RECOVERY_EXHAUSTED',
  'CHAT_WORKER_INPUT_UNAVAILABLE','MODEL_WORKER_RUN_INTERRUPTED','EXECUTION_DEADLINE',
  'CODEX_HOST_FAILED','CODEX_TURN_RESULT_UNKNOWN','CODEX_PRECHECK_RESULT_UNKNOWN',
@@ -49,7 +50,7 @@ export function chatExecutionResponse(runtime:ChatRuntime['durable'],ctx:Request
      reportChatIssue(status,task?.errorCode);
      if(status==='unknown_result'){
       const errorText=task?.errorCode==='MODEL_RESULT_UNKNOWN'?'CHAT_MODEL_RESPONSE_INTERRUPTED'
-       :task?.errorCode==='CODEX_TOOL_SCHEMA_EXHAUSTED'?'CODEX_TOOL_SCHEMA_EXHAUSTED':'CHAT_RESULT_UNCONFIRMED';
+       :isCodexTurnStopCode(task?.errorCode)?task.errorCode:'CHAT_RESULT_UNCONFIRMED';
       yield {type:'error',errorText};
      }else{
       const hint=chatExecutionHint(task?.errorCode??'') ??

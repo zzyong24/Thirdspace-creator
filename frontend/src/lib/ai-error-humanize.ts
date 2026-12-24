@@ -13,7 +13,7 @@
 // 原则:只翻译**能识别的**错误(规则不命中返回 null,调用方回落原始 message —— 诚实,
 // 不把未知错误包装成似是而非的人话)。规则表可扩展,其他 AI 链路直接复用。
 
-import {CODEX_TOOL_SCHEMA_EXHAUSTED_MESSAGE,STRUCTURED_OUTPUT_INVALID_MESSAGE,CHANNEL_MODEL_PAYMENT_REQUIRED_MESSAGE,redactProviderErrorDetail} from "@creatoros/contract/provider-error-detail";
+import {CODEX_TOOL_SCHEMA_EXHAUSTED_MESSAGE,CODEX_TURN_STOP_MESSAGES,STRUCTURED_OUTPUT_INVALID_MESSAGE,CHANNEL_MODEL_PAYMENT_REQUIRED_MESSAGE,redactProviderErrorDetail} from "@creatoros/contract/provider-error-detail";
 import type { ArtifactType } from "@/types/domain";
 
 /** 稳定错误分类：渲染层可依赖 code 决定动作，不必反向解析人话文案。 */
@@ -62,7 +62,19 @@ const chatSettingsHints = new Map<string,string>([
 ]);
 const workspaceUnavailable = "本地 Codex 无法创建独立工作目录。请检查当前用户的目录权限，或在设置中切换到可用的非 Codex 引擎后新建对话。";
 const preparationFailed = "对话任务准备失败。请重新打开软件后再试，若仍失败，请提供诊断日志。";
+function codexStopHint(value: string): HumanAiError | null {
+  for (const [code, message] of Object.entries(CODEX_TURN_STOP_MESSAGES)) {
+    if (value === code || value === message) {
+      return {code:"result_unconfirmed",message,suggestSwitchModel:false,
+        suggestOpenEngine:code !== "CODEX_TOOL_SCHEMA_EXHAUSTED"};
+    }
+  }
+  return null;
+}
+
 export function chatExecutionHint(value:string):HumanAiError|null {
+  const stop = codexStopHint(value);
+  if (stop) return stop;
   if(value==="CODEX_WORKSPACE_UNSAFE" || value===workspaceUnavailable){
     return {code:"task_preparation_failed",message:workspaceUnavailable,suggestSwitchModel:false,suggestOpenEngine:true};
   }
@@ -241,8 +253,10 @@ export const AI_ERROR_HUMAN_RULES: readonly AiErrorRule[] = [
  */
 export function humanizeAiErrorMessage(raw: string): HumanAiError | null {
   if (!raw) return null;
-  if (raw === STRUCTURED_OUTPUT_INVALID_MESSAGE || raw === CODEX_TOOL_SCHEMA_EXHAUSTED_MESSAGE) return chatExecutionHint(raw);
+  if (raw === STRUCTURED_OUTPUT_INVALID_MESSAGE) return chatExecutionHint(raw);
   raw = raw.replace(/(?:\s*\|\s*(?:Error|AI_APICallError))+$/g, "").trim();
+  const stop = codexStopHint(raw);
+  if (stop) return stop;
   if(/^上次请求被模型服务拒绝（HTTP (400|404|422)）/.test(raw))return {code:"provider_invalid",message:raw,suggestSwitchModel:true};
   // SSE 已翻译成安全中文后，客户端仍须识别其分类并展示同一原因。
   if(raw.startsWith("模型服务拒绝了请求"))return {code:"provider_invalid",message:redactProviderErrorDetail(raw),suggestSwitchModel:true};

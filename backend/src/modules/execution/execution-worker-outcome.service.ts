@@ -1,4 +1,4 @@
-import {CODEX_TOOL_SCHEMA_EXHAUSTED_MESSAGE,STRUCTURED_OUTPUT_INVALID_MESSAGE,redactProviderErrorDetail,assetGenerationFailureMessage} from "@creatoros/contract/provider-error-detail";
+import {CODEX_TURN_STOP_MESSAGES,isCodexTurnStopCode,STRUCTURED_OUTPUT_INVALID_MESSAGE,redactProviderErrorDetail,assetGenerationFailureMessage} from "@creatoros/contract/provider-error-detail";
 import {executionBudgetSchema,executionAttemptAvailable,isContinuousExecutionBudget} from "@creatoros/contract/execution-worker";
 import {recoverableAssetCalls} from "./asset-execution-recovery";
 import { and, desc, eq, executionCalls, executionTasks, type Db } from "@creatoros/backend";
@@ -73,7 +73,7 @@ export function createExecutionWorkerOutcomeService(db: Db, deps: {now?:()=>stri
             return last?.status==="superseded"?"模型连接中断，原任务正在自动续跑":"供应商明确拒绝，等待重试时间到达";
           }
           if(status==='unknown_result'){
-            if(input.errorCode==='CODEX_TOOL_SCHEMA_EXHAUSTED')return CODEX_TOOL_SCHEMA_EXHAUSTED_MESSAGE;
+            if(isCodexTurnStopCode(input.errorCode))return CODEX_TURN_STOP_MESSAGES[input.errorCode];
             return assetGenerationFailureMessage(input.errorCode)??"服务尚未返回完整结果，任务已暂停，已完成内容保留";
           }
           if(input.errorCode==='STRUCTURED_OUTPUT_INVALID')return STRUCTURED_OUTPUT_INVALID_MESSAGE;

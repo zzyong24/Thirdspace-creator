@@ -1681,8 +1681,10 @@ describe("AI Copilot composer behavior (useChat-driven, T-004)", () => {
   it.each([
     ["STRUCTURED_OUTPUT_INVALID", "格式不符合要求"],
     ["模型返回的格式不符合要求，已停止自动重试。已完成内容已保留，你可以调整要求后重新生成。", "格式不符合要求"],
+    ["CODEX_MODEL_AUTH_REQUIRED", "身份验证"],
+    ["CODEX_MODEL_ACCESS_DENIED", "访问权限"],
     ["CODEX_TOOL_SCHEMA_EXHAUSTED", "核对原任务"],
-  ])("格式错误已经停止时即使末条元数据缺失也不进入自动恢复 %s", (message, hint) => {
+  ])("格式错误与授权拒绝已经停止时即使末条元数据缺失也不进入自动恢复 %s", (message, hint) => {
     mockError = new Error(message);
     mockMessages = [{ id: "failed-turn", role: "user", parts: [{ type: "text", text: "请求一次" }] }];
     render(<AICopilotContent viewModel={VM} />);
@@ -1690,7 +1692,10 @@ describe("AI Copilot composer behavior (useChat-driven, T-004)", () => {
     expect(error).toHaveTextContent(hint);
     expect(error).not.toHaveTextContent("自动恢复");
     expect(document.querySelector('[data-slot="copilot-error-retry"]')).toBeNull();
-    if (message === "CODEX_TOOL_SCHEMA_EXHAUSTED") {
+    if (message.startsWith("CODEX_MODEL_")) {
+      expect(document.querySelector('[data-slot=copilot-error-engine-settings-link]')).toHaveAttribute("href","/settings?highlight=assistant-engine");
+    }
+    if (message.startsWith("CODEX_")) {
       expect(document.querySelector('[data-slot="copilot-error-task-center-link"]')).toHaveAttribute("href","/automations");
     }
     expect(regenerate).not.toHaveBeenCalled();
@@ -1724,6 +1729,8 @@ describe("AI Copilot composer behavior (useChat-driven, T-004)", () => {
     expect(sendMessage).not.toHaveBeenCalled();
   });
   it.each([
+    ["CODEX_MODEL_AUTH_REQUIRED","unknown_result","身份验证"],
+    ["CODEX_MODEL_ACCESS_DENIED","unknown_result","访问权限"],
     ["CODEX_TOOL_SCHEMA_EXHAUSTED","unknown_result","已停止自动调用"],
     ["STRUCTURED_OUTPUT_INVALID","failed","已停止自动重试"],
   ])("列表外的停止回执 %s 按历史身份核对，恢复提示且不启动观察",async(errorCode,runtimeStatus,hint)=>{
@@ -1781,6 +1788,8 @@ describe("AI Copilot composer behavior (useChat-driven, T-004)", () => {
   });
 
   it.each([
+    ["CODEX_MODEL_AUTH_REQUIRED","unknown_result","身份验证"],
+    ["CODEX_MODEL_ACCESS_DENIED","unknown_result","访问权限"],
     ["CODEX_TOOL_SCHEMA_EXHAUSTED","unknown_result","已停止自动调用"],
     ["STRUCTURED_OUTPUT_INVALID","failed","已停止自动重试"],
   ])("历史末条匹配服务端格式错误时恢复提示，不新增请求 %s",async(errorCode,runtimeStatus,hint)=>{

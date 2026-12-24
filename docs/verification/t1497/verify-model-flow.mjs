@@ -12,7 +12,7 @@ import { respond } from "./loopback.mts";
 async function exercise(
   name,
   origin,
-  { expected, turns, fault, interrupt },
+  { expected, turns, fault, interrupt, positioning, authFault },
   destination,
 ) {
   const { writeFile } = await import("node:fs/promises");
@@ -32,6 +32,19 @@ async function exercise(
   let stage = "新建账号组";
   try {
     await go("/accounts");
+    // 临时开发服务刚启动时偶发路由未就绪。仅第一个只读 GET 收到明确 404 时复核一次。
+    // 每个状态都入收据。注册、发送、模型与刷新验证不重试。
+    const responseStatus = () =>
+      p.evaluate(
+        () => performance.getEntriesByType("navigation")[0].responseStatus,
+      );
+    const setupResponses = [await responseStatus()];
+    if (setupResponses[0] === 404) {
+      await p.reload({ timeout: 90_000 });
+      setupResponses.push(await responseStatus());
+    }
+    if (setupResponses.at(-1) !== 200)
+      throw Error("账号页 HTTP " + setupResponses.join(","));
     await until(() => document.querySelector("#new-group-name:enabled"));
     await p.fill("#new-group-name", "首段回读验证");
     await until(() =>
@@ -90,9 +103,26 @@ async function exercise(
       sel,
     );
     stage = "主界面打开助手";
-    await go("/intelligence");
-    await until(() => document.querySelector('[aria-label="打开 AI 助手"]'));
-    await p.click('[aria-label="打开 AI 助手"]');
+    if (positioning) {
+      await go("/positioning?copilot=open&surface=positioning");
+    } else {
+      await go("/intelligence");
+      await until(() => document.querySelector('[aria-label="打开 AI 助手"]'));
+      await p.click('[aria-label="打开 AI 助手"]');
+    }
+    const startFromScratch = async () => {
+      const starter =
+        '[data-slot="positioning-conversation-start"] [data-mode="scratch"]';
+      await until((s) => document.querySelector(s + ":enabled"), starter);
+      await p.click(starter);
+      const prompt = "我想完全从零开始定位，先聊我的经历和优势。";
+      await until(
+        (text) =>
+          document.querySelector("[data-slot=prompt-input]")?.value === text,
+        prompt,
+      );
+      return prompt;
+    };
     await until(() =>
       document.querySelector("[data-slot=prompt-input]:enabled"),
     );
@@ -204,13 +234,23 @@ async function exercise(
       const reopened = await check();
       await writeFile(
         destination,
-        JSON.stringify({ interrupt, trusted, start, held, ended, reopened }),
+        JSON.stringify({
+          setupResponses,
+          interrupt,
+          trusted,
+          start,
+          held,
+          ended,
+          reopened,
+        }),
       );
       return;
     }
-    if (fault) {
-      stage = "连续工具参数错误";
-      await p.fill("[data-slot=prompt-input]", "请阅读这次会话可用的方法。");
+    if (fault || authFault) {
+      stage = authFault ? "定位开场收到 " + authFault : "连续工具参数错误";
+      if (authFault) await startFromScratch();
+      else
+        await p.fill("[data-slot=prompt-input]", "请阅读这次会话可用的方法。");
       await until(() =>
         document.querySelector("[data-slot=submit-button]:enabled"),
       );
@@ -231,30 +271,50 @@ async function exercise(
           document.querySelector("[data-slot=copilot-markdown] p"),
       );
       const read = () =>
-        p.evaluate(() => ({
-          posts: performance
-            .getEntriesByType("resource")
-            .filter((e) => e.name.endsWith("/api/chat")).length,
-          prompts: document.querySelectorAll(
-            "[data-role=user][data-slot=copilot-message]",
-          ).length,
-          retry: !!document.querySelector("[data-slot=copilot-error-retry]"),
-          hasNotice:
-            document
-              .querySelector("[data-slot=copilot-conversation]")
-              ?.innerText.includes("已停止自动调用") ?? false,
-          tasksLink: !!document.querySelector(
-            '[data-slot=copilot-conversation] a[href="/automations"]',
-          ),
-          text: document
-            .querySelector("[data-slot=copilot-error]")
-            ?.innerText?.slice(0, 250),
-          task:
-            document
-              .querySelector("[data-slot=copilot-error-task-center-link]")
-              ?.getAttribute("href") === "/automations",
-          stopped: !document.querySelector("[data-slot=prompt-stop]"),
-        }));
+        p.evaluate(
+          (authFault) => ({
+            posts: performance
+              .getEntriesByType("resource")
+              .filter((e) => e.name.endsWith("/api/chat")).length,
+            prompts: document.querySelectorAll(
+              "[data-role=user][data-slot=copilot-message]",
+            ).length,
+            retry: !!document.querySelector("[data-slot=copilot-error-retry]"),
+            ...(authFault
+              ? {
+                  settings:
+                    document
+                      .querySelector(
+                        "[data-slot=copilot-error-engine-settings-link]",
+                      )
+                      ?.getAttribute("href") ===
+                    "/settings?highlight=assistant-engine",
+                  automatic: !!document.querySelector(
+                    "[data-slot=copilot-error-auto-recovery]",
+                  ),
+                  hasAnswer: !!document.querySelector(
+                    "[data-role=assistant] [data-slot=copilot-markdown] p",
+                  ),
+                }
+              : {}),
+            hasNotice:
+              document
+                .querySelector("[data-slot=copilot-conversation]")
+                ?.innerText.includes("已停止自动调用") ?? false,
+            tasksLink: !!document.querySelector(
+              '[data-slot=copilot-conversation] a[href="/automations"]',
+            ),
+            text: document
+              .querySelector("[data-slot=copilot-error]")
+              ?.innerText?.slice(0, 250),
+            task:
+              document
+                .querySelector("[data-slot=copilot-error-task-center-link]")
+                ?.getAttribute("href") === "/automations",
+            stopped: !document.querySelector("[data-slot=prompt-stop]"),
+          }),
+          authFault,
+        );
       const trusted = await p.evaluate(() => window.faultTrusted);
       // 超过首次自动恢复的 1s 与下一次 2s 间距。
       await new Promise((resolve) => setTimeout(resolve, 4000));
@@ -271,14 +331,36 @@ async function exercise(
       await new Promise((resolve) => setTimeout(resolve, 4000));
       await writeFile(
         destination,
-        JSON.stringify({ trusted, stopped, reloaded: await read() }),
+        JSON.stringify({
+          setupResponses,
+          trusted,
+          stopped,
+          reloaded: await read(),
+        }),
       );
       return;
     }
     const timings = [];
-    const taskMs = async () => {
+    // 定位每轮使用相同预填文字，额外核对新会话身份和读回身份，不把账号或会话 ID 记入收据。
+    const seen = new Set();
+    const readPositioning = () =>
+      p.evaluate((id) => {
+        const key = "copilot:conv:group:" + id + ":surface:positioning";
+        return localStorage.getItem(key);
+      }, group);
+    const pageMetrics = async () => {
       const { metrics } = await p.cdp("Performance.getMetrics");
-      return 1000 * metrics.find((x) => x.name === "TaskDuration").value;
+      const ms = (key) => 1000 * metrics.find((x) => x.name === key).value;
+      return {
+        pageTaskMs: ms("TaskDuration"),
+        ...(positioning
+          ? {
+              pageScriptMs: ms("ScriptDuration"),
+              pageLayoutMs: ms("LayoutDuration"),
+              pageStyleMs: ms("RecalcStyleDuration"),
+            }
+          : {}),
+      };
     };
     for (let i = 0; i < turns; i++) {
       if (i) {
@@ -294,60 +376,76 @@ async function exercise(
         );
         await new Promise((resolve) => setTimeout(resolve, (i * 370) % 2000));
       }
-      const question =
-        "第" + (i + 1) + "轮。把 48 条素材平均分给 6 组，每组分到几条？";
+      const question = positioning
+        ? await startFromScratch()
+        : "第" + (i + 1) + "轮。把 48 条素材平均分给 6 组，每组分到几条？";
       stage = "点击发送";
-      await p.fill("[data-slot=prompt-input]", question);
+      if (!positioning) await p.fill("[data-slot=prompt-input]", question);
       await until(() =>
         document.querySelector("[data-slot=submit-button]:enabled"),
       );
-      await p.evaluate((expected) => {
-        const state = (window.testTimes = {});
-        document.addEventListener(
-          "click",
-          (e) => {
-            if (!e.target.closest("[data-slot=submit-button]")) return;
-            state.wall = Date.now();
-            state.sent = performance.now();
-            state.trusted = e.isTrusted;
-            function check() {
-              const t = document.querySelector(
-                "[data-role=assistant] [data-slot=copilot-markdown] p",
-              );
-              if (!t || t.innerText.trim() !== expected) return;
-              const r = t.getBoundingClientRect(),
-                s = document
-                  .querySelector("[data-slot=copilot-message-scroll]")
-                  .getBoundingClientRect();
-              if (
-                r.top < s.top - 1 ||
-                r.bottom > s.bottom + 1 ||
-                !t.contains(
-                  document.elementFromPoint(r.left + 8, r.top + r.height / 2),
+      await p.evaluate(
+        ({ expected, positioning }) => {
+          const state = (window.testTimes = {});
+          if (positioning) {
+            state.longTasks = [];
+            state.record = (entries) => {
+              for (const task of entries)
+                if (task.startTime >= state.sent)
+                  state.longTasks.push(task.duration);
+            };
+            state.observer = new PerformanceObserver((list) =>
+              state.record(list.getEntries()),
+            );
+            state.observer.observe({ type: "longtask" });
+          }
+          document.addEventListener(
+            "click",
+            (e) => {
+              if (!e.target.closest("[data-slot=submit-button]")) return;
+              state.wall = Date.now();
+              state.sent = performance.now();
+              state.trusted = e.isTrusted;
+              function check() {
+                const t = document.querySelector(
+                  "[data-role=assistant] [data-slot=copilot-markdown] p",
+                );
+                if (!t || t.innerText.trim() !== expected) return;
+                const r = t.getBoundingClientRect(),
+                  s = document
+                    .querySelector("[data-slot=copilot-message-scroll]")
+                    .getBoundingClientRect();
+                if (
+                  r.top < s.top - 1 ||
+                  r.bottom > s.bottom + 1 ||
+                  !t.contains(
+                    document.elementFromPoint(r.left + 8, r.top + r.height / 2),
+                  )
                 )
-              )
-                return;
-              if (!state.first) {
-                state.first = performance.now() - state.sent;
-                observer.disconnect();
-                requestAnimationFrame(() => {
-                  state.frame = performance.now() - state.sent;
-                });
+                  return;
+                if (!state.first) {
+                  state.first = performance.now() - state.sent;
+                  observer.disconnect();
+                  requestAnimationFrame(() => {
+                    state.frame = performance.now() - state.sent;
+                  });
+                }
               }
-            }
-            const observer = new MutationObserver(check);
-            observer.observe(document.body, {
-              subtree: true,
-              childList: true,
-              characterData: true,
-              attributes: true,
-            });
-          },
-          { capture: true, once: true },
-        );
-      }, expected);
+              const observer = new MutationObserver(check);
+              observer.observe(document.body, {
+                subtree: true,
+                childList: true,
+                characterData: true,
+                attributes: true,
+              });
+            },
+            { capture: true, once: true },
+          );
+        },
+        { expected, positioning },
+      );
       await p.cdp("Performance.enable");
-      const startTask = await taskMs();
+      const startTask = await pageMetrics();
       await p.click("[data-slot=submit-button]");
       stage = "确认正文与任务完成";
       await until(
@@ -357,13 +455,24 @@ async function exercise(
           !document.querySelector("[data-slot=prompt-stop]"),
       );
       const timing = await p.evaluate(() => {
-        const { first, frame, sent, trusted } = window.testTimes;
+        const { first, frame, sent, trusted, observer, record, longTasks } =
+          window.testTimes;
+        if (observer) {
+          record(observer.takeRecords());
+          observer.disconnect();
+        }
         const resources = performance
           .getEntriesByType("resource")
           .filter((e) => e.name.endsWith("/api/chat") && e.startTime >= sent);
         const round = (x) => Math.round(x * 100) / 100;
         return {
           trusted,
+          ...(longTasks
+            ? {
+                longCount: longTasks.length,
+                longMaxMs: Math.max(0, ...longTasks),
+              }
+            : {}),
           wall: window.testTimes.wall,
           first: round(first),
           frame: round(frame),
@@ -372,9 +481,20 @@ async function exercise(
           streamEnd: round(resources[0].responseEnd - sent),
         };
       });
-      const elapsedTask = (await taskMs()) - startTask;
+      const endTask = await pageMetrics();
       await p.cdp("Performance.disable");
-      timings.push({ ...timing, pageTaskMs: +elapsedTask.toFixed(2) });
+      const durations = Object.fromEntries(
+        Object.keys(startTask).map((k) => [
+          k,
+          +(endTask[k] - startTask[k]).toFixed(2),
+        ]),
+      );
+      timings.push({ ...timing, ...durations });
+      const current = positioning ? await readPositioning() : null;
+      if (positioning) {
+        if (!current || seen.has(current)) throw Error("定位未开启独立对话");
+        seen.add(current);
+      }
       stage = "重载回读";
       await p.reload({ timeout: 90_000 });
       if (
@@ -418,12 +538,19 @@ async function exercise(
         }),
         group,
       );
+      if (positioning && current !== (await readPositioning()))
+        throw Error("重载后定位会话不匹配");
       if (!state.sameGroup || state.replies !== 1 || state.prompts !== 1)
         throw Error("重载回读不唯一");
     }
     await writeFile(
       destination,
-      JSON.stringify({ timings, verified: timings.length }),
+      JSON.stringify({
+        setupResponses,
+        timings,
+        verified: timings.length,
+        ...(positioning ? { distinct: seen.size } : {}),
+      }),
     );
   } catch (e) {
     const diag = await p.evaluate(() => ({
@@ -448,6 +575,12 @@ const turns = Number(
   process.argv.find((a) => a.startsWith("--turns="))?.slice(8) ?? 1,
 );
 const fault = process.argv.includes("--schema-fault");
+const authFault = process.argv.includes("--auth-fault=403")
+  ? 403
+  : process.argv.includes("--auth-fault=401")
+    ? 401
+    : null;
+const positioning = !!authFault || process.argv.includes("--positioning");
 const interrupt = process.argv.includes("--reload-stop")
   ? "reload-stop"
   : process.argv.includes("--reload")
@@ -457,15 +590,18 @@ const interrupt = process.argv.includes("--reload-stop")
       : null;
 let signalPath,
   closed = false;
-if (interrupt) assert(!fault && turns === 1);
+if (interrupt) assert(!fault && !positioning && turns === 1);
+if (positioning) assert(!fault && (!authFault || turns === 1));
 const toolOutputs = [],
   clientFailures = [];
 const legacy = process.argv.includes("--baseline");
-if (legacy) assert(fault || interrupt === "reload");
+if (legacy) assert(fault || authFault || interrupt === "reload");
 assert(Number.isSafeInteger(turns) && turns >= 1 && turns <= 32);
 let requests = 0;
 const upstreamRuns = [];
-const reply = "48 除以 6 等于 8，每组分到 8 条素材。";
+const reply = positioning
+  ? "过去一年，你最常因哪段工作经历被人请教？请举一个你帮别人解决具体问题的例子。"
+  : "48 除以 6 等于 8，每组分到 8 条素材。";
 const upstream = createServer((req, res) => {
   let bytes = 0;
   const data = [];
@@ -479,6 +615,18 @@ const upstream = createServer((req, res) => {
       return res.end();
     }
     requests++;
+    if (authFault) {
+      res.writeHead(authFault, { "Content-Type": "application/json" });
+      return res.end(
+        JSON.stringify({
+          error: {
+            type: "invalid_request_error",
+            code: authFault === 401 ? "invalid_api_key" : "permission_denied",
+            message: "local-auth-probe-denied",
+          },
+        }),
+      );
+    }
     res.writeHead(200, { "Content-Type": "text/event-stream" });
     const entry = { start: Date.now(), bytes };
     upstreamRuns.push(entry);
@@ -582,7 +730,7 @@ await once(upstream, "listening");
 try {
   const result = await runJourney(
     exercise,
-    { expected: reply, turns, fault, interrupt },
+    { expected: reply, turns, fault, interrupt, positioning, authFault },
     async (home) => {
       signalPath = join(home, "..", "result.json");
       return writeFile(
@@ -625,6 +773,41 @@ stream_max_retries=0
       assert(closed);
       assert.equal(result.ended.posts, 1);
     }
+  } else if (authFault) {
+    console.log(JSON.stringify({ requests, ...result }));
+    assert.equal(requests, 1);
+    assert.equal(result.stopped.posts, 1);
+    assert.equal(result.reloaded.posts, 0);
+    assert(
+      result.trusted &&
+        result.stopped.prompts === 1 &&
+        result.reloaded.prompts === 1,
+    );
+    assert(
+      result.stopped.stopped &&
+        !result.stopped.automatic &&
+        !result.stopped.retry,
+    );
+    assert(!result.stopped.hasAnswer && !result.reloaded.hasAnswer);
+    if (!legacy) {
+      for (const state of [result.stopped, result.reloaded]) {
+        assert(
+          state.settings &&
+            state.task &&
+            state.stopped &&
+            !state.automatic &&
+            !state.retry,
+        );
+        assert(
+          state.text.includes(authFault === 401 ? "身份验证" : "访问权限"),
+        );
+        assert(!state.text.includes("local-auth-probe-denied"));
+      }
+    }
+    assert(
+      result.stopped.text &&
+        !result.stopped.text.includes("local-auth-probe-denied"),
+    );
   } else if (fault) {
     console.log(
       JSON.stringify({ requests, toolOutputs, clientFailures, ...result }),

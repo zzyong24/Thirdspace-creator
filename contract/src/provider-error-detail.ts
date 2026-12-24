@@ -6,6 +6,16 @@ export const MANAGED_AI_CREDIT_EXHAUSTED_MESSAGE = "AI 额度不足，请充值�
 /** 固定的停止原因。已确认格式错误与未取得最终回执不能共用恢复动作。 */
 export const CODEX_TOOL_SCHEMA_EXHAUSTED_MESSAGE =
   "模型连续三次返回无效的工具参数或结果，已停止自动调用。已完成内容已保留，请在任务中心核对原任务，避免重复执行。";
+/** 已知停止原因不代表工具结果已结算。页面、任务和历史共用同一组固定文案。 */
+export const CODEX_TURN_STOP_MESSAGES = {
+  CODEX_TOOL_SCHEMA_EXHAUSTED: CODEX_TOOL_SCHEMA_EXHAUSTED_MESSAGE,
+  CODEX_MODEL_AUTH_REQUIRED: "Codex 未通过模型服务的身份验证（401）。已停止自动请求，请检查 Codex 登录和模型授权。再次发送前请先核对原任务。",
+  CODEX_MODEL_ACCESS_DENIED: "模型服务拒绝了这次 Codex 请求（403）。已停止自动请求，请检查所选模型的访问权限。再次发送前请先核对原任务。",
+} as const;
+export function isCodexTurnStopCode(code: unknown): code is keyof typeof CODEX_TURN_STOP_MESSAGES {
+  return typeof code === "string" && Object.hasOwn(CODEX_TURN_STOP_MESSAGES, code);
+}
+
 export const STRUCTURED_OUTPUT_INVALID_MESSAGE =
   "模型返回的格式不符合要求，已停止自动重试。已完成内容已保留，你可以调整要求后重新生成。";
 

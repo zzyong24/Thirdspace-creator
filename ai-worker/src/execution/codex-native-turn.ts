@@ -99,7 +99,16 @@ export async function runCodexNativeTurn(options:{rpc:CodexRpcSession;mcpNames:s
   if(method==='turn/completed'){
    const turn=record(params.turn);if(turn.id!==turnId||completionSeen)return;completionSeen=true;
    try{
-    signal.throwIfAborted();if(turn.status!=='completed'||!Array.isArray(turn.items))throw new CodexHostError('CODEX_TURN_RESULT_UNKNOWN');
+    signal.throwIfAborted();
+    // 只信已绑定回合的最终结构化状态。临时 error 事件、错误原文和其他回合不能决定授权提示。
+    // 请求可能在工具执行后才被拒绝，仍按 unknown_result 结算，禁止另起一轮。
+    if(turn.status==='failed'){
+     const info=record(record(turn.error).codexErrorInfo);
+     const status=record(info.httpConnectionFailed).httpStatusCode;
+     if(status===401)throw new CodexHostError('CODEX_MODEL_AUTH_REQUIRED');
+     if(status===403)throw new CodexHostError('CODEX_MODEL_ACCESS_DENIED');
+    }
+    if(turn.status!=='completed'||!Array.isArray(turn.items))throw new CodexHostError('CODEX_TURN_RESULT_UNKNOWN');
     let result:NativeTurnResult;
     if(turn.itemsView===undefined||turn.itemsView==='full'){
      result=completedResult(threadId,{...turn,items:mergeCompletedItems(turn.items.map(record),completedItems.values())},usage);

@@ -164,9 +164,11 @@ it('未知执行结果保留原回执并向页面发稳定状态码，不伪装�
 });
 
 it.each([
+ ['unknown_result','CODEX_MODEL_AUTH_REQUIRED','result_unconfirmed','身份验证'],
+ ['unknown_result','CODEX_MODEL_ACCESS_DENIED','result_unconfirmed','访问权限'],
  ['unknown_result','CODEX_TOOL_SCHEMA_EXHAUSTED','result_unconfirmed','核对原任务'],
  ['failed','STRUCTURED_OUTPUT_INVALID','structured_output_invalid','格式不符合要求'],
-] as const)('结构错误 %s 只读一次原任务并解释停止原因',async(status,errorCode,kind,detail)=>{
+] as const)('结构错误与授权拒绝 %s 只读一次原任务并解释停止原因',async(status,errorCode,kind,detail)=>{
  const subscribe=vi.fn(async function*(){yield {events:[],hasMore:false,status};});
  const runtime={subscribe,get:vi.fn(async()=>({errorCode,errorMessage:'synthetic-private'}))};
  const body=await chatExecutionResponse(runtime as unknown as Parameters<typeof chatExecutionResponse>[0],context,

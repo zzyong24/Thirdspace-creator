@@ -13,6 +13,27 @@ function fixture(){
  const callbacks={onThread:vi.fn(),onAdmission:vi.fn(),onTurn:vi.fn(),onTool:vi.fn(async()=>({text:'真实工具结果',success:true})),onText:vi.fn()};
  return {rpc,callbacks};
 }
+it.each([
+ ['failed',401,'CODEX_MODEL_AUTH_REQUIRED'],
+ ['failed',403,'CODEX_MODEL_ACCESS_DENIED'],
+ ['failed',500,'CODEX_TURN_RESULT_UNKNOWN'],
+ ['failed','401','CODEX_TURN_RESULT_UNKNOWN'],
+ ['failed',null,'CODEX_TURN_RESULT_UNKNOWN'],
+ ['interrupted',401,'CODEX_TURN_RESULT_UNKNOWN'],
+] as const)('只识别本轮终态结构化授权拒绝 %s/%s，不采信错误原文或临时事件', async (status,httpStatusCode,expected) => {
+ const f=fixture();
+ const running=runCodexNativeTurn({rpc:f.rpc,mcpNames:[],cwd:'/tmp/owned-task',prompt:'目标',signal:new AbortController().signal,tools:[],...f.callbacks});
+ const stopped=running.catch(error=>error);
+ await vi.waitFor(()=>expect(f.callbacks.onTurn).toHaveBeenCalledWith('turn-actual'));
+ const error={message:'private-diagnostic: 401 403',codexErrorInfo:{httpConnectionFailed:{httpStatusCode}}};
+ await f.rpc.onNotification('error',{threadId:'thread-actual',turnId:'turn-actual',willRetry:true,error});
+ await f.rpc.onNotification('turn/completed',{threadId:'thread-actual',turn:{id:'other',status:'failed',items:[],error}});
+ await f.rpc.onNotification('turn/completed',{threadId:'thread-actual',turn:{id:'turn-actual',status,items:[],error}});
+ const result=await stopped;
+ expect(result).toMatchObject({code:expected,message:expected});
+ expect(JSON.stringify(result)).not.toContain('private-diagnostic');
+ expect(f.rpc.request.mock.calls.filter(([method]: unknown[])=>method==='turn/start')).toHaveLength(1);
+});
 it('连续格式失败后仍要求工具时，只中断绑定的原回合且不执行下一笔',async()=>{
  const f=fixture();
  const running=runCodexNativeTurn({rpc:f.rpc,mcpNames:[],cwd:'/tmp/owned-task',prompt:'目标',signal:new AbortController().signal,tools:[{name:'read_project',description:'读取',inputSchema:{type:'object'}}],...f.callbacks,toolRetriesExhausted:()=>true});
