@@ -18,12 +18,10 @@ export async function resolveChromiumExecutable(): Promise<string | undefined> {
       .filter((e) => /^chromium-\d+$/.test(e))
       .sort((a, b) => Number(b.slice(9)) - Number(a.slice(9)))[0];
     if (dir) {
-      const rels = [
-        "chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing",
-        "chrome-mac/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing",
-        "chrome-linux/chrome",
-        "chrome-win/chrome.exe",
-      ];
+      const macExecutable = "Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing";
+      const rels = process.platform === "darwin" && process.arch === "x64"
+        ? [`chrome-mac-x64/${macExecutable}`, `chrome-mac/${macExecutable}`]
+        : [`chrome-mac-arm64/${macExecutable}`, `chrome-mac/${macExecutable}`, "chrome-linux/chrome", "chrome-win/chrome.exe"];
       for (const rel of rels) {
         const p = join(browsersDir, dir, rel);
         const st = await stat(p).catch(() => null);

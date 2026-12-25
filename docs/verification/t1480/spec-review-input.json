@@ -1,0 +1,6 @@
+{
+  "schema": "spec-review-round/v2",
+  "review_kind": "initial",
+  "summary": "独立子代理先给 CONCERNS，修订后复审给 PASS，首份回执绑定最终修订。三项均销账：本地入口跳过自动安装、隔离构建目录及 HOME、仅用开发验签根；原生 Intel 冷启和首页交互绑定源码及最终 DMG SHA-256；仅 darwin/x64 选路变化，覆盖共存目录、缺失兜底以及 Apple 芯片与 Windows 行为。Intel 26.7.3 上固定 Node 与系统 WKWebView 探针通过，最终 DMG 冷启和首页交互仍待真机验收，不代表正式发布授权。",
+  "findings": []
+}

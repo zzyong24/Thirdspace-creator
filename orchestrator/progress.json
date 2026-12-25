@@ -4,10 +4,10 @@
     "work_branch": "main"
   },
   "summary": {
-    "verticals": 320,
+    "verticals": 322,
     "tasks_done": 89,
-    "tasks_total": 447,
-    "tasks_pending": 358,
+    "tasks_total": 449,
+    "tasks_pending": 360,
     "verticals_complete": 28
   },
   "verticals": [
@@ -22867,6 +22867,51 @@
         "website/index.html",
         "website/buy/creatoros/index.html",
         "website/buy/products/creatoros.json"
+      ],
+      "exclusive_resources": [],
+      "step_write_set": {},
+      "step_read_set": {},
+      "step_exclusive_resources": {},
+      "commits": {}
+    },
+    {
+      "id": "T-1480",
+      "archetype": [
+        "reference-config"
+      ],
+      "task_id": "T-1480",
+      "tasks": [
+        {
+          "step": "implementation",
+          "status": "pending"
+        }
+      ],
+      "blocked_reason": null,
+      "depends_on": [],
+      "step_depends_on": {},
+      "write_set": [
+        "BACKLOG.md",
+        "PROJECT.md",
+        "docs/features/t1480-intel-mac-ventura-13.md",
+        "docs/features/t1480-intel-mac-ventura-13.review.md",
+        "docs/research/2026-11-19-intel-mac-compatibility-audit.md",
+        "docs/verification/t1480/**",
+        "orchestrator/context/T-1480.md",
+        "orchestrator/process/modules.config.json",
+        "orchestrator/progress.json",
+        "orchestrator/events.ndjson",
+        "orchestrator/review-events.ndjson",
+        "orchestrator/DECISION_LOG.md",
+        "ai-worker/src/runtime/browser/browser-launch.ts",
+        "ai-worker/src/runtime/browser/browser-launch.test.ts",
+        "backend/src/modules/execution/video-render/executor.ts",
+        "backend/src/modules/execution/video-render/executor.test.ts"
+      ],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t1480-intel-mac-ventura-13.md",
+        "docs/research/2026-11-19-intel-mac-compatibility-audit.md",
+        "frontend/scripts/desktop/package-local.mjs"
       ],
       "exclusive_resources": [],
       "step_write_set": {},

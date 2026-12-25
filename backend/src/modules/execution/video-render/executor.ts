@@ -163,12 +163,10 @@ async function locateBundledChromium(): Promise<string | null> {
       .sort((a, b) => Number(b.slice(9)) - Number(a.slice(9)))[0];
     if (!dir) return null;
     // 各平台二进制子路径(mac arm64 / mac x64 / linux / win)。
-    const rels = [
-      "chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing",
-      "chrome-mac/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing",
-      "chrome-linux/chrome",
-      "chrome-win/chrome.exe",
-    ];
+    const macExecutable = "Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing";
+    const rels = process.platform === "darwin" && process.arch === "x64"
+      ? [`chrome-mac-x64/${macExecutable}`, `chrome-mac/${macExecutable}`]
+      : [`chrome-mac-arm64/${macExecutable}`, `chrome-mac/${macExecutable}`, "chrome-linux/chrome", "chrome-win/chrome.exe"];
     for (const rel of rels) {
       const p = path.join(browsersDir, dir, rel);
       const st = await fs.stat(p).catch(() => null);
