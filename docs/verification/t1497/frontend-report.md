@@ -6,16 +6,18 @@
 
 快速对账存在历史遗留项。T-1434 官网文档的合同摘要与旧收据不一致，基准提交 507a8df57 中已有。此次未改动该任务及其回执。
 
-本次回归使用提交 `628de6322`。看板大小与 T-1420 行长另有两项既有警告，详见[双平台验收记录](../t1499/regression.txt)。
+前次合并回归使用提交 `628de6322`。看板大小与 T-1420 行长另有两项既有警告，详见[双平台验收记录](../t1499/regression.txt)。
+
+2026-12-25 随 [T-1500](../t1500/README.md) 在 `73908c51e` 上重跑此页面旅程。此处仅更新本次实际复核的页面证据。原有安装包、历史计时与签名测试仍对应各自报告中的版本。
 
 ```frontend-validation
 {
   "schema": "frontend-validation/v1",
   "task_id": "T-1497",
   "contract_path": "docs/features/t1497-assistant-performance.md",
-  "commit_sha": "628de6322f709af9fde0592f9f18fd8f7cffbe5b",
+  "commit_sha": "73908c51ef8cf0380d9b2b5aefe87f533a922239",
   "contract_sha": "2d237ce8e6cc",
-  "observed_at": "2026-12-25T05:44:48.984Z",
+  "observed_at": "2026-12-25T06:53:14.483Z",
   "run": {
     "verify_key": "t1497-assistant:e2e",
     "command": "node docs/verification/t1497/verify-journey.mjs",
@@ -47,7 +49,7 @@
     "mode": "non-fixture",
     "witnesses": [
       {
-        "id": "e41ab5bf641d",
+        "id": "71f6b10a77c0",
         "role": "本次在独立数据库创建并刷新读回的空账号组，标识已脱敏"
       }
     ]
@@ -136,7 +138,7 @@
   ],
   "visible_copy": {
     "artifact_path": "docs/verification/t1497/visible-copy.json",
-    "artifact_sha256": "6950f4c1d41839ed7cbee3649a593b90b4878d7ee1334c61e2c8b4ff6a9d6fdb"
+    "artifact_sha256": "0dffb118b1c7c36dff1a236ba091275a21a61b6e910c2883528c626c9e06c1ec"
   },
   "tdd_red_ref": "docs/verification/t1497/red.txt",
   "open_defects": [],

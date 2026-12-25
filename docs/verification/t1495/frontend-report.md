@@ -1,6 +1,6 @@
 # T-1495 助手窗口和定位对话验收
 
-在 T-1498 和 T-1499 合并回归时重新执行本旅程。用空白的本地数据库创建并刷新读取账号组，核对内容雷达打开助手、拖宽后刷新、按 Home 恢复自动大小和跨屏切换。定位对话选择从零开始，切换三种尺寸均保留预填草稿。八个检查点共用本次独立账号组，不发出模型请求。
+随 T-1500 的定位检查重新执行本旅程。用空白的本地数据库创建并刷新读取账号组，核对内容雷达打开助手、拖宽后刷新、按 Home 恢复自动大小和跨屏切换。定位对话选择从零开始，切换三种尺寸均保留预填草稿。八个检查点共用本次独立账号组，不发出模型请求。
 
 3440 × 1370 下默认助手为 1560 × 1123，拖宽并刷新后为 3010 × 1299，输入区域宽 1300 像素，输入字号均为 21 像素。普通窗口和 800 × 600 小窗口保持 16 像素。见[上一轮回归](../t1497/regression.txt)和[首段及界面实测](../../research/t1497-results.md)。
 
@@ -8,16 +8,18 @@
 
 快速对账有一项既有错误。T-1434 官网文档和旧收据的摘要在基准提交 507a8df57 中已不一致，本次未改动该任务及其回执。
 
-本次回归使用提交 `628de6322`。看板大小与 T-1420 行长另有两项既有警告，详见[双平台验收记录](../t1499/regression.txt)。
+前次合并回归使用提交 `628de6322`。看板大小与 T-1420 行长另有两项既有警告，详见[双平台验收记录](../t1499/regression.txt)。
+
+2026-12-25 随 [T-1500](../t1500/README.md) 在 `73908c51e` 上重跑此页面旅程。此处仅更新本次实际复核的页面证据。原有安装包、历史计时与签名测试仍对应各自报告中的版本。
 
 ```frontend-validation
 {
   "schema": "frontend-validation/v1",
   "task_id": "T-1495",
   "contract_path": "docs/features/t1495-model-failure.md",
-  "commit_sha": "628de6322f709af9fde0592f9f18fd8f7cffbe5b",
+  "commit_sha": "73908c51ef8cf0380d9b2b5aefe87f533a922239",
   "contract_sha": "79c80c96a442",
-  "observed_at": "2026-12-25T05:44:23.563Z",
+  "observed_at": "2026-12-25T06:52:41.746Z",
   "run": {
     "verify_key": "t1495-assistant:e2e",
     "command": "node docs/verification/t1495/verify-journey.mjs",
@@ -49,7 +51,7 @@
     "mode": "non-fixture",
     "witnesses": [
       {
-        "id": "0a1aa28a78af",
+        "id": "d30e428d4685",
         "role": "本次在独立数据库创建并刷新读回的空账号组，标识已脱敏"
       }
     ]
@@ -127,7 +129,7 @@
   ],
   "visible_copy": {
     "artifact_path": "docs/verification/t1495/visible-copy.json",
-    "artifact_sha256": "e5e084e3cccd19e51942332415cd0f272593445d72a8b34220438dbf33ef4f8e"
+    "artifact_sha256": "c5f586bb86d3b46d8647b31b1f074661c590456ed30887034e9028ae76a08e6c"
   },
   "tdd_red_ref": "docs/verification/t1495/red.txt",
   "open_defects": [],

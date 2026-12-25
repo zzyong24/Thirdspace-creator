@@ -1,0 +1,56 @@
+T-1500 · 定位对话可选查询 · 2026-12-25
+产品与测试提交 73908c51ef8cf0380d9b2b5aefe87f533a922239
+对照 e8c4cbd1b，第一轮实现 5fc8447d9。失败断言见 red.txt。各项有重合，分开计算。
+
+环境
+macOS 26.2 arm64 25C56，Orca 远程 Windows x64 10.0.26300，测试进程 Node 25.9.0，Vitest 4.1.8。
+页面由 Mac Ego Lite 158 的同一任务标签操作。两端各自启动独立的数据库、应用与执行服务。
+Windows 在隔离测试副本校验 25 个文件，含全部 23 个有变化的业务和测试源文件、运行脚本、历史比对文件。
+复核时在本提交根目录运行 shasum -a 256 -c docs/verification/t1500/windows-files.sha256。
+没有读取客户的应用数据库、变更登录、更换密钥、上架、公开发布或覆盖用户安装。
+
+专项 Vitest，最终版本逐组运行。node docs/verification/t1500/run-tests.mjs
+Mac 使用整份清单，Windows 在同一副本顺序传入 frontend、ai-worker、contract、backend、integration。
+每组 --retry=0，集成组 maxWorkers=1，其余组 maxWorkers=2。耗时单位为秒，受进程共用机器的影响。
+模块         文件  各端通过  各端排除   Mac     Windows
+contract       3       53       0      1.56      3.52
+backend        7      401       0     44.09      98.35
+frontend      15      320       0     83.77    174.98
+ai-worker      8      113       1      2.31      8.29
+integration    2        6       0     20.95      52.98
+合计          35      893       1
+两端每组退出码均为 0。各端 893 项通过、0 项失败、1 项独立 Chromium 测试按范围排除。
+
+页面与受控模型
+Mac 实际运行 verify-stale-workspace.mjs，检查新组刷新回读一致、旧选择清除、定位可用。
+Windows 最终一轮先写入测试用失效选择，检查仍存在，再操作创建、清除旧选择、设置往返、刷新、同组连续发送。
+两端的 6 个检查点逐项一致。见 visible-copy.json 和 windows-service.json。
+Mac 正式页面验证按 T-1495、T-1497、T-1498、T-1499、T-1500 顺序执行，共 8 + 9 + 21 + 5 + 6 = 49 处。
+node orchestrator/process/frontend-validation.mjs validate --task T-编号 --report docs/verification/t编号/frontend-report.md --execute
+上述五份报告在 73908c51e 重新记录并执行验证。Windows 仅重跑本次定位旅程和专项服务测试。
+模型请求使用真实 Codex 和隔离的固定响应。Pi 另由服务装配、工具入口和 Worker 测试覆盖。
+两轮各端各 11 个独立会话，连同首发总计 44 次。没有提供未配置的付费查询。完整分布见 flow.json。
+客户端只记录页面指标，未保存模型请求体、密钥或原始聊天。没有测试生产环境真实搜索或付费查询可达性。
+
+其他检查
+Mac 的 contract、ai-worker、backend、frontend TypeScript 检查退出码均为 0。最终传输层测试调整后再次核对 frontend。
+Worker 构建完成，保留已有的 CJS 输出中 import.meta 警告。
+pnpm boundary 无新增，保留既有 5 条。语义边界扫描通过。
+LED-047 运行 reconcile.config.json 中对应命令。8 文件 251 项通过。
+node tools/timeout-policy/verify.mjs 扫描 2994 文件，失败列表为空。首组 Node 测试 14 过、1 条限 Windows 的检查跳过。
+Windows 实机另跑 node --test tools/timeout-policy/spawn-check.test.mjs，4 项通过，包括真实 cmd 路径。
+超时策略其余分组 contract 5、ai-worker 20、backend 38、frontend 70、mcp-server 28、Node 5 全过。
+前端 9 个改动的 TS / TSX 文件与 e8c4cbd1b 同口径 ESLint 对照。两份清单都是 13 个错误和 32 个警告，问题列表一致。
+未声称仓库静态检查零错误。
+
+失败记录与重测条件
+1. 初次 Windows 测试副本遗漏仓库文件 docs/verification/t1248/system-action-v1.definition.json。按源码摘要补齐，无测试替身。
+2. Windows 首次执行的命令包装层改变了测试筛选参数，误选了单独启动 Chromium 的测试。该项启动失败，没有用它操作页面。
+   后续两端改用 Node 参数数组，先列出并断言用例清单，明确排除这一项。故障分类与失败次数另用可控端口验证。
+3. Windows 初测首组创建被已失效的旧账号拦住。首轮隔离复现后只清除测试标记再走后续步骤。
+   修复后从空白库重新写入失效标记，保留至创建成功，验证旧标记由产品清除。小窗按钮裁切的前后图见 README。
+4. 一次 Mac 的 T-1498 开发服务返回 500，指向 @swc/helpers 模块解析。确认依赖存在，重启隔离服务后重跑。
+   未改锁文件、依赖版本或断言。后续独立重放均通过。该次 500 的根因尚未确认。
+5. pmem sync 后的 reconcile --profile quick --read-only 报 1 个错误、2 个警告。
+   范围外 T-1434 官网文档在 e8c4cbd1b 和 73908c51e 摘要均为 31745066df47，旧回执仍为 a22b77e394d1。
+   看板原先已超过 30 KB，T-1420 行长 449 字。没有改写无关验收记录。仅做快速全仓对账和上列专项检查。

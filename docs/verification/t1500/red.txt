@@ -1,0 +1,70 @@
+T-1500 按开发阶段保存的失败样例，2026-12-25。
+来自本机 Vitest 输出。仅摘录用例名、断言和统计，略去堆栈和 DOM。
+初始对照为 e8c4cbd1b 的产品逻辑与新增测试。补充测试在首轮修复后、对应问题改动前执行。
+每组只选择有关测试，skipped 是未入选用例。
+
+模型工具准备
+FAIL  src/modules/ai-runtime/chat-assembly.test.ts > T-1500 定位工具以本轮可用条件为准 > pi 未配置时移除付费查询，配置后按原端口执行，清除后下一轮失效
+AssertionError: expected [ 'positioning.generate', …(28) ] to not include 'everyinfra.query'
+FAIL  src/modules/ai-runtime/chat-assembly.test.ts > T-1500 定位工具以本轮可用条件为准 > codex 未配置时移除付费查询，配置后按原端口执行，清除后下一轮失效
+AssertionError: expected [ 'positioning.generate', …(26) ] to not include 'everyinfra.query'
+FAIL  src/modules/ai-runtime/chat-assembly.test.ts > T-1500 定位工具以本轮可用条件为准 > 缺少端口或查询异常时仍能出定位，不把另一个对话的配置当作授权
+AssertionError: expected { …(3) } to be undefined
+Tests  3 failed | 107 skipped (110)
+
+公开入口、模型状态和定位消息渲染
+FAIL  src/server/prepare-chat-reply.test.ts > T-1500 codex 从公开聊天入口按空账号组实际配置冻结定位工具，不查询密钥或访问上游
+FAIL  src/server/prepare-chat-reply.test.ts > T-1500 pi 从公开聊天入口按空账号组实际配置冻结定位工具，不查询密钥或访问上游
+AssertionError: expected [ 'positioning.generate', …(32) ] to not include 'everyinfra.query'
+FAIL  src/features/copilot/ai-copilot-interactions.test.tsx > T-1500 定位对话里的可选资料 > 无万有配置时仍能发送，用户能在输入前看懂自述定位和可选查询的区别
+AssertionError: expected "vi.fn()" to be called once, but got 0 times
+FAIL  src/features/copilot/ai-copilot-interactions.test.tsx > T-1500 定位对话里的可选资料 > 可选配置读取失败也能输入，不能把读取错误当成未配置
+AssertionError: expected "vi.fn()" to be called once, but got 0 times
+FAIL  src/features/copilot/ai-copilot-interactions.test.tsx > T-1500 定位对话里的可选资料 > 历史照片中的 3 次平台查询和 4 次网页失败收成一处，保留正文和提案
+AssertionError: expected <div role="status" …(2)>…(2)</div>
+…(6) to have a length of +0 but got 7
+FAIL  src/features/copilot/ai-copilot-interactions.test.tsx > T-1500 定位对话里的可选资料 > 异步回执的登录、结果待核对和普通对话仍保留处理入口
+Error: expect(element).not.toHaveTextContent()
+FAIL  src/features/copilot/use-assistant-engine.test.tsx > T-1500 定位模型与通用助手状态相反时，按定位能力判断文本和图片，定位可用 true
+AssertionError: expected false to be true // Object.is equality
+FAIL  src/features/copilot/use-assistant-engine.test.tsx > T-1500 定位模型与通用助手状态相反时，按定位能力判断文本和图片，定位可用 false
+AssertionError: expected true to be false // Object.is equality
+Tests  8 failed | 1 passed | 142 skipped (151)
+
+同轮搜索、重复访问和失败次数
+FAIL  src/execution/chat-research-resources.test.ts > T-1500 同轮相同查询不反复访问，两个不同查询连续失败后保留本轮的其他能力
+AssertionError: expected { status: 'error', …(6) } to match object { status: 'blocked', …(2) }
+FAIL  src/execution/chat-research-resources.test.ts > T-1500 成功后清零，取消不累计，搜索失败后仍能读取之前得到的结果
+AssertionError: expected 'error' to be 'blocked' // Object.is equality
+FAIL  src/execution/chat-research-resources.test.ts > T-1500 同时请求四个不同查询时，定位中连续两次失败就暂停剩余的实际访问
+AssertionError: expected "vi.fn()" to be called 2 times, but got 4 times
+FAIL  src/execution/chat-research-resources.test.ts > T-1500 首次搜索已确认环境不可用，当前定位回复只读回该事实，不再反复拉起浏览器
+AssertionError: expected "vi.fn()" to be called 1 times, but got 2 times
+Tests  4 failed | 1 passed | 17 skipped (22)
+
+浏览器缺失时的原始错误类别
+FAIL  src/execution/research-worker-tools.test.ts > T-1500 搜索引擎切换不能修复本机浏览器缺失，保留原修复标记
+AssertionError: expected { status: 'error', …(5) } to match object { status: 'blocked', …(2) }
+Tests  1 failed | 18 skipped (19)
+
+首轮实现后再测并发首次启动、排队取消和跨回复区分
+FAIL  src/execution/chat-research-resources.test.ts > T-1500 并发首访发现浏览器不可用，排队中的查询不再启动浏览器
+AssertionError: expected "vi.fn()" to be called 1 times, but got 2 times
+FAIL  src/execution/chat-research-resources.test.ts > T-1500 个别排队请求取消后立即退出，同一查询的其他等待者仍复用结果
+AssertionError: expected undefined to deeply equal [ ObjectContaining{…}, …(1) ]
+Tests  2 failed | 7 passed (9)
+FAIL  src/features/copilot/ai-copilot-interactions.test.tsx > T-1500 定位对话里的可选资料 > 本机浏览器无运行环境时同一回复提示一次并保留修复方法，下一条回复独立呈现
+AssertionError: expected <details …(2)>…(2)</details> to have a length of 2 but got 1
+Tests  1 failed | 113 skipped (114)
+
+新增检查路径后验证本机配置读取范围
+FAIL  src/modules/settings/integration-credentials.test.ts > T-1500 定位检查可选配置时只读状态列，不取密钥列
+AssertionError: expected '\n      select encrypted_secret, upda…' to match /select\s+updated_at,\s*options\s+fro…/i
+Tests  1 failed | 3 skipped (4)
+
+首轮 Windows 页面回归后补充的独立失败用例，基准 5fc8447d9
+FAIL  src/lib/http-transport.test.ts > createHttpTransport > T-1500 失效账号或组不阻断创建首个账号组，原项目、更新与迁移请求仍校验当前选择
+AssertionError: expected { …(3) } to not have property "x-account-id"
+Tests  1 failed | 17 skipped (18)
+Error: 创建首组失败，旧选择阻断了定位
+从零开始预填 {"viewport": {"width": 800, "height": 600}, "errors": ["定位起点超出对话区", "定位起点超出对话区", "定位起点超出对话区"]}

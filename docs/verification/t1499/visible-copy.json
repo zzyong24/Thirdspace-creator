@@ -1,7 +1,7 @@
 {
   "schema": "frontend-visible-copy/v1",
   "task_id": "T-1499",
-  "commit_sha": "628de6322f709af9fde0592f9f18fd8f7cffbe5b",
+  "commit_sha": "73908c51ef8cf0380d9b2b5aefe87f533a922239",
   "captures": [
     {
       "checkpoint": "真实账户设置",
