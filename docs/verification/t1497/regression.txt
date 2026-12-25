@@ -1,0 +1,275 @@
+T-1497 最终构建复测记录
+基准 507a8df57，产品 6b03898ba，补充核验脚本 2b56e84c6、673a9d91d。Mac arm64，Node 26.13.0，pnpm 10.32.1，Vitest 4.1.8。
+不同套件按文件路径去重，共 236 个文件、3,290 项通过。先前的复测、单跑、超时策略和故障注入另列，不重复计数。
+
+使用下方历史记录中的五条首轮命令和四条扩展命令，测试重试均为 0。新增最后一条命令补齐 T-1495 的字体、定位中心和窗口路由。
+完整命令中旧版的扩展夹具归档改为 git archive 6b03898ba。与下方不同的 Worker 预期摘要为 77f01b5d9acdb6456acd65ebade75042b2434f9d69a9aa3b930bd8f65cadaa2c。
+先执行 node ai-worker/scripts/build.mjs。部分后端集成用例在 backend 目录重建 Worker，构建目录会影响打包后的模块路径。准备独立临时夹具和性能复测前均在仓库根目录重建，验证摘要。
+
+首轮
+Test Files  36 passed (36)
+Tests  594 passed (594)
+Start at  08:31:55
+Duration  12.20s (transform 2.28s, setup 0ms, import 10.96s, tests 20.20s, environment 3ms)
+pass-set-1
+Test Files  44 passed (44)
+Tests  665 passed (665)
+Start at  08:32:08
+Duration  206.79s (transform 5.80s, setup 0ms, import 46.38s, tests 362.22s, environment 2ms)
+pass-set-2
+Test Files  20 passed (20)
+Tests  632 passed (632)
+Start at  08:35:35
+Duration  23.13s (transform 38.81s, setup 2.96s, import 54.98s, tests 68.96s, environment 10.17s)
+pass-set-3
+Test Files  9 passed (9)
+Tests  68 passed (68)
+Start at  08:35:59
+Duration  970ms (transform 1.78s, setup 0ms, import 3.47s, tests 65ms, environment 0ms)
+pass-set-4
+Test Files  1 passed (1)
+Tests  23 passed (23)
+Start at  08:36:00
+Duration  399ms (transform 161ms, setup 0ms, import 270ms, tests 14ms, environment 0ms)
+pass-set-5
+
+扩展
+Test Files  11 passed (11)
+Tests  52 passed (52)
+Start at  08:36:03
+Duration  2.50s (transform 1.43s, setup 0ms, import 4.03s, tests 1.17s, environment 1ms)
+Test Files  56 passed (56)
+Tests  775 passed (775)
+Start at  08:36:06
+Duration  179.59s (transform 7.70s, setup 0ms, import 58.09s, tests 367.88s, environment 3ms)
+Test Files  1 passed (1)
+Tests  24 passed (24)
+Start at  08:39:06
+Duration  784ms (transform 388ms, setup 0ms, import 598ms, tests 3ms, environment 0ms)
+Test Files  52 passed (52)
+Tests  403 passed (403)
+Start at  08:39:08
+Duration  55.70s (transform 18.66s, setup 4.07s, import 39.88s, tests 98.49s, environment 13.42s)
+
+补充界面覆盖
+pnpm --dir frontend exec vitest run src/test/tokens.test.ts 'src/app/(creator)/shell-router.test.ts' src/features/positioning/positioning-fit-badge.test.tsx src/features/positioning/positioning-center.test.tsx src/features/positioning/positioning-discovery-workflow.test.tsx src/features/positioning/positioning-interactive-region.test.tsx --retry=0 --maxWorkers=2
+Test Files  6 passed (6)
+Tests  54 passed (54)
+Start at  08:33:00
+Duration  10.47s (transform 9.51s, setup 578ms, import 13.59s, tests 1.05s, environment 2.12s)
+
+类型、静态检查、超时与分层检查
+pass-contract
+pass-ai-worker
+pass-backend
+pass-frontend
+✖ 11 problems (0 errors, 11 warnings)
+﹣ Windows真实cmd入口保留固定pnpm参数与退出码 (0.052667ms) # SKIP
+ℹ tests 15
+ℹ pass 14
+ℹ fail 0
+ℹ skipped 1
+Test Files  1 passed (1)
+Tests  5 passed (5)
+Start at  08:31:35
+Duration  405ms (transform 172ms, setup 0ms, import 280ms, tests 4ms, environment 0ms)
+Test Files  2 passed (2)
+Tests  20 passed (20)
+Start at  08:31:35
+Duration  1.18s (transform 695ms, setup 0ms, import 1.11s, tests 26ms, environment 0ms)
+Test Files  3 passed (3)
+Tests  38 passed (38)
+Start at  08:31:37
+Duration  10.97s (transform 4.35s, setup 0ms, import 6.95s, tests 14.42s, environment 0ms)
+Test Files  6 passed (6)
+Tests  70 passed (70)
+Start at  08:31:49
+Duration  2.47s (transform 3.08s, setup 1.28s, import 5.34s, tests 666ms, environment 3.91s)
+Test Files  1 passed (1)
+Tests  28 passed (28)
+Start at  08:31:52
+Duration  1.32s (transform 475ms, setup 0ms, import 802ms, tests 411ms, environment 0ms)
+ℹ tests 5
+ℹ pass 5
+ℹ fail 0
+ℹ skipped 0
+✓ 无新增违规(剩余 5 条在基线内,随重构消减)。
+✓ 语义职责边界：创作匹配走 Skill，确定性启发式均有显式边界
+verified-all-static
+
+独立复测，以下不重复计入 Vitest
+macOS arm64 PowerShell 7.5.4，仅在临时目录解压并核对发布包 SHA-256，不写入系统安装目录。
+PWSH 表示该 pwsh 的绝对路径。包 powershell-7.5.4-osx-arm64.tar.gz
+SHA-256 3aaadd7ca62f1e4dbe59145b6af24e926d61f8da8a4782bc535e500c184135f0
+node docs/verification/t1497/diagnostic.mjs "$PWSH"
+write OK
+cross OK
+valid OK
+
+node tools/timeout-policy/verify.mjs 补测退出码 0，Windows 真正的 cmd 入口仍在 macOS 跳过。
+最小 Codex 协议对照两行与前次完全一致。增测六种模板和两种反例。
+每版另测两组 Codex 等速进程树，每组一次预热和 30 次热发送。原始数值见 final-check.json。
+python3 docs/verification/t1497/verify-final.py
+六组重启合计 {'replays': 156, 'disconnects': 12, 'calls': 30, 'cancelled': 6}
+SHA-256 226302a55f094d3a56cafdea7dd32b6cd5799f3990bc7a4923394140d6b1b647
+
+早期构建与环境排查记录
+以下是 85085383b 的记录，复测脚本取自 9541675c8。新增的 2 项嵌套引用隔离测试和 54 项界面用例仅计入上方最终结果。
+
+T-1497 验证记录（当次输出摘录）
+基线 507a8df57b0c8cf6b7200ab383af961b7f50e242。macOS arm64，Node 26.13.0，pnpm 10.32.1。
+执行 node ai-worker/scripts/build.mjs 后运行以下命令。以最后一次完整回归为准。110 个文件共 1980 个测试。没有把 LED-053 的重叠用例重复累计。
+contract 默认配置不含 src/internal，本次用已有的 src 测试配置单独补跑该文件。
+
+pnpm --dir ai-worker exec vitest run src/nodes/structured-node.test.ts src/prompt/schema-bridge.test.ts src/runtime/codex-provider-json-output.public.test.ts src/runtime/chat/chat-pi-loop.protocol.test.ts src/execution/codex-account-precheck.test.ts src/execution/codex-acp-worker-run.test.ts src/execution/codex-external-chat-native-run.test.ts src/execution/codex-native-turn.test.ts src/execution/codex-app-server.test.ts src/execution/codex-acp-host.test.ts src/execution/codex-acp-policy.test.ts src/execution/codex-workspace.test.ts src/execution/codex-app-server.probe.test.ts src/execution/chat-generation-worker.test.ts src/execution/chat-model-stream-events.test.ts src/execution/chat-web-read-worker-lazy.test.ts src/execution/chat-web-read-worker.test.ts src/execution/chat-web-read-resources.test.ts src/execution/chat-research-worker.test.ts src/execution/research-worker-tools.test.ts src/execution/external-chat-worker-run.test.ts src/execution/external-chat-recovery.test.ts src/execution/external-chat-tools.test.ts src/execution/external-chat-images.test.ts src/execution/generation-replay.test.ts src/execution/structured-worker-generation.test.ts src/execution/intelligence-generation-worker.test.ts src/execution/intelligence-worker-bundle.test.ts src/execution/durable-generation-model.test.ts src/execution/persistent-stream-writer.test.ts src/execution/worker-runtime.test.ts src/runtime/pi-provider-json-compat.test.ts src/runtime/pi-provider-wire.test.ts src/runtime/pi-provider-deepseek.test.ts src/runtime/pi-provider-http.test.ts src/runtime/pi-provider-reasoning-history.test.ts --retry=0 --maxWorkers=3
+pnpm --dir backend exec vitest run src/modules/ai/chat-receipt-projection.test.ts src/modules/ai/chat-turn-completion.service.test.ts src/modules/ai/chat-turn-submission.service.test.ts src/modules/ai/external-chat-turn.service.test.ts src/modules/ai/public-partial-task.integration.test.ts src/modules/ai/frozen-chat-history.service.test.ts src/modules/execution/execution-chat-generation.service.test.ts src/modules/execution/execution-stream.service.test.ts src/modules/execution/execution-worker-outcome.service.test.ts src/modules/execution/model-worker-dispatcher.test.ts src/modules/execution/execution-codex-call.service.test.ts src/modules/execution/workbench-plan.service.test.ts src/modules/execution/execution-codex-chat-tool.test.ts src/modules/execution/execution-chat-tool-fresh-read.test.ts src/modules/intelligence/topic-preview-runner.test.ts src/integration/chat-generation-worker.test.ts src/modules/execution/chat-generation-recovery.test.ts src/modules/ai-runtime/chat-host-input-error-recovery.test.ts src/modules/execution/chat-model-retry-anchor.test.ts src/integration/chat-tool-authority.test.ts src/integration/chat-task-atomic.test.ts src/modules/ai-runtime/chat-streaming.test.ts src/modules/execution/chat-tool-reuse-host.test.ts src/modules/ai-runtime/chat-tool-parameters.test.ts src/integration/durable-chat-tool-ledger.test.ts src/modules/execution/chat-model-pause-recovery.test.ts src/modules/execution/codex-read-recovery.integration.test.ts src/integration/project-preparation-brief-terminal.integration.test.ts src/modules/execution/structured-durable.integration.test.ts src/modules/execution/structured-worker.integration.test.ts src/modules/ai/chat-tool-tail-failure-projection.test.ts src/modules/intelligence/rewrite-only.integration.test.ts src/modules/intelligence/intelligence-rewrite-official.integration.test.ts src/modules/intelligence/project-rewrite-progress.integration.test.ts src/modules/intelligence/intelligence-confirm-topic-public.integration.test.ts src/modules/execution/execution-agentic-tool-ports.service.test.ts src/modules/execution/codex-read-recovery.test.ts src/modules/execution/execution-lease.service.test.ts src/modules/execution/execution-scheduled-child.service.test.ts src/modules/execution/execution-call-ledger.service.test.ts src/modules/execution/execution-worker-call-ports.integration.test.ts src/modules/ai/chat-tool-assembly.test.ts src/modules/ai/chat-host-context.service.test.ts src/modules/ai/external-task-tool.service.test.ts --retry=0
+pnpm --dir frontend exec vitest run src/server/chat-execution-stream.test.ts src/lib/ai-error-humanize.test.ts src/features/copilot/ai-copilot-interactions.test.tsx src/features/knowledge/knowledge-dump-zone.test.tsx src/features/topics/topics-interactions.test.tsx src/components/overlays/overlay-routing.test.tsx src/lib/copilot-navigation.test.ts src/features/copilot/chat-tool-trace.test.tsx src/features/automations/run-controls.test.tsx src/features/automations/cadence.test.ts src/features/copilot/chat-task-control.test.ts src/features/copilot/positioning-conversation.test.tsx src/features/copilot/ai-copilot-content.test.tsx src/features/copilot/assistant-engine-server.test.ts src/features/copilot/use-assistant-engine.test.tsx src/features/copilot/conversation-persistence.test.ts src/features/copilot/assistant-engine-model-routing-refresh.test.ts src/server/ai-runtime/live-chat-session.consumer.test.tsx src/server/chat-observation-recovery.integration.test.ts src/app/api/chat/route.test.ts --retry=0
+pnpm --dir contract exec vitest run tests/chat-worker.test.ts tests/chat-worker-entry.test.ts tests/execution-chat-hooks.test.ts tests/execution-command-receipt-protocol.test.ts tests/execution-daily-topic.test.ts tests/provider-error-detail.test.ts tests/execution-stream.test.ts tests/codex-execution-route.test.ts tests/execution-worker-plan-history.test.ts --retry=0
+pnpm --dir contract exec vitest run --config ../ai-worker/vitest.config.ts src/internal/execution-worker.test.ts --retry=0
+
+evaluating-ai-worker
+Test Files  36 passed (36)
+Tests  592 passed (592)
+Start at  05:01:10
+Duration  11.78s (transform 2.25s, setup 0ms, import 10.55s, tests 19.70s, environment 2ms)
+verified-ai-worker
+evaluating-backend
+Test Files  44 passed (44)
+Tests  665 passed (665)
+Start at  05:01:22
+Duration  209.45s (transform 5.62s, setup 0ms, import 47.16s, tests 366.05s, environment 2ms)
+verified-backend
+evaluating-frontend
+Test Files  20 passed (20)
+Tests  632 passed (632)
+Start at  05:04:52
+Duration  23.54s (transform 36.26s, setup 3.40s, import 52.84s, tests 68.25s, environment 11.69s)
+verified-frontend
+evaluating-contract
+Test Files  9 passed (9)
+Tests  68 passed (68)
+Start at  05:05:16
+Duration  1.00s (transform 1.88s, setup 0ms, import 3.56s, tests 77ms, environment 1ms)
+verified-contract
+Test Files  1 passed (1)
+Tests  23 passed (23)
+Start at  05:05:18
+Duration  391ms (transform 163ms, setup 0ms, import 267ms, tests 14ms, environment 0ms)
+
+类型检查和前端静态检查
+set -e
+for pkg in contract ai-worker backend frontend;do
+echo start-$pkg; pnpm --dir $pkg typecheck; echo pass-$pkg
+done
+pnpm --dir frontend exec eslint src/features/copilot/ai-copilot-content.tsx src/features/copilot/ai-copilot-interactions.test.tsx src/server/chat-execution-stream.ts src/server/chat-execution-stream.test.ts src/lib/ai-error-humanize.ts src/components/overlays/overlay-controller.tsx src/components/overlays/overlay-routing.test.tsx src/features/copilot/chat-task-control.ts src/features/copilot/chat-task-control.test.ts src/server/ai-runtime/live-chat-session.consumer.test.tsx
+pass-contract
+pass-ai-worker
+pass-backend
+pass-frontend
+✖ 11 problems (0 errors, 11 warnings)
+同路径 ESLint 从 1 个错误和 13 个警告降为 0 个错误和 11 个警告。现有 11 条警告与旧版逐项匹配。保留与本次改动无关的 Hook 依赖与测试未使用参数提醒。
+
+node tools/timeout-policy/verify.mjs
+node orchestrator/process/boundary-scan.mjs
+node orchestrator/process/semantic-boundary-scan.mjs
+✓ Types generated successfully
+﹣ Windows真实cmd入口保留固定pnpm参数与退出码 (0.043666ms) # SKIP
+ℹ tests 15
+ℹ pass 14
+ℹ fail 0
+ℹ skipped 1
+Test Files  1 passed (1)
+Tests  5 passed (5)
+Test Files  2 passed (2)
+Tests  20 passed (20)
+Test Files  3 passed (3)
+Tests  38 passed (38)
+Test Files  6 passed (6)
+Tests  70 passed (70)
+Test Files  1 passed (1)
+Tests  28 passed (28)
+ℹ tests 5
+ℹ pass 5
+ℹ fail 0
+ℹ skipped 0
+门卫 boundary-scan — 剩余违规 5 条(基线 5):
+✓ 无新增违规(剩余 5 条在基线内,随重构消减)。
+✓ 语义职责边界：创作匹配走 Skill，确定性启发式均有显式边界
+
+说明
+单独用原 507a8df57 复现了 live-chat-session.consumer 的 waiting_user 旧断言失败（17 过 1 失败）。现以 running 保留三次自动观察、手动恢复及绑定检查，另以 waiting_user 验证用户主动继续前不执行。新测试全程使用真实 SDK。
+LED-053 中仅 Windows 真实 cmd 测试于 Mac 跳过，其他组退出码均为 0。
+构建时 esbuild 提醒 CJS 的 import.meta 不可用，原代码使用 __filename / __dirname 分支，实测构建文件正常启动。
+界面单测的 jsdom 提醒不支持跨文档导航，正式页面另由 Ego Lite 打开、操作和刷新核对。
+
+扩展回归
+
+选取与助手、工具、Codex、结构化输出有关且未被上方 110 个文件覆盖的 120 个测试文件。使用本机依赖、空白 HOME、CODEX_HOME 和临时库，关闭用例重试。扩展套件 120 个文件共 1,254 项通过，和前面的定向套件合计 230 个文件、3,234 项。以下记录以最终测试配置的结果计数，排查环境时的失败和单跑都不累加。
+
+首次运行扩展套件，非前端三组通过，前端 399 过、4 失败。T-1320、T-1322、T-1323 的旧 WORKER_BINDING.json 指向本机已不存在的旧临时包，读文件时报 ENOENT，尚未运行到产品断言。
+在独立 git archive 中只替换临时夹具的 Worker 绑定，核对构建字节数与 SHA-256，原始源码和断言不变。首先指定输出目录导致 T-1323 路径少了 round3，夹具没有启动，预期的中断没有发生，单跑 3 过、1 失败。取消这个覆盖后单跑 4/4 通过。
+首次全组运行于临时归档，归档没有打包未跟踪的 ai-worker/dist，其他公开接口测试无法启动运行时，392 过、11 失败。复制已实测的完整 dist 并逐字节对照执行器后重跑 52 个文件。下列步骤在项目根目录执行，确认与同版构建一致。临时副本不写入历史验收记录。
+
+set -euo pipefail
+WORK="$PWD"
+DST=$(mktemp -d "${TMPDIR:-/tmp}/creatoros-fixtures.XXXXXXXX")
+echo "$DST"
+git archive 9541675c8 ai-worker backend contract frontend package.json pnpm-lock.yaml pnpm-workspace.yaml | tar -x -C "$DST"
+ln -s "$WORK/node_modules" "$DST/node_modules"
+for pkg in ai-worker backend contract frontend; do
+  cp -RP "$pkg/node_modules" "$DST/$pkg/node_modules"
+done
+cp -RP ai-worker/dist "$DST/ai-worker/dist"
+mkdir -p "$DST/home/codex" "$DST/temp" "$DST/results"
+python3 - "$DST" <<'PY'
+import hashlib,json,pathlib,shutil,sys
+root=pathlib.Path(sys.argv[1]).resolve(); w=pathlib.Path('ai-worker/dist/execution-worker.cjs').resolve()
+sha=hashlib.sha256(w.read_bytes()).hexdigest()
+assert sha==json.load(open('docs/verification/t1497/measurements.json'))['manifest']['worker']['after']
+for pkg in ('ai-worker','backend','contract'):
+ assert (root/'frontend/node_modules/@creatoros'/pkg).resolve()==root/pkg
+for d in ('t1320/runtime','t1322/runtime','t1323/runtime/round3'):
+ p=pathlib.Path('docs/verification')/d;dst=root/p;dst.mkdir(parents=True,exist_ok=True)
+ for f in ('worker-entry.fixture.cjs','codex-cli.fixture.cjs'):shutil.copy2(p/f,dst/f)
+ binding=dict(executionWorkerPath=str(w),bytes=w.stat().st_size,sha256=sha)
+ (dst/'WORKER_BINDING.json').write_text(json.dumps(binding)+'\n')
+PY
+
+(
+  export HOME="$DST/home" CODEX_HOME="$DST/home/codex" TMPDIR="$DST/temp"
+  export HTTP_PROXY=http://127.0.0.1:9 HTTPS_PROXY=http://127.0.0.1:9 NO_PROXY=localhost,127.0.0.1
+(cd ai-worker && node node_modules/vitest/vitest.mjs run --retry=0 --maxWorkers=3 'src/execution/asset-codex-worker-run.test.ts' 'src/execution/chat-plan-history-replay.test.ts' 'src/execution/chat-research-resources.test.ts' 'src/execution/chat-tool-input-liveness.test.ts' 'src/execution/chat-web-read-recovery.test.ts' 'src/execution/codex-agentic-worker-run.test.ts' 'src/execution/durable-codex-provider.test.ts' 'src/execution/external-chat-binding.test.ts' 'src/execution/worker-runtime.asset-asr-control.test.ts' 'src/nodes/effective-skill-structured-node.test.ts' 'src/runtime/chat/chat-image-window.test.ts')
+(cd backend && node node_modules/vitest/vitest.mjs run --retry=0 --maxWorkers=3 'src/application/generation/codex-runtime-freeze.test.ts' 'src/integration/chat-creation-source-recovery.integration.test.ts' 'src/integration/chat-web-read-commit.test.ts' 'src/integration/durable-chat-model-ledger.test.ts' 'src/integration/structured-target-adoption.test.ts' 'src/modules/ai-runtime/chat-assembly.test.ts' 'src/modules/ai-runtime/chat-candidate-tool-host.test.ts' 'src/modules/ai-runtime/chat-canvas-tool-host.test.ts' 'src/modules/ai-runtime/chat-context.test.ts' 'src/modules/ai-runtime/chat-cover-task-host.test.ts' 'src/modules/ai-runtime/chat-everyinfra-tool.test.ts' 'src/modules/ai-runtime/chat-history-window.test.ts' 'src/modules/ai-runtime/chat-hooks-tool-host.test.ts' 'src/modules/ai-runtime/chat-local-read-tool-host.test.ts' 'src/modules/ai-runtime/chat-local-tool-host.test.ts' 'src/modules/ai-runtime/chat-material-task-host.test.ts' 'src/modules/ai-runtime/chat-planning-task-host.test.ts' 'src/modules/ai-runtime/chat-publish-task-host.test.ts' 'src/modules/ai-runtime/chat-read-tool-host.test.ts' 'src/modules/ai-runtime/chat-redfox-tool.test.ts' 'src/modules/ai-runtime/chat-research-preparation.test.ts' 'src/modules/ai-runtime/chat-review-task-host.test.ts' 'src/modules/ai-runtime/chat-script-draft-preparation.test.ts' 'src/modules/ai-runtime/chat-script-draft-tool-host.test.ts' 'src/modules/ai-runtime/chat-script-import-authorization.test.ts' 'src/modules/ai-runtime/chat-script-patch-tool-host.test.ts' 'src/modules/ai-runtime/chat-structured-tool-host.test.ts' 'src/modules/ai-runtime/chat-structured-tool-nodes.test.ts' 'src/modules/ai-runtime/chat-system-tool-host.test.ts' 'src/modules/ai-runtime/chat-tool-definitions.test.ts' 'src/modules/ai-runtime/chat-tool-gate.test.ts' 'src/modules/ai-runtime/chat-tool-native.test.ts' 'src/modules/ai-runtime/chat-turn-preparation.test.ts' 'src/modules/ai-runtime/chat-video-edit-tool-host.test.ts' 'src/modules/ai-runtime/chat-work-creation-admission.integration.test.ts' 'src/modules/ai-runtime/chat-work-creation-tool-host.test.ts' 'src/modules/ai-runtime/chat-work-editor-tool-host.test.ts' 'src/modules/ai-runtime/chat-workbench-capability-host.test.ts' 'src/modules/ai-runtime/chat-workbench-plan-tool-host.test.ts' 'src/modules/ai-runtime/chat-workspace-context.test.ts' 'src/modules/ai-runtime/copilot-business-adapter.test.ts' 'src/modules/ai/chat-proposal-source.service.test.ts' 'src/modules/ai/copilot-message-task.service.test.ts' 'src/modules/ai/copilot-reply-completion.service.test.ts' 'src/modules/ai/execution-codex-agentic-candidate.test.ts' 'src/modules/ai/external-group-chat.integration.test.ts' 'src/modules/ai/public-chat-options.service.test.ts' 'src/modules/ai/work-creation-chat.integration.test.ts' 'src/modules/execution/chat-web-profile-wait.test.ts' 'src/modules/execution/execution-chat-hooks.service.test.ts' 'src/modules/execution/execution-chat-model-identity.service.test.ts' 'src/modules/execution/execution-chat-script-draft.service.test.ts' 'src/modules/execution/execution-codex-research-evidence.test.ts' 'src/modules/execution/execution-scheduled-child-resource.test.ts' 'src/modules/execution/execution-video-codex-route.test.ts' 'src/modules/settings/codex-engine-preferences.test.ts')
+(cd contract && node node_modules/vitest/vitest.mjs run --retry=0 --maxWorkers=3 'tests/codex-assistant-tool-catalog.test.ts')
+)
+(
+set -eu
+cd "$DST/frontend"
+export HOME="$DST/home" CODEX_HOME="$DST/home/codex" TMPDIR="$DST/temp"
+unset CREATOROS_TEST_OUTPUT_ROOT
+export T1323_RUN_ID=verified1497 T1322_RUN_ID=verified1497 T1320_RUN_ID=verified1497
+export HTTP_PROXY=http://127.0.0.1:9 HTTPS_PROXY=http://127.0.0.1:9 NO_PROXY=localhost,127.0.0.1
+node node_modules/vitest/vitest.mjs run --maxWorkers=3 --retry=0 'src/app/(creator)/projects/[projectId]/stage-chat-wrapper.test.tsx' 'src/features/copilot/chat-api-error.test.ts' 'src/features/copilot/chat-brief-card.test.tsx' 'src/features/copilot/chat-candidate-card.test.tsx' 'src/features/copilot/chat-context-cards.test.tsx' 'src/features/copilot/chat-diagnosis-card.test.tsx' 'src/features/copilot/chat-distill-card.test.tsx' 'src/features/copilot/chat-distill-repeat.test.tsx' 'src/features/copilot/chat-douyin-share-card.test.tsx' 'src/features/copilot/chat-enrich-card.test.tsx' 'src/features/copilot/chat-gather-card.test.tsx' 'src/features/copilot/chat-generate-card.test.tsx' 'src/features/copilot/chat-hook-card.test.tsx' 'src/features/copilot/chat-learning-card.test.tsx' 'src/features/copilot/chat-learnings-auto-adopt.test.tsx' 'src/features/copilot/chat-local-read-card.test.tsx' 'src/features/copilot/chat-material-list-card.test.tsx' 'src/features/copilot/chat-positioning-card.test.tsx' 'src/features/copilot/chat-publish-package-card.test.tsx' 'src/features/copilot/chat-review-report-card.test.tsx' 'src/features/copilot/chat-review-report.test.tsx' 'src/features/copilot/chat-scope.test.ts' 'src/features/copilot/chat-screenshot-card.test.tsx' 'src/features/copilot/chat-script-draft-card.test.tsx' 'src/features/copilot/chat-script-patch-card.test.tsx' 'src/features/copilot/chat-system-action-auto-enter.test.tsx' 'src/features/copilot/chat-system-action-card.test.tsx' 'src/features/copilot/chat-thesis-card.test.tsx' 'src/features/copilot/chat-tool-outcome.test.tsx' 'src/features/copilot/chat-video-edit-card.test.tsx' 'src/features/copilot/chat-web-read-card.test.tsx' 'src/features/copilot/chat-work-editor-card.test.tsx' 'src/features/copilot/copilot-attachment-picker.test.tsx' 'src/features/copilot/copilot-deeplink.test.ts' 'src/features/copilot/copilot-message-text.test.ts' 'src/features/copilot/copilot-user-message.test.tsx' 'src/features/creative-canvas/canvas-chat-result.test.tsx' 'src/features/draft-workbench/draft-chat-request.test.tsx' 'src/features/intelligence/use-topic-preview.test.tsx' 'src/features/settings/settings-model-region.codex.test.tsx' 'src/server/__module_integration__/canvas-chat-original.persistence-client.test.ts' 'src/server/__module_integration__/chat-workspace-context.persistence-client.test.ts' 'src/server/__module_integration__/codex-mixed-checkpoint.persistence-client.test.ts' 'src/server/__module_integration__/cover-card-codex-identity.persistence-client.test.ts' 'src/server/__module_integration__/mixed-codex-tool-stream.persistence-client.test.ts' 'src/server/ai-runtime/live-chat-session.test.ts' 'src/server/chat-model-message-snapshot.test.ts' 'src/server/chat-read-effects.integration.test.ts' 'src/server/codex-frozen-preflight.integration.test.ts' 'src/server/intelligence-topic-preview-config.test.ts' 'src/server/prepare-chat-reply.test.ts' 'src/server/public-chat-options.integration.test.ts'
+)
+
+当次输出摘录
+more-ai-worker
+Test Files  11 passed (11)
+Tests  52 passed (52)
+Start at  07:58:03
+Duration  2.59s (transform 1.40s, setup 0ms, import 4.17s, tests 1.20s, environment 1ms)
+more-backend
+Test Files  56 passed (56)
+Tests  775 passed (775)
+Start at  07:58:06
+Duration  183.86s (transform 8.46s, setup 0ms, import 63.32s, tests 372.27s, environment 3ms)
+ftestClean
+Test Files  52 passed (52)
+Tests  403 passed (403)
+Start at  08:07:01
+Duration  55.14s (transform 16.50s, setup 3.85s, import 37.69s, tests 99.06s, environment 13.64s)
+more-contract
+Test Files  1 passed (1)
+Tests  24 passed (24)
+Start at  08:01:54
+Duration  804ms (transform 405ms, setup 0ms, import 618ms, tests 3ms, environment 0ms)

@@ -1,0 +1,384 @@
+T-1497 分阶段红测摘录
+以下来自实现各改动之前实际运行的 Vitest 输出。不同批次会覆盖相同用例，请勿把批次的失败数相加。
+仅保留用例、断言和汇总。测试期间首次引入的接口在旧代码中尚不存在，相关 TypeError 单独列出。
+
+【red-wake】
+FAIL  src/modules/execution/execution-stream.service.test.ts > 订阅在首次读取和等待之间也能收到首段，断开释放订阅且不影响其他任务
+AssertionError: expected [] to deeply equal [ 1, 1 ]
+FAIL  src/modules/execution/model-worker-dispatcher.test.ts > 真实模型调度宿主 > 入队通知在 claim 时唤醒空槽，合并通知且停机不等巡检
+FAIL  src/modules/execution/model-worker-dispatcher.test.ts > 真实模型调度宿主 > 入队通知在 idle 时唤醒空槽，合并通知且停机不等巡检
+FAIL  src/modules/execution/model-worker-dispatcher.test.ts > 真实模型调度宿主 > 入队通知在 timer 时唤醒空槽，合并通知且停机不等巡检
+AssertionError: expected 'queued' to be 'running' // Object.is equality
+FAIL  src/modules/execution/model-worker-dispatcher.test.ts > 真实模型调度宿主 > 入队通知在 busy 时唤醒空槽，合并通知且停机不等巡检
+AssertionError: expected [ Array(2) ] to have a length of 1 but got 2
+AssertionError: expected undefined to deeply equal [ { type: 'text-delta', …(2) } ]
+Test Files  2 failed (2)
+Tests  5 failed | 20 skipped (25)
+Start at  00:39:31
+
+【red-first】
+FAIL  src/execution/chat-model-stream-events.test.ts > 第一段正文在下一次事件循环写入，保留同批合并，之后仍按窗口限频
+AssertionError: expected [] to have a length of 1 but got +0
+Test Files  1 failed | 1 passed (2)
+Tests  1 failed | 4 passed (5)
+Start at  01:10:07
+
+【red-codex】
+FAIL  src/execution/codex-account-precheck.test.ts > T1294 原 factory 的 account/read 单次有限恢复（全 stub，无 CLI/网络） > 未配置 MCP 时在同一受控进程校验所有开关和账号，不另启进程
+CodexHostError: CODEX_CONFIG_CHANGED
+FAIL  src/execution/codex-account-precheck.test.ts > T1294 原 factory 的 account/read 单次有限恢复（全 stub，无 CLI/网络） > 无 MCP 但权限配置不可信时仍须拒绝，关闭后不读取账号
+AssertionError: expected CodexHostError: CODEX_CONFIG_CHANGED { …(3) } to match object { code: 'CODEX_CAPABILITY_UNVERIFIED' }
+FAIL  src/execution/codex-external-chat-native-run.test.ts > 原生external根实际回调消费者，工具绑定真实thread/turn后使用原Worker与ordinary ledger；图片回退=false
+FAIL  src/execution/codex-external-chat-native-run.test.ts > 原生external根实际回调消费者，工具绑定真实thread/turn后使用原Worker与ordinary ledger；图片回退=true
+AssertionError: expected "vi.fn()" to be called once with arguments: [ { callId: 'external-root' } ]
+Test Files  2 failed | 2 passed (4)
+Tests  4 failed | 168 passed (172)
+Start at  00:49:28
+
+【red-endpoint】
+FAIL  src/execution/codex-account-precheck.test.ts > T1294 原 factory 的 account/read 单次有限恢复（全 stub，无 CLI/网络） > 未配置 MCP 时在同一受控进程校验所有开关和账号，不另启进程
+AssertionError: expected { rpc: CodexRpcSession{ …(1) }, …(3) } to match object { authenticated: true, …(2) }
+FAIL  src/execution/codex-account-precheck.test.ts > T1294 原 factory 的 account/read 单次有限恢复（全 stub，无 CLI/网络） > 自定义端点不借用官方模型能力，不回传地址
+AssertionError: expected { rpc: CodexRpcSession{ …(1) }, …(3) } to match object { authenticated: true, …(1) }
+FAIL  src/runtime/codex-provider-json-output.public.test.ts > 未知供应商或模型维持原文本协议且不试探
+FAIL  src/runtime/codex-provider-json-output.public.test.ts > 未知供应商或模型维持原文本协议且不试探
+AssertionError: expected { threadId: 'fixture-thread-1', …(2) } to not have property "outputSchema"
+Test Files  2 failed | 3 passed (5)
+Tests  4 failed | 131 passed (135)
+Start at  01:38:31
+
+【red-strict-bounds】
+FAIL  src/runtime/codex-provider-json-output.public.test.ts > 经过验证的闭合必填对象原样交给模型约束，提示中不重复整份协议
+AssertionError: expected undefined to deeply equal { …(6) }
+FAIL  src/runtime/codex-provider-json-output.public.test.ts > 经过验证的闭合必填对象原样交给模型约束，提示中不重复整份协议
+AssertionError: expected undefined to deeply equal { …(6) }
+Test Files  1 failed | 1 passed (2)
+Tests  2 failed | 68 passed (70)
+Start at  01:25:52
+
+【red-schema】
+FAIL  src/nodes/structured-node.test.ts > runStructuredNode 跨模型健壮性 > 供应商已过滤时即使正文形状合法也不生成候选或重试 text
+FAIL  src/nodes/structured-node.test.ts > runStructuredNode 跨模型健壮性 > 供应商已过滤时即使正文形状合法也不生成候选或重试 native
+AssertionError: expected [Function] to throw error including '过滤' but got '结构化节点:模型输出未完整结束(content-filter)'
+FAIL  src/prompt/schema-bridge.test.ts > applySchemaOverride(回灌方向) > 各技能快照互相隔离，重复 $id 不共享校验器或归一化结果
+Error: applySchemaOverride: 下发的 JSON Schema 非法,无法编译成校验器: schema with key or id "https://example.invalid/snapshot" already exists
+FAIL  src/runtime/codex-provider-json-output.public.test.ts > 经过验证的闭合必填对象原样交给模型约束，提示中不重复整份协议
+AssertionError: expected undefined to deeply equal { …(6) }
+FAIL  src/runtime/codex-provider-json-output.public.test.ts > 经过验证的闭合必填对象原样交给模型约束，提示中不重复整份协议
+AssertionError: expected undefined to deeply equal { …(6) }
+FAIL  src/runtime/codex-provider-json-output.public.test.ts > 不合法原输出 not-json 仍由公共SDK/Zod拒绝，无第二turn
+FAIL  src/runtime/codex-provider-json-output.public.test.ts > 不合法原输出 {"required":17} 仍由公共SDK/Zod拒绝，无第二turn
+AssertionError: expected { threadId: 'fixture-thread-1', …(1) } to have property "outputSchema"
+Test Files  3 failed | 2 passed (5)
+Tests  7 failed | 126 passed (133)
+Start at  00:58:13
+
+【red-diagnostics】
+FAIL  src/execution/intelligence-generation-worker.test.ts > 持续恢复的 old-gap 有明确的响应边界并保留原回执
+AssertionError: expected 2 to be +0 // Object.is equality
+Test Files  1 failed (1)
+Tests  1 failed | 28 passed (29)
+Start at  01:15:43
+FAIL  src/modules/execution/execution-worker-outcome.service.test.ts > 持久重试调度 > 结构错误 unknown_result 持久保存停止原因，不进入自动重试
+AssertionError: expected { …(25) } to match object { …(2) }
+FAIL  src/modules/execution/execution-worker-outcome.service.test.ts > 持久重试调度 > 结构错误 failed 持久保存停止原因，不进入自动重试
+AssertionError: expected { …(24) } to match object { …(2) }
+FAIL  src/modules/execution/execution-worker-outcome.service.test.ts > 持久重试调度 > 旧版已落 unknown_result 的纯模型调用仅在启动扫描时沿原任务恢复
+AssertionError: expected 2 to be 1 // Object.is equality
+Test Files  1 failed (1)
+Tests  3 failed | 11 passed (14)
+Start at  01:15:46
+FAIL  src/server/chat-execution-stream.test.ts > 结构错误 unknown_result 只读一次原任务并解释停止原因
+AssertionError: expected '外部操作未返回确认结果，本轮对话已停止。已完成内容已保留，为避免重复执行，…' to contain '核对原任务'
+FAIL  src/server/chat-execution-stream.test.ts > 结构错误 failed 只读一次原任务并解释停止原因
+AssertionError: expected null to match object { …(2) }
+Test Files  1 failed | 1 passed (2)
+Tests  2 failed | 80 passed (82)
+Start at  01:15:58
+
+【red-repair】
+FAIL  src/nodes/structured-node.test.ts > runStructuredNode 跨模型健壮性 > 旧的或非法预算 null 不会解除格式修复上限
+FAIL  src/nodes/structured-node.test.ts > runStructuredNode 跨模型健壮性 > 旧的或非法预算 Infinity 不会解除格式修复上限
+FAIL  src/nodes/structured-node.test.ts > runStructuredNode 跨模型健壮性 > 旧的或非法预算 NaN 不会解除格式修复上限
+AssertionError: expected [Function] to throw error including '结构化节点' but got '测试隔离停止额外调用'
+FAIL  src/execution/intelligence-generation-worker.test.ts > 持续恢复的 format 有明确的响应边界并保留原回执
+FAIL  src/execution/intelligence-generation-worker.test.ts > 持续恢复的 empty 有明确的响应边界并保留原回执
+AssertionError: expected Error: MODEL_RESULT_UNKNOWN { …(4) } to match object { outcome: 'failed', …(1) }
+Test Files  2 failed (2)
+Tests  5 failed | 52 passed (57)
+Start at  00:36:52
+FAIL  src/modules/intelligence/topic-preview-runner.test.ts > [T-633] 选题卡失败诊断脱敏 > 结构化 JSON 截断归类为输出不完整，不再只落一个 Error
+AssertionError: expected { category: 'output_invalid', …(1) } to deeply equal { category: 'output_invalid', …(1) }
+FAIL  src/modules/intelligence/topic-preview-runner.test.ts > [T-646] 内容雷达分段生成 > 后续阶段失败时保留已完成检查点，不把整条链清空
+AssertionError: expected "vi.fn()" to be called with arguments: [ { userId: 'user-1', …(3) }, …(2) ]
+Test Files  1 failed (1)
+Tests  2 failed | 19 passed (21)
+Start at  00:36:55
+
+【red-receipt】
+FAIL  src/runtime/chat/chat-pi-loop.protocol.test.ts > '参数一直变动但连续三次不合格，关闭工具后说明原因'
+AssertionError: Expected values to be strictly equal:
+Test Files  1 failed (1)
+Tests  1 failed | 31 passed (32)
+Start at  00:54:27
+FAIL  src/integration/chat-generation-worker.test.ts > 同一真实 Worker 内部结构化生成：badOutput
+FAIL  src/integration/chat-generation-worker.test.ts > 同一真实 Worker 内部结构化生成：diagnosisEmpty
+AssertionError: expected { Object (schemaVersion, kind, ...) } to match object { Object (schemaVersion, kind, ...) }
+FAIL  src/modules/execution/execution-chat-generation.service.test.ts > 坏结构回执和 Worker 自报候选均不能伪造成完成
+AssertionError: expected { status: 'error', …(5) } to match object { status: 'error', …(2) }
+FAIL  src/modules/execution/execution-chat-generation.service.test.ts > 聊天诊断从原模型回执恢复，有效评分=false
+AssertionError: expected { status: 'error', …(5) } to match object { status: 'error', …(2) }
+Test Files  2 failed (2)
+Tests  4 failed | 37 passed (41)
+Start at  00:54:30
+
+【red-native-limit-fixed】
+FAIL  src/execution/codex-native-turn.test.ts > 连续格式失败后仍要求工具时，只中断绑定的原回合且不执行下一笔
+AssertionError: promise resolved "{ contentItems: [ { …(2) } ], …(1) }" instead of rejecting
+Test Files  1 failed (1)
+Tests  1 failed | 44 passed (45)
+Start at  00:56:25
+
+【red-partial】
+FAIL  src/modules/ai/chat-receipt-projection.test.ts > 连续三次不合规后即使收到 stop 也要说明部分完成，保留旧策略和成功更正
+AssertionError: expected 'succeeded' to be 'partial' // Object.is equality
+FAIL  src/modules/ai/external-chat-turn.service.test.ts > 连续三次不合规后 end_turn 按部分完成回读一次，不篡改或重复外部回执
+AssertionError: expected 'succeeded' to be 'partial' // Object.is equality
+Test Files  2 failed (2)
+Tests  2 failed | 22 passed (24)
+Start at  01:59:59
+
+【red-load】
+FAIL  src/execution/intelligence-worker-bundle.test.ts > worker-entry 普通聊天不提前初始化无关工具和模板，打包保留按需入口
+FAIL  src/execution/intelligence-worker-bundle.test.ts > chat-worker-run 普通聊天不提前初始化无关工具和模板，打包保留按需入口
+FAIL  src/execution/intelligence-worker-bundle.test.ts > external-chat-worker-run 普通聊天不提前初始化无关工具和模板，打包保留按需入口
+AssertionError: expected [ 'src/prompt/registry.ts' ] to deeply equal []
+Test Files  1 failed (1)
+Tests  3 failed | 7 skipped (10)
+Start at  02:11:09
+
+【red-cold-acp-projection】
+FAIL  src/execution/chat-web-read-worker-lazy.test.ts > 初始化普通聊天的读取端口时暂不载入浏览器，研究工具仍按需加载
+AssertionError: expected "vi.fn()" to not be called at all, but actually been called 1 times
+FAIL  src/execution/codex-acp-worker-run.test.ts > 连续三次参数不合法后只取消原回合，客户端断开也要保留原因和未知回执
+AssertionError: expected Error: CODEX_ACP_HOST_FAILED { …(4) } to match object { Object (errorCode) }
+Test Files  2 failed (2)
+Tests  2 failed | 17 passed (19)
+Start at  01:59:30
+
+【red-ui】
+FAIL  src/features/copilot/ai-copilot-interactions.test.tsx > AI Copilot composer behavior (useChat-driven, T-004) > 长历史保留完整富文本和操作，输入时不再重拼未变消息，流式尾行可更新
+AssertionError: expected "joinCopilotMessageText" to not be called at all, but actually been called 100 times
+Test Files  1 failed (1)
+Tests  1 failed | 76 skipped (77)
+Start at  01:04:04
+
+【red-group】
+FAIL  src/features/copilot/ai-copilot-interactions.test.tsx > AI Copilot composer behavior (useChat-driven, T-004) > 长历史保留完整富文本和操作，输入时不再重拼未变消息，流式尾行可更新
+AssertionError: expected 0 to be greater than 1
+Test Files  1 failed (1)
+Tests  1 failed | 1 passed | 76 skipped (78)
+Start at  02:01:53
+
+【red-ax】
+FAIL  src/features/copilot/ai-copilot-interactions.test.tsx > AI Copilot composer behavior (useChat-driven, T-004) > 长历史保留完整富文本和操作，输入时不再重拼未变消息，流式尾行可更新
+AssertionError: expected true to be false // Object.is equality
+Test Files  1 failed (1)
+Tests  1 failed | 1 passed | 76 skipped (78)
+Start at  02:11:51
+
+【red-scroll】
+FAIL  src/features/copilot/ai-copilot-interactions.test.tsx > AI Copilot composer behavior (useChat-driven, T-004) > 上翻时助手的下一条及增量不会抢走阅读位置，主动追问或换会话重新跟随
+AssertionError: expected 2000 to be 20 // Object.is equality
+Test Files  1 failed (1)
+Tests  1 failed | 1 passed | 76 skipped (78)
+Start at  01:20:41
+
+【red-selection】
+FAIL  src/components/overlays/overlay-routing.test.tsx > OverlayController > 拖动时只拦截新选区，保留页面原样式，pointerup 后恢复选取
+FAIL  src/components/overlays/overlay-routing.test.tsx > OverlayController > 拖动时只拦截新选区，保留页面原样式，pointercancel 后恢复选取
+FAIL  src/components/overlays/overlay-routing.test.tsx > OverlayController > 拖动时只拦截新选区，保留页面原样式，blur 后恢复选取
+FAIL  src/components/overlays/overlay-routing.test.tsx > OverlayController > 拖动时只拦截新选区，保留页面原样式，unmount 后恢复选取
+AssertionError: expected 'none' to be '' // Object.is equality
+Test Files  1 failed (1)
+Tests  4 failed | 19 passed (23)
+Start at  02:07:04
+
+【red-terminal】
+FAIL  src/features/copilot/ai-copilot-interactions.test.tsx > AI Copilot composer behavior (useChat-driven, T-004) > 格式错误已经停止时即使末条元数据缺失也不进入自动恢复 STRUCTURED_OUTPUT_INVALID
+FAIL  src/features/copilot/ai-copilot-interactions.test.tsx > AI Copilot composer behavior (useChat-driven, T-004) > 格式错误已经停止时即使末条元数据缺失也不进入自动恢复 模型返回的格式不符合要求，已停止自动重试。已完成内容已保留，你可以调整要求后重新生成。
+Error: expect(element).toHaveTextContent()
+FAIL  src/features/copilot/ai-copilot-interactions.test.tsx > AI Copilot composer behavior (useChat-driven, T-004) > 格式错误已经停止时即使末条元数据缺失也不进入自动恢复 CODEX_TOOL_SCHEMA_EXHAUSTED
+Error: expect(received).toHaveAttribute()
+Test Files  1 failed (1)
+Tests  3 failed | 1 passed | 77 skipped (81)
+Start at  02:21:57
+
+【red-lease】
+FAIL  src/modules/execution/execution-lease.service.test.ts > T-915 持久执行租约 > 聊天端口预检保留控制与归属约束，写入仍收到完整冻结输入
+TypeError: f.lease.validate is not a function
+FAIL  src/modules/execution/execution-lease.service.test.ts > T-915 持久执行租约 > 准备父证明缺损不能通过聊天端口预检或写入校验
+TypeError: f.lease.validate is not a function
+FAIL  src/modules/execution/execution-scheduled-child.service.test.ts > 尚未attach的每日child admission真实父取消后拒绝，结算仍可记录在途事实
+TypeError: lease.validate is not a function
+Test Files  2 failed (2)
+Tests  3 failed | 18 passed (21)
+Start at  02:26:22
+
+【red-port】
+FAIL  src/modules/ai/external-chat-turn.service.test.ts > 已冻结的聊天上下文一次带锁读取，后台凭据范围不传给 Worker
+AssertionError: expected "transaction" to be called 1 times, but got 2 times
+FAIL  src/modules/execution/execution-call-ledger.service.test.ts > T-915 持久调用账本 > 持续预算没有截止时间，重复初始化和预留调用都不改写任务版本
+AssertionError: expected '738' to be '737' // Object.is equality
+Test Files  2 failed (2)
+Tests  2 failed | 39 passed (41)
+Start at  02:29:46
+
+【red-assembly】
+FAIL  src/modules/ai/chat-tool-assembly.test.ts > 同租约顺序和并发读取只核实首尾，快照隔离，工具执行须重读当前权限
+TypeError: withChatToolAssembly is not a function
+FAIL  src/modules/ai/chat-tool-assembly.test.ts > 不复用其他凭证、结算和无效请求，不跨并发装配共享
+TypeError: withChatToolAssembly is not a function
+FAIL  src/modules/ai/chat-tool-assembly.test.ts > 装配中取消、暂停、快照被改变都不能返回可执行目录
+TypeError: withChatToolAssembly is not a function
+FAIL  src/modules/ai/chat-tool-assembly.test.ts > 异常退出也释放临时快照
+TypeError: withChatToolAssembly is not a function
+Test Files  1 failed | 1 passed (2)
+Tests  4 failed | 2 passed (6)
+Start at  02:36:38
+
+【red-ext】
+FAIL  src/modules/ai/external-task-tool.service.test.ts > 错误参数按原工具身份结算，回放不执行也不落错误原文，修正后可用新 ID 执行
+FAIL  src/modules/ai/external-task-tool.service.test.ts > 三次外部工具参数错误后即使回合自行收尾，也只能落部分完成
+ConflictError: 外部工具参数不符合冻结定义
+Test Files  1 failed (1)
+Tests  2 failed | 17 passed (19)
+Start at  03:06:40
+
+【red-read】
+FAIL  src/features/copilot/ai-copilot-interactions.test.tsx > AI Copilot composer behavior (useChat-driven, T-004) > 历史末条匹配服务端格式错误时恢复提示，不新增请求 CODEX_TOOL_SCHEMA_EXHAUSTED
+FAIL  src/features/copilot/ai-copilot-interactions.test.tsx > AI Copilot composer behavior (useChat-driven, T-004) > 历史末条匹配服务端格式错误时恢复提示，不新增请求 STRUCTURED_OUTPUT_INVALID
+AssertionError: the given combination of arguments (undefined and string) is invalid for this assertion. You can use an array, a map, an object, a set, a string, or a weakset instead of a string
+Test Files  1 failed (1)
+Tests  2 failed | 4 passed | 79 skipped (85)
+Start at  03:11:27
+FAIL  src/modules/ai/external-task-tool.service.test.ts > 任务列表只加载执行归属和状态，保留错误码并核实原任务
+AssertionError: expected [] to deeply equal [ 'id', 'kind', 'lastErrorCode', …(4) ]
+Test Files  1 failed (1)
+Tests  1 failed | 19 passed (20)
+Start at  03:11:30
+
+【red-history-append】
+FAIL  src/features/copilot/ai-copilot-interactions.test.tsx > AI Copilot composer behavior (useChat-driven, T-004) > 消息追加跨过分批阈值时保留之前的链接焦点和原节点
+AssertionError: expected <a …(4)></a> to be <a …(4)></a> // Object.is equality
+Test Files  1 failed (1)
+Tests  1 failed | 6 passed | 79 skipped (86)
+Start at  03:13:48
+
+【red-markdown】
+FAIL  src/features/copilot/ai-copilot-interactions.test.tsx > AI Copilot composer behavior (useChat-driven, T-004) > 只省略不可能用到的 GFM 插件，普通正文、扩展语法与全量解析一致
+TypeError: copilotMarkdownPlugins is not a function
+Test Files  1 failed (1)
+Tests  1 failed | 86 skipped (87)
+Start at  03:30:35
+
+【red-reobserve】
+FAIL  src/features/copilot/ai-copilot-interactions.test.tsx > AI Copilot composer behavior (useChat-driven, T-004) > 刷新后只订阅原回合，复用任务列表且不提交新消息 running
+FAIL  src/features/copilot/ai-copilot-interactions.test.tsx > AI Copilot composer behavior (useChat-driven, T-004) > 刷新后只订阅原回合，复用任务列表且不提交新消息 succeeded
+AssertionError: expected "vi.fn()" to be called with arguments: [ { …(3) } ]
+FAIL  src/features/copilot/ai-copilot-interactions.test.tsx > AI Copilot composer behavior (useChat-driven, T-004) > 刷新后只订阅原回合，记录被挤出列表时按历史任务身份核对一次
+AssertionError: expected "vi.fn()" to be called once, but got 0 times
+FAIL  src/features/copilot/ai-copilot-interactions.test.tsx > AI Copilot composer behavior (useChat-driven, T-004) > 刷新后只订阅原回合，查找期间切到新对话就丢弃迟到回执
+AssertionError: expected "vi.fn()" to be called once, but got 0 times
+FAIL  src/features/copilot/chat-task-control.test.ts > chat task receipt > 刷新后只订阅原回合，发出最小只读请求且不能覆盖活动连接
+TypeError: control.observeHistory is not a function
+FAIL  src/features/copilot/chat-task-control.test.ts > chat task receipt > 刷新后只订阅原回合，拒绝错误意图、来源或过期观察 resume
+FAIL  src/features/copilot/chat-task-control.test.ts > chat task receipt > 刷新后只订阅原回合，拒绝错误意图、来源或过期观察 other
+FAIL  src/features/copilot/chat-task-control.test.ts > chat task receipt > 刷新后只订阅原回合，拒绝错误意图、来源或过期观察 released
+TypeError: control.observeHistory is not a function
+Test Files  2 failed (2)
+Tests  8 failed | 9 passed | 98 skipped (115)
+Start at  03:58:22
+
+【red-flat】
+FAIL  src/features/copilot/ai-copilot-interactions.test.tsx > AI Copilot composer behavior (useChat-driven, T-004) > 助手正文只用一个容器渲染气泡，保留表格、链接、删除线和列表
+AssertionError: expected false to be true // Object.is equality
+Test Files  1 failed (1)
+Tests  1 failed | 100 skipped (101)
+Start at  04:07:59
+
+【red-older】
+FAIL  src/features/copilot/ai-copilot-interactions.test.tsx > AI Copilot composer behavior (useChat-driven, T-004) > 列表外的停止回执 CODEX_TOOL_SCHEMA_EXHAUSTED 按历史身份核对，恢复提示且不启动观察
+FAIL  src/features/copilot/ai-copilot-interactions.test.tsx > AI Copilot composer behavior (useChat-driven, T-004) > 列表外的停止回执 STRUCTURED_OUTPUT_INVALID 按历史身份核对，恢复提示且不启动观察
+AssertionError: the given combination of arguments (undefined and string) is invalid for this assertion. You can use an array, a map, an object, a set, a string, or a weakset instead of a string
+Test Files  1 failed (1)
+Tests  2 failed | 101 skipped (103)
+Start at  04:21:00
+
+【red-auth】
+FAIL  src/execution/codex-native-turn.test.ts > 只识别本轮终态结构化授权拒绝 failed/401，不采信错误原文或临时事件
+AssertionError: expected CodexHostError: CODEX_TURN_RESULT_UNKNOWN { …(3) } to match object { …(2) }
+FAIL  src/execution/codex-native-turn.test.ts > 只识别本轮终态结构化授权拒绝 failed/403，不采信错误原文或临时事件
+AssertionError: expected CodexHostError: CODEX_TURN_RESULT_UNKNOWN { …(3) } to match object { …(2) }
+Test Files  1 failed (1)
+Tests  2 failed | 4 passed | 45 skipped (51)
+Start at  04:57:02
+FAIL  src/modules/execution/execution-worker-outcome.service.test.ts > 持久重试调度 > 结构错误与授权拒绝 unknown_result 持久保存停止原因，不进入自动重试
+AssertionError: expected { …(25) } to match object { …(2) }
+FAIL  src/modules/execution/execution-worker-outcome.service.test.ts > 持久重试调度 > 结构错误与授权拒绝 unknown_result 持久保存停止原因，不进入自动重试
+AssertionError: expected { …(25) } to match object { …(2) }
+Test Files  1 failed (1)
+Tests  2 failed | 2 passed | 12 skipped (16)
+Start at  04:57:03
+FAIL  src/server/chat-execution-stream.test.ts > 结构错误与授权拒绝 unknown_result 只读一次原任务并解释停止原因
+AssertionError: expected '外部操作未返回确认结果，本轮对话已停止。已完成内容已保留，为避免重复执行，…' to contain '身份验证'
+FAIL  src/server/chat-execution-stream.test.ts > 结构错误与授权拒绝 unknown_result 只读一次原任务并解释停止原因
+AssertionError: expected '外部操作未返回确认结果，本轮对话已停止。已完成内容已保留，为避免重复执行，…' to contain '访问权限'
+FAIL  src/features/copilot/ai-copilot-interactions.test.tsx > AI Copilot composer behavior (useChat-driven, T-004) > 格式错误与授权拒绝已经停止时即使末条元数据缺失也不进入自动恢复 CODEX_MODEL_AUTH_REQUIRED
+Error: expect(element).toHaveTextContent()
+FAIL  src/features/copilot/ai-copilot-interactions.test.tsx > AI Copilot composer behavior (useChat-driven, T-004) > 格式错误与授权拒绝已经停止时即使末条元数据缺失也不进入自动恢复 CODEX_MODEL_ACCESS_DENIED
+Error: expect(element).toHaveTextContent()
+FAIL  src/features/copilot/ai-copilot-interactions.test.tsx > AI Copilot composer behavior (useChat-driven, T-004) > 列表外的停止回执 CODEX_MODEL_AUTH_REQUIRED 按历史身份核对，恢复提示且不启动观察
+FAIL  src/features/copilot/ai-copilot-interactions.test.tsx > AI Copilot composer behavior (useChat-driven, T-004) > 列表外的停止回执 CODEX_MODEL_ACCESS_DENIED 按历史身份核对，恢复提示且不启动观察
+AssertionError: the given combination of arguments (undefined and string) is invalid for this assertion. You can use an array, a map, an object, a set, a string, or a weakset instead of a string
+FAIL  src/features/copilot/ai-copilot-interactions.test.tsx > AI Copilot composer behavior (useChat-driven, T-004) > 历史末条匹配服务端格式错误时恢复提示，不新增请求 CODEX_MODEL_AUTH_REQUIRED
+FAIL  src/features/copilot/ai-copilot-interactions.test.tsx > AI Copilot composer behavior (useChat-driven, T-004) > 历史末条匹配服务端格式错误时恢复提示，不新增请求 CODEX_MODEL_ACCESS_DENIED
+AssertionError: the given combination of arguments (undefined and string) is invalid for this assertion. You can use an array, a map, an object, a set, a string, or a weakset instead of a string
+Test Files  2 failed (2)
+Tests  8 failed | 5 passed | 135 skipped (148)
+Start at  04:57:11
+
+【动态 Schema 嵌套引用】
+pnpm --dir ai-worker exec vitest run src/prompt/schema-bridge.test.ts --retry=0
+ FAIL  src/prompt/schema-bridge.test.ts > applySchemaOverride(回灌方向) > 嵌套 $id 只在当前快照生效，前次编译失败=false
+AssertionError: expected [Function] to throw an error
+ Test Files  1 failed (1)
+      Tests  1 failed | 6 passed (7)
+
+【只读诊断脚本】
+Node 26.13.0 + PowerShell 7.5.4，先核对拒绝写操作和跨组返回，再核对正常返回的错误码。
+node docs/verification/t1497/diagnostic.mjs "$PWSH"  # PWSH 表示临时解压的 pwsh 的绝对路径
+write OK
+cross OK
+node:internal/modules/run_main:111
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
++ actual - expected
+
+  [
++   'other',
++   'other',
++   'other',
++   'other',
+-   'CODEX_TOOL_SCHEMA_EXHAUSTED',
+-   'CODEX_MODEL_AUTH_REQUIRED',
+-   'CODEX_MODEL_ACCESS_DENIED',
+-   'STRUCTURED_OUTPUT_INVALID',
+    'auth_401',
+    'http_403',
+    'CODEX_WORKSPACE_UNSAFE',
+    'other',
+    '-'
+  原始输出截到最后一项，省略本机文件路径与堆栈。
