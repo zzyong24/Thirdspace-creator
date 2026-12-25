@@ -71,7 +71,15 @@ request_max_retries=0
 stream_max_retries=0
 `,
   );
-  return () => rm(home, { recursive: true, force: true });
+  // Windows 上 Codex 退出后可能还在释放 SQLite WAL 句柄。只等待本次临时
+  // 目录的文件系统操作，达到上限仍抛错，不重跑对话或模型请求。
+  return () =>
+    rm(home, {
+      recursive: true,
+      force: true,
+      maxRetries: process.platform === "win32" ? 8 : 0,
+      retryDelay: 125,
+    });
 }
 export function respond(res, text: string, finish: () => void) {
   const id = "resp_" + Date.now(),

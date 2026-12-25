@@ -8,7 +8,9 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 const root = resolve(import.meta.dirname, "../../..");
-const defaultSpace = "CreatorOS 1497 优化验收";
+// 与 T-1495 共用一次验收时只接回指定空间，生命周期交由调用方管理。
+const sharedSpace = process.env.CREATOROS_ASSISTANT_EGO_SPACE?.trim();
+const defaultSpace = sharedSpace || "CreatorOS 1497 优化验收";
 async function ego(code) {
   const runner = spawn("ego-browser", ["nodejs"], { timeout: 280_000 });
   let diagnostic = "";
@@ -22,6 +24,9 @@ async function ego(code) {
 }
 export async function runJourney(journey, args, prepare, taskName = defaultSpace) {
   execFileSync("ego-browser", ["skill"], { stdio: "ignore" });
+  const reuse = Boolean(sharedSpace) || process.argv.includes("--reuse");
+  if (sharedSpace && taskName !== sharedSpace)
+    throw Error("指定的验收空间与本次旅程不匹配");
   const socket = createServer();
   socket.listen(0, "127.0.0.1");
   await once(socket, "listening");
@@ -85,6 +90,9 @@ export async function runJourney(journey, args, prepare, taskName = defaultSpace
       });
     });
     await ego(
+      (sharedSpace
+        ? "await useTaskSpace(" + JSON.stringify(sharedSpace) + ");\n"
+        : "") +
       "const run = " +
         journey.toString() +
         ";\nawait run(..." +
@@ -109,7 +117,7 @@ export async function runJourney(journey, args, prepare, taskName = defaultSpace
     });
     const result = JSON.parse(readFileSync(resultPath, "utf8"));
 
-    if (!process.argv.includes("--reuse"))
+    if (!reuse)
       await ego(
         "const task=await useTaskSpace(" +
           JSON.stringify(taskName) +
