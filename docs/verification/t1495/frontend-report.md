@@ -1,19 +1,21 @@
 # T-1495 助手窗口和定位对话验收
 
-从内容雷达进入助手，拖宽刷新后按 Home 重置，跨屏切换后在定位页选择从零开始。无平台账号或模型配置，验证到预填草稿，不提交真实模型调用。Windows 目录行为另见 Worker 回归。
+在 T-1497 优化后的应用上重新执行本旅程。用空白的本地数据库创建并刷新读取账号组，核对内容雷达打开助手、拖宽后刷新、按 Home 恢复自动大小和跨屏切换。定位对话选择从零开始，切换三种尺寸均保留预填草稿。八个检查点共用本次独立账号组，不发出模型请求。
 
-可查看[助手示例](assistant-preview.png)和[定位对话示例](positioning-preview.png)。两图取自排版调试时的示例历史，已按比例缩小。正式验收使用新建账号组，不以示例消息证明模型可用。
+3440 × 1370 下默认助手为 1560 × 1123，拖宽并刷新后为 3010 × 1299，输入区域宽 1300 像素，输入字号均为 21 像素。普通窗口和 800 × 600 小窗口保持 16 像素。见[本次回归](../t1497/regression.txt)和[首段及界面实测](../../research/t1497-results.md)。
 
-项目快速对账有一项既有错误。基线提交 `4320808ee` 中 T-1434 官网文档摘要为 `31745066df47`，原收据记载 `65df3ca95e96`，两者均未在本次改动。另有看板体积和 T-1420 行长警告。本报告仅覆盖 T-1495。
+[助手示例](assistant-preview.png)和[定位对话示例](positioning-preview.png)来自早期排版调试，用于对照历史设计。正式旅程的证据见[页面检查点](visible-copy.json)。Windows 目录行为另见 [Worker 回归](regression.txt)。尚未在客户的 Windows 电脑上复验。
+
+快速对账有一项既有错误。T-1434 官网文档和旧收据的摘要在基准提交 507a8df57 中已不一致，本次未改动该任务及其回执。
 
 ```frontend-validation
 {
   "schema": "frontend-validation/v1",
   "task_id": "T-1495",
   "contract_path": "docs/features/t1495-model-failure.md",
-  "commit_sha": "aad26b160017ac43ebb64e2088cd0de6b4a1ec71",
+  "commit_sha": "10e96e019a47f7269a2c345e20c0333ac412febd",
   "contract_sha": "79c80c96a442",
-  "observed_at": "2026-12-24T13:11:30.751Z",
+  "observed_at": "2026-12-25T01:07:12.516Z",
   "run": {
     "verify_key": "t1495-assistant:e2e",
     "command": "node docs/verification/t1495/verify-journey.mjs",
@@ -45,7 +47,7 @@
     "mode": "non-fixture",
     "witnesses": [
       {
-        "id": "697b3ca3086b",
+        "id": "49efc57e3681",
         "role": "本次在独立数据库创建并刷新读回的空账号组，标识已脱敏"
       }
     ]
@@ -53,7 +55,7 @@
   "levels": {
     "logic": {
       "status": "pass",
-      "evidence_ref": "docs/verification/t1495/regression.txt"
+      "evidence_ref": "docs/verification/t1497/regression.txt"
     },
     "surface": {
       "status": "pass",
@@ -123,7 +125,7 @@
   ],
   "visible_copy": {
     "artifact_path": "docs/verification/t1495/visible-copy.json",
-    "artifact_sha256": "b0a1802877b9a14566ce0cff48c820fd3e5eaa0e6fa7129199fcbbe68a439cd5"
+    "artifact_sha256": "946c69a07a6db205b7a8004b204d0ac435348a65ba16cc3f6277acae64eb4529"
   },
   "tdd_red_ref": "docs/verification/t1495/red.txt",
   "open_defects": [],

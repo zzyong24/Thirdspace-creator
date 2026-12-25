@@ -1,0 +1,8 @@
+{
+  "commit_sha": "10e96e019a47f7269a2c345e20c0333ac412febd",
+  "contract_sha": "2d237ce8e6cc",
+  "observed_at": "2026-12-25T01:07:31.178Z",
+  "runtime": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+  "group": "c82284d08d0f",
+  "artifact_sha256": "68d344363df17cf650b47a7668762405046194f907fbaea566c1feff8b21f8fb"
+}

@@ -1,6 +1,6 @@
 # T-1497 验证与复测
 
-[结果与边界](../../research/t1497-results.md) · [首段等待分布](first-paragraph.html) · [原始数值](measurements.json) · [最终构建复测](final-check.json) · [用例首次失败摘录](red.txt) · [回归](regression.txt)
+[结果与边界](../../research/t1497-results.md) · [首段等待分布](first-paragraph.html) · [原始数值](measurements.json) · [最终构建复测](final-check.json) · [用例首次失败摘录](red.txt) · [回归](regression.txt) · [正式页面验收](frontend-report.md) · [最终浏览器复测](browser-check.json)
 
 ## 只核算结果
 
@@ -171,6 +171,41 @@ node "$v/summarize.mjs" "$RUN/measurements.json"
 ```
 
 正式跨屏验收独立运行。有当前版本的 `visible-copy.json` 后，用 `node docs/verification/t1497/verify-journey.mjs --reuse` 核对。首次采集需在验收产品提交后使用 `--record --reuse`，会更新收据。测试使用全新本地组，正式页面采用真实数据路径。模型链另用固定响应服务，不能把这类实验当作用户现场的联网推理。
+
+## 最终构建的浏览器记录
+
+[正式页面验收 T-1497](frontend-report.md) 和[跨屏复验 T-1495](../t1495/frontend-report.md)都以 `10e96e019` 为验收提交。两个旅程各自创建空账号组，不发模型请求，分别采集 9 条和 8 条可见文本及布局记录。主实验原空间已在连续发送测试期间消失。经用户同意，在同一档案恢复同名空间，使用其中的 p1 完成本轮复验，最后一轮按工具规则关闭临时页。
+
+[浏览器补测](browser-check.json)单独记录两组各 11 次点击、五种故障、七张原图和图表复核。对照最终 Worker 摘要，以下命令只读本地记录，不访问浏览器。
+
+```sh
+python3 docs/verification/t1497/verify-browser.py
+```
+
+- `model.positioning` 是定位对话，`model.short` 对应主实验的 `formal`。每次独立启动后的第一条另计。校验字段和毫秒计时沿用主实验。只有 `positioning` 额外记录长任务，短答缺失的字段没有按零计算。
+- `model.invalid` 注入连续错误的工具入参。`toolOutputs` 表示各轮模型收到的无效参数回执数。`auth401`、`auth403` 注入拒绝，`refresh` 在回答前刷新，`stop` 刷新重连后主动停止。`requests` 是本机模型端点累计收到的请求数，`posts` 是各页面中观测到的聊天提交或恢复观察请求数。诊断记录不保存提示原文。
+- `layouts` 记录刷新回读后按 3440 × 1370、1440 × 900、800 × 600 切换的会话。`expanded` 是在超宽屏手动拖动短答面板后的结果。矩形依次为左上角横坐标、纵坐标、宽、高，单位为 CSS 像素。`screens` 记录原图名称、时间和摘要。
+- 用本机静态服务打开 `first-paragraph.html`，在高 900、宽 1440、800、375、320 下依次点击四个场景，展开并收起逐次数据。每次要求仅当前面板可见，有两条曲线、100 行原始数据、无横向溢出。`chart.views[].series` 依次记录目标面板、中位数显示值、页面滚动宽度和展开列表的可视宽度、滚动宽度、可视高度、滚动高度。图表展示主实验数据，不包含本轮补测。
+- `files_closed_utc` 记录测试日志的最后写入时间，图表与图片时间也来自文件修改时间，不用于计算响应时间。
+
+在已经确认属于本任务的同名空间中复跑时，先按前文准备好本地依赖、构建版 Worker 和 Ego Lite。以下示例以项目根目录为起点，串行使用 p1。第一、二条命令核对当前提交的正式记录。后续命令独立测量实际页面与本地固定回包。它们不会生成或覆盖已归档的 PNG。
+
+```sh
+CREATOROS_ASSISTANT_EGO_SPACE='CreatorOS 1497 优化验收' node docs/verification/t1495/verify-journey.mjs
+node docs/verification/t1497/verify-journey.mjs --reuse
+(
+  set -eu
+  cd frontend
+  verify_creatoros_assistant_model_flow() { node --import tsx ../docs/verification/t1497/verify-model-flow.mjs --reuse "$@"; }
+  verify_creatoros_assistant_model_flow --turns=11 --positioning
+  verify_creatoros_assistant_model_flow --turns=11
+  verify_creatoros_assistant_model_flow --schema-fault
+  verify_creatoros_assistant_model_flow --reload
+  verify_creatoros_assistant_model_flow --reload-stop
+  verify_creatoros_assistant_model_flow --auth-fault=401
+  verify_creatoros_assistant_model_flow --auth-fault=403
+)
+```
 
 ## 最终构建的独立复测
 

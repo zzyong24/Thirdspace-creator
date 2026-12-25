@@ -1,0 +1,1109 @@
+{
+  "commit": "10e96e019a47f7269a2c345e20c0333ac412febd",
+  "worker_sha256": "77f01b5d9acdb6456acd65ebade75042b2434f9d69a9aa3b930bd8f65cadaa2c",
+  "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+  "codex": "0.159.3",
+  "upstream": "本机固定回包。正常回答延迟约 550 毫秒。",
+  "unit": "ms",
+  "files_closed_utc": {
+    "positioning": "2026-12-25T01:08:52+00:00",
+    "short": "2026-12-25T01:10:00+00:00",
+    "invalid": "2026-12-25T01:11:04+00:00",
+    "refresh": "2026-12-25T01:11:45+00:00",
+    "stop": "2026-12-25T01:12:16+00:00",
+    "auth401": "2026-12-25T01:12:46+00:00",
+    "auth403": "2026-12-25T01:13:16+00:00"
+  },
+  "model": {
+    "positioning": {
+      "requests": 11,
+      "setupResponses": [
+        200
+      ],
+      "timings": [
+        {
+          "trusted": true,
+          "longCount": 0,
+          "longMaxMs": 0,
+          "first": 2390,
+          "frame": 2390.6,
+          "posts": 1,
+          "headers": 275.7,
+          "streamEnd": 2378.9,
+          "pageTaskMs": 145.69,
+          "pageScriptMs": 31.4,
+          "pageLayoutMs": 6.51,
+          "pageStyleMs": 14.64,
+          "bytes": 113288,
+          "toUpstream": 1660,
+          "upstreamMs": 553,
+          "afterUpstream": 177
+        },
+        {
+          "trusted": true,
+          "longCount": 0,
+          "longMaxMs": 0,
+          "first": 1717,
+          "frame": 1720.9,
+          "posts": 1,
+          "headers": 145,
+          "streamEnd": 1686.1,
+          "pageTaskMs": 98.29,
+          "pageScriptMs": 34.27,
+          "pageLayoutMs": 2.32,
+          "pageStyleMs": 16.98,
+          "bytes": 113288,
+          "toUpstream": 839,
+          "upstreamMs": 551,
+          "afterUpstream": 327
+        },
+        {
+          "trusted": true,
+          "longCount": 0,
+          "longMaxMs": 0,
+          "first": 2124.2,
+          "frame": 2126.4,
+          "posts": 1,
+          "headers": 175.7,
+          "streamEnd": 2112.1,
+          "pageTaskMs": 200.95,
+          "pageScriptMs": 48.11,
+          "pageLayoutMs": 5.18,
+          "pageStyleMs": 17.42,
+          "bytes": 113289,
+          "toUpstream": 1128,
+          "upstreamMs": 553,
+          "afterUpstream": 443.2
+        },
+        {
+          "trusted": true,
+          "longCount": 0,
+          "longMaxMs": 0,
+          "first": 1827.8,
+          "frame": 1832,
+          "posts": 1,
+          "headers": 152.2,
+          "streamEnd": 1820.3,
+          "pageTaskMs": 87.45,
+          "pageScriptMs": 19.72,
+          "pageLayoutMs": 4.04,
+          "pageStyleMs": 13.54,
+          "bytes": 113289,
+          "toUpstream": 871,
+          "upstreamMs": 551,
+          "afterUpstream": 405.8
+        },
+        {
+          "trusted": true,
+          "longCount": 0,
+          "longMaxMs": 0,
+          "first": 2103.8,
+          "frame": 2117.1,
+          "posts": 1,
+          "headers": 155.1,
+          "streamEnd": 2096.8,
+          "pageTaskMs": 122.91,
+          "pageScriptMs": 28.43,
+          "pageLayoutMs": 6.21,
+          "pageStyleMs": 15.53,
+          "bytes": 113289,
+          "toUpstream": 1337,
+          "upstreamMs": 552,
+          "afterUpstream": 214.8
+        },
+        {
+          "trusted": true,
+          "longCount": 0,
+          "longMaxMs": 0,
+          "first": 1556.6,
+          "frame": 1557,
+          "posts": 1,
+          "headers": 145,
+          "streamEnd": 1550.6,
+          "pageTaskMs": 71.81,
+          "pageScriptMs": 19.82,
+          "pageLayoutMs": 2.7,
+          "pageStyleMs": 12.61,
+          "bytes": 113289,
+          "toUpstream": 835,
+          "upstreamMs": 551,
+          "afterUpstream": 170.6
+        },
+        {
+          "trusted": true,
+          "longCount": 0,
+          "longMaxMs": 0,
+          "first": 1580.2,
+          "frame": 1581.8,
+          "posts": 1,
+          "headers": 138.3,
+          "streamEnd": 1574.4,
+          "pageTaskMs": 64.14,
+          "pageScriptMs": 19.23,
+          "pageLayoutMs": 1.42,
+          "pageStyleMs": 9.04,
+          "bytes": 113289,
+          "toUpstream": 851,
+          "upstreamMs": 551,
+          "afterUpstream": 178.2
+        },
+        {
+          "trusted": true,
+          "longCount": 0,
+          "longMaxMs": 0,
+          "first": 1535.2,
+          "frame": 1535.5,
+          "posts": 1,
+          "headers": 135.1,
+          "streamEnd": 1528.6,
+          "pageTaskMs": 54.03,
+          "pageScriptMs": 17.02,
+          "pageLayoutMs": 1.59,
+          "pageStyleMs": 8.95,
+          "bytes": 113289,
+          "toUpstream": 778,
+          "upstreamMs": 550,
+          "afterUpstream": 207.2
+        },
+        {
+          "trusted": true,
+          "longCount": 0,
+          "longMaxMs": 0,
+          "first": 1700.2,
+          "frame": 1700.5,
+          "posts": 1,
+          "headers": 234.8,
+          "streamEnd": 1694.5,
+          "pageTaskMs": 58.93,
+          "pageScriptMs": 18.58,
+          "pageLayoutMs": 1.35,
+          "pageStyleMs": 10.03,
+          "bytes": 113289,
+          "toUpstream": 976,
+          "upstreamMs": 552,
+          "afterUpstream": 172.2
+        },
+        {
+          "trusted": true,
+          "longCount": 0,
+          "longMaxMs": 0,
+          "first": 1499.2,
+          "frame": 1499.6,
+          "posts": 1,
+          "headers": 137.1,
+          "streamEnd": 1492.8,
+          "pageTaskMs": 56.86,
+          "pageScriptMs": 18.67,
+          "pageLayoutMs": 1.84,
+          "pageStyleMs": 9.75,
+          "bytes": 113289,
+          "toUpstream": 785,
+          "upstreamMs": 552,
+          "afterUpstream": 162.2
+        },
+        {
+          "trusted": true,
+          "longCount": 0,
+          "longMaxMs": 0,
+          "first": 1489.8,
+          "frame": 1491,
+          "posts": 1,
+          "headers": 131.9,
+          "streamEnd": 1484.1,
+          "pageTaskMs": 63.12,
+          "pageScriptMs": 17.91,
+          "pageLayoutMs": 1.53,
+          "pageStyleMs": 9.63,
+          "bytes": 113289,
+          "toUpstream": 770,
+          "upstreamMs": 551,
+          "afterUpstream": 168.8
+        }
+      ],
+      "verified": 11,
+      "distinct": 11
+    },
+    "short": {
+      "requests": 11,
+      "setupResponses": [
+        200
+      ],
+      "timings": [
+        {
+          "trusted": true,
+          "first": 2219.5,
+          "frame": 2220.3,
+          "posts": 1,
+          "headers": 252.5,
+          "streamEnd": 2208.4,
+          "pageTaskMs": 114.15,
+          "bytes": 134374,
+          "toUpstream": 1486,
+          "upstreamMs": 552,
+          "afterUpstream": 181.5
+        },
+        {
+          "trusted": true,
+          "first": 1599.9,
+          "frame": 1600.5,
+          "posts": 1,
+          "headers": 137.4,
+          "streamEnd": 1592.7,
+          "pageTaskMs": 70.89,
+          "bytes": 134374,
+          "toUpstream": 872,
+          "upstreamMs": 551,
+          "afterUpstream": 176.9
+        },
+        {
+          "trusted": true,
+          "first": 1595.6,
+          "frame": 1597.6,
+          "posts": 1,
+          "headers": 159.6,
+          "streamEnd": 1587.7,
+          "pageTaskMs": 76.22,
+          "bytes": 134375,
+          "toUpstream": 868,
+          "upstreamMs": 553,
+          "afterUpstream": 174.6
+        },
+        {
+          "trusted": true,
+          "first": 1620.4,
+          "frame": 1623.4,
+          "posts": 1,
+          "headers": 145.8,
+          "streamEnd": 1612.3,
+          "pageTaskMs": 72.28,
+          "bytes": 134375,
+          "toUpstream": 827,
+          "upstreamMs": 552,
+          "afterUpstream": 241.4
+        },
+        {
+          "trusted": true,
+          "first": 1600.8,
+          "frame": 1601.5,
+          "posts": 1,
+          "headers": 142.5,
+          "streamEnd": 1593.5,
+          "pageTaskMs": 77.6,
+          "bytes": 134375,
+          "toUpstream": 873,
+          "upstreamMs": 552,
+          "afterUpstream": 175.8
+        },
+        {
+          "trusted": true,
+          "first": 1733.3,
+          "frame": 1734,
+          "posts": 1,
+          "headers": 162.9,
+          "streamEnd": 1726.3,
+          "pageTaskMs": 98.63,
+          "bytes": 134375,
+          "toUpstream": 980,
+          "upstreamMs": 552,
+          "afterUpstream": 201.3
+        },
+        {
+          "trusted": true,
+          "first": 1571.8,
+          "frame": 1576,
+          "posts": 1,
+          "headers": 166.3,
+          "streamEnd": 1564.1,
+          "pageTaskMs": 256.06,
+          "bytes": 134375,
+          "toUpstream": 840,
+          "upstreamMs": 550,
+          "afterUpstream": 181.8
+        },
+        {
+          "trusted": true,
+          "first": 1643.5,
+          "frame": 1647.4,
+          "posts": 1,
+          "headers": 148.8,
+          "streamEnd": 1636.7,
+          "pageTaskMs": 75.04,
+          "bytes": 134375,
+          "toUpstream": 903,
+          "upstreamMs": 551,
+          "afterUpstream": 189.5
+        },
+        {
+          "trusted": true,
+          "first": 1605.8,
+          "frame": 1608.2,
+          "posts": 1,
+          "headers": 150.5,
+          "streamEnd": 1597.6,
+          "pageTaskMs": 74.68,
+          "bytes": 134375,
+          "toUpstream": 844,
+          "upstreamMs": 552,
+          "afterUpstream": 209.8
+        },
+        {
+          "trusted": true,
+          "first": 1580.9,
+          "frame": 1583,
+          "posts": 1,
+          "headers": 137.9,
+          "streamEnd": 1572.7,
+          "pageTaskMs": 78.96,
+          "bytes": 134377,
+          "toUpstream": 818,
+          "upstreamMs": 552,
+          "afterUpstream": 210.9
+        },
+        {
+          "trusted": true,
+          "first": 1661.7,
+          "frame": 1662.3,
+          "posts": 1,
+          "headers": 143.6,
+          "streamEnd": 1654.1,
+          "pageTaskMs": 96.93,
+          "bytes": 134377,
+          "toUpstream": 845,
+          "upstreamMs": 553,
+          "afterUpstream": 263.7
+        }
+      ],
+      "verified": 11
+    },
+    "invalid": {
+      "requests": 4,
+      "toolOutputs": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "clientFailures": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "setupResponses": [
+        200
+      ],
+      "trusted": true,
+      "stopped": {
+        "posts": 1,
+        "prompts": 1,
+        "retry": false,
+        "hasNotice": true,
+        "tasksLink": true,
+        "task": true,
+        "stopped": true
+      },
+      "reloaded": {
+        "posts": 0,
+        "prompts": 1,
+        "retry": false,
+        "hasNotice": true,
+        "tasksLink": true,
+        "task": true,
+        "stopped": true
+      }
+    },
+    "refresh": {
+      "requests": 1,
+      "closed": false,
+      "setupResponses": [
+        200
+      ],
+      "interrupt": "reload",
+      "trusted": true,
+      "start": {
+        "group": true,
+        "prompts": 1,
+        "replies": 0,
+        "correct": false,
+        "stop": true,
+        "retry": false,
+        "posts": 0
+      },
+      "held": {
+        "group": true,
+        "prompts": 1,
+        "replies": 0,
+        "correct": false,
+        "stop": true,
+        "retry": false,
+        "posts": 0
+      },
+      "ended": {
+        "group": true,
+        "prompts": 1,
+        "replies": 1,
+        "correct": true,
+        "stop": false,
+        "retry": false,
+        "posts": 1
+      },
+      "reopened": {
+        "group": true,
+        "prompts": 1,
+        "replies": 1,
+        "correct": true,
+        "stop": false,
+        "retry": false,
+        "posts": 0
+      }
+    },
+    "stop": {
+      "requests": 1,
+      "closed": true,
+      "setupResponses": [
+        200
+      ],
+      "interrupt": "reload-stop",
+      "trusted": true,
+      "start": {
+        "group": true,
+        "prompts": 1,
+        "replies": 0,
+        "correct": false,
+        "stop": true,
+        "retry": false,
+        "posts": 0
+      },
+      "held": {
+        "group": true,
+        "prompts": 1,
+        "replies": 0,
+        "correct": false,
+        "stop": false,
+        "retry": false,
+        "posts": 1
+      },
+      "ended": {
+        "group": true,
+        "prompts": 1,
+        "replies": 0,
+        "correct": false,
+        "stop": false,
+        "retry": false,
+        "posts": 1
+      },
+      "reopened": {
+        "group": true,
+        "prompts": 1,
+        "replies": 0,
+        "correct": false,
+        "stop": false,
+        "retry": false,
+        "posts": 0
+      }
+    },
+    "auth401": {
+      "requests": 1,
+      "setupResponses": [
+        200
+      ],
+      "trusted": true,
+      "stopped": {
+        "posts": 1,
+        "prompts": 1,
+        "retry": false,
+        "settings": true,
+        "automatic": false,
+        "hasAnswer": false,
+        "hasNotice": false,
+        "tasksLink": true,
+        "task": true,
+        "stopped": true
+      },
+      "reloaded": {
+        "posts": 0,
+        "prompts": 1,
+        "retry": false,
+        "settings": true,
+        "automatic": false,
+        "hasAnswer": false,
+        "hasNotice": false,
+        "tasksLink": true,
+        "task": true,
+        "stopped": true
+      }
+    },
+    "auth403": {
+      "requests": 1,
+      "setupResponses": [
+        200
+      ],
+      "trusted": true,
+      "stopped": {
+        "posts": 1,
+        "prompts": 1,
+        "retry": false,
+        "settings": true,
+        "automatic": false,
+        "hasAnswer": false,
+        "hasNotice": false,
+        "tasksLink": true,
+        "task": true,
+        "stopped": true
+      },
+      "reloaded": {
+        "posts": 0,
+        "prompts": 1,
+        "retry": false,
+        "settings": true,
+        "automatic": false,
+        "hasAnswer": false,
+        "hasNotice": false,
+        "tasksLink": true,
+        "task": true,
+        "stopped": true
+      }
+    }
+  },
+  "layouts": {
+    "short": [
+      {
+        "width": 3440,
+        "height": 1370,
+        "panel": [
+          940,
+          124,
+          1560,
+          1123
+        ],
+        "composer": [
+          964,
+          975,
+          1512,
+          247
+        ],
+        "clipped": [],
+        "input": [
+          1070,
+          994,
+          1300,
+          83
+        ],
+        "submit": [
+          2326,
+          1160,
+          44,
+          44
+        ],
+        "text": [
+          1100,
+          359,
+          1240,
+          34
+        ],
+        "viewport": [
+          964,
+          260,
+          1512,
+          707
+        ],
+        "paragraphInside": true,
+        "bodyFont": 21,
+        "inputFont": 21,
+        "controlsVisible": true,
+        "pageWidth": 3440
+      },
+      {
+        "width": 1440,
+        "height": 900,
+        "panel": [
+          180,
+          50,
+          1080,
+          800
+        ],
+        "composer": [
+          204,
+          623,
+          1032,
+          203
+        ],
+        "clipped": [],
+        "input": [
+          217,
+          636,
+          1006,
+          66
+        ],
+        "submit": [
+          1187,
+          777,
+          36,
+          36
+        ],
+        "text": [
+          250,
+          254,
+          940,
+          26
+        ],
+        "viewport": [
+          204,
+          180,
+          1032,
+          435
+        ],
+        "paragraphInside": true,
+        "bodyFont": 16,
+        "inputFont": 16,
+        "controlsVisible": true,
+        "pageWidth": 1440
+      },
+      {
+        "width": 800,
+        "height": 600,
+        "panel": [
+          24,
+          24,
+          752,
+          552
+        ],
+        "composer": [
+          48,
+          324,
+          704,
+          228
+        ],
+        "clipped": [],
+        "input": [
+          57,
+          333,
+          686,
+          66
+        ],
+        "submit": [
+          707,
+          507,
+          36,
+          36
+        ],
+        "text": [
+          71,
+          214,
+          658,
+          26
+        ],
+        "viewport": [
+          48,
+          140,
+          704,
+          176
+        ],
+        "paragraphInside": true,
+        "bodyFont": 16,
+        "inputFont": 16,
+        "controlsVisible": true,
+        "pageWidth": 800
+      }
+    ],
+    "positioning": [
+      {
+        "width": 3440,
+        "height": 1370,
+        "panel": [
+          940,
+          124,
+          1560,
+          1123
+        ],
+        "input": [
+          1299,
+          1015,
+          1158,
+          72
+        ],
+        "submit": [
+          2365,
+          1160,
+          92,
+          44
+        ],
+        "text": [
+          1314,
+          370,
+          1128,
+          34
+        ],
+        "viewport": [
+          1280,
+          272,
+          1196,
+          677
+        ],
+        "paragraphInside": true,
+        "bodyFont": 21,
+        "inputFont": 21,
+        "controlsVisible": true,
+        "pageWidth": 3440
+      },
+      {
+        "width": 1440,
+        "height": 900,
+        "panel": [
+          180,
+          50,
+          1080,
+          800
+        ],
+        "input": [
+          461,
+          631,
+          758,
+          72
+        ],
+        "submit": [
+          1137,
+          769,
+          82,
+          40
+        ],
+        "text": [
+          474,
+          276,
+          732,
+          26
+        ],
+        "viewport": [
+          444,
+          195,
+          792,
+          379
+        ],
+        "paragraphInside": true,
+        "bodyFont": 16,
+        "inputFont": 16,
+        "controlsVisible": true,
+        "pageWidth": 1440
+      },
+      {
+        "width": 800,
+        "height": 600,
+        "panel": [
+          24,
+          24,
+          752,
+          552
+        ],
+        "input": [
+          57,
+          405,
+          686,
+          44
+        ],
+        "submit": [
+          661,
+          503,
+          82,
+          40
+        ],
+        "text": [
+          70,
+          263,
+          660,
+          26
+        ],
+        "viewport": [
+          48,
+          189,
+          704,
+          174
+        ],
+        "paragraphInside": true,
+        "bodyFont": 16,
+        "inputFont": 16,
+        "controlsVisible": true,
+        "pageWidth": 800
+      }
+    ],
+    "expanded": [
+      {
+        "width": 3440,
+        "height": 1370,
+        "panel": [
+          215,
+          36,
+          3010,
+          1299
+        ],
+        "composer": [
+          239,
+          1063,
+          2962,
+          247
+        ],
+        "clipped": [],
+        "input": [
+          1070,
+          1082,
+          1300,
+          83
+        ],
+        "submit": [
+          2326,
+          1248,
+          44,
+          44
+        ],
+        "text": [
+          1100,
+          271,
+          1240,
+          34
+        ],
+        "viewport": [
+          239,
+          172,
+          2962,
+          883
+        ],
+        "paragraphInside": true,
+        "bodyFont": 21,
+        "inputFont": 21,
+        "controlsVisible": true,
+        "pageWidth": 3440
+      }
+    ]
+  },
+  "screens": {
+    "review-short-3440.png": {
+      "sha256": "24c63e60922d2dcbdec7ee386c9229b0f7d89e98d5ed418f820b0fe9bcc7c2c6",
+      "captured_utc": "2026-12-25T01:10:01+00:00"
+    },
+    "review-short-1440.png": {
+      "sha256": "7fa65ed24385289ec6f191883ff41e6f31512eb5354b1b2043fc37824fe4040f",
+      "captured_utc": "2026-12-25T01:10:01+00:00"
+    },
+    "review-short-800.png": {
+      "sha256": "9fe5a5e800a4dddc2fe0c1b104d9710495174eccf59cc1be0a5e2755c01c48d1",
+      "captured_utc": "2026-12-25T01:10:01+00:00"
+    },
+    "review-positioning-3440.png": {
+      "sha256": "19498f9b85a7226eebc887b18b0b41616fc2ffbaef2f9c6874e2c0d49727bd49",
+      "captured_utc": "2026-12-25T01:08:59+00:00"
+    },
+    "review-positioning-1440.png": {
+      "sha256": "39cf4ce1e06996effdd375b52d9f404215e58072d5388cf3d17f6b1692f3a565",
+      "captured_utc": "2026-12-25T01:08:59+00:00"
+    },
+    "review-positioning-800.png": {
+      "sha256": "44f44f6ecaee05868b4bf8dfef47ccf946a5a75f04eb516e3139c86834ae200f",
+      "captured_utc": "2026-12-25T01:08:59+00:00"
+    },
+    "review-expanded-3440.png": {
+      "sha256": "0439d2632ada6d7b16da367e0ce266f84b49625b2688ad372c240356007a2f33",
+      "captured_utc": "2026-12-25T01:10:27+00:00"
+    }
+  },
+  "chart": {
+    "sha256": "a116602b42237786a9f2384c648c35d9fdfe9917f7ab1c538eaf2503088cf4db",
+    "last_write_utc": "2026-12-25T01:06:33+00:00",
+    "views": [
+      {
+        "width": 1440,
+        "series": [
+          [
+            "panel0",
+            "1.68",
+            1440,
+            [
+              948,
+              948,
+              298,
+              3504
+            ]
+          ],
+          [
+            "panel1",
+            "1.62",
+            1440,
+            [
+              948,
+              948,
+              298,
+              3504
+            ]
+          ],
+          [
+            "panel2",
+            "0.79",
+            1440,
+            [
+              948,
+              948,
+              298,
+              3504
+            ]
+          ],
+          [
+            "panel3",
+            "0.17",
+            1440,
+            [
+              948,
+              948,
+              298,
+              3504
+            ]
+          ]
+        ]
+      },
+      {
+        "width": 800,
+        "series": [
+          [
+            "panel0",
+            "1.68",
+            800,
+            [
+              684,
+              684,
+              298,
+              3504
+            ]
+          ],
+          [
+            "panel1",
+            "1.62",
+            800,
+            [
+              684,
+              684,
+              298,
+              3504
+            ]
+          ],
+          [
+            "panel2",
+            "0.79",
+            800,
+            [
+              684,
+              684,
+              298,
+              3504
+            ]
+          ],
+          [
+            "panel3",
+            "0.17",
+            800,
+            [
+              684,
+              684,
+              298,
+              3504
+            ]
+          ]
+        ]
+      },
+      {
+        "width": 375,
+        "series": [
+          [
+            "panel0",
+            "1.68",
+            375,
+            [
+              307,
+              307,
+              298,
+              3504
+            ]
+          ],
+          [
+            "panel1",
+            "1.62",
+            375,
+            [
+              307,
+              307,
+              298,
+              3504
+            ]
+          ],
+          [
+            "panel2",
+            "0.79",
+            375,
+            [
+              307,
+              307,
+              298,
+              3504
+            ]
+          ],
+          [
+            "panel3",
+            "0.17",
+            375,
+            [
+              307,
+              307,
+              298,
+              3504
+            ]
+          ]
+        ]
+      },
+      {
+        "width": 320,
+        "series": [
+          [
+            "panel0",
+            "1.68",
+            320,
+            [
+              252,
+              252,
+              298,
+              3504
+            ]
+          ],
+          [
+            "panel1",
+            "1.62",
+            320,
+            [
+              252,
+              252,
+              298,
+              3504
+            ]
+          ],
+          [
+            "panel2",
+            "0.79",
+            320,
+            [
+              252,
+              252,
+              298,
+              3504
+            ]
+          ],
+          [
+            "panel3",
+            "0.17",
+            320,
+            [
+              252,
+              252,
+              298,
+              3504
+            ]
+          ]
+        ]
+      }
+    ]
+  }
+}

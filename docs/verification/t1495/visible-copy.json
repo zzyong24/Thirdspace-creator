@@ -1,7 +1,7 @@
 {
   "schema": "frontend-visible-copy/v1",
   "task_id": "T-1495",
-  "commit_sha": "aad26b160017ac43ebb64e2088cd0de6b4a1ec71",
+  "commit_sha": "10e96e019a47f7269a2c345e20c0333ac412febd",
   "captures": [
     {
       "checkpoint": "内容雷达打开助手",
