@@ -605,6 +605,9 @@ const authFault = process.argv.includes("--auth-fault=403")
     ? 401
     : null;
 const positioning = !!authFault || process.argv.includes("--positioning");
+const checkLookups = process.argv.includes("--check-lookups");
+if (checkLookups) assert(positioning && !authFault);
+const lookupCatalogs = [];
 const interrupt = process.argv.includes("--reload-stop")
   ? "reload-stop"
   : process.argv.includes("--reload")
@@ -631,7 +634,7 @@ const upstream = createServer((req, res) => {
   const data = [];
   req.on("data", (part) => {
     bytes += part.length;
-    if (fault) data.push(part);
+    if (fault || checkLookups) data.push(part);
   });
   req.on("end", async () => {
     if (req.url !== "/v1/responses") {
@@ -668,7 +671,7 @@ const upstream = createServer((req, res) => {
         return;
       }
     }
-    if (fault) {
+    if (fault || checkLookups) {
       const body = JSON.parse(Buffer.concat(data).toString("utf8"));
       const offered =
         body.input.find((m) => m.type === "additional_tools")?.tools ??
@@ -677,6 +680,16 @@ const upstream = createServer((req, res) => {
       const functions =
         offered.find((t) => t.type === "namespace" && t.name === "functions")
           ?.tools ?? offered;
+      if (checkLookups) {
+        // 只留目录中的三项布尔值，不输出请求正文或环境信息。
+        const has = name => functions.some(t => t.type === "function" && t.name === name);
+        lookupCatalogs.push({
+          positioning: has("positioning_generate"),
+          publicSearch: has("material_gather"),
+          paidQuery: has("everyinfra_query"),
+        });
+        return respond(res, reply, () => { entry.end = Date.now(); });
+      }
       const tool = functions.find(
         (t) => t.type === "function" && t.name === "skill_read",
       );
@@ -898,7 +911,12 @@ stream_max_retries=0
         afterUpstream: +(row.first - toUpstream - upstreamMs).toFixed(2),
       };
     });
-    console.log(JSON.stringify({ requests, ...result }));
+    if (checkLookups) {
+      assert.equal(lookupCatalogs.length, turns);
+      for (const catalog of lookupCatalogs)
+        assert.deepEqual(catalog, { positioning: true, publicSearch: true, paidQuery: false });
+    }
+    console.log(JSON.stringify({ requests, ...result, ...(checkLookups ? {lookupCatalogs} : {}) }));
   }
 } finally {
   upstream.closeAllConnections();

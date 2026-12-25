@@ -1,7 +1,8 @@
 import {describe,it,expect,vi} from 'vitest';
 import {createExternalChatToolConsumer} from './external-chat-tools';
 import {chatToolProviderName} from '@creatoros/contract/execution-worker';
-const mocks=vi.hoisted(()=>({generation:vi.fn(),text:vi.fn(),model:vi.fn(),web:vi.fn(),redfox:vi.fn(),everyinfra:vi.fn(),webClose:vi.fn()}));
+const mocks=vi.hoisted(()=>({search:vi.fn(),closeSearch:vi.fn(),generation:vi.fn(),text:vi.fn(),model:vi.fn(),web:vi.fn(),redfox:vi.fn(),everyinfra:vi.fn(),webClose:vi.fn()}));
+vi.mock('./research-worker-tools',()=>({createResearchWorkerTools:()=>({execute:mocks.search,close:mocks.closeSearch})}));
 vi.mock('./chat-generation-worker',()=>({runChatGenerationInWorker:mocks.generation}));
 vi.mock('./chat-text-node-worker',()=>({runChatTextNodeInWorker:mocks.text}));
 vi.mock('./chat-web-read-resources',()=>({createChatWebReadResources:()=>({run:mocks.web,close:mocks.webClose})}));
@@ -31,3 +32,39 @@ it('已审Host提交走原executeAgenticTool与账本，回放不再次执行',a
  expect(f.call.mock.calls.filter(([p])=>p==='executeAgenticTool')).toHaveLength(1);
 });
 it('未登记Host写入不会被当作Codex新工具消费',()=>{const f=fixture('host','unknown.host.write');expect(f.consumer.handles('unknown.host.write')).toBe(false);});
+
+it("T-1500 Codex 并发搜集素材共用定位的次数限制，四个真实调用各自有结算", async () => {
+  const toolName = chatToolProviderName("material.gather");
+  const saved: string[] = [];
+  const call = vi.fn(async (port: string, data: any) => {
+    switch (port) {
+      case "recordCodexToolCall": return {};
+      case "checkChatToolApproval": return {status:"not-applicable"};
+      case "reserveAgenticTool": return {callId:data.toolCallId,toolName,input:{},status:"reserved"};
+      case "startAgenticTool": return {callId:data.callId,status:"started"};
+      case "prepareChatResearch": return {available:true,query:data.callId,count:10};
+      case "settleChatResearch":
+        return {...data.observation,evidence:[],continuation:null,sideEffect:"none"};
+      case "settleAgenticTool":
+        saved.push(data.callId);
+        return {callId:data.callId,status:data.status};
+      default: throw Error(port);
+    }
+  });
+  mocks.search.mockResolvedValue({
+    status:"error",summary:"网页操作失败",evidence:[],error:{code:"transient",retryable:true,recovery:"换来源"},
+    continuation:null,sideEffect:"none",
+  });
+  const consumer = createExternalChatToolConsumer({
+    executionEngine:"codex",capability:"positioning.generate",
+    tools:[{name:"material.gather",execution:"worker.research",effect:"none"}],
+  } as any,"root",new AbortController().signal,call);
+  const calls = ["first","second","third","fourth"];
+  try {
+    const results = await Promise.all(calls.map(id => consumer.run(id,"material.gather",{query:id})));
+    expect(mocks.search).toHaveBeenCalledTimes(2);
+    expect(results.map(r => r.outcome?.status).sort()).toEqual(["blocked","blocked","error","error"]);
+    expect(saved.sort()).toEqual([...calls].sort());
+  } finally { await consumer.close(); }
+  expect(mocks.closeSearch).toHaveBeenCalledOnce();
+});

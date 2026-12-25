@@ -15,15 +15,14 @@ export const INTEGRATION_CREDENTIALS_DDL=`CREATE TABLE IF NOT EXISTS integration
 export function createIntegrationCredentials(db:Db,masterKey:Buffer|null|undefined){
  const owner=(ctx:RequestContext)=>{if(!ctx.userId)throw Error("AUTH_REQUIRED");return ctx.userId;};
  const row=async(ctx:RequestContext)=>{const result=await db.execute(sql`select encrypted_secret,updated_at from integration_credentials where user_id=${owner(ctx)} and provider='redfox'`);return (result.rows as Array<{encrypted_secret:string;updated_at:string}>)[0];};
-  async function everyInfraRow(ctx: RequestContext) {
+  async function everyInfraCredential(ctx: RequestContext) {
     const result = await db.execute(sql`
-      select encrypted_secret, updated_at, options
+      select encrypted_secret, options
       from integration_credentials
       where user_id = ${owner(ctx)} and provider = 'everyinfra'
     `);
     return (result.rows as Array<{
       encrypted_secret: string;
-      updated_at: string;
       options: { baseUrl?: unknown } | null;
     }>)[0];
   }
@@ -35,7 +34,13 @@ export function createIntegrationCredentials(db:Db,masterKey:Buffer|null|undefin
   }
 
   async function statusEveryInfra(ctx: RequestContext) {
-    const existing = await everyInfraRow(ctx);
+    // 设置页和定位前置检查均只需状态，不在这条路径读取凭据。
+    const result = await db.execute(sql`
+      select updated_at, options
+      from integration_credentials
+      where user_id = ${owner(ctx)} and provider = 'everyinfra'
+    `);
+    const existing = (result.rows as Array<{updated_at:string; options:{baseUrl?:unknown} | null}>)[0];
     return {
       provider: "everyinfra" as const,
       configured: Boolean(existing),
@@ -76,7 +81,7 @@ export function createIntegrationCredentials(db:Db,masterKey:Buffer|null|undefin
   },
   /** 仅供受信任的服务端和 Worker 凭据端口调用。 */
   async resolveEveryInfra(ctx: RequestContext): Promise<EveryInfraCredentials | null> {
-    const existing = await everyInfraRow(ctx);
+    const existing = await everyInfraCredential(ctx);
     if (!existing || !masterKey) return null;
     let apiKey: string;
     try {

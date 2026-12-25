@@ -185,3 +185,16 @@ it("原始搜索与读取串行排队，排队后修改 signal 不改变取消�
     expect(f.browser.newContext).toHaveBeenCalledTimes(1);expect(f.ctx.newPage).not.toHaveBeenCalled();
   }finally{release();await f.tools.close();}
 });
+
+it("T-1500 搜索引擎切换不能修复本机浏览器缺失，保留原修复标记",async()=>{
+  const {BrowserRuntimeUnavailableError}=await import("../runtime/browser/browser-launch");
+  const signal=new AbortController().signal;
+  const launchServer=vi.fn(async()=>{throw new BrowserRuntimeUnavailableError(Error("private-path"));});
+  const tools=createResearchWorkerTools({call:vi.fn(),signal,launchServer});
+  try{
+    const observation=await tools.execute("web.search",{query:"补充公开资料"},{callId:"search",signal});
+    expect(observation).toMatchObject({status:"blocked",data:{recoveryState:"browser_runtime_unavailable"},error:{code:"permission",retryable:false}});
+    expect(JSON.stringify(observation)).not.toContain("private-path");
+    expect(launchServer).toHaveBeenCalledTimes(1);
+  }finally{await tools.close();}
+});

@@ -146,7 +146,7 @@ export async function runChatInWorker(rawInput:z.infer<typeof chatWorkerInputSch
       if(result.status==="settled")await bind(callId,result.providerResult);
     },
   }});
-  const research=input.tools.some(tool=>tool.execution==="worker.research")?await createChatResearchResources(signal,ports.call):undefined;
+  const research=input.tools.some(tool=>tool.execution==="worker.research")?await createChatResearchResources(signal,ports.call,input.capability):undefined;
   const workbenchCatalog=input.workbenchCapabilities??[];
   const workbenchGateway=workbenchCatalog.length?createWorkbenchGateway(workbenchCatalog,{
     platform:input.workbenchPlatform!,capabilities:[...new Set(workbenchCatalog.flatMap(item=>item.requiredCapabilities))],

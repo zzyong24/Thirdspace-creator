@@ -917,7 +917,8 @@ describe("prepareChatAssembly — 三层注入装配", () => {
   });
 
   it("surface=positioning → chatbox.positioning skill + positioning.generate([T-240③] 场景收窄:不给出题/写稿/复盘)", async () => {
-    const { deps } = makeDeps();
+    const { deps } = makeDeps({ searchWeb: async () => [] });
+    deps.contextReaders!.isEveryInfraConfigured = async () => true;
     const a = await prepareChatAssembly(ctx, { surface: "positioning" }, deps);
     expect(a.skillId).toBe("chatbox.positioning");
     const names = Object.keys(a.tools);
@@ -1903,3 +1904,49 @@ it.each(['topics','canvas'])('T1074 %s 的Codex真实准备仅冻结已审宿主
  expect(result.toolDefinitions.filter(t=>t.name.startsWith('work.editor')).every(t=>t.version.startsWith('chat-tools-work-editor-owner-v1-wechat_article:'))).toBe(true);
  expect(result.assembly.system).toContain('brand为null表示中性写作');expect(result.hostContext.resolvedWritingContext?.brand).toBeNull();
  });
+
+describe("T-1500 定位工具以本轮可用条件为准", () => {
+  it.each(["pi", "codex"] as const)("%s 未配置时移除付费查询，配置后按原端口执行，清除后下一轮失效", async executionEngine => {
+    const searchWeb = vi.fn(async () => []);
+    const { deps } = makeDeps({ searchWeb });
+    const configured = vi.fn(async (_ctx: RequestContext) => false);
+    deps.contextReaders!.isEveryInfraConfigured = configured;
+    const prepare = () => prepareChatTurn(ctx, {
+      executionEngine,
+      messages: [{ id: "position", role: "user", parts: [{type:"text", text:"根据我的经历生成定位提案"}] }],
+      chatContext: { surface: "positioning", functionKey: "everyinfra.query" },
+    }, deps, { workerWebRead:true, workerResearch:true, workerStructuredNodes:true });
+    const first = await prepare();
+    expect(first.toolDefinitions.map(t => t.name)).not.toContain("everyinfra.query");
+    expect(first.assembly.forcedTool).toBeUndefined();
+    expect(first.assembly.system.split("【本轮实际工具目录】")[1]?.split("【工具目录结束】")[0]).not.toContain("everyinfra.query");
+    expect(first.assembly.system).toContain("万有引擎");
+    expect(first.toolDefinitions.map(t => t.name)).toEqual(expect.arrayContaining(["material.gather", "positioning.generate"]));
+    expect(configured).toHaveBeenCalledWith(ctx);
+    configured.mockResolvedValueOnce(true);
+    const second = await prepare();
+    expect(second.toolDefinitions).toEqual(expect.arrayContaining([expect.objectContaining({ name: "everyinfra.query", execution: "worker.everyinfra" })]));
+    expect(second.assembly.forcedTool).toBe("everyinfra.query");
+    expect((await prepare()).toolDefinitions.map(t => t.name)).not.toContain("everyinfra.query");
+    expect(configured).toHaveBeenCalledTimes(3);
+    expect(searchWeb).not.toHaveBeenCalled();
+  });
+
+  it("缺少端口或查询异常时仍能出定位，不把另一个对话的配置当作授权", async () => {
+    const { deps } = makeDeps();
+    const none = await prepareChatAssembly(ctx, { surface: "positioning", functionKey: "material.gather" }, deps);
+    expect(none.tools["everyinfra.query"]).toBeUndefined();
+    expect(none.tools["material.gather"]).toBeUndefined();
+    expect(none.researchContext).toBeUndefined();
+    const read = vi.fn(async () => { throw Error("配置读取异常"); });
+    deps.contextReaders!.isEveryInfraConfigured = read;
+    const current = await prepareChatAssembly(ctx, { surface:"positioning", functionKey:"positioning.generate" }, deps, null, { positioningScratch:true });
+    expect(current.forcedTool).toBe("positioning.generate");
+    expect(current.tools["everyinfra.query"]).toBeUndefined();
+    expect(current.tools["context.positioning.detail"]).toBeUndefined();
+    expect(current.system).not.toContain("配置读取异常");
+    const ordinary = await prepareChatAssembly(ctx, {surface:"topics"}, deps);
+    expect(ordinary.tools["everyinfra.query"]).toBeDefined();
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+});

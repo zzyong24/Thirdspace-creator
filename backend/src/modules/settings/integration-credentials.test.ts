@@ -1,4 +1,4 @@
-import {describe,it,expect} from 'vitest';
+import {describe,it,expect,vi} from 'vitest';
 import {createDb,sql} from '@creatoros/backend';
 import {createIntegrationCredentials} from './integration-credentials';
 const a={userId:'a',requestId:'a',source:'user' as const},b={...a,userId:'b'};
@@ -38,4 +38,21 @@ describe("EveryInfra independent credentials", () => {
       await client.close();
     }
   });
+});
+
+it("T-1500 定位检查可选配置时只读状态列，不取密钥列", async () => {
+  const { PgDialect } = await import("drizzle-orm/pg-core");
+  const { db, client } = await createDb();
+  const calls = vi.spyOn(db, "execute");
+  try {
+    const status = await createIntegrationCredentials(db, null).statusEveryInfra(a);
+    expect(status.configured).toBe(false);
+    expect(calls).toHaveBeenCalledOnce();
+    const statement = calls.mock.calls[0]![0];
+    const query = typeof statement === "string" ? statement : new PgDialect().sqlToQuery(statement.getSQL()).sql;
+    expect(query).toMatch(/select\s+updated_at,\s*options\s+from\s+integration_credentials/i);
+  } finally {
+    calls.mockRestore();
+    await client.close();
+  }
 });

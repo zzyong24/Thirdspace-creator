@@ -14,7 +14,7 @@ type Call=(port:WorkerPort,data:unknown,signal?:AbortSignal)=>Promise<unknown>;
 /** 外部Codex仍消费原工具Worker与Host端口，不伪造额外根模型或绕过审批。 */
 export function createExternalChatToolConsumer(input:z.infer<typeof chatWorkerInputSchema>,rootCallId:string,parentSignal:AbortSignal,call:Call){
  let webRead:ReturnType<typeof createChatWebReadResources>|undefined;
- let research:Awaited<ReturnType<typeof createChatResearchResources>>|undefined;
+ let research:ReturnType<typeof createChatResearchResources>|undefined;
  const definition=(name:string)=>input.tools.find(tool=>tool.name===name);
  const handles=(name:string)=>{const def=definition(name);return input.executionEngine==='codex'&&Boolean(def&&isAssistantEngineToolAllowed('codex',def,input.workbenchCapabilities?.find(item=>item.name===def.name))&&((def.execution??'host')!=='host'||def.effect==='committed'||def.name==='plan.update'||input.workbenchCapabilities?.some(item=>item.name===def.name)));};
  return {handles,
@@ -45,12 +45,16 @@ export function createExternalChatToolConsumer(input:z.infer<typeof chatWorkerIn
      const selected=executionModelSpecSchema.parse(await call('resolveChatGenerationCredential',{callId},signal));
      return runChatTextNodeInWorker(callId,modelFor(selected),signal,call,node);
     }
-    if(def.execution==='worker.research'){research??=await createChatResearchResources(parentSignal,call);return runChatResearchInWorker(callId,signal,call,research);}
+    if(def.execution==='worker.research'){
+     // 并发工具调用共享同一轮的搜索记录和浏览器。
+     research ??= createChatResearchResources(parentSignal,call,input.capability);
+     return runChatResearchInWorker(callId,signal,call,await research);
+    }
     if(def.execution==='host.task-submit'||(def.execution??'host')==='host')return agenticToolOutcomeSchema.parse(await call('executeAgenticTool',{callId},signal));
     throw new GenerationFailure('waiting_user','CODEX_TOOL_UNAVAILABLE');
    }});
    if(!callId)throw Error('工具回执缺失');
    return externalTaskToolResultSchema.parse({turnCallId:rootCallId,toolCallId,callId,status:'settled',outcome});
-  },async close(){await Promise.allSettled([research?.close(),webRead?.close()]);}
+  },async close(){await Promise.allSettled([research?.then(resources=>resources.close()),webRead?.close()]);}
  };
 }

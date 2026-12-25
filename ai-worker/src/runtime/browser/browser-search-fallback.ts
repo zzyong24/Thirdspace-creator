@@ -1,3 +1,5 @@
+import { BrowserRuntimeUnavailableError } from "./browser-launch";
+
 export interface BundledBrowserSearchHit {
   readonly title: string;
   readonly url: string;
@@ -101,6 +103,8 @@ export async function searchBundledBrowserWithFallback(
       if (rows.length > 0) return rows;
     } catch (error) {
       options?.signal?.throwIfAborted();
+      // 两个搜索源共用同一个浏览器。本机无法启动时，换搜索源也无法恢复。
+      if (error instanceof BrowserRuntimeUnavailableError) throw error;
       const message = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
       if (engine.name === "baidu" && runtime && isConfirmedLoginWall(error)) {
         runtime.state.baiduLoginWallBlockedUntil =

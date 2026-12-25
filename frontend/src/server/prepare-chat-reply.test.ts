@@ -75,3 +75,24 @@ it('T1382 准备chat使用父冻结路由，当前偏好不可重新捕获',asyn
  const result=await prepareChatReply({...f.runtime,prepareChatRouting} as never,f.owner as never,f.snapshot as never,{executionRoute:route} as never);
  expect(result.executionRoute).toEqual(route);expect(prepareChatRouting).not.toHaveBeenCalled();
 });
+
+it.each(["codex", "pi"] as const)("T-1500 %s 从公开聊天入口按空账号组实际配置冻结定位工具，不查询密钥或访问上游", async executionEngine => {
+  const { owner, runtime, snapshot } = creationRuntime();
+  const status = vi.fn(async () => false);
+  const resolveEveryInfraCredential = vi.fn();
+  const source = { ...snapshot.sourceMessage, content:"先用我提供的信息给我一版定位" };
+  const prepare = () => prepareChatReply({
+    ...runtime, resolveEveryInfraCredential,
+    contextReaders: { ...runtime.contextReaders, isEveryInfraConfigured: status },
+  } as never, owner as never, {
+    conversation:{id:"c",projectId:null,scope:"global"}, messages:[source], sourceMessage:source,
+  } as never, { executionEngine, chatContext: {surface:"positioning"} });
+  const unconfigured = await prepare();
+  expect(unconfigured.capability).toBe("positioning.generate");
+  expect(unconfigured.tools.map(t=>t.name)).not.toContain("everyinfra.query");
+  expect(unconfigured.tools.map(t=>t.name)).toEqual(expect.arrayContaining(["material.gather","positioning.generate"]));
+  status.mockResolvedValueOnce(true);
+  expect((await prepare()).tools.map(t=>t.name)).toContain("everyinfra.query");
+  expect(status).toHaveBeenCalledWith(owner);
+  expect(resolveEveryInfraCredential).not.toHaveBeenCalled();
+});

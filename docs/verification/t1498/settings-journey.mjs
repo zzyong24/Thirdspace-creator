@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { strict as assert } from "node:assert";
 import { runJourney } from "../t1497/app-harness.mjs";
 
-export const space = "CreatorOS 全局适配与更新回归";
+export const space = process.env.CREATOROS_ASSISTANT_EGO_SPACE?.trim() || "CreatorOS 全局适配与更新回归";
 
 export async function journey(name, origin, { id, viewports }, destination) {
   const { writeFile } = await import("node:fs/promises");
@@ -328,12 +328,12 @@ export async function journey(name, origin, { id, viewports }, destination) {
 
 const root = resolve(import.meta.dirname, "../../..");
 const sha = (value) => createHash("sha256").update(value).digest("hex");
-export async function verify(id, spec) {
+export async function verify(id, spec, run = journey) {
   const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
   const out = join(root, "docs/verification/t" + id.slice(2));
   const specText = readFileSync(join(root, spec), "utf8");
   const contract = JSON.parse(specText.split("```frontend-journey-contract")[1].split("```")[0]);
-  const result = await runJourney(journey, { id, viewports: contract.viewports }, undefined, space);
+  const result = await runJourney(run, { id, viewports: contract.viewports }, undefined, space);
   const actual = new Set(result.captures.flatMap((row) => row.check_ids));
   for (const check of contract.required_checks) assert.ok(actual.has(check.id), check.id);
   const path = join(out, "visible-copy.json");

@@ -6,10 +6,11 @@
 
 |ID|任务|状态|审核|验收|文档|一句话|
 |---|---|---|---|---|---|---|
-|T-1498|全应用字体与界面自适应|✅|—|PASS:a49766263c84|[SPEC](docs/features/t1498-responsive-ui.md)|覆盖全局窗口、页面、浮层和编辑器，保护画布与导出尺寸，验证 macOS 与 Windows。|
-|T-1499|落地桌面自动更新及双平台回归|✅|—|PASS:afe9479b2db5|[SPEC](docs/features/t1499-desktop-auto-update.md)|沿用现有分发渠道，验证自动检查、签名下载、可控安装重启及失败恢复。|
-|T-1497|优化首段回复、长对话与结构化输出重试|✅|—|PASS:641286c5a703|[SPEC](docs/features/t1497-assistant-performance.md)|按 T-1496 逐项实测，保留工具、权限、数据和资源边界，消除重复无效生成。|
-|T-1495|排查官方模型和内置 Codex 同时报错|✅|—|PASS:2a17deb370a6|[SPEC](docs/features/t1495-model-failure.md)|修复 Windows Codex 执行和超宽屏 UI、字体，验证原任务恢复。|
+|T-1500|定位对话按实际配置启用可选检索|🔨|—|待验|[SPEC](docs/features/t1500-positioning-readiness.md)|未配万有引擎也能定位，前置检查区分必需和可选项，避免检索失败重复提示，保留定位提案。|
+|T-1498|全应用字体与界面自适应|🔨|—|待验|[SPEC](docs/features/t1498-responsive-ui.md)|覆盖全局窗口、页面、浮层和编辑器，保护画布与导出尺寸，验证 macOS 与 Windows。|
+|T-1499|落地桌面自动更新及双平台回归|🔨|—|待验|[SPEC](docs/features/t1499-desktop-auto-update.md)|沿用现有分发渠道，验证自动检查、签名下载、可控安装重启及失败恢复。|
+|T-1497|优化首段回复、长对话与结构化输出重试|🔨|—|待验|[SPEC](docs/features/t1497-assistant-performance.md)|按 T-1496 逐项实测，保留工具、权限、数据和资源边界，消除重复无效生成。|
+|T-1495|排查官方模型和内置 Codex 同时报错|🔨|—|待验|[SPEC](docs/features/t1495-model-failure.md)|修复 Windows Codex 执行和超宽屏 UI、字体，验证原任务恢复。|
 |T-1494|万有引擎替换 RedFox|✅|—|—|[SPEC](docs/features/t1494-everyinfra.md)|按确认的四期交付抖音、小红书、视频号查询、加入雷达、手动转写和历史兼容，真实 Key 由用户验收。|
 |T-1493|本地打包并替换当前 macOS 安装|✅|—|—|[SPEC](docs/features/t1493-local-macos-preview.md)|跳过官网验收，从当前源码出本机预览包，移除旧应用并用新包启动，保留用户数据。|
 |T-1492|放大编导生成过程与采纳内容的可读区域|✅|—|—|[SPEC](docs/features/t1492-director-reading-layout.md)|调整项目编导已有过程详情与候选的空间和滚动，保留现有操作与流程。|

@@ -7,6 +7,7 @@ import positioningStyles from "./positioning-conversation.module.css";
 import {useAssistantEngine} from "./use-assistant-engine";
 import {getLiveChatSession,acquireLiveChatSession} from "./live-chat-session";
 import { ChatToolTrace } from "./chat-tool-trace";
+import { PositioningLookupStatus, PositioningLookupDetails, positioningLookupIssue, type LookupIssue } from "./positioning-lookup";
 import {readChatToolOutcome,ChatToolOutcomeNotice} from "./chat-tool-outcome";
 import {ChatSystemActionCard,appendCandidateReviewPrompt,rememberAssistantSourceScope,isLiveAssistantTask,readAssistantSourceScope} from "./chat-system-action-card";
 import {CanvasChatResult} from "@/features/creative-canvas/canvas-chat-result";
@@ -145,6 +146,16 @@ import {workbenchArtifactSchema,workbenchPlanSchema,workbenchResultSchema} from 
  */
 function getToolName(part: Parameters<typeof sdkGetToolName>[0]): string {
   return String(sdkGetToolName(part)).replace(/_/g, ".");
+}
+
+function positioningLookupFailures(parts: UIMessage["parts"]) {
+  let issues: Map<number, LookupIssue> | undefined;
+  for (const [index, part] of parts.entries()) {
+    if (!isToolUIPart(part) || part.state !== "output-available") continue;
+    const issue = positioningLookupIssue(getToolName(part), part.output);
+    if (issue) (issues ??= new Map()).set(index, issue);
+  }
+  return issues;
 }
 
 function workbenchResultOf(output:unknown){
@@ -999,7 +1010,7 @@ export function AICopilotContent({
   const [sessionOwner,setSessionOwner]=React.useState(()=>conversationStorageOwner());
   React.useEffect(()=>{const sync=()=>setSessionOwner(conversationStorageOwner());window.addEventListener("creatoros:accounts-changed",sync);window.addEventListener("storage",sync);return ()=>{window.removeEventListener("creatoros:accounts-changed",sync);window.removeEventListener("storage",sync);};},[]);
   const liveSessionKey = JSON.stringify([sessionOwner, scope]);
-  const assistantEngine = useAssistantEngine();
+  const assistantEngine = useAssistantEngine(positioning ? "positioning.generate" : "copilot.assist");
   const sessionAccountId = readCurrentAccountId();
   const creationScope = useCreationScope();
   const hasCreationWorkspace = Boolean(creationScope.groupId || creationScope.accountId);
@@ -3078,6 +3089,9 @@ export function AICopilotContent({
           </span>
         )}
         {positioning&&<span data-slot="positioning-without-login" className="text-xs text-muted-foreground">无需先登录抖音，可直接描述经历、优势和目标。</span>}
+        {positioning && hasCreationWorkspace && (
+          <PositioningLookupStatus key={sessionOwner} onSettings={preserveModelSettingsReturnDraft} streaming={streaming} />
+        )}
         {objectChip ? (
           <span
             data-slot="context-chip"
@@ -3185,14 +3199,17 @@ export function AICopilotContent({
               aria-label="助手活动记录"
               className="flex min-w-0 flex-col gap-1.5"
             >
-              <MessageGroups key={messages[0]?.id} richFrom={richFrom} follow={followAfterFormatting} rows={(pendingHistorySelection?.id===null?[]:messages).map((message, messageIndex) => (
-                <CopilotMessageRow
+              <MessageGroups key={messages[0]?.id} richFrom={richFrom} follow={followAfterFormatting} rows={(pendingHistorySelection?.id===null?[]:messages).map((message, messageIndex) => {
+                const issues = positioning && message.role === "assistant" ? positioningLookupFailures(message.parts) : undefined;
+                return <CopilotMessageRow
                   key={message.id}
                   message={message}
                   history={messageIndex < richFrom && message.parts.every(part=>part.type==="text" || part.type==="step-start")}
                 >
                   {message.parts.some(isToolUIPart) ? message.parts.map((part, idx) => {
                     if (!isToolUIPart(part)) return null;
+                    if (issues?.has(idx)) return issues.keys().next().value === idx
+                      ? <PositioningLookupDetails key={message.id + "-lookups"} issues={issues} /> : null;
                     const name = getToolName(part);
                     const traceLabel = CHAT_TOOL_LABELS[name]?.name ?? name;
                     // [T-263] local.read 原生授权挂起(approval-requested)→ 渲**阻塞式确认卡**:
@@ -3824,8 +3841,8 @@ export function AICopilotContent({
                     if ((name === "canvas.read" || name === "canvas.propose") && out.kind === name) return <React.Fragment key={key}>{traceRow}<CanvasChatResult result={out as Record<string, unknown>}/></React.Fragment>;
                     return traceRow;
                   }) : null}
-                </CopilotMessageRow>
-              ))}/>
+                </CopilotMessageRow>;
+              })}/>
               {/* [T-094] 流式错误气泡(人话):如 MiniMax 内容安全拦截整轮输入 —— 不再静默/
                   裸机器码;「换模型可解」类附「去设置」深链(不自动切换,确认门原则)。 */}
               {chatError && (!streaming||historyTransitionError) ? (
@@ -3998,9 +4015,12 @@ export function AICopilotContent({
             data-slot="prompt-form"
           >
             {!hasCreationWorkspace && <p role="status" data-slot="copilot-workspace-required" className="text-sm text-muted-foreground">先选择或创建账号组，再发送新请求。空组也可以创作，无需先绑定平台账号。<Link href="/accounts" onClick={preserveWorkspaceReturnDraft} className="ml-2 text-brand underline underline-offset-4">选择或创建账号组</Link></p>}
+            {positioning && hasCreationWorkspace && assistantEngine.checking && (
+              <p role="status" className="text-sm text-muted-foreground">正在检查定位模型…</p>
+            )}
             {!assistantEngine.checking && !selectedEngineAvailable && (
               <p role="status" data-slot="assistant-engine-status" className="text-sm text-muted-foreground">
-                {assistantEngine.v2&&attachmentState.ids.length>0?"附带内容所需模型当前尚不可用，请核对文本与图片理解设置；输入与附件已保留":assistantEngine.status}。<Link href="/settings?highlight=assistant-engine" onClick={preserveModelSettingsReturnDraft} className="ml-2 text-brand underline underline-offset-4">模型设置</Link>
+                {assistantEngine.v2&&attachmentState.ids.length>0?"附带内容所需模型当前尚不可用，请核对文本与图片理解设置；输入与附件已保留":positioning ? "定位需要可用的文本模型。"+assistantEngine.status : assistantEngine.status}。<Link href="/settings?highlight=assistant-engine" onClick={preserveModelSettingsReturnDraft} className="ml-2 text-brand underline underline-offset-4">模型设置</Link>
               </p>
             )}
             {/* @项目引用(T-039b):relative 容器锚定下拉;输入 @ 弹真项目列表,选中插入 chip +

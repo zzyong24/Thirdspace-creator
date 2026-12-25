@@ -33,6 +33,7 @@ const getPreferences = vi.fn();
 const getModelRouting = vi.fn();
 const patchPreferences = vi.fn();
 const getPositioningCenter = vi.fn();
+const getEveryInfra = vi.fn();
 
 // 「继续」 routing uses next/navigation's useRouter; mock it so the island mounts
 // under the test renderer (no real app-router provider).
@@ -77,6 +78,7 @@ vi.mock("@/lib/contract-client", () => ({
     getModelRouting: (...args: unknown[]) => getModelRouting(...args),
     patchPreferences: (...args: unknown[]) => patchPreferences(...args),
     getPositioningCenter: (...args: unknown[]) => getPositioningCenter(...args),
+    getEveryInfra: (...args: unknown[]) => getEveryInfra(...args),
   },
 }));
 
@@ -180,6 +182,7 @@ beforeEach(async () => {
     getPreferences.mockResolvedValue(result);
     return result;
   });
+  getEveryInfra.mockReset().mockResolvedValue({configured:false});
   getPositioningCenter.mockReset();
   getPositioningCenter.mockResolvedValue({ profile: null, currentStatement: null });
   mockedLiveSession = null;
@@ -2369,4 +2372,108 @@ it("慢任务读取超过轮询间隔时不叠加请求，返回结果仍能停�
   await act(async()=>{await vi.advanceTimersByTimeAsync(24000);});
   expect(listTasks).toHaveBeenCalledTimes(2);
  }finally{view.unmount();vi.useRealTimers();}
+});
+
+describe("T-1500 定位对话里的可选资料", () => {
+  function failure(name: string, id: string, code = "transient") {
+    const paid = name === "everyinfra.query";
+    const summary = paid ? "请先在设置中填写万有引擎密钥。" : "网页操作失败，可调整查询或换来源后重试";
+    return {
+      type: "tool-" + name.replace(".", "_"), toolCallId: id, state:"output-available", input: {},
+      output: {
+        kind: name,
+        ...(paid ? {status:"error",code:"EVERYINFRA_NOT_CONFIGURED"} : {grounding:"unavailable",items:[],error:summary}),
+        __creatorosOutcome:{schemaVersion:1,callId:id,status:"error",summary,sideEffect:"none",
+          error:{code:paid?"no_evidence":code,retryable:!paid,recovery:paid?summary:"修改查询或使用其他公开来源"}},
+      },
+    };
+  }
+  it("无万有配置时仍能发送，用户能在输入前看懂自述定位和可选查询的区别", async () => {
+    mockSearch="copilot=open&surface=positioning";
+    render(<AICopilotContent viewModel={VM}/>);
+    await waitFor(()=>expect(getEveryInfra).toHaveBeenCalledOnce());
+    const info=document.querySelector('[data-slot="positioning-lookup"]')!;
+    expect(info).toHaveTextContent("万有引擎");
+    expect(info).toHaveTextContent("可选");
+    expect(info).toHaveTextContent("未配置");
+    expect(info.querySelector("a")).toHaveAttribute("href","/settings?highlight=everyinfra");
+    fireEvent.change(screen.getByLabelText("定位对话内容"),{target:{value:"只用我的经历给出方向"}});
+    const send=screen.getByLabelText("提交提示给 Copilot");
+    expect(send).toBeEnabled();
+    fireEvent.click(send);
+    await waitFor(()=>expect(sendMessage).toHaveBeenCalledOnce());
+  });
+  it("可选配置读取失败也能输入，不能把读取错误当成未配置",async()=>{
+    mockSearch="copilot=open&surface=positioning";
+    getEveryInfra.mockRejectedValueOnce(Error("private_config_details"));
+    render(<AICopilotContent viewModel={VM}/>);
+    await waitFor(()=>expect(getEveryInfra).toHaveBeenCalledOnce());
+    const info=document.querySelector('[data-slot="positioning-lookup"]')!;
+    expect(info).toHaveTextContent("可选");
+    expect(info).not.toHaveTextContent(/未配置|private_config_details/);
+    fireEvent.change(screen.getByLabelText("定位对话内容"),{target:{value:"设计师"}});
+    expect(screen.getByLabelText("提交提示给 Copilot")).toBeEnabled();
+  });
+  it("历史照片中的 3 次平台查询和 4 次网页失败收成一处，保留正文和提案", async () => {
+    mockSearch="copilot=open&surface=positioning";
+    getEveryInfra.mockResolvedValueOnce({configured:true});
+    mockMessages=[{id:"answer",role:"assistant",parts:[
+      {type:"text",text:"我先按你的经历整理方向。"},
+      ...[1,2,3].map(i=>failure("everyinfra.query","p"+i)),
+      ...[1,2,3,4].map(i=>failure("material.gather","w"+i)),
+      {type:"tool-positioning_generate",toolCallId:"card",state:"output-available",input:{},
+        output:{kind:"positioning.suggestion",suggestion:{oneLiner:"给初学者讲历史",persona:"历史讲述者",field:"历史",audience:"初学者",differentiation:"用故事讲",capabilities:[],keywords:[]}}},
+    ]}];
+    render(<AICopilotContent viewModel={VM}/>);
+    const list=screen.getByLabelText("助手活动记录");
+    expect(list.querySelectorAll('[data-slot="copilot-tool-outcome-notice"]')).toHaveLength(0);
+    expect(list.querySelectorAll('[data-slot="positioning-lookup-details"]')).toHaveLength(1);
+    expect(list).not.toHaveTextContent(/everyinfra[._]query|请先在设置中填写万有引擎密钥/);
+    expect(screen.getByText("给初学者讲历史")).toBeVisible();
+    expect(list).toHaveTextContent("我先按你的经历整理方向");
+    const details=list.querySelector('[data-slot="positioning-lookup-details"]')!;
+    fireEvent.click(details.querySelector("summary")!);
+    expect(details).toHaveTextContent("万有引擎");
+    expect(details).toHaveTextContent("网页");
+    expect((details.textContent?.match(/网页操作失败/g)??[]).length).toBeLessThanOrEqual(1);
+    await waitFor(()=>expect(document.querySelector('[data-slot="positioning-lookup"]')).toHaveTextContent("已配置"));
+  });
+  it("本机浏览器无运行环境时同一回复提示一次并保留修复方法，下一条回复独立呈现", async () => {
+    mockSearch="copilot=open&surface=positioning";
+    function missingBrowser(id: string) {
+      const part = failure("material.gather", id, "permission");
+      Object.assign(part.output, { recoveryState:"browser_runtime_unavailable", error:"浏览器运行环境不可用" });
+      Object.assign(part.output.__creatorosOutcome, {status:"blocked", summary:"浏览器运行环境不可用"});
+      return part;
+    }
+    mockMessages=[
+      {id:"first", role:"assistant", parts:[missingBrowser("b1"), missingBrowser("b2")]},
+      {id:"later", role:"assistant", parts:[failure("material.gather", "w")]},
+    ];
+    render(<AICopilotContent viewModel={VM}/>);
+    const details=document.querySelectorAll('[data-slot="positioning-lookup-details"]');
+    expect(details).toHaveLength(2);
+    expect(details[0]?.querySelector("summary")).toHaveTextContent("浏览器");
+    expect(details[0]).toHaveTextContent("修复");
+    expect(details[1]).not.toHaveTextContent("修复");
+    await waitFor(()=>expect(getEveryInfra).toHaveBeenCalledOnce());
+  });
+  it("异步回执的登录、结果待核对和普通对话仍保留处理入口", async()=>{
+    mockSearch="copilot=open&surface=positioning";
+    const login=failure("material.gather","login","needs_login");
+    login.output.__creatorosOutcome.status="blocked";
+    const pending=failure("everyinfra.query","wait");
+    pending.output.__creatorosOutcome.sideEffect="unknown";
+    mockMessages=[{id:"keep",role:"assistant",parts:[login,pending]}];
+    const view=render(<AICopilotContent viewModel={VM}/>);
+    expect(document.querySelectorAll('[data-slot="copilot-tool-outcome-notice"]')).toHaveLength(2);
+    expect(screen.getByLabelText("助手活动记录")).not.toHaveTextContent("everyinfra.query");
+    view.unmount();
+    getEveryInfra.mockClear();
+    mockSearch="copilot=open";
+    mockMessages=[{id:"regular",role:"assistant",parts:[failure("material.gather","r")]}];
+    render(<AICopilotContent viewModel={VM}/>);
+    expect(document.querySelectorAll('[data-slot="copilot-tool-outcome-notice"]')).toHaveLength(1);
+    expect(getEveryInfra).not.toHaveBeenCalled();
+  });
 });

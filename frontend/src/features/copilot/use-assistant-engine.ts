@@ -13,7 +13,7 @@ function subscribeAccount(refresh: () => void) {
  return()=>{window.removeEventListener('creatoros:accounts-changed',refresh);window.removeEventListener('storage',storage);};
 }
 /** 来源和已核能力只读同一设置资源；真实Codex握手由设置切换或实际提交准入负责。 */
-export function useAssistantEngine() {
+export function useAssistantEngine(chatCapability: "copilot.assist" | "positioning.generate" = "copilot.assist") {
  const routing=React.useSyncExternalStore(subscribeModelRouting,readModelRoutingPreference,()=>serverModelRoutingPreference);
  const parsed=modelRoutingChoicesSchema.safeParse(routing.resource?.choices??routing.resource?.effectiveChoices);
  const v2=parsed.success;
@@ -22,7 +22,10 @@ export function useAssistantEngine() {
  React.useEffect(()=>{void loadModelRouting();},[]);
  const accountId=React.useSyncExternalStore(subscribeAccount,readCurrentAccountId,()=>null);
  const capability=(mode:string,name:string)=>routing.resource?.capabilities.find(row=>row.mode===mode&&row.capability===name);
- const text=capability('text','copilot.assist'),vision=capability('vision','copilot.assist');
+ // 旧版资源只声明通用助手。存在定位专用记录时必须与服务端冻结的能力一致。
+ const chatRoute = (mode: "text" | "vision") => capability(mode, chatCapability)
+   ?? (chatCapability === "copilot.assist" ? undefined : capability(mode, "copilot.assist"));
+ const text=chatRoute('text'),vision=chatRoute('vision');
  const ready=routing.ready&&!routing.saving;
  // 未核实允许进入实际准入，不能用一次缺失/取消观察把输入长期锁住；真实失败仍按本用途阻止。
  // SEMANTIC_BOUNDARY_ALLOW: 仅核已登记的可恢复观测错误码；不把旧观测当作本轮授权或模型成功。

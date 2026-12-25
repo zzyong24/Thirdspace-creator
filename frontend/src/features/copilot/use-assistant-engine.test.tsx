@@ -132,3 +132,23 @@ it('T1294 冷窗口focus与来源GET并发不按浏览器旧Codex缓存初始化
  }finally{await act(async()=>{release({...dto(null),effectiveChoices:{text:'official',vision:'official',image:'official',video:'official',audio:'official',embed:'official'}});});}
  expect(result.current).toMatchObject({engine:'pi',v2:true,canSubmitText:true});
 });
+
+it.each([true, false])('T-1500 定位模型与通用助手状态相反时，按定位能力判断文本和图片，定位可用 %s', async available=>{
+ const row=(mode:'text'|'vision',capability:string,ready:boolean)=>({
+  mode,capability,source:'self' as const,status:ready?'ready' as const:'not_configured' as const,reasonCode:null,
+ });
+ current={...dto("pi",choices,2),capabilities:[
+  row('text','copilot.assist',!available),row('vision','copilot.assist',available),
+  row('text','positioning.generate',available),row('vision','positioning.generate',!available),
+ ]};
+ await store.loadModelRouting(true);
+ const positioning=renderHook(()=>hook.useAssistantEngine("positioning.generate"));
+ expect(positioning.result.current.canSubmitText).toBe(available);
+ expect(positioning.result.current.canSubmitVision).toBe(!available);
+ expect(observe().result.current.canSubmitText).toBe(!available);
+});
+it('T-1500 旧版状态缺少定位能力时保留通用模型的准入判断', async()=>{
+ current={...dto('pi',choices,2),capabilities:[{mode:'text',capability:'copilot.assist',source:'self',status:'not_configured',reasonCode:null}]};
+ await store.loadModelRouting(true);
+ expect(renderHook(()=>hook.useAssistantEngine('positioning.generate')).result.current.canSubmitText).toBe(false);
+});

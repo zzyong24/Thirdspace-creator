@@ -63,6 +63,11 @@ export async function prepareChatAssembly(ctx: RequestContext, chatContext: Chat
     const currentGroupRead=ctx.groupId
       ? Promise.resolve().then(()=>deps.contextReaders?.getCurrentGroup?.(structuredClone(ctx))).catch(()=>null)
       : Promise.resolve(null);
+    // 与原有本机读取并行。定位不依赖付费数据，配置不可用时只省去该项。
+    const isPositioning = chatContext.surface === "positioning";
+    const everyInfraRead = isPositioning
+        ? Promise.resolve().then(() => deps.contextReaders?.isEveryInfraConfigured?.(structuredClone(ctx))).catch(() => false)
+        : undefined;
     if(chatContext.editorTarget&&chatContext.creationTarget)throw new Error('同一轮只能冻结一种作品目标');
     if(chatContext.editorTarget){
       const target=workEditorTarget.parse(chatContext.editorTarget);
@@ -257,6 +262,11 @@ export async function prepareChatAssembly(ctx: RequestContext, chatContext: Chat
     if(!chatContext.editorTarget)allowedNames=allowedNames.filter(name=>name!=='work.editor.read'&&name!=='work.editor.propose');
     if(!chatContext.creationTarget)allowedNames=allowedNames.filter(name=>name!=='work.creation.read'&&name!=='work.creation.propose');
     if(chatContext.editorTarget?.owner==="production")allowedNames=allowedNames.filter(name=>name!=='video.edit.render');
+    // 深链与用户模板也不能强制补回本轮不可用的查询。已提交的任务沿用原目录。
+    if (isPositioning) {
+        if (await everyInfraRead !== true) allowedNames = allowedNames.filter(name => name !== "everyinfra.query");
+        if (!deps.searchWeb) allowedNames = allowedNames.filter(name => name !== "material.gather");
+    }
     const preferredTools = applyFunctionKey(hasEffectiveScope ? getEffectiveTools(skillId) : getTools(skillId), effectiveFunctionKey).filter((n) => allowedNames.includes(n));
     let toolWhitelist = isScriptPatchAction
         ? ["script.patch"]
@@ -307,6 +317,12 @@ export async function prepareChatAssembly(ctx: RequestContext, chatContext: Chat
         "可以引用、整理、比较工具返回的正文，解释依据并提出明确标为推演的建议；不得伪造来源、数字、案例或操作结果。摘要和片段不能冒充全文，存在后续页时按需要继续读取。",
         "只缺私人经历凭证、账号定位、项目绑定或雷达来源，不阻断可独立完成的公开研究；利用现有信息推进用户当前目标，必需的操作参数仍由工具校验。",
         searchConfigured ? "本轮已接通浏览器搜索和正文读取；方法由你按需选择。" : "本轮未装配浏览器搜索端口；不得伪称已经联网。",
+        ...(isPositioning ? [
+            "定位以用户自述和允许使用的本地资料为主。无需先联网或查询平台。只有用户确实需要外部资料时才补充检索。检索失败就根据已有信息继续提问或出定位提案，标出待核实内容，不要重复尝试或要求先完成可选设置。",
+            tools["everyinfra.query"]
+                ? "万有引擎是可选的付费查询，仅在用户需要平台数据时使用。"
+                : "本轮没有万有引擎查询。仅在用户明确要求该平台数据时说明可选配置，不要因此自动改用网页搜索。",
+        ] : []),
     ].join("\n");
     const coverPublicationReferenceBlock = mediaRoute?.kind === "cover.publication_reference"
         ? [
