@@ -1,0 +1,470 @@
+{
+  "schema": "frontend-visible-copy/v1",
+  "task_id": "T-1498",
+  "commit_sha": "628de6322f709af9fde0592f9f18fd8f7cffbe5b",
+  "captures": [
+    {
+      "checkpoint": "刷新工作台",
+      "check_ids": [
+        "shell"
+      ],
+      "text": "内容雷达",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "zoom": 1,
+      "dpr": 1,
+      "errors": [],
+      "shell": [
+        0,
+        0,
+        1440,
+        900
+      ],
+      "bodyFont": 16,
+      "titleFont": 18
+    },
+    {
+      "checkpoint": "工作台 1440×900",
+      "check_ids": [
+        "resize"
+      ],
+      "text": "内容雷达",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "zoom": 1,
+      "dpr": 1,
+      "errors": [],
+      "shell": [
+        0,
+        0,
+        1440,
+        900
+      ],
+      "bodyFont": 16,
+      "titleFont": 18
+    },
+    {
+      "checkpoint": "工作台 800×600",
+      "check_ids": [
+        "resize"
+      ],
+      "text": "内容雷达",
+      "viewport": {
+        "width": 800,
+        "height": 600
+      },
+      "zoom": 1,
+      "dpr": 1,
+      "errors": [],
+      "shell": [
+        0,
+        0,
+        800,
+        600
+      ],
+      "bodyFont": 16,
+      "titleFont": 18
+    },
+    {
+      "checkpoint": "工作台 2560×1440",
+      "check_ids": [
+        "resize"
+      ],
+      "text": "内容雷达",
+      "viewport": {
+        "width": 2560,
+        "height": 1440
+      },
+      "zoom": 1.28,
+      "dpr": 1,
+      "errors": [],
+      "shell": [
+        0,
+        0,
+        2560,
+        1440
+      ],
+      "bodyFont": 20.48,
+      "titleFont": 23.04
+    },
+    {
+      "checkpoint": "工作台 3440×1370",
+      "check_ids": [
+        "resize"
+      ],
+      "text": "内容雷达",
+      "viewport": {
+        "width": 3440,
+        "height": 1370
+      },
+      "zoom": 1.5,
+      "dpr": 1,
+      "errors": [],
+      "shell": [
+        0,
+        0,
+        3440,
+        1370
+      ],
+      "bodyFont": 24,
+      "titleFont": 27
+    },
+    {
+      "checkpoint": "工作台 1024×680",
+      "check_ids": [
+        "resize"
+      ],
+      "text": "内容雷达",
+      "viewport": {
+        "width": 1024,
+        "height": 680
+      },
+      "zoom": 1,
+      "dpr": 1,
+      "errors": [],
+      "shell": [
+        0,
+        0,
+        1024,
+        680
+      ],
+      "bodyFont": 16,
+      "titleFont": 18
+    },
+    {
+      "checkpoint": "工作台 1600×980",
+      "check_ids": [
+        "resize"
+      ],
+      "text": "内容雷达",
+      "viewport": {
+        "width": 1600,
+        "height": 980
+      },
+      "zoom": 1.04,
+      "dpr": 1.5,
+      "errors": [],
+      "shell": [
+        0,
+        0,
+        1600,
+        980
+      ],
+      "bodyFont": 16.64,
+      "titleFont": 18.72
+    },
+    {
+      "checkpoint": "工作台 1920×1080",
+      "check_ids": [
+        "resize"
+      ],
+      "text": "内容雷达",
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      },
+      "zoom": 1.12,
+      "dpr": 1,
+      "errors": [],
+      "shell": [
+        0,
+        0,
+        1920,
+        1080
+      ],
+      "bodyFont": 17.92,
+      "titleFont": 20.16
+    },
+    {
+      "checkpoint": "工作台 2100×930",
+      "check_ids": [
+        "resize"
+      ],
+      "text": "内容雷达",
+      "viewport": {
+        "width": 2100,
+        "height": 930
+      },
+      "zoom": 1.0764,
+      "dpr": 1,
+      "errors": [],
+      "shell": [
+        0,
+        0,
+        2100,
+        930
+      ],
+      "bodyFont": 17.22,
+      "titleFont": 19.37
+    },
+    {
+      "checkpoint": "工作台 3440×850",
+      "check_ids": [
+        "resize"
+      ],
+      "text": "内容雷达",
+      "viewport": {
+        "width": 3440,
+        "height": 850
+      },
+      "zoom": 1,
+      "dpr": 1,
+      "errors": [],
+      "shell": [
+        0,
+        0,
+        3440,
+        850
+      ],
+      "bodyFont": 16,
+      "titleFont": 18
+    },
+    {
+      "checkpoint": "工作台 3840×2160",
+      "check_ids": [
+        "resize"
+      ],
+      "text": "内容雷达",
+      "viewport": {
+        "width": 3840,
+        "height": 2160
+      },
+      "zoom": 1.5,
+      "dpr": 1,
+      "errors": [],
+      "shell": [
+        0,
+        0,
+        3840,
+        2160
+      ],
+      "bodyFont": 24,
+      "titleFont": 27
+    },
+    {
+      "checkpoint": "宽屏分栏拖动",
+      "check_ids": [
+        "resize"
+      ],
+      "text": "内容雷达",
+      "viewport": {
+        "width": 3440,
+        "height": 1370
+      },
+      "zoom": 1.5,
+      "dpr": 1,
+      "errors": [],
+      "shell": [
+        0,
+        0,
+        3440,
+        1370
+      ],
+      "bodyFont": 24,
+      "titleFont": 27,
+      "drag": {
+        "pixels": -120,
+        "logical": 80
+      }
+    },
+    {
+      "checkpoint": "设置 1440",
+      "check_ids": [
+        "dialog"
+      ],
+      "text": "账户\n偏好\n外观\n模型配置\n技能\n存储",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "zoom": 1,
+      "dpr": 1,
+      "errors": [],
+      "dialog": [
+        140,
+        32,
+        1160,
+        836
+      ],
+      "font": 14
+    },
+    {
+      "checkpoint": "设置 800",
+      "check_ids": [
+        "dialog"
+      ],
+      "text": "账户\n偏好\n外观\n模型配置\n技能\n存储",
+      "viewport": {
+        "width": 800,
+        "height": 600
+      },
+      "zoom": 1,
+      "dpr": 1,
+      "errors": [],
+      "dialog": [
+        32,
+        32,
+        736,
+        536
+      ],
+      "font": 14
+    },
+    {
+      "checkpoint": "设置 2560",
+      "check_ids": [
+        "dialog"
+      ],
+      "text": "账户\n偏好\n外观\n模型配置\n技能\n存储",
+      "viewport": {
+        "width": 2560,
+        "height": 1440
+      },
+      "zoom": 1.28,
+      "dpr": 1,
+      "errors": [],
+      "dialog": [
+        538,
+        170,
+        1485,
+        1101
+      ],
+      "font": 17.92
+    },
+    {
+      "checkpoint": "设置 3440",
+      "check_ids": [
+        "dialog"
+      ],
+      "text": "账户\n偏好\n外观\n模型配置\n技能\n存储",
+      "viewport": {
+        "width": 3440,
+        "height": 1370
+      },
+      "zoom": 1.5,
+      "dpr": 1,
+      "errors": [],
+      "dialog": [
+        850,
+        48,
+        1740,
+        1274
+      ],
+      "font": 21,
+      "anchor": [
+        1770,
+        240,
+        1770,
+        240
+      ]
+    },
+    {
+      "checkpoint": "草稿保留 1440",
+      "check_ids": [
+        "assistant"
+      ],
+      "text": "AI 助手\n新对话\n历史记录\n未关联项目 · 输入 @ 引用一个项目\n\n描述本次目标\n\n也可选择下方指令。\n\n文本：未配置。模型设置\n\n添加文件或图片\n也可拖到这里；图片识别效果取决于当前模型\n分析机会\n生成脚本\n寻找素材\n生成图片素材\n生成封面\n发布复盘\n⌘/Ctrl ↩ 发送 · Enter 换行\n清空\n生成\n跨屏保留的中文草稿",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "zoom": 1,
+      "dpr": 1,
+      "errors": [],
+      "panel": [
+        180,
+        50,
+        1080,
+        800
+      ],
+      "font": 16
+    },
+    {
+      "checkpoint": "草稿保留 800",
+      "check_ids": [
+        "assistant"
+      ],
+      "text": "AI 助手\n新对话\n历史记录\n未关联项目 · 输入 @ 引用一个项目\n\n描述本次目标\n\n也可选择下方指令。\n\n文本：未配置。模型设置\n\n添加文件或图片\n也可拖到这里；图片识别效果取决于当前模型\n分析机会\n生成脚本\n寻找素材\n生成图片素材\n生成封面\n发布复盘\n⌘/Ctrl ↩ 发送 · Enter 换行\n清空\n生成\n跨屏保留的中文草稿",
+      "viewport": {
+        "width": 800,
+        "height": 600
+      },
+      "zoom": 1,
+      "dpr": 1,
+      "errors": [],
+      "panel": [
+        24,
+        24,
+        752,
+        552
+      ],
+      "font": 16
+    },
+    {
+      "checkpoint": "草稿保留 2560",
+      "check_ids": [
+        "assistant"
+      ],
+      "text": "AI 助手\n新对话\n历史记录\n未关联项目 · 输入 @ 引用一个项目\n\n描述本次目标\n\n也可选择下方指令。\n\n文本：未配置。模型设置\n\n添加文件或图片\n也可拖到这里；图片识别效果取决于当前模型\n分析机会\n生成脚本\n寻找素材\n生成图片素材\n生成封面\n发布复盘\n⌘/Ctrl ↩ 发送 · Enter 换行\n清空\n生成\n跨屏保留的中文草稿",
+      "viewport": {
+        "width": 2560,
+        "height": 1440
+      },
+      "zoom": 1.28,
+      "dpr": 1,
+      "errors": [],
+      "panel": [
+        500,
+        130,
+        1560,
+        1181
+      ],
+      "font": 18.43
+    },
+    {
+      "checkpoint": "草稿保留 3440",
+      "check_ids": [
+        "assistant"
+      ],
+      "text": "AI 助手\n新对话\n历史记录\n未关联项目 · 输入 @ 引用一个项目\n\n描述本次目标\n\n也可选择下方指令。\n\n文本：未配置。模型设置\n\n添加文件或图片\n也可拖到这里；图片识别效果取决于当前模型\n分析机会\n生成脚本\n寻找素材\n生成图片素材\n生成封面\n发布复盘\n⌘/Ctrl ↩ 发送 · Enter 换行\n清空\n生成\n跨屏保留的中文草稿",
+      "viewport": {
+        "width": 3440,
+        "height": 1370
+      },
+      "zoom": 1.5,
+      "dpr": 1,
+      "errors": [],
+      "panel": [
+        940,
+        124,
+        1560,
+        1123
+      ],
+      "font": 21
+    },
+    {
+      "checkpoint": "草稿保留 1920",
+      "check_ids": [
+        "assistant"
+      ],
+      "text": "AI 助手\n新对话\n历史记录\n未关联项目 · 输入 @ 引用一个项目\n\n描述本次目标\n\n也可选择下方指令。\n\n文本：未配置。模型设置\n\n添加文件或图片\n也可拖到这里；图片识别效果取决于当前模型\n分析机会\n生成脚本\n寻找素材\n生成图片素材\n生成封面\n发布复盘\n⌘/Ctrl ↩ 发送 · Enter 换行\n清空\n生成\n跨屏保留的中文草稿",
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      },
+      "zoom": 1.12,
+      "dpr": 1.5,
+      "errors": [],
+      "panel": [
+        346,
+        97,
+        1229,
+        886
+      ],
+      "font": 16
+    }
+  ]
+}

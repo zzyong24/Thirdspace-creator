@@ -1,0 +1,37 @@
+T-1499 分阶段失败证据，2026-12-25
+以下是改动相应路径前的本机执行摘录。按实验批次保留关键信息，省略机器路径、堆栈和重复执行的行，不累计失败数。
+
+首次增加能力时接口不存在
+update-ui-red   desktop-update.test.tsx     Failed to resolve import "./desktop-update"
+readiness-red   update-readiness/route.test.ts    Failed to resolve import "./route"
+update-sign-red  desktop-update.mjs    ERR_MODULE_NOT_FOUND
+part-red   发行合并只复制核对过的最终文件，拒绝换包和缺少指定平台    ERR_MODULE_NOT_FOUND
+native-schema-red    error[E0425]: cannot find type Trust in this scope
+helper-red    error[E0432]: unresolved import super::install::retire_finished
+
+行为和边界回归
+dirty-red
+× 前台任务完成前不重启，脚本有未保存的修改
+× 前台任务完成前不重启，脚本正在保存
+× 前台任务完成前不重启，AI 编导正在生成回复
+prepare-lock-red   × 安装确认期间隔离编辑区，选择稍后后释放
+autoagain-red   × 重新启用立即检查一次，不需要再切出窗口
+AssertionError: expected [ 'interactive', 'enable' ] to deeply equal [ Array(3) ]
+root-lock-red   × 渠道自动更新拒绝被替换的发行根和根编号
+AssertionError: expected [Function] to throw an error
+channel-red   × 渠道包复用受限的发行签名与按渠道合并，安装包先独立交付
+plan-red   × 未安装依赖的渠道计划作业也能核对两个平台的更新源
+slow-red   desktop_update::tests::native_installer_smoke  启动慢但仍在推进时失败
+Err("更新进程未能启动，可稍后重试或前往下载页。")  left: false  right: true
+stamp-red   runtime_cleanup_tests::windows_入口相同但资源更新时不能继续运行旧版本
+left: "sha256:previous"  right: "sha256:latest"
+
+两条 Windows 打包路径
+ext-red    复制后是普通目录的两个 Turbopack 别名，移走构建树仍解析各自的传递依赖
+TypeError: materializeNextExternalsWin is not a function
+pdfred    Next 的 PDF 解析只复用同版本的随包 Worker 原生依赖，保留独立入口
+AssertionError [ERR_ASSERTION]: Expected values to be strictly equal, expected: 'native'
+dyn-red    同一 Next 产物引用两版 ai 时各自加载对应的传递依赖，搬走源码后仍可用
+Error: Dynamic require of "path" is not supported
+
+集成补充。Windows 普通包在干净目录请求合法空闲检查时返回 HTTP 500。分层路径分别暴露了只剩 package.json 的 sharp、缺少原生画布的 PDF 入口、同名多版本入口动态加载失败。这些不是前置单测，修复与安装目录复核另见双平台报告。

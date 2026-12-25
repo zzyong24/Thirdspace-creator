@@ -1,0 +1,410 @@
+[
+  {
+    "kind": "startup",
+    "w": 760,
+    "h": 480,
+    "font": 16,
+    "indicator": 38,
+    "button": false,
+    "overflow": false
+  },
+  {
+    "kind": "startup",
+    "w": 1440,
+    "h": 900,
+    "font": 16,
+    "indicator": 38,
+    "button": false,
+    "overflow": false
+  },
+  {
+    "kind": "startup",
+    "w": 1920,
+    "h": 1080,
+    "font": 17.92,
+    "indicator": 42.5547,
+    "button": false,
+    "overflow": false
+  },
+  {
+    "kind": "startup",
+    "w": 2560,
+    "h": 1440,
+    "font": 20.48,
+    "indicator": 48.6328,
+    "button": false,
+    "overflow": false
+  },
+  {
+    "kind": "startup",
+    "w": 3440,
+    "h": 1370,
+    "font": 24,
+    "indicator": 57,
+    "button": false,
+    "overflow": false
+  },
+  {
+    "kind": "startup",
+    "w": 3440,
+    "h": 850,
+    "font": 16,
+    "indicator": 38,
+    "button": false,
+    "overflow": false
+  },
+  {
+    "kind": "startup-error",
+    "w": 760,
+    "h": 480,
+    "font": 16,
+    "indicator": 38,
+    "button": true,
+    "overflow": false
+  },
+  {
+    "kind": "startup-error",
+    "w": 1440,
+    "h": 900,
+    "font": 16,
+    "indicator": 38,
+    "button": true,
+    "overflow": false
+  },
+  {
+    "kind": "startup-error",
+    "w": 1920,
+    "h": 1080,
+    "font": 17.92,
+    "indicator": 42.56,
+    "button": true,
+    "overflow": false
+  },
+  {
+    "kind": "startup-error",
+    "w": 2560,
+    "h": 1440,
+    "font": 20.48,
+    "indicator": 48.64,
+    "button": true,
+    "overflow": false
+  },
+  {
+    "kind": "startup-error",
+    "w": 3440,
+    "h": 1370,
+    "font": 24,
+    "indicator": 57,
+    "button": true,
+    "overflow": false
+  },
+  {
+    "kind": "startup-error",
+    "w": 3440,
+    "h": 850,
+    "font": 16,
+    "indicator": 38,
+    "button": true,
+    "overflow": false
+  },
+  {
+    "kind": "design",
+    "width": 1440,
+    "height": 900,
+    "dpr": 1,
+    "zoom": 1,
+    "controls": [
+      1,
+      56,
+      56,
+      23
+    ],
+    "areas": [
+      [
+        1,
+        880,
+        880,
+        829
+      ]
+    ],
+    "hash": "43646efbc0dadc998f74d8005fcc25f29d1b8c6c398a94d94f841e806aeff5f9"
+  },
+  {
+    "kind": "design",
+    "width": 3440,
+    "height": 1370,
+    "dpr": 1,
+    "zoom": 1.5,
+    "controls": [
+      1.5,
+      56,
+      84,
+      34
+    ],
+    "areas": [
+      [
+        1,
+        2600,
+        2600,
+        1264
+      ]
+    ],
+    "hash": "43646efbc0dadc998f74d8005fcc25f29d1b8c6c398a94d94f841e806aeff5f9"
+  },
+  {
+    "kind": "design",
+    "width": 1920,
+    "height": 1080,
+    "dpr": 1.5,
+    "zoom": 1.1200000047683716,
+    "controls": [
+      1.1200000047683716,
+      56,
+      63,
+      26
+    ],
+    "areas": [
+      [
+        1,
+        1293,
+        1293,
+        1001
+      ]
+    ],
+    "hash": "43646efbc0dadc998f74d8005fcc25f29d1b8c6c398a94d94f841e806aeff5f9"
+  },
+  {
+    "kind": "design",
+    "width": 800,
+    "height": 600,
+    "dpr": 1,
+    "zoom": 1,
+    "controls": [
+      1,
+      56,
+      56,
+      23
+    ],
+    "areas": [
+      [
+        1,
+        360,
+        360,
+        529
+      ]
+    ],
+    "hash": "43646efbc0dadc998f74d8005fcc25f29d1b8c6c398a94d94f841e806aeff5f9"
+  },
+  {
+    "kind": "design",
+    "width": 2560,
+    "height": 1440,
+    "dpr": 1,
+    "zoom": 1.2799999713897705,
+    "controls": [
+      1.2799999713897705,
+      56,
+      72,
+      29
+    ],
+    "areas": [
+      [
+        1,
+        1843,
+        1843,
+        1349
+      ]
+    ],
+    "hash": "43646efbc0dadc998f74d8005fcc25f29d1b8c6c398a94d94f841e806aeff5f9"
+  },
+  {
+    "kind": "design",
+    "width": 1440,
+    "height": 900,
+    "dpr": 1,
+    "zoom": 1,
+    "controls": [
+      1,
+      56,
+      56,
+      23
+    ],
+    "areas": [
+      [
+        1,
+        880,
+        880,
+        829
+      ]
+    ],
+    "hash": "43646efbc0dadc998f74d8005fcc25f29d1b8c6c398a94d94f841e806aeff5f9"
+  },
+  {
+    "kind": "video",
+    "width": 1440,
+    "height": 900,
+    "dpr": 1,
+    "zoom": 1,
+    "controls": [
+      1,
+      32,
+      32,
+      32
+    ],
+    "areas": [
+      [
+        1,
+        1416,
+        1416,
+        360
+      ],
+      [
+        1,
+        684,
+        684,
+        328
+      ]
+    ],
+    "hash": "bdd2acca356bb4e2a5899a46aa7c7ed812fb8ac841391e12fefb3f53ba4f12d2"
+  },
+  {
+    "kind": "video",
+    "width": 3440,
+    "height": 1370,
+    "dpr": 1,
+    "zoom": 1.5,
+    "controls": [
+      1.5,
+      32,
+      48,
+      48
+    ],
+    "areas": [
+      [
+        1,
+        3404,
+        3404,
+        551
+      ],
+      [
+        1,
+        1667,
+        1667,
+        503
+      ]
+    ],
+    "hash": "bdd2acca356bb4e2a5899a46aa7c7ed812fb8ac841391e12fefb3f53ba4f12d2"
+  },
+  {
+    "kind": "video",
+    "width": 1920,
+    "height": 1080,
+    "dpr": 1.5,
+    "zoom": 1.1200000047683716,
+    "controls": [
+      1.1200000047683716,
+      32,
+      36,
+      36
+    ],
+    "areas": [
+      [
+        1,
+        1893,
+        1893,
+        440
+      ],
+      [
+        1,
+        920,
+        920,
+        404
+      ]
+    ],
+    "hash": "bdd2acca356bb4e2a5899a46aa7c7ed812fb8ac841391e12fefb3f53ba4f12d2"
+  },
+  {
+    "kind": "video",
+    "width": 800,
+    "height": 600,
+    "dpr": 1,
+    "zoom": 1,
+    "controls": [
+      1,
+      32,
+      32,
+      32
+    ],
+    "areas": [
+      [
+        1,
+        776,
+        776,
+        210
+      ],
+      [
+        1,
+        364,
+        364,
+        178
+      ]
+    ],
+    "hash": "bdd2acca356bb4e2a5899a46aa7c7ed812fb8ac841391e12fefb3f53ba4f12d2"
+  },
+  {
+    "kind": "video",
+    "width": 2560,
+    "height": 1440,
+    "dpr": 1,
+    "zoom": 1.2799999713897705,
+    "controls": [
+      1.2799999713897705,
+      32,
+      41,
+      41
+    ],
+    "areas": [
+      [
+        1,
+        2529,
+        2529,
+        605
+      ],
+      [
+        1,
+        1235,
+        1235,
+        564
+      ]
+    ],
+    "hash": "bdd2acca356bb4e2a5899a46aa7c7ed812fb8ac841391e12fefb3f53ba4f12d2"
+  },
+  {
+    "kind": "video",
+    "width": 1440,
+    "height": 900,
+    "dpr": 1,
+    "zoom": 1,
+    "controls": [
+      1,
+      32,
+      32,
+      32
+    ],
+    "areas": [
+      [
+        1,
+        1416,
+        1416,
+        360
+      ],
+      [
+        1,
+        684,
+        684,
+        328
+      ]
+    ],
+    "hash": "bdd2acca356bb4e2a5899a46aa7c7ed812fb8ac841391e12fefb3f53ba4f12d2"
+  }
+]

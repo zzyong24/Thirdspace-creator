@@ -1,0 +1,595 @@
+{
+  "runtime": "9ad4720307ff141bf27f8b513d6e8902941af7f7",
+  "harness": "a09df0b8c",
+  "macFaultJourneys": {
+    "auth-fault401": {
+      "requests": 1,
+      "setupResponses": [
+        200
+      ],
+      "trusted": true,
+      "stopped": {
+        "posts": 1,
+        "prompts": 1,
+        "retry": false,
+        "settings": true,
+        "automatic": false,
+        "hasAnswer": false,
+        "hasNotice": false,
+        "tasksLink": true,
+        "text": "本轮对话已停止\nCodex 未通过模型服务的身份验证（401）。已停止自动请求，请检查 Codex 登录和模型授权。再次发送前请先核对原任务。\n核对原任务\n检查编导引擎\n开新定位对话",
+        "task": true,
+        "stopped": true
+      },
+      "reloaded": {
+        "posts": 0,
+        "prompts": 1,
+        "retry": false,
+        "settings": true,
+        "automatic": false,
+        "hasAnswer": false,
+        "hasNotice": false,
+        "tasksLink": true,
+        "text": "本轮对话已停止\nCodex 未通过模型服务的身份验证（401）。已停止自动请求，请检查 Codex 登录和模型授权。再次发送前请先核对原任务。\n核对原任务\n检查编导引擎\n开新定位对话",
+        "task": true,
+        "stopped": true
+      }
+    },
+    "auth-fault403": {
+      "requests": 1,
+      "setupResponses": [
+        200
+      ],
+      "trusted": true,
+      "stopped": {
+        "posts": 1,
+        "prompts": 1,
+        "retry": false,
+        "settings": true,
+        "automatic": false,
+        "hasAnswer": false,
+        "hasNotice": false,
+        "tasksLink": true,
+        "text": "本轮对话已停止\n模型服务拒绝了这次 Codex 请求（403）。已停止自动请求，请检查所选模型的访问权限。再次发送前请先核对原任务。\n核对原任务\n检查编导引擎\n开新定位对话",
+        "task": true,
+        "stopped": true
+      },
+      "reloaded": {
+        "posts": 0,
+        "prompts": 1,
+        "retry": false,
+        "settings": true,
+        "automatic": false,
+        "hasAnswer": false,
+        "hasNotice": false,
+        "tasksLink": true,
+        "text": "本轮对话已停止\n模型服务拒绝了这次 Codex 请求（403）。已停止自动请求，请检查所选模型的访问权限。再次发送前请先核对原任务。\n核对原任务\n检查编导引擎\n开新定位对话",
+        "task": true,
+        "stopped": true
+      }
+    },
+    "reload-stop": {
+      "requests": 1,
+      "closed": true,
+      "setupResponses": [
+        200
+      ],
+      "interrupt": "reload-stop",
+      "trusted": true,
+      "start": {
+        "group": true,
+        "prompts": 1,
+        "replies": 0,
+        "correct": false,
+        "stop": true,
+        "retry": false,
+        "posts": 0
+      },
+      "held": {
+        "group": true,
+        "prompts": 1,
+        "replies": 0,
+        "correct": false,
+        "stop": false,
+        "retry": false,
+        "posts": 1
+      },
+      "ended": {
+        "group": true,
+        "prompts": 1,
+        "replies": 0,
+        "correct": false,
+        "stop": false,
+        "retry": false,
+        "posts": 1
+      },
+      "reopened": {
+        "group": true,
+        "prompts": 1,
+        "replies": 0,
+        "correct": false,
+        "stop": false,
+        "retry": false,
+        "posts": 0
+      }
+    },
+    "reload": {
+      "requests": 1,
+      "closed": false,
+      "setupResponses": [
+        200
+      ],
+      "interrupt": "reload",
+      "trusted": true,
+      "start": {
+        "group": true,
+        "prompts": 1,
+        "replies": 0,
+        "correct": false,
+        "stop": true,
+        "retry": false,
+        "posts": 0
+      },
+      "held": {
+        "group": true,
+        "prompts": 1,
+        "replies": 0,
+        "correct": false,
+        "stop": true,
+        "retry": false,
+        "posts": 0
+      },
+      "ended": {
+        "group": true,
+        "prompts": 1,
+        "replies": 1,
+        "correct": true,
+        "stop": false,
+        "retry": false,
+        "posts": 1
+      },
+      "reopened": {
+        "group": true,
+        "prompts": 1,
+        "replies": 1,
+        "correct": true,
+        "stop": false,
+        "retry": false,
+        "posts": 0
+      }
+    },
+    "schema-fault": {
+      "requests": 4,
+      "toolOutputs": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "clientFailures": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "setupResponses": [
+        200
+      ],
+      "trusted": true,
+      "stopped": {
+        "posts": 1,
+        "prompts": 1,
+        "retry": false,
+        "hasNotice": true,
+        "tasksLink": true,
+        "text": "本轮对话已停止\n模型连续三次返回无效的工具参数或结果，已停止自动调用。已完成内容已保留，请在任务中心核对原任务，避免重复执行。\n核对原任务",
+        "task": true,
+        "stopped": true
+      },
+      "reloaded": {
+        "posts": 0,
+        "prompts": 1,
+        "retry": false,
+        "hasNotice": true,
+        "tasksLink": true,
+        "text": "本轮对话已停止\n模型连续三次返回无效的工具参数或结果，已停止自动调用。已完成内容已保留，请在任务中心核对原任务，避免重复执行。\n核对原任务",
+        "task": true,
+        "stopped": true
+      }
+    },
+    "stop": {
+      "requests": 1,
+      "closed": true,
+      "setupResponses": [
+        200
+      ],
+      "interrupt": "stop",
+      "trusted": true,
+      "start": {
+        "group": true,
+        "prompts": 1,
+        "replies": 0,
+        "correct": false,
+        "stop": true,
+        "retry": false,
+        "posts": 0
+      },
+      "held": {
+        "group": true,
+        "prompts": 1,
+        "replies": 0,
+        "correct": false,
+        "stop": false,
+        "retry": false,
+        "posts": 1
+      },
+      "ended": {
+        "group": true,
+        "prompts": 1,
+        "replies": 0,
+        "correct": false,
+        "stop": false,
+        "retry": false,
+        "posts": 1
+      },
+      "reopened": {
+        "group": true,
+        "prompts": 1,
+        "replies": 0,
+        "correct": false,
+        "stop": false,
+        "retry": false,
+        "posts": 0
+      }
+    }
+  },
+  "installedReadinessDuringReply": {
+    "mac": {
+      "duringMs": 48,
+      "afterMs": 6,
+      "duringHttp": 409,
+      "afterHttp": 204,
+      "click": {
+        "setupResponses": [
+          200
+        ],
+        "timings": [
+          {
+            "trusted": true,
+            "longCount": 0,
+            "longMaxMs": 0,
+            "clickFrameMs": 16.3,
+            "intervals": 270,
+            "gapsOver50": 0,
+            "maxIntervalMs": 29,
+            "wall": 1798175299623,
+            "first": 2297.1,
+            "frame": 2297.6,
+            "posts": 1,
+            "headers": 448.7,
+            "streamEnd": 2284.3,
+            "pageTaskMs": 318.67,
+            "pageScriptMs": 49.13,
+            "pageLayoutMs": 13.41,
+            "pageStyleMs": 50.81
+          }
+        ],
+        "verified": 1
+      }
+    },
+    "windows": {
+      "duringMs": 97,
+      "afterMs": 320,
+      "duringHttp": 409,
+      "afterHttp": 204,
+      "click": {
+        "setupResponses": [
+          200
+        ],
+        "timings": [
+          {
+            "trusted": true,
+            "longCount": 0,
+            "longMaxMs": 0,
+            "clickFrameMs": 11,
+            "intervals": 591,
+            "gapsOver50": 0,
+            "maxIntervalMs": 25.9,
+            "wall": 1798175705665,
+            "first": 4967.9,
+            "frame": 4970.6,
+            "posts": 1,
+            "headers": 1162.6,
+            "streamEnd": 4946.8,
+            "pageTaskMs": 583.16,
+            "pageScriptMs": 70.58,
+            "pageLayoutMs": 13.97,
+            "pageStyleMs": 91.93
+          }
+        ],
+        "verified": 1
+      }
+    }
+  },
+  "installedWorkers": {
+    "mac": {
+      "workers": [
+        "worker agentic-worker.cjs 1964",
+        "worker codex-status-worker.cjs 119",
+        "worker embedding-worker.cjs 63",
+        "worker execution-worker.cjs 370",
+        "worker flywheel-generation-worker.cjs 268",
+        "worker intelligence-generation-worker.cjs 285",
+        "worker intelligence-transcript-worker.cjs 218",
+        "worker model-probe-worker.cjs 78",
+        "worker video-visual-review-worker.cjs 254"
+      ],
+      "value": [
+        {
+          "ts": "2026-12-25T05:12:48.726Z",
+          "engine": "codex",
+          "node": "v25.9.0",
+          "rows": [
+            [
+              -1,
+              16.67,
+              11.98,
+              1328.8,
+              612.72,
+              1970.17,
+              -61.21,
+              1974.84,
+              1,
+              1,
+              2,
+              61,
+              307,
+              1247.45
+            ]
+          ],
+          "columns": [
+            "offset",
+            "submitMs",
+            "claimMs",
+            "toProviderMs",
+            "bodyDeliveryMs",
+            "firstTextMs",
+            "untilStopMs",
+            "doneMs",
+            "requests",
+            "ledger",
+            "messages",
+            "transactions",
+            "parentCpuMs",
+            "parentRssMiB"
+          ]
+        },
+        {
+          "ts": "2026-12-25T05:13:02.249Z",
+          "engine": "pi",
+          "node": "v25.9.0",
+          "rows": [
+            [
+              -1,
+              14.14,
+              8.61,
+              521.48,
+              15.83,
+              560.07,
+              537.23,
+              1174.28,
+              1,
+              1,
+              2,
+              57,
+              275.3,
+              1252.17
+            ]
+          ],
+          "columns": [
+            "offset",
+            "submitMs",
+            "claimMs",
+            "toProviderMs",
+            "bodyDeliveryMs",
+            "firstTextMs",
+            "untilStopMs",
+            "doneMs",
+            "requests",
+            "ledger",
+            "messages",
+            "transactions",
+            "parentCpuMs",
+            "parentRssMiB"
+          ]
+        }
+      ]
+    },
+    "windows": {
+      "workers": [
+        "worker agentic-worker.cjs 4803",
+        "worker codex-status-worker.cjs 671",
+        "worker embedding-worker.cjs 346",
+        "worker execution-worker.cjs 2322",
+        "worker flywheel-generation-worker.cjs 2067",
+        "worker intelligence-generation-worker.cjs 1786",
+        "worker intelligence-transcript-worker.cjs 1715",
+        "worker model-probe-worker.cjs 462",
+        "worker video-visual-review-worker.cjs 1532"
+      ],
+      "value": [
+        {
+          "ts": "2026-12-25T05:11:39.607Z",
+          "engine": "codex",
+          "node": "v25.9.0",
+          "columns": [
+            "offset",
+            "submitMs",
+            "claimMs",
+            "toProviderMs",
+            "bodyDeliveryMs",
+            "firstTextMs",
+            "untilStopMs",
+            "doneMs",
+            "requests",
+            "ledger",
+            "messages",
+            "transactions",
+            "parentCpuMs",
+            "parentRssMiB"
+          ],
+          "rows": [
+            [
+              -1,
+              79.84,
+              44.84,
+              3241.64,
+              818.72,
+              4185.04,
+              -264.65,
+              4192.23,
+              1,
+              1,
+              2,
+              87,
+              1656,
+              1088.52
+            ]
+          ]
+        },
+        {
+          "ts": "2026-12-25T05:13:41.602Z",
+          "engine": "pi",
+          "node": "v25.9.0",
+          "columns": [
+            "offset",
+            "submitMs",
+            "claimMs",
+            "toProviderMs",
+            "bodyDeliveryMs",
+            "firstTextMs",
+            "untilStopMs",
+            "doneMs",
+            "requests",
+            "ledger",
+            "messages",
+            "transactions",
+            "parentCpuMs",
+            "parentRssMiB"
+          ],
+          "rows": [
+            [
+              -1,
+              38.64,
+              23.9,
+              1326.84,
+              46.17,
+              1435.55,
+              506.35,
+              2289.47,
+              1,
+              1,
+              2,
+              70,
+              953,
+              1082.73
+            ]
+          ]
+        }
+      ]
+    },
+    "windowsFull": {
+      "workers": [
+        "worker agentic-worker.cjs 27649",
+        "worker codex-status-worker.cjs 285",
+        "worker embedding-worker.cjs 153",
+        "worker execution-worker.cjs 938",
+        "worker flywheel-generation-worker.cjs 923",
+        "worker intelligence-generation-worker.cjs 664",
+        "worker intelligence-transcript-worker.cjs 540",
+        "worker model-probe-worker.cjs 148",
+        "worker video-visual-review-worker.cjs 534"
+      ],
+      "value": [
+        {
+          "ts": "2026-12-25T05:59:23.100Z",
+          "engine": "codex",
+          "node": "v25.9.0",
+          "columns": [
+            "offset",
+            "submitMs",
+            "claimMs",
+            "toProviderMs",
+            "bodyDeliveryMs",
+            "firstTextMs",
+            "untilStopMs",
+            "doneMs",
+            "requests",
+            "ledger",
+            "messages",
+            "transactions",
+            "parentCpuMs",
+            "parentRssMiB"
+          ],
+          "rows": [
+            [
+              -1,
+              39.81,
+              22.61,
+              2120.03,
+              691.83,
+              2874.28,
+              -140.18,
+              2879.27,
+              1,
+              1,
+              2,
+              73,
+              750,
+              1084.45
+            ]
+          ]
+        },
+        {
+          "ts": "2026-12-25T06:00:23.391Z",
+          "engine": "pi",
+          "node": "v25.9.0",
+          "columns": [
+            "offset",
+            "submitMs",
+            "claimMs",
+            "toProviderMs",
+            "bodyDeliveryMs",
+            "firstTextMs",
+            "untilStopMs",
+            "doneMs",
+            "requests",
+            "ledger",
+            "messages",
+            "transactions",
+            "parentCpuMs",
+            "parentRssMiB"
+          ],
+          "rows": [
+            [
+              -1,
+              32.77,
+              21.87,
+              1045.61,
+              37.72,
+              1137.97,
+              517.03,
+              1843.36,
+              1,
+              1,
+              2,
+              65,
+              703,
+              1083.79
+            ]
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -1,19 +1,21 @@
 # T-1497 助手页面验收
 
-本次用 Ego Lite 和项目正式页面创建空账号组并刷新回读，验证内容雷达打开助手、中文组合输入、历史记录、拖宽并刷新、跨尺寸重置和定位对话预填。使用隔离的本地数据库。该旅程没有向模型发送请求。客户 Windows 设备上的显示与网络体验尚未人工复核。
+本次用 Ego Lite 和项目正式页面创建空账号组并刷新回读，验证内容雷达打开助手、中文组合输入、历史记录、拖宽并刷新、跨尺寸重置和定位对话预填。使用隔离的本地数据库。该旅程没有向模型发送请求。Windows 使用安装目录运行服务，页面由 macOS Ego Lite 操作。具体环境及边界见[双平台回归](../../research/t1498-1499-results.md)。
 
 [性能和可靠性实测](../../research/t1497-results.md)及[复测方法](README.md)另列使用本地固定模型回包的对照测试。长历史试验使用模拟会话。两类控制实验不计入下面的正式页面回执。
 
 快速对账存在历史遗留项。T-1434 官网文档的合同摘要与旧收据不一致，基准提交 507a8df57 中已有。此次未改动该任务及其回执。
+
+本次回归使用提交 `628de6322`。看板大小与 T-1420 行长另有两项既有警告，详见[双平台验收记录](../t1499/regression.txt)。
 
 ```frontend-validation
 {
   "schema": "frontend-validation/v1",
   "task_id": "T-1497",
   "contract_path": "docs/features/t1497-assistant-performance.md",
-  "commit_sha": "10e96e019a47f7269a2c345e20c0333ac412febd",
+  "commit_sha": "628de6322f709af9fde0592f9f18fd8f7cffbe5b",
   "contract_sha": "2d237ce8e6cc",
-  "observed_at": "2026-12-25T01:07:31.178Z",
+  "observed_at": "2026-12-25T05:44:48.984Z",
   "run": {
     "verify_key": "t1497-assistant:e2e",
     "command": "node docs/verification/t1497/verify-journey.mjs",
@@ -45,7 +47,7 @@
     "mode": "non-fixture",
     "witnesses": [
       {
-        "id": "c82284d08d0f",
+        "id": "e41ab5bf641d",
         "role": "本次在独立数据库创建并刷新读回的空账号组，标识已脱敏"
       }
     ]
@@ -134,7 +136,7 @@
   ],
   "visible_copy": {
     "artifact_path": "docs/verification/t1497/visible-copy.json",
-    "artifact_sha256": "68d344363df17cf650b47a7668762405046194f907fbaea566c1feff8b21f8fb"
+    "artifact_sha256": "6950f4c1d41839ed7cbee3649a593b90b4878d7ee1334c61e2c8b4ff6a9d6fdb"
   },
   "tdd_red_ref": "docs/verification/t1497/red.txt",
   "open_defects": [],

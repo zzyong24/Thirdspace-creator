@@ -1,0 +1,225 @@
+{
+  "product": "9ad4720307ff141bf27f8b513d6e8902941af7f7",
+  "version": "1.2.0",
+  "packageType": "独立验收构建，临时本地签名。未发布，不用于覆盖客户安装。",
+  "simulation": {
+    "current": "1.1.9",
+    "candidate": "1.2.0",
+    "network": "使用本地制品复验。HTTPS 独立测试使用隔离的小制品。",
+    "testBinary": "debug",
+    "productionKeys": false
+  },
+  "installerSmoke": {
+    "from": "1.2.0",
+    "to": "1.3.1",
+    "normal": [
+      "pass",
+      "progress"
+    ],
+    "retainOrRestore": [
+      "wrong",
+      "crash",
+      "tamper",
+      "stalled"
+    ],
+    "userFilePreserved": true,
+    "macSeconds": 11.02,
+    "windowsSeconds": 11.05
+  },
+  "httpsSmoke": {
+    "macSeconds": 0.08,
+    "windowsSeconds": 0.36,
+    "requestsPerPlatform": 12,
+    "serverClosed": true
+  },
+  "mac": {
+    "target": "darwin-aarch64",
+    "system": "macOS 26.2 arm64",
+    "distribution": {
+      "file": "CreatorOS-1.2.0.dmg",
+      "bytes": 897900814,
+      "sha256": "168bd7cea9b201d06159a09b4e5cdbd5c2bb952a12d348f7ff1f0e1e860d07b0",
+      "bundleId": "cloud.aitongban.creatoros",
+      "readOnlyMounted": true,
+      "archiveMatchedBuild": true,
+      "codesign": "--verify --deep --strict，ad-hoc",
+      "notarized": false
+    },
+    "update": {
+      "file": "darwin-aarch64.app.tar.gz",
+      "bytes": 894110753,
+      "sha256": "f5ec45697cb675e52e3fbe708bf7ec739063f65ff7d75e5b5a528856993a5cc8",
+      "stageSeconds": 36.060026791,
+      "testSeconds": 45.04,
+      "transaction": "真实应用解包、签名复核、隔离目标交换和还原，未启动客户应用。"
+    },
+    "sidecar": {
+      "bytes": 845988974,
+      "sha256": "5888fb810a24395ba92cc4bca64daaa7f2f6667fce3f36a2c7150f161949f144"
+    },
+    "readiness": [
+      {
+        "phase": "missing",
+        "status": 403,
+        "ms": 1947
+      },
+      {
+        "phase": "cross-site",
+        "status": 403,
+        "ms": 3
+      },
+      {
+        "phase": "idle",
+        "status": 204,
+        "ms": 9611
+      },
+      {
+        "phase": "idle-warm",
+        "status": 204,
+        "ms": 19
+      }
+    ],
+    "externals": 12,
+    "workerCount": 9,
+    "engines": [
+      "codex",
+      "pi"
+    ],
+    "media": {
+      "dir": "frontend/bin",
+      "frames": 12,
+      "width": 640,
+      "height": 360,
+      "codec": "h264",
+      "cliHelp": true,
+      "ffmpeg": "6.0"
+    },
+    "browserFiles": {
+      "revision": "chromium-1223",
+      "inspection": "只核对文件存在，未用其进行页面验收。"
+    }
+  },
+  "windowsLayered": {
+    "target": "windows-x86_64",
+    "system": "Windows NT 10.0.26300 x64",
+    "update": {
+      "file": "CreatorOS-layered-regression-1.2.0.exe",
+      "bytes": 913613686,
+      "sha256": "5619f9e476b48324ac422afdcd60ef464ed3074fc2511dc35ebdb6b2862535bf",
+      "stageSeconds": 59.0593186,
+      "testSeconds": 101.47,
+      "transaction": "完整 NSIS 载荷签名、暂存、再次校验、受管文件备份和还原。未运行整包的注册表写入。"
+    },
+    "sidecar": {
+      "bytes": 875256573,
+      "runtimeId": "1.2.0-822b1c8c3363",
+      "installMs": 71866,
+      "files": 12822,
+      "bytesExpanded": 2274726936,
+      "nodeModulesDirectories": 0,
+      "links": 0,
+      "advisoryFileCount": 3500,
+      "sha256": "822b1c8c3363dc8a2c056c17fc0ae39de6ed69c41d758d55ef16a01225f6ea0e"
+    },
+    "readiness": [
+      {
+        "phase": "missing",
+        "status": 403,
+        "ms": 4247
+      },
+      {
+        "phase": "cross-site",
+        "status": 403,
+        "ms": 10
+      },
+      {
+        "phase": "idle",
+        "status": 204,
+        "ms": 44289
+      },
+      {
+        "phase": "idle-warm",
+        "status": 204,
+        "ms": 86
+      }
+    ],
+    "externals": 13,
+    "workerCount": 9,
+    "engines": [
+      "codex",
+      "pi"
+    ],
+    "media": {
+      "dir": "layers/media/bin",
+      "frames": 12,
+      "width": 640,
+      "height": 360,
+      "codec": "h264",
+      "cliHelp": true,
+      "ffmpeg": "6.0"
+    },
+    "browserFiles": {
+      "revision": "chromium-1223",
+      "inspection": "只核对文件存在，未用其进行页面验收。"
+    }
+  },
+  "windowsFull": {
+    "target": "windows-x86_64",
+    "system": "Windows NT 10.0.26300 x64",
+    "update": {
+      "file": "CreatorOS-1.2.0.exe",
+      "bytes": 1411249707,
+      "sha256": "57169d3032a5c05d5d7000219cac59527b0c671e8652290094b0f448363b8d2e",
+      "stageSeconds": 186.2641379,
+      "testSeconds": 413.31,
+      "transaction": "完整 NSIS 载荷签名、暂存、再次校验、受管文件备份和还原。未运行整包的注册表写入。"
+    },
+    "sidecar": {
+      "bytes": 1374395250,
+      "sha256": "ec081a36e7ce80962dbe94e9f973863201ce94c98468c635e656948e0dd86a8e",
+      "runtimeId": "1.2.0-ec081a36e7ce",
+      "installMs": 463556
+    },
+    "media": {
+      "dir": "frontend/bin",
+      "frames": 12,
+      "width": 640,
+      "height": 360,
+      "codec": "h264",
+      "cliHelp": true,
+      "ffmpeg": "6.0"
+    },
+    "readiness": [
+      {
+        "phase": "missing",
+        "status": 403,
+        "ms": 5262
+      },
+      {
+        "phase": "cross-site",
+        "status": 403,
+        "ms": 15
+      },
+      {
+        "phase": "idle",
+        "status": 204,
+        "ms": 23216
+      },
+      {
+        "phase": "idle-warm",
+        "status": 204,
+        "ms": 72
+      }
+    ],
+    "externals": 12,
+    "workerCount": 9,
+    "browserFiles": {
+      "revision": "chromium-1223",
+      "inspection": "只核对文件存在，未用其进行页面验收。"
+    },
+    "engines": [
+      "codex",
+      "pi"
+    ]
+  }
+}

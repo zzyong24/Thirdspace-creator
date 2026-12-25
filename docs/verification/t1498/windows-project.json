@@ -1,0 +1,127 @@
+{
+  "edit": {
+    "line": true,
+    "button": true,
+    "length": 24
+  },
+  "reloaded": true,
+  "chat": [
+    {
+      "width": 760,
+      "height": 480,
+      "rail": 640,
+      "bottom": 454,
+      "message": 133,
+      "overlap": -41,
+      "visible": true
+    },
+    {
+      "width": 800,
+      "height": 600,
+      "rail": 640,
+      "bottom": 574,
+      "message": 269,
+      "overlap": -41,
+      "visible": true
+    },
+    {
+      "width": 1024,
+      "height": 680,
+      "rail": 640,
+      "bottom": 654,
+      "message": 349,
+      "overlap": -41,
+      "visible": true
+    },
+    {
+      "width": 1280,
+      "height": 480,
+      "rail": 640,
+      "bottom": 454,
+      "message": 149,
+      "overlap": -41,
+      "visible": true
+    },
+    {
+      "width": 1366,
+      "height": 568,
+      "rail": 640,
+      "bottom": 542,
+      "message": 237,
+      "overlap": -41,
+      "visible": true
+    },
+    {
+      "width": 1280,
+      "height": 720,
+      "rail": 497,
+      "bottom": 670,
+      "message": 277,
+      "overlap": -41,
+      "visible": true
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "rail": 497,
+      "bottom": 846,
+      "message": 329,
+      "overlap": -51,
+      "visible": true
+    },
+    {
+      "width": 1680,
+      "height": 1050,
+      "rail": 527,
+      "bottom": 993,
+      "message": 445,
+      "overlap": -54,
+      "visible": true
+    },
+    {
+      "width": 1920,
+      "height": 1080,
+      "rail": 557,
+      "bottom": 1020,
+      "message": 442,
+      "overlap": -57,
+      "visible": true
+    },
+    {
+      "width": 2560,
+      "height": 1370,
+      "rail": 636,
+      "bottom": 1301,
+      "message": 642,
+      "overlap": -65,
+      "visible": true
+    },
+    {
+      "width": 3840,
+      "height": 2160,
+      "rail": 746,
+      "bottom": 2079,
+      "message": 1304,
+      "overlap": -76,
+      "visible": true
+    },
+    {
+      "width": 3440,
+      "height": 1370,
+      "rail": 746,
+      "bottom": 1289,
+      "message": 514,
+      "overlap": -76,
+      "visible": true
+    }
+  ],
+  "drag": {
+    "expected": 150,
+    "actual": 150
+  },
+  "article": true,
+  "shrink": true,
+  "reopen": true,
+  "restore": true,
+  "sameProject": true
+}

@@ -1,21 +1,23 @@
 # T-1495 助手窗口和定位对话验收
 
-在 T-1497 优化后的应用上重新执行本旅程。用空白的本地数据库创建并刷新读取账号组，核对内容雷达打开助手、拖宽后刷新、按 Home 恢复自动大小和跨屏切换。定位对话选择从零开始，切换三种尺寸均保留预填草稿。八个检查点共用本次独立账号组，不发出模型请求。
+在 T-1498 和 T-1499 合并回归时重新执行本旅程。用空白的本地数据库创建并刷新读取账号组，核对内容雷达打开助手、拖宽后刷新、按 Home 恢复自动大小和跨屏切换。定位对话选择从零开始，切换三种尺寸均保留预填草稿。八个检查点共用本次独立账号组，不发出模型请求。
 
-3440 × 1370 下默认助手为 1560 × 1123，拖宽并刷新后为 3010 × 1299，输入区域宽 1300 像素，输入字号均为 21 像素。普通窗口和 800 × 600 小窗口保持 16 像素。见[本次回归](../t1497/regression.txt)和[首段及界面实测](../../research/t1497-results.md)。
+3440 × 1370 下默认助手为 1560 × 1123，拖宽并刷新后为 3010 × 1299，输入区域宽 1300 像素，输入字号均为 21 像素。普通窗口和 800 × 600 小窗口保持 16 像素。见[上一轮回归](../t1497/regression.txt)和[首段及界面实测](../../research/t1497-results.md)。
 
-[助手示例](assistant-preview.png)和[定位对话示例](positioning-preview.png)来自早期排版调试，用于对照历史设计。正式旅程的证据见[页面检查点](visible-copy.json)。Windows 目录行为另见 [Worker 回归](regression.txt)。尚未在客户的 Windows 电脑上复验。
+[助手示例](assistant-preview.png)和[定位对话示例](positioning-preview.png)来自早期排版调试，用于对照历史设计。正式旅程的证据见[页面检查点](visible-copy.json)。Windows 目录行为另见 [Worker 回归](regression.txt)。Windows 关联检查及运行边界见[双平台回归](../../research/t1498-1499-results.md)。
 
 快速对账有一项既有错误。T-1434 官网文档和旧收据的摘要在基准提交 507a8df57 中已不一致，本次未改动该任务及其回执。
+
+本次回归使用提交 `628de6322`。看板大小与 T-1420 行长另有两项既有警告，详见[双平台验收记录](../t1499/regression.txt)。
 
 ```frontend-validation
 {
   "schema": "frontend-validation/v1",
   "task_id": "T-1495",
   "contract_path": "docs/features/t1495-model-failure.md",
-  "commit_sha": "10e96e019a47f7269a2c345e20c0333ac412febd",
+  "commit_sha": "628de6322f709af9fde0592f9f18fd8f7cffbe5b",
   "contract_sha": "79c80c96a442",
-  "observed_at": "2026-12-25T01:07:12.516Z",
+  "observed_at": "2026-12-25T05:44:23.563Z",
   "run": {
     "verify_key": "t1495-assistant:e2e",
     "command": "node docs/verification/t1495/verify-journey.mjs",
@@ -47,7 +49,7 @@
     "mode": "non-fixture",
     "witnesses": [
       {
-        "id": "49efc57e3681",
+        "id": "0a1aa28a78af",
         "role": "本次在独立数据库创建并刷新读回的空账号组，标识已脱敏"
       }
     ]
@@ -125,7 +127,7 @@
   ],
   "visible_copy": {
     "artifact_path": "docs/verification/t1495/visible-copy.json",
-    "artifact_sha256": "946c69a07a6db205b7a8004b204d0ac435348a65ba16cc3f6277acae64eb4529"
+    "artifact_sha256": "e5e084e3cccd19e51942332415cd0f272593445d72a8b34220438dbf33ef4f8e"
   },
   "tdd_red_ref": "docs/verification/t1495/red.txt",
   "open_defects": [],

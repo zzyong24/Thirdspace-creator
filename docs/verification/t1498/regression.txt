@@ -1,0 +1,40 @@
+2026-12-25  产品提交 9ad4720307ff141bf27f8b513d6e8902941af7f7
+后续测试工具提交 a09df0b8c，复用指定验收空间，补充主题回读和 Windows 临时目录释放。无运行时变化。
+macOS arm64，远程 Orca Windows x64 10.0.26300，Node 25.9.0，pnpm 10.32.1，Vitest 4.1.8，Ego Lite 158。两端服务都由 Mac Ego Lite 渲染，未用第二个浏览器。
+各组测试有重合，不能相加。Windows 运行的是本机检出内容同步后的独立目录，不读取用户所装软件的工作区、账号或许可证。
+
+应用、界面、发布链和入口回归，单次执行无自动重跑
+macOS   39 files   604 passed (604)    22.93 s
+Windows 39 files   604 passed (604)   109.57 s
+pnpm -C frontend exec vitest run --maxWorkers=3 --retry=0 src/features/draft-workbench/draft-resizable-layout.test.tsx src/lib/desktop-updater.test.ts src/features/settings/check-update-card.test.tsx src/components/shell/app-shell.test.tsx src/components/overlays/overlay-routing.test.tsx src/features/creative-canvas/canvas-editor.test.tsx src/features/reference-editors/native-editor-surface.test.tsx src/test/tokens.test.ts src/features/intelligence/intelligence-workbench.test.tsx "src/app/(creator)/projects/[projectId]/stage-chat-wrapper.test.tsx" src/lib/layout-scale.test.ts src/features/creative-canvas/infinite-canvas.test.tsx src/components/shell/shell.test.tsx src/features/reference-editors/graphic-design-workbench.test.tsx src/features/reference-editors/video-reference-workbench.test.tsx src/components/shell/desktop-update.test.tsx src/app/api/v1/local/update-readiness/route.test.ts scripts/desktop/desktop-update.test.mjs scripts/desktop/release.test.mjs scripts/desktop/desktop-release-workflow.test.mjs scripts/desktop/package-flavor.test.mjs scripts/desktop/channel-package-workflow.test.mjs scripts/desktop/package-brand-surface.test.mjs scripts/desktop/release-hardening.node.test.mjs scripts/desktop/package-local.test.mjs src/lib/package-brand.test.ts scripts/desktop/release-ci.test.mjs scripts/desktop/startup-safety-contract.test.mjs scripts/desktop/tauri-signing-config.test.mjs scripts/desktop/update-hosting-probe.test.mjs scripts/desktop/windows-runtime-config.test.mjs src/features/settings/settings-dialog-return.test.tsx src/components/shell/use-primary-navigation.test.tsx src/components/shell/account-switcher.test.tsx src/components/shell/workspace-initialization.test.tsx src/features/draft-workbench/draft-studio-canvas.test.tsx src/features/script/script-rich-editor.test.tsx src/components/ui/creator-date-picker.test.tsx src/components/ui/creator-date-picker-antd.test.tsx src/components/overlays/new-project-dialog.prefill.test.tsx
+
+核心库原生回归
+macOS   318 passed, 0 failed, 16 ignored, 60.25 s
+Windows 252 passed, 0 failed, 8 ignored, 2.01 s
+忽略项含需单独传入原生制品的测试，下文独立报告。两端用独立目标目录，Windows 运行 Rust 测试可执行程序，随附 Common Controls 清单。
+pnpm -C frontend exec tsc --noEmit --incremental false    exit 0
+pnpm boundary    没有新增违规，原有 5 条
+node orchestrator/process/semantic-boundary-scan.mjs    exit 0
+LED-047   reconcile.config.json 固定命令  8 files / 246 passed
+node tools/timeout-policy/verify.mjs   exit 0
+  Node 检查器 14 项，contract 5，ai-worker 20，backend 38，frontend 70，mcp-server 28，Node 策略 5 项。
+actionlint 1.7.12 -shellcheck='' -pyflakes='' -oneline .github/workflows/channel-package.yml .github/workflows/desktop-release.yml   exit 0
+ESLint 与 46d3c10a5 同路径对比 43 文件，两边都为 34 errors + 43 warnings，新增 0。仓库不是零警告。
+
+字体与尺寸
+拖拽、布局相关用例修复后 56 项通过。阶段工作台相关用例 49 项通过。
+同一页改变大小，进入真实未绑定账号的独立账号组，正式回执 21 个检查点，Windows 服务 21 个。
+check-pages.mjs 18 路由 × 7 视口，Mac 和 Windows 服务各 126 个，0 组主容器横溢出，0 组检测出关键控件裁切。
+check-project.mjs 两端各 12 次布局读取，760×480 输入 24 字符并保存、刷新。发送按钮下沿 454，实际拖动 150，面板变化 150。打开关闭编导、缩窗还原和稿件复查通过。
+check-appearance.mjs 深色紧凑、浅色舒适，刷新、可点击性、横溢出两端各 6 组通过。两份 JSON 内容相同。
+check-editors.mjs 启动、故障共 12 组，真实设计与视频编辑器 12 组。编辑区 DOM 与屏幕尺寸偏差在 2px 内，排除时间戳的文档摘要不变。没有生成或发布作品。
+T-1495 和 T-1497 分别有 8、9 次检查，重新测得的 captures 与此前版本逐项相同。
+附加数据见 t1499/measurements.json 及 docs/research/t1498-1499-results.md。
+
+本轮提交 628de6322 上四份前端回执均经 validate --execute 复验。快速只读对账有一个范围外错误和两个既有警告。T-1434 官网文件摘要 31745066df47 与旧回执 a22b77e394d1 不一致，在基准 507a8df57 和 46d3c10a5 已存在。看板原有 33469 字节超过 30 KiB，T-1420 单行 449 字。未改官网、旧回执或归档无关任务。
+node orchestrator/process/pmem.mjs sync   exit 0
+node orchestrator/process/reconcile.mjs --profile quick --read-only --concise   exit 1
+✓ frontend journey evidence PASS (T-1495, b94e34f8d7db, 4 postconditions, command executed)
+✓ frontend journey evidence PASS (T-1497, ce93c004d63c, 5 postconditions, command executed)
+✓ frontend journey evidence PASS (T-1498, a388d9e77aef, 4 postconditions, command executed)
+✓ frontend journey evidence PASS (T-1499, 7ffe7c26c4e1, 3 postconditions, command executed)

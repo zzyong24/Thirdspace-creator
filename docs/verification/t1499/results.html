@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>CreatorOS · 首段回复、界面与更新实测</title>
+<style>
+*{box-sizing:border-box}
+:root{font-family:system-ui,"PingFang SC","Microsoft YaHei",sans-serif;color:#172233;background:#f4f6fa;line-height:1.6;font-size:clamp(16px,14px + .21vw,21px);font-variant-numeric:tabular-nums;--fg:#172233;--sub:#526176;--line:#dce2ea;--bg:#fff;--soft:#f2f4f9;--mac:#5745bb;--win:#087971;--muted:#67778d}
+body{margin:auto;padding:clamp(16px,3vw,56px);max-width:74rem}
+h1,h2,p{margin:0;text-wrap:pretty}h1{font-size:clamp(1.65rem,3.2vw,2.65rem);letter-spacing:-.035em;margin:.35rem 0}h2{font-size:1.18rem;letter-spacing:-.02em}small,.muted,footer{font-size:.87rem;color:var(--sub)}
+header{margin:.4rem 0 1.5rem}header p{max-width:60rem;color:var(--sub)}
+.brand{font-weight:680;display:flex;align-items:center;gap:.58rem;flex-wrap:wrap;font-size:.93rem;color:var(--mac)}.brand:before{display:inline-block;content:"";width:.93rem;height:.93rem;background:var(--mac);border-radius:.29rem;box-shadow:inset 0 0 0 .24rem var(--mac),inset 0 0 0 .36rem var(--bg)}
+.brand small{margin-left:auto;font-weight:400}
+section{padding:clamp(1rem,2vw,1.65rem);background:var(--bg);border:1px solid var(--line);border-radius:1.1rem;min-width:0}
+main,.columns{display:grid;gap:1rem}.columns{grid-template-columns:1fr 1fr}
+.row{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.75rem}
+button,select{font:inherit;color:inherit;cursor:pointer;background:transparent;padding:.38rem .83rem;border:1px solid transparent;border-radius:.55rem;font-size:.9rem}
+button:focus-visible,select:focus-visible{outline:3px solid var(--mac);outline-offset:2px}
+select{border-color:var(--line);background:var(--bg);margin-top:.6rem;max-width:100%}
+.toggle{display:flex;flex-wrap:wrap;background:var(--soft);padding:.2rem;border-radius:.7rem}
+button[aria-pressed=true]{color:var(--mac);font-weight:650;border-color:var(--line);background:var(--bg);box-shadow:0 1px 3px #1f16490c}
+#bars{display:grid;gap:1.08rem;margin:1rem 0}
+.bar{display:grid;grid-template-columns:8rem 1fr 5.5rem;gap:.8rem;align-items:center}
+.bar span{font-size:.91rem}.bar strong{text-align:right;line-height:1.25;display:block;font-size:1.17rem;white-space:nowrap}
+.bar i{display:block;background:var(--soft);height:.92rem;border-radius:.36rem}
+.bar b{display:block;width:var(--size);background:var(--tint);height:100%;border-radius:inherit}
+#prior{border-top:1px solid var(--line);margin-top:1.1rem;padding-top:1rem}
+#prior strong{color:var(--mac);font-size:1.08rem}
+#prior small{display:block;margin-top:.2rem}
+details{margin-top:.85rem;font-size:.87rem;color:var(--sub)}
+summary{cursor:pointer;font-weight:590}
+#details{overflow:auto}table{border-collapse:collapse;white-space:nowrap;text-align:right;width:100%;margin:.5rem 0}
+td,th{border-bottom:1px solid var(--line);padding:.55rem .6rem}th:first-child,td:first-child{text-align:left}
+#preview{display:grid;align-content:center;gap:.28rem;padding:1rem;background:var(--soft);min-height:8.2rem;border-radius:.75rem;margin:1rem 0}
+#preview b{line-height:1.35}#preview span{line-height:1.5;overflow-wrap:anywhere}
+#viewstats{color:var(--mac);font-weight:650}
+.line{padding:.84rem 0 .96rem;border-bottom:1px solid var(--line)}.line:last-child{border-bottom:none;padding-bottom:0}
+.line b{display:block;color:var(--win);margin-bottom:.2rem}.line p{font-size:.93rem;color:var(--sub)}
+footer{margin:1.1rem .25rem}footer p+p{margin-top:.45rem}
+@media(max-width:815px){.columns{grid-template-columns:1fr}.bar{grid-template-columns:6.4rem minmax(18px,1fr) 4.5rem;gap:.5rem}.bar strong{font-size:1rem}.bar span{font-size:.82rem}.brand small{margin-left:0}}
+@media(max-width:380px){.bar{grid-template-columns:1fr 5rem}.bar i{grid-column:1/-1;grid-row:2}.toggle button{padding:.38rem .57rem}}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;color:#f4f5fa;--sub:#c0ccdc;--line:#38445c;--soft:#29344b;--bg:#192337;--mac:#b3a6ff;--win:#65d3bc;--muted:#99a7be;background:#10182a}}
+@media print{section{break-inside:avoid}body{padding:0}*{print-color-adjust:exact}}
+</style>
+<body>
+<header>
+<div class="brand">CreatorOS <span>／</span> 桌面回归 <small>2026.12.25　·　macOS ARM64　／　Windows x64</small></div>
+<h1>点击发送后，多久能读到第一段回复？</h1>
+<p>实际点击发送，只计已在对话区显示的完整有效回答。思考提示、用户原话和工具状态均不计入。使用 Codex 执行引擎，模型在服务端本机返回固定答案。</p>
+</header>
+<main>
+<section>
+<div class="row">
+  <div class="toggle" role="group" aria-label="对话场景">
+    <button data-scene="assistant" aria-pressed="true">AI 助手</button>
+    <button data-scene="positioning" aria-pressed="false">账号定位</button>
+  </div>
+  <div class="toggle" role="group" aria-label="统计口径">
+    <button data-field="first" aria-pressed="true">预热后中位数</button>
+    <button data-field="initial" aria-pressed="false">每组首发</button>
+  </div>
+</div>
+<div id="bars" aria-live="polite"></div>
+<p class="muted" id="caption"></p>
+<div id="prior"></div>
+<details><summary>展开每次发送的时间和界面流畅度</summary><div id="details"></div></details>
+</section>
+<div class="columns">
+<section>
+<h2>窗口变大，字号如何跟着变</h2>
+<label class="muted" for="view">选择实际测过的窗口尺寸</label><br>
+<select id="view"></select>
+<div id="preview"><b>内容雷达</b><span>把今天的选题收进项目，稍后继续创作。</span></div>
+<div id="viewstats" aria-live="polite"></div>
+<p class="muted" id="fontLabel"></p>
+<div class="line"><b>每端 18 个页面 × 7 种窗口</b>
+<p>各 126 组检查，主内容区没有横向溢出。760×480 下保留输入和发送区，3440 宽时拖动 150 像素，分栏实际改变 150 像素。</p></div>
+</section>
+<section>
+<h2>安装和异常恢复</h2>
+<div class="line"><b>生成时延后重启</b><p>两端在助手生成期间都返回 409，回复完成后返回 204。安装需要用户确认。关闭自动更新后仍可手动检查。</p></div>
+<div class="line"><b>损坏、错版和启动异常均保留旧版</b><p>双端用隔离应用实测 1.2.0 → 1.3.1。慢启动有进展时继续等待，崩溃和卡死时恢复，用户文件未改变。未向生产推送。</p></div>
+<div class="line"><b>错误输出有明确上限</b><p>每端各测 6 次格式异常、6 次空输出。分别最多请求 3 次和 2 次，共 30 次请求，0 次无效写入。工具参数连续出错和模型鉴权失败单独处理。</p></div>
+</section>
+</div>
+</main>
+<footer>
+<p>所有页面都由 Mac 上的 Ego Lite 渲染。Windows 测试使用远程机器上的服务，计时包含加密连接的跨机往返。这里没有测量客户网络、真实模型推理和 Windows WebView2 的物理屏幕显示延迟。</p>
+<p>Mac 使用本地签名包，Windows 使用分层包。完整 Windows 安装器单独验证验签和备份还原，安装与试启动使用独立 NSIS 测试包。数据保存在本页，可断网查看。</p>
+</footer>
+<script type="application/json" id="measurements">{"build":"9ad472030","prior":{"assistant":[{"n":100,"first":3803.15,"sub2":0},{"n":100,"first":1615.8,"sub2":98}],"positioning":[{"n":100,"first":3802.75,"sub2":0},{"n":100,"first":1681.8,"sub2":99}]},"timing":{"mac-dev-assistant":{"n":10,"initial":2405.6,"headers":156.05,"first":1652.4,"frame":1654,"streamEnd":1639.8,"clickFrameMs":11.2,"max":1691.5,"tail":12.35,"sub2":10,"gaps":0,"long":0,"samples":[1691.5,1674.8,1646.2,1605.3,1598.4,1659.5,1658.6,1668.1,1643.2,1595.8]},"mac-dev-positioning":{"n":10,"initial":2606.9,"headers":146.7,"first":1766.8,"frame":1767.7,"streamEnd":1757.1,"clickFrameMs":7.15,"max":2283.2,"tail":9.25,"sub2":9,"gaps":0,"long":0,"samples":[1734.1,1711.9,1774.1,1754.3,1766.5,1769,1767.1,1744.7,2283.2,1801.5]},"windows-dev-assistant":{"n":10,"initial":16110.4,"headers":1035.6,"first":3992.15,"frame":3994.5,"streamEnd":3980.55,"clickFrameMs":11.45,"max":4121,"tail":13.8,"sub2":0,"gaps":0,"long":0,"samples":[3867.5,4052.1,3756.9,4009.5,4121,4116,3974.8,3919.4,4115.8,3915.5]},"windows-dev-positioning":{"n":10,"initial":5077.1,"headers":985.45,"first":3229.7,"frame":3231.7,"streamEnd":3220.4,"clickFrameMs":7.45,"max":4034.5,"tail":9.2,"sub2":0,"gaps":0,"long":0,"samples":[3248.7,3283.5,3193.4,3210.7,3196.7,3106.1,3140,3435.7,4034.5,3252.4]},"mac-installed-assistant":{"n":10,"initial":2908.4,"headers":409.2,"first":1521.4,"frame":1523.9,"streamEnd":1516.65,"clickFrameMs":7.05,"max":1541.2,"tail":5.8,"sub2":10,"gaps":0,"long":0,"samples":[1519.4,1541.2,1521.3,1536.7,1527.5,1532.8,1492.4,1490.3,1521.5,1503.5]},"mac-installed-positioning":{"n":10,"initial":1549.9,"headers":381.65,"first":1423.85,"frame":1424.45,"streamEnd":1416.45,"clickFrameMs":6.85,"max":1448.2,"tail":7.65,"sub2":10,"gaps":0,"long":0,"samples":[1448.2,1418.8,1441.1,1409.5,1445,1428.9,1445.2,1416.4,1408.1,1405.3]},"windows-installed-assistant":{"n":10,"initial":6432.3,"headers":883.45,"first":2807.9,"frame":2808.9,"streamEnd":2799.85,"clickFrameMs":7.3,"max":2938.6,"tail":8.55,"sub2":0,"gaps":0,"long":0,"samples":[2803.7,2822.5,2879.6,2938.6,2749.6,2825.2,2767,2812.1,2790,2753.4]},"windows-installed-positioning":{"n":10,"initial":2924.4,"headers":846,"first":2718.1,"frame":2718.45,"streamEnd":2710.85,"clickFrameMs":7.05,"max":2823.4,"tail":8.15,"sub2":0,"gaps":0,"long":0,"samples":[2720.9,2695,2722.4,2764.6,2823.4,2704.8,2690.1,2715.3,2727.4,2654.1]}},"workers":{"mac-codex":{"initial":2115.69,"median":763.315,"p95":845.36},"mac-pi":{"initial":488.37,"median":93.925,"p95":132.36},"windows-codex":{"initial":3409.95,"median":1332.4,"p95":2480.64},"windows-pi":{"initial":2129.09,"median":441.295,"p95":561.77}},"schema":{"mac":{"zodOk":0.000685,"zodInvalid":0.007249,"compileAndNormalize":1.473917,"badBraces4096":0.0033545,"format":18,"empty":12},"windows":{"zodOk":0.001577,"zodInvalid":0.0327695,"compileAndNormalize":5.2069,"badBraces4096":0.0052,"format":18,"empty":12}},"scale":[{"width":800,"height":600,"dpr":1,"zoom":1,"body":16,"title":18,"input":16},{"width":1024,"height":680,"dpr":1,"zoom":1,"body":16,"title":18,"input":null},{"width":1440,"height":900,"dpr":1,"zoom":1,"body":16,"title":18,"input":16},{"width":1600,"height":980,"dpr":1.5,"zoom":1.04,"body":16.64,"title":18.72,"input":null},{"width":1920,"height":1080,"dpr":1,"zoom":1.12,"body":17.92,"title":20.16,"input":16},{"width":2100,"height":930,"dpr":1,"zoom":1.0764,"body":17.22,"title":19.37,"input":null},{"width":2560,"height":1440,"dpr":1,"zoom":1.28,"body":20.48,"title":23.04,"input":18.43},{"width":3440,"height":850,"dpr":1,"zoom":1,"body":16,"title":18,"input":null},{"width":3440,"height":1370,"dpr":1,"zoom":1.5,"body":24,"title":27,"input":21},{"width":3840,"height":2160,"dpr":1,"zoom":1.5,"body":24,"title":27,"input":null}],"routes":{"mac":126,"windows":126},"checks":{"mac-1498":21,"mac-1499":5,"windows-1498":21,"windows-1499":5}}</script>
+<script>
+const evidence = JSON.parse(document.getElementById('measurements').textContent);
+const el=id=>document.getElementById(id);
+const s=ms=>(ms/1000).toFixed(2);
+const variants=[
+ ["mac-installed","Mac 安装包","--mac"],
+ ["windows-installed","Windows 安装包","--win"],
+ ["mac-dev","Mac 开发服务","--muted"],
+ ["windows-dev","Windows 开发服务","--muted"],
+];
+let scene="assistant", field="first";
+function paint(){
+ const values=variants.map(([key,label,tint])=>({label,tint,...evidence.timing[key+"-"+scene]}));
+ const maximum=Math.ceil(Math.max(...values.map(v=>v[field]))/1000)*1000;
+ el("bars").innerHTML=values.map(v=>'<div class="bar"><span>'+v.label+'</span>'+
+  '<i aria-hidden="true"><b style="--tint:var('+v.tint+');--size:'+(100*v[field]/maximum).toFixed(2)+'%"></b></i>'+
+  '<strong>'+s(v[field])+' 秒</strong></div>').join("");
+ el("caption").textContent=(field==="first"
+   ? "每组发送 11 次。首发单列，后 10 次取中位数。2 秒内显示回答的次数为 Mac 安装包 "+values[0].sub2+"/10、Windows 安装包 "+values[1].sub2+"/10。"
+   : "各组第 1 次发送，包含首次初始化。开发服务可能需要编译。安装包服务上的账号定位紧接上一组短答，已共享部分缓存。")+
+   " 图中横条表示 0 到 "+maximum/1000+" 秒。";
+ const [before,after]=evidence.prior[scene];
+ el("prior").innerHTML='<div>前次 Mac 同环境对照　<strong>'+s(before.first)+' 秒 → '+s(after.first)+' 秒</strong>　约 '+(before.first/after.first).toFixed(2)+' 倍</div>'+
+   '<small>每版各 '+before.n+' 次热发送，2 秒内显示回答由 '+before.sub2+' 次增至 '+after.sub2+' 次。不同机器间不能用作前后提速倍数。</small>';
+ el("details").innerHTML='<table><thead><tr><th>每组热发送（秒）</th>'+Array.from({length:10},(_,i)=>'<th>'+(i+1)+'</th>').join("")+
+   '</tr></thead><tbody>'+values.map(v=>'<tr><td>'+v.label+'</td>'+v.samples.map(n=>'<td>'+s(n)+'</td>').join("")+'</tr>').join('')+
+   '</tbody></table><table><thead><tr><th>服务</th><th>点击后下一帧中位数</th><th>最长首段等待</th><th>超过 50 毫秒的帧间隔</th></tr></thead><tbody>'+
+   values.map(v=>'<tr><td>'+v.label+'</td><td>'+v.clickFrameMs.toFixed(1)+' 毫秒</td><td>'+s(v.max)+' 秒</td><td>'+v.gaps+'</td></tr>').join('')+
+   '</tbody></table><p>时间统计取热发送。帧间隔包括首发和其余 10 次的采样。</p>';
+}
+for (const b of document.querySelectorAll('button')){
+ b.addEventListener('click',()=>{
+  for(const item of b.parentElement.children)item.setAttribute("aria-pressed",String(b===item));
+  if(b.dataset.field)field=b.dataset.field;else scene=b.dataset.scene;
+  paint();
+ });
+}
+const view=el('view');
+for(const [index,d] of evidence.scale.entries()){
+ view.add(new Option(d.width+' × '+d.height+'　·　DPR '+d.dpr,index,false,d.width===3440&&d.height===1370));
+}
+function layout(){
+ const d=evidence.scale[Number(view.value)];
+ el('viewstats').textContent='界面 '+Number((d.zoom*100).toFixed(2))+'%　正文 '+d.body+' px';
+ el('preview').firstElementChild.style.fontSize=d.title+'px';
+ el('preview').lastElementChild.style.fontSize=d.body+'px';
+ el('fontLabel').textContent=(d.input?'独立助手输入字号 '+d.input+' px，单独计算以免叠加缩放。':'')+
+  (d.width>1440 && d.height<=864?'当前窗口偏矮，字号保持基准以留出操作空间。':'')+
+  '示例采用实际测得的 CSS 像素值。';
+}
+view.addEventListener('change',layout);
+paint();layout();
+</script>
+</body>
+</html>

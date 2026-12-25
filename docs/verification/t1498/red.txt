@@ -1,0 +1,28 @@
+T-1498 分批失败证据，2026-12-25
+来自修改相应逻辑前的本机 Vitest 运行。各批次会覆盖同一用例，保留最短可识别的断言。机器路径已移除。
+
+ui-red  draft-resizable-layout.test.tsx
+× 在 150% 界面拖动分栏后只保存逻辑宽度，换回普通窗口仍是同一偏好
+Expected aria-valuenow="410"
+Received aria-valuenow="615"
+
+drag-red  draft-resizable-layout.test.tsx
+拖动改用逻辑宽度后继续补测窄栏及指针偏移，以下两项仍失败。
+Expected aria-valuenow="410", received "427"
+Expected aria-valuenow="306", received "320"
+drag-green 后续 56 项通过。
+
+stage-red
+× 项目编导输入在缩窗、开合及恢复桌面分栏后原样保留，切项目不串稿
+AssertionError: expected <input …(2)></input> to be <input …(2)></input> // Object.is equality
+× 超宽但矮的窗口用可打开的完整编导浮层
+stage-fix 后续 49 项通过。
+
+startup-red  startup-safety-contract.test.mjs
+× 使用系统的可用工作区约束首次建窗，允许小屏完整显示
+AssertionError: expected 'let main_window_builder = WebviewWind…' to contain '.prevent_overflow()'
+
+补充记录，以下是集成中发现的失败，并非前置单测。
+放大 1.5 倍时设置菜单左边及宽度为 2655 / 360，触发器为 1770 / 240。
+760×480 Windows 服务页面第一次测试时编辑区被悬浮操作行遮住，编导面板发送按钮下边界 637，修复后 454。
+影子根内的时间轴、预览区、编辑区还出现 CSS 布局尺寸和屏幕尺寸不一致。复测记录见 native-layout.json、windows-project.json。

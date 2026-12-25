@@ -1,0 +1,85 @@
+2026-12-25  产品提交 9ad4720307ff141bf27f8b513d6e8902941af7f7
+后续测试工具提交 a09df0b8c，复用指定验收空间，补充主题回读和 Windows 临时目录释放。无运行时变化。
+macOS arm64，远程 Orca Windows x64 10.0.26300，Node 25.9.0，pnpm 10.32.1，Vitest 4.1.8，Ego Lite 158。两端服务的页面验收都由 Mac Ego Lite 渲染。研究工具自带的浏览器测试另列。
+各组测试有重合，不能相加。Windows 运行的是本机检出内容同步后的独立目录，不读取用户所装软件的工作区、账号或许可证。
+
+应用、界面、发布链和入口回归，单次执行无自动重跑
+macOS   39 files   604 passed (604)    22.93 s
+Windows 39 files   604 passed (604)   109.57 s
+pnpm -C frontend exec vitest run --maxWorkers=3 --retry=0 src/features/draft-workbench/draft-resizable-layout.test.tsx src/lib/desktop-updater.test.ts src/features/settings/check-update-card.test.tsx src/components/shell/app-shell.test.tsx src/components/overlays/overlay-routing.test.tsx src/features/creative-canvas/canvas-editor.test.tsx src/features/reference-editors/native-editor-surface.test.tsx src/test/tokens.test.ts src/features/intelligence/intelligence-workbench.test.tsx "src/app/(creator)/projects/[projectId]/stage-chat-wrapper.test.tsx" src/lib/layout-scale.test.ts src/features/creative-canvas/infinite-canvas.test.tsx src/components/shell/shell.test.tsx src/features/reference-editors/graphic-design-workbench.test.tsx src/features/reference-editors/video-reference-workbench.test.tsx src/components/shell/desktop-update.test.tsx src/app/api/v1/local/update-readiness/route.test.ts scripts/desktop/desktop-update.test.mjs scripts/desktop/release.test.mjs scripts/desktop/desktop-release-workflow.test.mjs scripts/desktop/package-flavor.test.mjs scripts/desktop/channel-package-workflow.test.mjs scripts/desktop/package-brand-surface.test.mjs scripts/desktop/release-hardening.node.test.mjs scripts/desktop/package-local.test.mjs src/lib/package-brand.test.ts scripts/desktop/release-ci.test.mjs scripts/desktop/startup-safety-contract.test.mjs scripts/desktop/tauri-signing-config.test.mjs scripts/desktop/update-hosting-probe.test.mjs scripts/desktop/windows-runtime-config.test.mjs src/features/settings/settings-dialog-return.test.tsx src/components/shell/use-primary-navigation.test.tsx src/components/shell/account-switcher.test.tsx src/components/shell/workspace-initialization.test.tsx src/features/draft-workbench/draft-studio-canvas.test.tsx src/features/script/script-rich-editor.test.tsx src/components/ui/creator-date-picker.test.tsx src/components/ui/creator-date-picker-antd.test.tsx src/components/overlays/new-project-dialog.prefill.test.tsx
+
+核心库原生回归
+macOS   318 passed, 0 failed, 16 ignored, 60.25 s
+Windows 252 passed, 0 failed, 8 ignored, 2.01 s
+忽略项含需单独传入原生制品的测试，下文独立报告。两端用独立目标目录，Windows 运行 Rust 测试可执行程序，随附 Common Controls 清单。
+pnpm -C frontend exec tsc --noEmit --incremental false    exit 0
+pnpm boundary    没有新增违规，原有 5 条
+node orchestrator/process/semantic-boundary-scan.mjs    exit 0
+LED-047   reconcile.config.json 固定命令  8 files / 246 passed
+node tools/timeout-policy/verify.mjs   exit 0
+  Node 检查器 14 项，contract 5，ai-worker 20，backend 38，frontend 70，mcp-server 28，Node 策略 5 项。
+actionlint 1.7.12 -shellcheck='' -pyflakes='' -oneline .github/workflows/channel-package.yml .github/workflows/desktop-release.yml   exit 0
+ESLint 与 46d3c10a5 同路径对比 43 文件，两边都为 34 errors + 43 warnings，新增 0。仓库不是零警告。
+
+构建与安装目录
+pnpm --dir ai-worker exec tsc --noEmit --incremental false    exit 0
+pnpm -C frontend exec vitest run scripts/desktop/build-sidecar.test.mjs scripts/desktop/next-externals-windows.test.mjs --retry=0
+  Mac 两个文件 106 通过，5.89 秒。Windows 两个文件 99 通过，7 项普通用户无法创建文件或相对链接的用例跳过。对应路径均在 Mac 执行。
+node --test --test-concurrency=3 tools/windows-closure-rat/build-memory.test.mjs tools/windows-closure-rat/build-production-closure.test.mjs tools/windows-closure-rat/creatoros-cli-runtime.test.mjs tools/windows-closure-rat/flow-package-binding.test.mjs tools/windows-closure-rat/package-build-only.test.mjs tools/windows-closure-rat/render-probe-policy.test.mjs tools/windows-closure-rat/runtime-diagnostics.test.mjs tools/windows-closure-rat/stage-layered-workers.test.mjs tools/windows-closure-rat/traced-asset-policy.test.mjs tools/windows-closure-rat/traced-entry.test.mjs tools/windows-closure-rat/verify-package-brand-closure.test.mjs tools/windows-closure-rat/worker-dependency-graph.test.mjs tools/windows-closure-rat/worker-smoke.test.mjs
+  Mac 109 通过，Windows 专有的 UNC 1 项跳过。Windows 追踪和依赖图相关子集 26 项通过，含 UNC。
+  两种 Windows 包分别使用源树当前版本的依赖和各自生成的 Next 别名进行核对。修复缺失别名和同名多版本的实际失败见 red.txt。
+  Windows 普通包早期在安装目录合法空闲请求返回 500。将原始指向和真实目录物化后，独立暂存目录得 403、403、204、204。新打包及干净安装数据以 packages.json 为准。
+  Mac 安装目录 12 个外置入口可加载。Windows 分层安装目录 13 个入口可加载，Windows 普通安装目录 12 个入口可加载。
+  已用打包程序执行真实的 ffmpeg、ffprobe 及命令行帮助。两端无音轨、H.264、640×360、12 帧，Windows 分层包从 layers/media/bin 加载，Mac 与 Windows 普通包从 frontend/bin 加载。
+
+更新事务
+完整库和独立测试程序的参数、隔离变量与版本见 README.md。所有密钥均为临时测试材料，没有访问正式更新源。
+native_installer_smoke          Mac 11.02 秒   Windows 11.05 秒
+  1.2.0 → 1.3.1。正常与慢启动有进度两种试运行成功。崩溃、错误版本、制品变化和无进展四种情况均保留或恢复旧程序。6 种情况均核对用户文件。
+isolated_https_release_smoke    Mac 0.08 秒   Windows 0.36 秒
+  最终两套测试可执行文件分别另有 333 和 259 个用例被过滤。源端记录两端共 24 次 GET，拒绝凭据、重定向、503、超长清单、截断、超长制品和篡改。验证手动取消和旧包可重开。测试源已关闭。
+isolated_full_package
+  完整制品走测试签名、真实验证、流式暂存、再次核对和恢复。模拟本地 1.1.9，传入真实 1.2.0 制品。Mac 在隔离目录交换真实 .app 并回退。Windows 备份和恢复受管程序文件，完整 NSIS 不执行覆盖日用安装。
+  真实安装目录另行启动，查看 packages.json。原生更新测试、制品验证、独立启动分别验收，没有做线上升级。
+readiness-smoke.mjs
+  两端安装后的本机服务缺少握手、跨站、合法空闲和再次空闲分别为 403、403、204、204。分层 Windows 服务在并行回归期间第一次空闲请求耗时 44289 毫秒。Mac 9611 毫秒，Windows 普通包 23216 毫秒。原 15 秒不足以等待冷库，现连接 5 秒，总计 120 秒，有任务或无法确定时均不安装。
+  在本轮真实回复生成中查询空闲状态。Mac 得到 409 用时 48 毫秒，回复结束后为 204 用时 6 毫秒。Windows 相应为 409 用时 97 毫秒和 204 用时 320 毫秒。参见 faults.json。
+
+页面与模型
+  Mac、Windows 服务均完成设置中软件更新页 5 条回读。网页端不展示安装入口。正式页面旅程和超宽屏回归另见同目录 frontend-report.md 和 ../t1498/。
+  node docs/verification/t1499/summarize.mjs 复算 88 次点击，另有 124 次打包 Worker 测量和两端各 12 轮坏结构与空响应。安装后额外 6 次探针独列，不并入计时样本。
+  Mac 关闭、刷新、刷新后关闭均保持同一任务，只有一次上游请求。401、403 均一次，刷新不再提交。三次错误工具参数后停止，工具协议合计 4 次上游请求，1 次页面提交。
+  真实页面使用隔离本地模型响应，未连接客户账号和真实模型服务。Windows 的安装程序及 Worker 在远程机执行，页面渲染和点击时间由 Mac 的 Ego Lite 读取。
+
+AI 回归补充。最终测试代码 628de6322，应用行为与 9ad472030 相同。
+使用 T-1497 上一次 5 组测试文件并将并发上限统一为 2。Windows 普通用户和 Mac 的命令行差异只涉及可执行扩展名及路径分隔符。均从仓库根目录启动。各组有交叉，不与 604 项、超时和界面门直接相加。
+Mac     Worker 595 通过 1 跳过（12.89 秒），后端 665（214.27 秒），前端 632（45.37 秒），契约 68（1.45 秒）及 23（0.383 秒）。最终选择共 1983 通过、1 跳过。
+Windows Worker 593 通过 3 跳过（64.37 秒），后端 657（746.96 秒）及单独 8（142.67 秒），前端 632（232.01 秒），契约 68（6.34 秒）及 23（1.64 秒）。合计 1981 通过、3 跳过。
+本轮选择与首次运行的差异
+  Mac 初次五组 1982 项全部通过。修正测试后原来的外部图片测试拆为三项，复测时单独排除自带临时 Chromium 的研究工具测试。初次该项只读程序自行启动的临时本地夹具。
+  Windows 仅选取测试源码及依赖。后端首轮缺少 docs/verification/t1229/historical-generation-bridge.ts，1 个文件未加载，其余 43 个文件的 657 项通过。补齐该测试文件依赖并校验 SHA-256，补测 8 项全部通过。
+  Windows Worker 初跑失败 53、通过 540、跳过 1。正式包中的 Codex 实际可用。旧测试硬编码 POSIX 路径、无扩展名和 SIGKILL，还在不支持创建文件链接的普通用户下提前中止。按系统核对真实可执行文件和进程退出，图片测试拆开，Windows 目录联接、硬链接、目录外路径均真实执行。文件链接仅在 EPERM 时记录跳过。修复的 4 个文件在 Mac 为 70/70，Windows 为 69 通过、1 跳过。
+  还保留一个首次 Windows 独立研究工具用例的环境失败。远程开发用户的默认目录缺少该临时 Chromium，安装包另带 chromium-1223。按当前浏览器约束，后续两端统一在复测时排除这个测试，不把它说成通过。Windows 的另外两项跳过为仅 POSIX 模式位与无权限的文件链接。所有任务页面操作使用同一 Ego Lite。
+
+pnpm --dir ai-worker exec vitest run src/nodes/structured-node.test.ts src/prompt/schema-bridge.test.ts src/runtime/codex-provider-json-output.public.test.ts src/runtime/chat/chat-pi-loop.protocol.test.ts src/execution/codex-account-precheck.test.ts src/execution/codex-acp-worker-run.test.ts src/execution/codex-external-chat-native-run.test.ts src/execution/codex-native-turn.test.ts src/execution/codex-app-server.test.ts src/execution/codex-acp-host.test.ts src/execution/codex-acp-policy.test.ts src/execution/codex-workspace.test.ts src/execution/codex-app-server.probe.test.ts src/execution/chat-generation-worker.test.ts src/execution/chat-model-stream-events.test.ts src/execution/chat-web-read-worker-lazy.test.ts src/execution/chat-web-read-worker.test.ts src/execution/chat-web-read-resources.test.ts src/execution/chat-research-worker.test.ts src/execution/research-worker-tools.test.ts src/execution/external-chat-worker-run.test.ts src/execution/external-chat-recovery.test.ts src/execution/external-chat-tools.test.ts src/execution/external-chat-images.test.ts src/execution/generation-replay.test.ts src/execution/structured-worker-generation.test.ts src/execution/intelligence-generation-worker.test.ts src/execution/intelligence-worker-bundle.test.ts src/execution/durable-generation-model.test.ts src/execution/persistent-stream-writer.test.ts src/execution/worker-runtime.test.ts src/runtime/pi-provider-json-compat.test.ts src/runtime/pi-provider-wire.test.ts src/runtime/pi-provider-deepseek.test.ts src/runtime/pi-provider-http.test.ts src/runtime/pi-provider-reasoning-history.test.ts --retry=0 --maxWorkers=2 -t "^(?!.*真实临时Chromium).*"
+pnpm --dir backend exec vitest run src/modules/ai/chat-receipt-projection.test.ts src/modules/ai/chat-turn-completion.service.test.ts src/modules/ai/chat-turn-submission.service.test.ts src/modules/ai/external-chat-turn.service.test.ts src/modules/ai/public-partial-task.integration.test.ts src/modules/ai/frozen-chat-history.service.test.ts src/modules/execution/execution-chat-generation.service.test.ts src/modules/execution/execution-stream.service.test.ts src/modules/execution/execution-worker-outcome.service.test.ts src/modules/execution/model-worker-dispatcher.test.ts src/modules/execution/execution-codex-call.service.test.ts src/modules/execution/workbench-plan.service.test.ts src/modules/execution/execution-codex-chat-tool.test.ts src/modules/execution/execution-chat-tool-fresh-read.test.ts src/modules/intelligence/topic-preview-runner.test.ts src/integration/chat-generation-worker.test.ts src/modules/execution/chat-generation-recovery.test.ts src/modules/ai-runtime/chat-host-input-error-recovery.test.ts src/modules/execution/chat-model-retry-anchor.test.ts src/integration/chat-tool-authority.test.ts src/integration/chat-task-atomic.test.ts src/modules/ai-runtime/chat-streaming.test.ts src/modules/execution/chat-tool-reuse-host.test.ts src/modules/ai-runtime/chat-tool-parameters.test.ts src/integration/durable-chat-tool-ledger.test.ts src/modules/execution/chat-model-pause-recovery.test.ts src/modules/execution/codex-read-recovery.integration.test.ts src/integration/project-preparation-brief-terminal.integration.test.ts src/modules/execution/structured-durable.integration.test.ts src/modules/execution/structured-worker.integration.test.ts src/modules/ai/chat-tool-tail-failure-projection.test.ts src/modules/intelligence/rewrite-only.integration.test.ts src/modules/intelligence/intelligence-rewrite-official.integration.test.ts src/modules/intelligence/project-rewrite-progress.integration.test.ts src/modules/intelligence/intelligence-confirm-topic-public.integration.test.ts src/modules/execution/execution-agentic-tool-ports.service.test.ts src/modules/execution/codex-read-recovery.test.ts src/modules/execution/execution-lease.service.test.ts src/modules/execution/execution-scheduled-child.service.test.ts src/modules/execution/execution-call-ledger.service.test.ts src/modules/execution/execution-worker-call-ports.integration.test.ts src/modules/ai/chat-tool-assembly.test.ts src/modules/ai/chat-host-context.service.test.ts src/modules/ai/external-task-tool.service.test.ts --retry=0 --maxWorkers=2
+pnpm --dir frontend exec vitest run src/server/chat-execution-stream.test.ts src/lib/ai-error-humanize.test.ts src/features/copilot/ai-copilot-interactions.test.tsx src/features/knowledge/knowledge-dump-zone.test.tsx src/features/topics/topics-interactions.test.tsx src/components/overlays/overlay-routing.test.tsx src/lib/copilot-navigation.test.ts src/features/copilot/chat-tool-trace.test.tsx src/features/automations/run-controls.test.tsx src/features/automations/cadence.test.ts src/features/copilot/chat-task-control.test.ts src/features/copilot/positioning-conversation.test.tsx src/features/copilot/ai-copilot-content.test.tsx src/features/copilot/assistant-engine-server.test.ts src/features/copilot/use-assistant-engine.test.tsx src/features/copilot/conversation-persistence.test.ts src/features/copilot/assistant-engine-model-routing-refresh.test.ts src/server/ai-runtime/live-chat-session.consumer.test.tsx src/server/chat-observation-recovery.integration.test.ts src/app/api/chat/route.test.ts --retry=0 --maxWorkers=2
+pnpm --dir contract exec vitest run tests/chat-worker.test.ts tests/chat-worker-entry.test.ts tests/execution-chat-hooks.test.ts tests/execution-command-receipt-protocol.test.ts tests/execution-daily-topic.test.ts tests/provider-error-detail.test.ts tests/execution-stream.test.ts tests/codex-execution-route.test.ts tests/execution-worker-plan-history.test.ts --retry=0 --maxWorkers=2
+pnpm --dir contract exec vitest run --config ../ai-worker/vitest.config.ts src/internal/execution-worker.test.ts --retry=0 --maxWorkers=2
+pnpm --dir backend exec vitest run src/modules/intelligence/intelligence-rewrite-official.integration.test.ts --maxWorkers=1 --retry=0
+
+后端集成会从 backend 目录构建 Worker，运行其他实验前在仓库根执行 node ai-worker/scripts/build.mjs 恢复打包目录。
+
+本轮提交 628de6322 上四份前端回执均经 validate --execute 复验。快速只读对账有一个范围外错误和两个既有警告。T-1434 官网文件摘要 31745066df47 与旧回执 a22b77e394d1 不一致，在基准 507a8df57 和 46d3c10a5 已存在。看板原有 33469 字节超过 30 KiB，T-1420 单行 449 字。未改官网、旧回执或归档无关任务。
+node orchestrator/process/pmem.mjs sync   exit 0
+node orchestrator/process/reconcile.mjs --profile quick --read-only --concise   exit 1
+✓ frontend journey evidence PASS (T-1495, b94e34f8d7db, 4 postconditions, command executed)
+✓ frontend journey evidence PASS (T-1497, ce93c004d63c, 5 postconditions, command executed)
+✓ frontend journey evidence PASS (T-1498, a388d9e77aef, 4 postconditions, command executed)
+✓ frontend journey evidence PASS (T-1499, 7ffe7c26c4e1, 3 postconditions, command executed)
+
+真实制品及独立运行补测
+  使用 release-fast 本地测试构建，未签正式发布签名或提交公证。字节数、摘要、安装载荷和各探针时间保留在 packages.json。
+  Mac 完整制品验证与还原 45.04 秒，Windows 分层包 101.47 秒，Windows 普通包 413.31 秒。
+  Windows 运行环境展开用 --creatoros-install-runtime。在隔离目录分别为 71866、463556 毫秒。普通包测量有并行文件验证，不能用两次耗时直接做比较。
+  Windows 普通包独立启动后，空闲探针为 403、403、204、204，第二次合法检查 72 毫秒。验证 CLI 帮助和 ffmpeg 无声视频。三个安装目录均 9 个 Worker 就绪，各自两种引擎各一轮，每轮 1 个上游请求、1 条任务记录和 2 条对话消息。
