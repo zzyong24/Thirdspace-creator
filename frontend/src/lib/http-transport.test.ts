@@ -87,6 +87,26 @@ describe("createHttpTransport", () => {
     expect(((fetchMock.mock.calls.at(-1)![1] as RequestInit).headers as Record<string, string>)["x-account-id"]).toBe("acct-stale");
   });
 
+  it("T-1500 失效账号或组不阻断创建首个账号组，原项目、更新与迁移请求仍校验当前选择", async () => {
+    const store = { [CURRENT_ACCOUNT_KEY]: "acct-stale", [CURRENT_GROUP_KEY]: "group-stale" };
+    stubLocalStorage(store);
+    const mock = vi.fn<typeof fetch>(async () =>
+      new Response(JSON.stringify({data:{id:"new-group"}}), {status:200}));
+    vi.stubGlobal("fetch", mock);
+    const transport = createHttpTransport();
+    const body = {name:"定位工作区", idempotencyKey:"one-create"};
+    await transport.request({id:"accountGroups.create"} as Endpoint, {body} as never);
+    expect(headersOf(mock)).not.toHaveProperty("x-account-id");
+    expect(headersOf(mock)).not.toHaveProperty("x-group-id");
+    expect(mock.mock.calls[0]![1]!.credentials).toBe("same-origin");
+    expect(JSON.parse(String(mock.mock.calls[0]![1]!.body))).toEqual({id:"accountGroups.create",input:{body}});
+    for (const id of ["projects.list","accountGroups.update","accountGroups.migration.apply"]) {
+      mock.mockClear();
+      await transport.request({id} as Endpoint, {} as never);
+      expect(headersOf(mock)).toMatchObject({"x-account-id":"acct-stale","x-group-id":"group-stale"});
+    }
+  });
+
   it("localStorage 无当前号 → 不带 x-account-id header(server 退化全局)", async () => {
     stubLocalStorage({});
     const fetchMock = vi.fn(

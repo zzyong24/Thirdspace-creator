@@ -33,7 +33,10 @@ export function useAssistantEngine(chatCapability: "copilot.assist" | "positioni
  const canUse=(row:typeof text)=>Boolean(ready&&(!row||row.status==='ready'||row.status==='unverified'||retryableObservation(row)));
  const textAvailable=Boolean(ready&&(text?text.status==='ready':!v2&&engine==='pi'));
  const visionAvailable=Boolean(ready&&(vision?vision.status==='ready':!v2&&engine==='pi'));
- const status=routing.error??(!routing.ready?'正在读取模型来源…':routing.saving?'正在保存模型来源…':text?`文本：${({ready:'可用',not_configured:'未配置',unverified:'未核实',unavailable:'不可用'} as const)[text.status]}`:v2?'文本状态未核实':'');
+ const textStatus = text ? ({ready:'可用',not_configured:'未配置',unverified:'未核实',unavailable:'不可用'} as const)[text.status] : null;
+ const label = chatCapability === "positioning.generate" && textStatus
+   ? `定位需要文本模型，当前${textStatus}` : textStatus ? `文本：${textStatus}` : v2 ? "文本状态未核实" : "";
+ const status=routing.error??(!routing.ready?'正在读取模型来源…':routing.saving?'正在保存模型来源…':label);
  return {engine,preference,accountId,available:textAvailable,checking:!routing.ready,status,routing,v2,
   textAvailable,visionAvailable,canSubmitText:canUse(text),canSubmitVision:canUse(vision),
   imageGeneration:capability('image','image.generate'),imageEditing:capability('image','image.edit'),

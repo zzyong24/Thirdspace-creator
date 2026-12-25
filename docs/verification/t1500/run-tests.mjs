@@ -30,6 +30,11 @@ const suites = {
     "src/features/settings/everyinfra-configuration.test.tsx",
     "src/features/settings/settings-dialog-return.test.tsx",
     "src/server/ai/search/browser-search-fallback.test.ts",
+    "src/features/copilot/positioning-conversation.test.tsx",
+    "src/lib/http-transport.test.ts",
+    "src/features/platform-account/account-group-manager.test.tsx",
+    "src/components/shell/workspace-initialization.test.tsx",
+    "src/app/api/v1/dispatch/route.test.ts",
   ],
   "ai-worker": [
     "src/execution/chat-research-resources.test.ts",

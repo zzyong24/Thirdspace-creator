@@ -23,12 +23,12 @@ export function PositioningLookupStatus({ onSettings, streaming }: {
     return () => { active = false; };
   }, []);
 
-  const text = configured === null ? "万有引擎可选" : configured ? "万有引擎可选 · 已配置" : "万有引擎可选 · 未配置";
+  const text = "万有引擎（可选）" + (configured === null ? "" : configured ? "· 已配置" : "· 未配置");
   return (
     <span data-slot="positioning-lookup" className="text-xs text-muted-foreground">
       {streaming ? text : (
         <Link href="/settings?highlight=everyinfra" prefetch={false} onClick={onSettings}
-          title="仅用于查询平台数据，直接聊定位无需配置。点击查看设置。"
+          title="万有引擎查询平台数据可能产生费用。直接聊定位无需配置。点击查看设置。"
           className="underline decoration-dotted underline-offset-4 hover:text-brand">
           {text}
         </Link>

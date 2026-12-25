@@ -41,6 +41,17 @@ async function positioningJourney(name, origin, {viewports}, destination) {
       inside(send, "发送");
       inside(lookup.querySelector("a"), "可选查询设置");
       inside(required.querySelector("a"), "模型设置");
+      const start = slot("positioning-conversation-start");
+      if (expected && innerWidth === 800) {
+        const bounds = slot("copilot-message-scroll").getBoundingClientRect();
+        const choices = start?.querySelectorAll("button[data-mode]") ?? [];
+        if (choices.length !== 3) errors.push("未展示三个定位起点");
+        for (const button of choices) {
+          inside(button, "定位起点");
+          const box = button.getBoundingClientRect();
+          if (box.top < bounds.top-1 || box.bottom > bounds.bottom+1) errors.push("定位起点超出对话区");
+        }
+      }
       if (!lookup.innerText.includes("可选") || !required.innerText.includes("定位需要") || !send.disabled ||
           slot("copilot-workspace-required") || !slot("positioning-without-login")) errors.push("前置条件");
       if (input.value !== expected) errors.push("输入变化");

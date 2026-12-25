@@ -106,6 +106,8 @@ export function fetchCreatorApi(
 // service. A stale current-account selection must not block account recovery
 // or binding another account. Account-owned reads/writes still use the header.
 const USER_SCOPED_OPERATIONS = new Set([
+  // 创建新组只属于当前用户，不能把失效的旧账号或旧组当作创建目标。
+  "accountGroups.create",
   "accounts.list", "accounts.create", "accounts.get", "accounts.update", "accounts.archive",
   "platforms.capabilities.list", "platforms.bind.begin", "platforms.bind.confirm", "platforms.bind.cancel",
 ]);

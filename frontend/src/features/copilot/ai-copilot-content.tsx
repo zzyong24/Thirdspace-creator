@@ -4020,7 +4020,7 @@ export function AICopilotContent({
             )}
             {!assistantEngine.checking && !selectedEngineAvailable && (
               <p role="status" data-slot="assistant-engine-status" className="text-sm text-muted-foreground">
-                {assistantEngine.v2&&attachmentState.ids.length>0?"附带内容所需模型当前尚不可用，请核对文本与图片理解设置；输入与附件已保留":positioning ? "定位需要可用的文本模型。"+assistantEngine.status : assistantEngine.status}。<Link href="/settings?highlight=assistant-engine" onClick={preserveModelSettingsReturnDraft} className="ml-2 text-brand underline underline-offset-4">模型设置</Link>
+                {assistantEngine.v2&&attachmentState.ids.length>0?"附带内容所需模型当前尚不可用，请核对文本与图片理解设置；输入与附件已保留":assistantEngine.status}。<Link href="/settings?highlight=assistant-engine" onClick={preserveModelSettingsReturnDraft} className="ml-2 text-brand underline underline-offset-4">模型设置</Link>
               </p>
             )}
             {/* @项目引用(T-039b):relative 容器锚定下拉;输入 @ 弹真项目列表,选中插入 chip +

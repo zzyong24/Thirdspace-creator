@@ -136,6 +136,21 @@
   .guide { padding:6px 12px; }
   .workspace :global([data-slot="suggested-action-chips"]) { padding-top:4px; }
 }
+/* 小窗口保留完整的起点按钮与输入区。面板够宽时，让标题和提示共用一行。 */
+@container copilot-panel (min-width:620px) and (max-width:848px) and (max-height:660px) {
+  .start {
+    display:grid;
+    grid-template-columns:auto minmax(0,1fr);
+    column-gap:16px;
+    align-content:center;
+    align-items:center;
+  }
+  .start > .eyebrow, .starters small { display:none; }
+  .start h3 { font-size:20px; margin:0; }
+  .starters, .start > button { grid-column:1 / -1; }
+  .starters { margin-top:8px; }
+  .starters button { min-height:48px; padding:8px 12px; align-items:center; }
+}
 @media (max-height:500px) {
   .guide { display:none; }
   .workspace :global([data-slot="copilot-conversation"]) { overflow-y:auto; }
