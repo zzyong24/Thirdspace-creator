@@ -11,7 +11,9 @@ import { strict as assert } from "node:assert";
 
 const output = import.meta.dirname;
 const root = resolve(output, "../../..");
-const taskName = "CreatorOS 1495";
+// 合并验收时沿用调用者已经打开的空间。不存在时由 useTaskSpace 报错，不能另起空间。
+const sharedSpace = process.env.CREATOROS_ASSISTANT_EGO_SPACE?.trim();
+const taskName = sharedSpace || "CreatorOS 1495";
 const sha = value => createHash("sha256").update(value).digest("hex");
 const spec = "docs/features/t1495-model-failure.md";
 const specText = readFileSync(join(root, spec), "utf8");
@@ -21,9 +23,9 @@ const ego = source => execFileSync("ego-browser", ["nodejs"], { input: source, e
 execFileSync("ego-browser", ["skill"], { stdio: "ignore" });
 
 // 此函数在 Ego Lite 内执行。只读页面真实布局，所有操作复用该任务的同一标签页。
-async function journey(name, origin, viewports, destination) {
+async function journey(name, origin, viewports, destination, reuseOnly) {
   const { writeFile } = await import("node:fs/promises");
-  const existing = (await listTaskSpaces()).find(space => space.name === name);
+  const existing = reuseOnly || (await listTaskSpaces()).find(space => space.name === name);
   const task = existing ? await useTaskSpace(name) : await createTaskSpace(name);
   const p = task.page("p1");
   const go = path => p.goto(origin + path, { timeout: 90_000 });
@@ -142,7 +144,7 @@ try {
     });
     server.once("exit", () => { clearTimeout(timer); reject(Error("本地预览服务启动失败")); });
   });
-  ego('const run = ' + journey.toString() + ';\nawait run(...' + JSON.stringify([taskName, "http://127.0.0.1:" + port, contract.viewports, resultPath]) + ');');
+  ego('const run = ' + journey.toString() + ';\nawait run(...' + JSON.stringify([taskName, "http://127.0.0.1:" + port, contract.viewports, resultPath, Boolean(sharedSpace)]) + ');');
   const result = JSON.parse(readFileSync(resultPath, "utf8"));
   const copy = { schema:"frontend-visible-copy/v1", task_id:"T-1495", commit_sha:head, captures:result.captures };
   const path = "docs/verification/t1495/visible-copy.json";
@@ -159,7 +161,7 @@ try {
     assert.deepEqual(result.captures, JSON.parse(readFileSync(join(root,path),"utf8")).captures);
   }
   console.log("正式页面回读、助手拖动和刷新、恢复尺寸、定位预填通过，共 " + result.captures.length + " 次界面核对");
-  ego('const task=await useTaskSpace(' + JSON.stringify(taskName) + '); await task.finish({keep:[]});');
+  if (!sharedSpace) ego('const task=await useTaskSpace(' + JSON.stringify(taskName) + '); await task.finish({keep:[]});');
 } finally {
   server.kill("SIGTERM");
   await stopped;
