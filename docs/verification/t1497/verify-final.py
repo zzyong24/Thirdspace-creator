@@ -55,6 +55,7 @@ def collect(logs, old):
         manifest=manifest,
         parity=get("isolate-parity"),
         strict=lines("isolate-strict"),
+        templateProbe=lines("isolate-templates"),
         ready=lines("final-ready"),
     )
     for v in versions:
@@ -63,6 +64,7 @@ def collect(logs, old):
             queue=get(f"final-queue-{v}"),
             idle=[get(f"final-idle-{v}-{i}") for i in range(2)],
             steady=[get(f"final-steady-{v}-{i}") for i in range(2)],
+            processTree=[get(f"tree-{v}-{i}") for i in range(2)],
             service={e: get(f"final-{e}-{v}") for e in engines},
         )
     results["restart"] = {
@@ -78,6 +80,25 @@ def percentiles(values):
     return [round(median(a), 5), a[math.ceil(0.95 * len(a)) - 1]]
 
 
+def tree_stats(run):
+    rows = run["tree"]
+    assert run["treeColumns"] == ["elapsedMs", "processes", "sumRssMiB", "hostRssMiB"]
+    assert len(rows) > 2 and all(total >= host >= 0 for _, _, total, host in rows)
+    assert rows[-1][0] <= run["elapsedSeconds"] * 1000 + 1
+    # 以实际采样间隔对相邻两点的均值加权，限定在第一次和最后一次有效读数之间。
+    intervals = [b[0] - a[0] for a, b in zip(rows, rows[1:])]
+    assert min(intervals) > 0
+    pressure = sum(
+        (a[2] + b[2]) * gap / 2 for a, b, gap in zip(rows, rows[1:], intervals)
+    )
+    return dict(
+        reads=len(rows), maxGapMs=max(intervals), maxProcesses=max(r[1] for r in rows),
+        treeMiB=percentiles(r[2] for r in rows), hostMiB=percentiles(r[3] for r in rows),
+        maxTreeMiB=max(r[2] for r in rows), meanTreeMiB=round(pressure / sum(intervals), 2),
+        cpuSeconds=round(run["userSeconds"] + run["systemSeconds"], 3),
+    )
+
+
 def verify(d):
     if not __debug__:
         raise RuntimeError("请开启 Python 断言再验证数据")
@@ -91,6 +112,17 @@ def verify(d):
     plain, constrained = probe["wire"]
     assert plain["format"] is None and constrained["format"]["strict"]
     assert plain["repeated"] and not constrained["repeated"]
+    repeated_inventory, transport, cases = d["templateProbe"]
+    assert repeated_inventory == inventory
+    assert transport["compatProvider"] == transport["strictProvider"] == "loopback"
+    assert [r["format"] for r in transport["wire"]] == [plain["format"], constrained["format"]]
+    samples = cases["templates"]
+    assert sorted(r["id"] for r in samples) == sorted(inventory["templates"]["native"])
+    assert all(r["strict"] and r["local"] and r["repeated"] == [True, False] for r in samples)
+    assert {r["id"] for r in cases["counterexamples"]} == {"asset.classify", "copilot.assist"}
+    assert all(r["jsonSchema"] and r["frozen"] and not r["local"] for r in cases["counterexamples"])
+    print("模板字节", {r["id"]: r["bytes"] for r in samples})
+    print("本地校验反例", cases["counterexamples"])
     for col, v in enumerate(versions):
         tests = d[v]["schema"]
         assert len(tests) == 5
@@ -144,7 +176,8 @@ def verify(d):
         for row in d[v]["idle"]:
             assert row["requests"] == 0 and 30150 <= row["durationMs"] < 31500
             print(v, "待机", row)
-        for group in d[v]["steady"]:
+        assert len(d[v]["steady"]) == len(d[v]["processTree"]) == 2
+        for group in d[v]["steady"] + [r["timing"] for r in d[v]["processTree"]]:
             assert group["engine"] == "codex" and group["period"] == 3400
             rows = group["rows"]
             assert len(rows) == 31 and all(r[8:11] == [1, 1, 2] for r in rows)
@@ -152,18 +185,24 @@ def verify(d):
             snapshots = group["snapshots"]
             end = snapshots[-1]
             assert len(snapshots) == 32 and end["stage"] == "final"
+            assert snapshots[0]["stage"] == "start" and 101900 < end["elapsed"] < 104000
             print(
                 v,
                 "Codex 等速",
                 {
                     "rssAfterTurn": percentiles(r[13] for r in rows[1:]),
                     "rssBeforeNext": percentiles(r["rssMiB"] for r in snapshots[1:-1]),
+                    "meanBeforeNext": round(sum(r["rssMiB"] for r in snapshots[1:-1]) / 30, 2),
+                    "maxOffsetMs": round(max(abs(r[0] - i * 3400) for i, r in enumerate(rows[1:])), 2),
+                    "warmPeak": snapshots[0]["maxMiB"],
                     "peakRss": end["maxMiB"],
                     "postGcRss": end["rssMiB"],
                     "postGcHeap": end["heapMiB"],
                     "cpuSeconds": (end["userMs"] + end["systemMs"]) / 1000,
                 },
             )
+        for run in d[v]["processTree"]:
+            print(v, "含子进程", tree_stats(run))
     totals = {"replays": 0, "disconnects": 0, "calls": 0, "cancelled": 0}
     assert len(d["restart"]) == 6
     for name, suite in d["restart"].items():

@@ -29,7 +29,7 @@ def measure_tree(root):
         if current not in seen:
             seen.add(current)
             pending.extend(children.get(current, ()))
-    return len(seen), round(sum(sizes[i] for i in seen) / 1024, 2)
+    return len(seen), round(sum(sizes[i] for i in seen) / 1024, 2), round(sizes[root] / 1024, 2)
 
 
 def run():
@@ -38,7 +38,12 @@ def run():
     engine = sys.argv[2]
     assert engine in ("pi", "codex")
     probe = "--probe" in sys.argv
-    command = ["node", "--expose-gc", "--import", "tsx", script, "--soak"]
+    # 较短的等速组与 chat.mts --steady 对齐。默认长测保持原来的三列。
+    steady = "--steady" in sys.argv
+    columns = ["elapsedMs", "processes", "sumRssMiB"]
+    if steady:
+        columns.append("hostRssMiB")
+    command = ["node", "--expose-gc", "--import", "tsx", script, "--steady" if steady else "--soak"]
     if engine == "codex":
         command.append("--codex")
     if probe:
@@ -59,7 +64,7 @@ def run():
                 break
             snapshot = measure_tree(host.pid)
             if snapshot:
-                samples.append([round((time.monotonic() - started) * 1000), *snapshot])
+                samples.append([round((time.monotonic() - started) * 1000), *snapshot[:len(columns) - 1]])
             time.sleep(0.37)
         duration = time.monotonic() - started
         stream.seek(0)
@@ -67,7 +72,8 @@ def run():
     assert len(lines) == 1
     data = lines[0]
     assert data["engine"] == engine
-    assert len(data["rows"]) == (1 if probe else 181) and data["period"] == 4000
+    assert len(data["rows"]) == (1 if probe else 31 if steady else 181)
+    assert data["period"] == (3400 if steady else 4000)
     assert max(row[1] for row in samples) > 1
     return {
         "timing": data,
@@ -76,7 +82,7 @@ def run():
         "systemSeconds": round(usage.ru_stime, 3),
         "fsBlockIn": usage.ru_inblock,
         "fsBlockOut": usage.ru_oublock,
-        "treeColumns": ["elapsedMs", "processes", "sumRssMiB"],
+        "treeColumns": columns,
         "tree": samples,
     }
 
