@@ -34,7 +34,7 @@ use windows_sys::{
         },
         Storage::FileSystem::{
             CreateFileW, FileAttributeTagInfo, GetFileInformationByHandle,
-            GetFileInformationByHandleEx, GetFinalPathNameByHandleW, ReOpenFile,
+            GetFileInformationByHandleEx, GetFinalPathNameByHandleW,
             BY_HANDLE_FILE_INFORMATION, DELETE, FILE_ADD_FILE, FILE_ADD_SUBDIRECTORY,
             FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_NORMAL, FILE_ATTRIBUTE_REPARSE_POINT,
             FILE_ATTRIBUTE_TAG_INFO, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
@@ -266,22 +266,6 @@ fn ensure_directory(parent: &File, name: &str) -> Result<File, FileError> {
         Err(e) => Err(e),
     }
 }
-fn reopened_directory(dir: &File) -> Result<File, FileError> {
-    let handle = unsafe {
-        ReOpenFile(
-            raw(dir),
-            DIR_ACCESS,
-            SHARE_ALL,
-            FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT,
-        )
-    };
-    if handle == INVALID_HANDLE_VALUE {
-        return Err(io::Error::last_os_error().into());
-    }
-    let file = unsafe { File::from_raw_handle(handle as _) };
-    checked(&file, Kind::Directory)?;
-    Ok(file)
-}
 fn sha(content: &[u8]) -> String {
     use sha2::{Digest, Sha256};
     format!("{:x}", Sha256::digest(content))
@@ -446,7 +430,8 @@ impl TaskFiles {
     }
     fn parent_windows(&self, path: &str, create: bool) -> Result<(File, String), FileError> {
         let parts = validate_relative(path)?;
-        let mut dir = reopened_directory(&self.task)?;
+        // 相对打开只需要同一目录句柄，无需再次申请文件写权限。
+        let mut dir = self.task.try_clone()?;
         for part in &parts[..parts.len() - 1] {
             dir = if create {
                 ensure_directory(&dir, part)?
@@ -672,7 +657,10 @@ impl TaskFiles {
         Ok(Some((meta.is_dir(), meta.len(), version)))
     }
     pub fn list(&self, path: Option<&str>) -> Result<Vec<String>, FileError> {
-        let mut dir = reopened_directory(&self.task)?;
+        // Windows 不允许用 ReOpenFile 重新打开目录。复制已验证的句柄，
+        // 避免按路径再次查找。根目录的副本共享游标，枚举时串行并从头开始。
+        let _cursor_lock = if path.is_none() { Some(self.lock_windows()?) } else { None };
+        let mut dir = self.task.try_clone()?;
         if let Some(path) = path {
             for part in validate_relative(path)? {
                 dir = directory(&dir, &part)?;
@@ -680,6 +668,7 @@ impl TaskFiles {
         }
         let mut entries = Vec::new();
         let mut words = vec![0u64; 65_536 / size_of::<u64>()];
+        let mut restart_scan = true;
         loop {
             let mut iosb = IO_STATUS_BLOCK::default();
             let status = unsafe {
@@ -694,9 +683,10 @@ impl TaskFiles {
                     FileNamesInformation,
                     false,
                     ptr::null(),
-                    false,
+                    restart_scan,
                 )
             };
+            restart_scan = false;
             if status == STATUS_NO_MORE_FILES {
                 break;
             }
@@ -783,6 +773,8 @@ mod tests {
         assert_eq!(a.edit("草稿/含 空格.md", b"good", 1).unwrap(), 2);
         assert_eq!(a.stat("草稿/含 空格.md").unwrap(), Some((false, 4, 2)));
         assert_eq!(a.list(Some("草稿")).unwrap(), vec!["含 空格.md"]);
+        assert_eq!(a.list(None).unwrap(), vec!["草稿"]);
+        assert_eq!(a.list(None).unwrap(), vec!["草稿"]);
         a.write("e\u{301}.md", b"accent", 0).unwrap();
         assert!(matches!(
             a.write("é.md", b"bad", 0),

@@ -18,6 +18,7 @@
  */
 
 import * as React from "react";
+import { DesktopReady } from "./desktop-update";
 import Link from "next/link";
 import {SettingsReturnProvider} from "./settings-return-context";
 
@@ -121,6 +122,7 @@ export function AppShell({
         className,
       )}
     >
+      <DesktopReady />
       <a data-slot="skip-link" href="#creatoros-main-content" onClick={event => {
         event.preventDefault();
         contentRef.current?.focus();

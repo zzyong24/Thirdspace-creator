@@ -294,6 +294,14 @@ fn main() {
     let keychain_service = package_text("keychainService", "com.creatoros.desktop");
     let package_ref = package_text("packageRef", "creatoros-official");
     let expected_channel_ref = package_text("expectedChannelRef", "official");
+    // 渠道仅从本次编译用的 PackageIdentity 获取地址，运行环境不能切换更新源。
+    let update_endpoint = if package_identity.is_none() {
+        "https://creatoros.aitongban.cloud/updates/latest.json".to_string()
+    } else {
+        package_text("updateEndpoint", "")
+    };
+    assert!(!update_endpoint.chars().any(char::is_control), "更新入口含非法字符");
+    println!("cargo:rustc-env=CREATOROS_BUILTIN_UPDATE_ENDPOINT={update_endpoint}");
 
     // [T-635] projectKey 是产品级 identity（不是渠道 identity）。任何关闭 debug
     // assertions 的构建都属于可分发边界（含 release/release-fast/NSIS candidate），必须 exact
@@ -434,6 +442,7 @@ fn main() {
     }
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
         tauri_build::AppManifest::new().commands(&[
+            "desktop_update",
             "license_activate",
             "license_restore_saved",
             "license_check",

@@ -19,6 +19,9 @@ import { ProgressBar } from "@/components/project/progress-bar";
 import { SectionCard } from "@/components/project/section-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useDesktopUpdate } from "@/components/shell/desktop-update";
+import { updateBusy } from "@/lib/native-update";
+import { DesktopUpdateControls } from "./desktop-update-controls";
 import {
   Dialog,
   DialogContent,
@@ -370,8 +373,8 @@ export function SettingsDialog({
                   channelSupportUrl={channelLinks?.channelSupportUrl ?? null}
                   downloadUrl={channelLinks?.downloadUrl ?? null}
                 />
-                {/* [T-459] 软件更新只读官网公开版本源,不再绑定授权状态/白标渠道。 */}
-                <CheckUpdateCard />
+                {/* 更新包由壳层验证。人工下载沿用本包已有的渠道服务入口。 */}
+                <CheckUpdateCard channelDownloadUrl={channelLinks?.downloadUrl} />
                 {/* [T-259] 诊断日志卡:桌面端一键在 Finder 打开日志目录发给开发者;web → 桌面端专属空态。 */}
                 <DiagnosticLogsCard />
               </div>
@@ -1256,7 +1259,8 @@ function ActivationStatusCard({
 
 type UpdatePhase = "idle" | "checking" | "available" | "uptodate" | "error";
 
-function CheckUpdateCard() {
+function CheckUpdateCard({ channelDownloadUrl }: { channelDownloadUrl?: string | null }) {
+  const native = useDesktopUpdate();
   // SSR 首帧 desktop=false → 渲空态;挂载后 isDesktopRuntimeClient() 翻真(无水合漂移)。
   const [isDesktop, setIsDesktop] = React.useState(false);
   const [version, setVersion] = React.useState<string | null>(null);
@@ -1275,7 +1279,7 @@ function CheckUpdateCard() {
     return () => window.clearTimeout(timer);
   }, []);
 
-  const busy = phase === "checking";
+  const busy = native ? updateBusy(native.status) : phase === "checking";
 
   const check = React.useCallback(() => {
     if(busy) return;
@@ -1339,7 +1343,7 @@ function CheckUpdateCard() {
               软件更新为桌面端功能
             </span>
             <span className="text-xs text-muted-foreground">
-              桌面客户端支持一键检查并安装新版。Web 端随浏览器加载最新版,无需手动更新。
+              桌面客户端可以自动下载新版，安装前会先请你确认。网页版随页面加载更新，无需手动安装。
             </span>
           </div>
         </div>
@@ -1391,9 +1395,9 @@ function CheckUpdateCard() {
             variant="outline"
             data-slot="check-update-action"
             disabled={busy}
-            onClick={check}
+            onClick={native ? () => void native.act("check") : check}
           >
-            {phase === "checking" ? (
+            {(native?.status.phase ?? phase) === "checking" ? (
               <Loader2 aria-hidden="true" className="size-4 shrink-0 animate-spin" />
             ) : (
               <RefreshCw aria-hidden="true" className="size-4 shrink-0" />
@@ -1402,8 +1406,8 @@ function CheckUpdateCard() {
           </Button>
         </div>
 
-        {/* [T-459/T-871] 有新版才显版本、说明与包级下载入口；不再常驻展示产品官网。 */}
-        {phase === "available" && available ? (
+        {native && <DesktopUpdateControls channelDownloadUrl={channelDownloadUrl} />}
+        {!native && phase === "available" && available ? (
           <div
             data-slot="check-update-available"
             className="flex flex-col gap-2 rounded-md border border-brand/40 bg-brand-soft/40 p-3"
@@ -1438,7 +1442,7 @@ function CheckUpdateCard() {
         ) : null}
 
         {/* 已是最新版。 */}
-        {phase === "uptodate" ? (
+        {!native && phase === "uptodate" ? (
           <p
             data-slot="check-update-feedback"
             data-tone="uptodate"
@@ -1450,7 +1454,7 @@ function CheckUpdateCard() {
         ) : null}
 
         {/* 失败(可读文案)。 */}
-        {phase === "error" ? (
+        {!native && phase === "error" ? (
           <p
             data-slot="check-update-feedback"
             data-tone="error"

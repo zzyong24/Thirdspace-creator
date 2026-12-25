@@ -15,6 +15,7 @@ use std::time::Duration;
 
 // [T-372 L2] Rust 校验门纵切:激活校验决策链(验签/防重放/防回拨/.license 放行权威)见 license.rs。
 mod license;
+mod desktop_update;
 mod license_restore;
 mod secure_strings;
 #[cfg(not(debug_assertions))]
@@ -904,8 +905,12 @@ fn wait_until_ready(
         for signal in signals.try_iter() {
             match signal {
                 StartupSignal::Verified => {
-                    instrumentation_verified = true;
-                    last_progress_at = std::time::Instant::now();
+                    if !instrumentation_verified {
+                        instrumentation_verified = true;
+                        last_progress_at = std::time::Instant::now();
+                        #[cfg(any(target_os = "macos", windows))]
+                        desktop_update::install::progressed();
+                    }
                 }
                 StartupSignal::Exited(reason) => exit_reason = Some(reason),
             }
@@ -1160,10 +1165,32 @@ fn is_safe_windows_runtime_id(runtime_id: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
 }
 
+// 同一版 server.js 可能搭配不同的界面、依赖与资源。解压戳只用于筛选版本，
+// 不能替代签名包、入口哈希以及随后的抽样与完整性验证。
+#[cfg(any(windows, test))]
+fn verify_installed_runtime(
+    dir: &std::path::Path,
+    entry_hash: &str,
+    archive_hash: &str,
+) -> Result<(), String> {
+    if !archive_hash.is_empty() {
+        use std::io::Read;
+        let mut stamp = String::new();
+        std::fs::File::open(dir.join(".tarball-stamp"))
+            .and_then(|f| f.take(128).read_to_string(&mut stamp))
+            .map_err(|_| "无法读取运行环境版本".to_string())?;
+        if stamp != format!("sha256:{archive_hash}") {
+            return Err("运行环境资源与当前安装包不匹配".to_string());
+        }
+    }
+    verify_direct_sidecar_dir_with_hash(dir, entry_hash)
+}
+
 #[cfg(any(windows, test))]
 fn resolve_installed_runtime_with_hash(
     data_root: &std::path::Path,
     expected_entry_hash: &str,
+    archive_hash: &str,
 ) -> Result<Option<PathBuf>, String> {
     let runtime_root = data_root.join("runtime-images");
     let resolve_pointer = |name: &str| -> Result<Option<PathBuf>, String> {
@@ -1180,7 +1207,7 @@ fn resolve_installed_runtime_with_hash(
             ));
         }
         let sidecar = runtime_root.join(runtime_id).join("sidecar");
-        verify_direct_sidecar_dir_with_hash(&sidecar, expected_entry_hash)?;
+        verify_installed_runtime(&sidecar, expected_entry_hash, archive_hash)?;
         Ok(Some(sidecar))
     };
 
@@ -1188,7 +1215,7 @@ fn resolve_installed_runtime_with_hash(
 }
 
 #[cfg(any(windows, test))]
-fn copy_runtime_tree(source: &std::path::Path, dest: &std::path::Path) -> Result<(), String> {
+fn copy_runtime_tree(source: &std::path::Path, dest: &std::path::Path, copied: &mut u64) -> Result<(), String> {
     std::fs::create_dir_all(dest).map_err(|e| format!("创建 runtime 迁移目录失败: {e}"))?;
     for entry in std::fs::read_dir(source).map_err(|e| format!("读取旧 runtime 失败: {e}"))? {
         let entry = entry.map_err(|e| format!("读取旧 runtime 条目失败: {e}"))?;
@@ -1200,10 +1227,15 @@ fn copy_runtime_tree(source: &std::path::Path, dest: &std::path::Path) -> Result
             return Err("runtime 迁移拒绝符号链接".to_string());
         }
         if kind.is_dir() {
-            copy_runtime_tree(&entry.path(), &target)?;
+            copy_runtime_tree(&entry.path(), &target, copied)?;
         } else if kind.is_file() {
             std::fs::copy(entry.path(), target)
                 .map_err(|e| format!("复制 runtime 文件失败: {e}"))?;
+            *copied += 1;
+            #[cfg(windows)]
+            if *copied % 1000 == 0 {
+                desktop_update::install::progressed();
+            }
         } else {
             return Err("runtime 迁移拒绝设备文件".to_string());
         }
@@ -1217,6 +1249,7 @@ fn copy_runtime_tree(source: &std::path::Path, dest: &std::path::Path) -> Result
 fn find_unique_verified_windows_runtime(
     runtime_root: &std::path::Path,
     expected_entry_hash: &str,
+    archive_hash: &str,
 ) -> Result<Option<String>, String> {
     let entries = std::fs::read_dir(runtime_root)
         .map_err(|e| format!("读取待恢复 Windows runtime 目录失败: {e}"))?;
@@ -1236,7 +1269,7 @@ fn find_unique_verified_windows_runtime(
             continue;
         }
         let sidecar = entry.path().join("sidecar");
-        if verify_direct_sidecar_dir_with_hash(&sidecar, expected_entry_hash).is_ok() {
+        if verify_installed_runtime(&sidecar, expected_entry_hash, archive_hash).is_ok() {
             verified.push(runtime_id);
         }
     }
@@ -1251,6 +1284,7 @@ fn migrate_windows_runtime_to_app_data(
     install_dir: &std::path::Path,
     app_data_dir: &std::path::Path,
     expected_entry_hash: &str,
+    archive_hash: &str,
 ) -> Result<(), String> {
     let legacy = install_dir.join("runtime-images");
     let current = app_data_dir.join("runtime-images");
@@ -1259,28 +1293,35 @@ fn migrate_windows_runtime_to_app_data(
     }
     if current.exists()
         && matches!(
-            resolve_installed_runtime_with_hash(app_data_dir, expected_entry_hash),
+            resolve_installed_runtime_with_hash(app_data_dir, expected_entry_hash, archive_hash),
             Ok(Some(_))
         )
     {
         return Ok(());
+    }
+    // 回退后安装目录可能残留新包的资源。避免每次启动都复制再丢弃这份大目录。
+    if !archive_hash.is_empty()
+        && legacy.join("runtime-current.txt").is_file()
+        && resolve_installed_runtime_with_hash(install_dir, expected_entry_hash, archive_hash)
+            .is_err()
+    {
+        return Err("安装目录内的运行环境不匹配，将使用随包资源".to_string());
     }
     std::fs::create_dir_all(app_data_dir).map_err(|e| format!("创建 appDataDir 失败: {e}"))?;
     let staging = app_data_dir.join(format!(".runtime-images-migration-{}", std::process::id()));
     let replaced = app_data_dir.join(format!(".runtime-images-replaced-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&staging);
     let _ = std::fs::remove_dir_all(&replaced);
-    copy_runtime_tree(&legacy, &staging)?;
+    copy_runtime_tree(&legacy, &staging, &mut 0)?;
     let pointer = staging.join("runtime-current.txt");
     let runtime_id = match std::fs::read_to_string(&pointer) {
         Ok(runtime_id) => runtime_id.trim().to_string(),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             let Some(runtime_id) =
-                find_unique_verified_windows_runtime(&staging, expected_entry_hash).inspect_err(
-                    |_| {
-                        let _ = std::fs::remove_dir_all(&staging);
-                    },
-                )?
+                find_unique_verified_windows_runtime(&staging, expected_entry_hash, archive_hash)
+                    .inspect_err(|_| {
+                    let _ = std::fs::remove_dir_all(&staging);
+                })?
             else {
                 let _ = std::fs::remove_dir_all(&staging);
                 eprintln!(
@@ -1305,9 +1346,10 @@ fn migrate_windows_runtime_to_app_data(
         let _ = std::fs::remove_dir_all(&staging);
         return Err("迁移副本 current 指针非法".to_string());
     }
-    verify_direct_sidecar_dir_with_hash(
+    verify_installed_runtime(
         &staging.join(&runtime_id).join("sidecar"),
         expected_entry_hash,
+        archive_hash,
     )
     .inspect_err(|_| {
         let _ = std::fs::remove_dir_all(&staging);
@@ -1668,6 +1710,9 @@ fn verify_file_sha256_bytes(
 fn runtime_progress(message: &str) {
     use std::io::Write as _;
 
+    #[cfg(any(target_os = "macos", windows))]
+    desktop_update::install::progressed();
+
     let mut stdout = std::io::stdout();
     let _ = writeln!(stdout, "{message}");
     let _ = stdout.flush();
@@ -1973,9 +2018,8 @@ fn resolve_sidecar_dir(app: &AppHandle) -> Result<PathBuf, String> {
         verify_release_signature(&tarball)?;
         tarball
     };
-    // [T-487] Windows 正式安装优先直读 NSIS 安装期已物化并校验的 runtime。路径跟随
-    // 用户在安装器目录页选择的 $INSTDIR（可为 D/E 盘），首次启动不再复制/解压到 AppData。
-    // 当前仍保留下方 tar → appData 的兼容兜底；只有原生 Windows 安装验收通过后才删除。
+    // 新安装先将 NSIS 已物化的资源迁到此应用的数据目录。切换版本或回退后若
+    // 只有其他版本的缓存，保留旧目录并从本版本已验证的 tar 走兼容解压路径。
     #[cfg(windows)]
     let mut installed_runtime_error: Option<String> = None;
     #[cfg(windows)]
@@ -1986,14 +2030,19 @@ fn resolve_sidecar_dir(app: &AppHandle) -> Result<PathBuf, String> {
                     .path()
                     .app_data_dir()
                     .map_err(|e| format!("appDataDir 不可用: {e}"))?;
-                migrate_windows_runtime_to_app_data(
+                if let Err(error) = migrate_windows_runtime_to_app_data(
                     install_dir,
                     &data_dir,
                     env!("CREATOROS_SIDECAR_ENTRY_SHA256"),
-                )?;
+                    env!("CREATOROS_SIDECAR_SHA256"),
+                ) {
+                    eprintln!("[shell] Windows 运行环境未能迁移: {error}");
+                    installed_runtime_error = Some(error);
+                }
                 match resolve_installed_runtime_with_hash(
                     &data_dir,
                     env!("CREATOROS_SIDECAR_ENTRY_SHA256"),
+                    env!("CREATOROS_SIDECAR_SHA256"),
                 ) {
                     Ok(Some(dest)) => {
                         let machine_id = resolve_machine_id(app).unwrap_or_default();
@@ -2208,6 +2257,8 @@ fn cleanup_stale_runtimes(runtime_root: &std::path::Path, keep_version: &str) ->
 pub fn run() {
     #[cfg(not(debug_assertions))]
     license::harden_anti_debug();
+    #[cfg(any(target_os = "macos", windows))]
+    desktop_update::install::enter_if_helper();
     // [T-557] PREUNINSTALL 时主程序尚未被 NSIS 删除，先由 Rust 清理长路径 runtime；
     // updater 的 /UPDATE 路径不会调用该入口，只服务用户主动卸载。
     #[cfg(windows)]
@@ -2263,7 +2314,7 @@ pub fn run() {
     // [T-399b] 强制蜜罐门符号+明文 bait 进最终二进制(Tauri rlib 结构下 #[used] 不够,见 decoy_gate.rs)。
     //   只取诱饵函数地址做 XOR、不调用其逻辑 → 零执行/零功能影响;black_box 防优化掉。
     std::hint::black_box(decoy_gate::decoy_gate_keepalive());
-    let app_builder = tauri::Builder::default();
+    let app_builder = tauri::Builder::default().manage(desktop_update::Updates::default());
     #[cfg(target_os = "macos")]
     let app_builder = app_builder.on_web_content_process_terminate(|webview| {
         let current_url = webview
@@ -2289,16 +2340,13 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         // [T-241] 外链转系统浏览器(webview 默认吞 target=_blank 新窗口请求)。
         .plugin(tauri_plugin_opener::init())
-        // T-147 P6 —— updater 插件(签名更新包校验;pubkey 在 tauri.conf.json)。
-        // [T-396c] endpoints 已清空:更新流改「版本检查(license_latest_version)+ 跳渠道
-        // downloadUrl」;插件 + createUpdaterArtifacts + minisign 签名链保留 = 可逆开关
-        // (后续渠道 downloadUrl 换直链 + 回填 endpoint 即恢复一键更新)。
-        .plugin(tauri_plugin_updater::Builder::new().build())
+        // T-1499 升级只开放 desktop_update。通用 updater 不接收 WebView 指令。
         // [T-180] process 插件 —— 更新装好后 relaunch() 重启 app。
         .plugin(tauri_plugin_process::init())
         // [T-372 L2] 校验决策链 IPC:前端(激活页/设置页)只经这两个 command 拿放行结果,
         //   验签/防重放/防回拨逻辑全在 Rust(SPEC §9「前端只拿结果」)。
         .invoke_handler(tauri::generate_handler![
+            desktop_update::desktop_update,
             license::license_activate,
             license_restore::license_restore_saved,
             license::license_check,
@@ -2327,6 +2375,8 @@ pub fn run() {
         .manage(cli_access::CliAccessState::default())
         .setup(|app| {
             let handle = app.handle().clone();
+            #[cfg(any(target_os = "macos", windows))]
+            desktop_update::install::track_startup(&handle);
             #[cfg(target_os = "macos")]
             app.manage(workbench::ipc::BridgeState::default());
             #[cfg(windows)]
@@ -2355,7 +2405,9 @@ pub fn run() {
             .devtools(cfg!(debug_assertions))
             .title(product_identity::package_display_name())
             .inner_size(1440.0, 900.0)
-            .min_inner_size(1024.0, 680.0)
+            // 首次建窗由系统工作区扣除任务栏、标题栏和 DPI，后续尺寸交给用户与页面。
+            .min_inner_size(760.0, 480.0)
+            .prevent_overflow()
             // Tauri 默认原生 drag-drop handler 会先于 WebView 截获 Finder/Explorer 文件，
             // React 的 onDrop 因而在真包完全收不到事件。禁用壳层拦截后，知识蒸馏和项目
             // 素材区统一走已有 HTML5 DataTransfer 上传链；窗口本身不消费文件路径。
@@ -2496,6 +2548,8 @@ pub fn run() {
                     return Ok(());
                 }
             };
+            #[cfg(any(target_os = "macos", windows))]
+            desktop_update::install::progressed();
             let server_js_str = sidecar_dir
                 .join("frontend")
                 .join("server.js")
@@ -3320,6 +3374,8 @@ pub fn run() {
                 match outcome {
                     StartupWaitOutcome::Ready => match sidecar_url.parse::<tauri::Url>() {
                         Ok(u) => {
+                            #[cfg(any(target_os = "macos", windows))]
+                            desktop_update::install::progressed();
                             let win2 = main_win.clone();
                             let navigation_logger = ready_logger.clone();
                             let navigation_logs_dir = startup_logs_dir.clone();
@@ -3433,6 +3489,9 @@ pub fn run() {
                     .0.lock().unwrap().take();
                 if let Some(child) = app_handle.state::<SidecarHandle>().0.lock().unwrap().take() {
                     child.kill();
+                }
+                if matches!(event, RunEvent::Exit) {
+                    app_handle.state::<desktop_update::Updates>().commit_on_exit();
                 }
             }
         });
@@ -3738,7 +3797,7 @@ mod runtime_cleanup_tests {
 
         let hello_sha = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
         assert_eq!(
-            super::resolve_installed_runtime_with_hash(&install_dir, hello_sha).unwrap(),
+            super::resolve_installed_runtime_with_hash(&install_dir, hello_sha, "").unwrap(),
             Some(sidecar)
         );
         let _ = std::fs::remove_dir_all(&install_dir);
@@ -3794,7 +3853,7 @@ mod runtime_cleanup_tests {
         .unwrap();
         let hello_sha = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
 
-        super::migrate_windows_runtime_to_app_data(&install_dir, &app_data, hello_sha).unwrap();
+        super::migrate_windows_runtime_to_app_data(&install_dir, &app_data, hello_sha, "").unwrap();
 
         assert!(!install_dir.join("runtime-images").exists());
         assert!(app_data
@@ -3803,7 +3862,7 @@ mod runtime_cleanup_tests {
             .join("sidecar")
             .exists());
         assert!(
-            super::resolve_installed_runtime_with_hash(&app_data, hello_sha)
+            super::resolve_installed_runtime_with_hash(&app_data, hello_sha, "")
                 .unwrap()
                 .is_some()
         );
@@ -3819,7 +3878,7 @@ mod runtime_cleanup_tests {
         write_valid_layered_windows_runtime(&legacy_root, "1.0.0-recoverable");
         let hello_sha = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
 
-        super::migrate_windows_runtime_to_app_data(&install_dir, &app_data, hello_sha).unwrap();
+        super::migrate_windows_runtime_to_app_data(&install_dir, &app_data, hello_sha, "").unwrap();
 
         assert!(!legacy_root.exists());
         assert_eq!(
@@ -3828,12 +3887,44 @@ mod runtime_cleanup_tests {
             "1.0.0-recoverable\n"
         );
         assert!(
-            super::resolve_installed_runtime_with_hash(&app_data, hello_sha)
+            super::resolve_installed_runtime_with_hash(&app_data, hello_sha, "")
                 .unwrap()
                 .is_some()
         );
         let _ = std::fs::remove_dir_all(&install_dir);
         let _ = std::fs::remove_dir_all(&app_data);
+    }
+
+    #[test]
+    fn windows_入口相同但资源更新时不能继续运行旧版本() {
+        let install = tempfile::tempdir().unwrap();
+        let data = tempfile::tempdir().unwrap();
+        for (root, id) in [(install.path(), "latest"), (data.path(), "previous")] {
+            let dir = root.join("runtime-images");
+            write_valid_layered_windows_runtime(&dir, id);
+            std::fs::write(dir.join("runtime-current.txt"), id).unwrap();
+            std::fs::write(
+                dir.join(id).join("sidecar/.tarball-stamp"),
+                format!("sha256:{id}"),
+            )
+            .unwrap();
+        }
+        let entry = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
+        super::migrate_windows_runtime_to_app_data(install.path(), data.path(), entry, "latest")
+            .unwrap();
+        let current = super::resolve_installed_runtime_with_hash(data.path(), entry, "latest")
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            std::fs::read_to_string(current.join(".tarball-stamp")).unwrap(),
+            "sha256:latest"
+        );
+        // 回退后的旧壳不得命中新版的缓存。未知或不匹配的运行环境必须走随包资源。
+        assert!(
+            super::resolve_installed_runtime_with_hash(data.path(), entry, "previous").is_err()
+        );
+        std::fs::remove_file(current.join(".tarball-stamp")).unwrap();
+        assert!(super::resolve_installed_runtime_with_hash(data.path(), entry, "latest").is_err());
     }
 
     #[test]
@@ -3865,7 +3956,8 @@ mod runtime_cleanup_tests {
         .unwrap();
         let current_sha = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
 
-        super::migrate_windows_runtime_to_app_data(&install_dir, &app_data, current_sha).unwrap();
+        super::migrate_windows_runtime_to_app_data(&install_dir, &app_data, current_sha, "")
+            .unwrap();
 
         assert!(!install_runtime_root.exists());
         assert_eq!(
@@ -3878,7 +3970,7 @@ mod runtime_cleanup_tests {
             .exists());
         assert!(!app_data_runtime_root.join("1.0.0-stale").exists());
         assert!(
-            super::resolve_installed_runtime_with_hash(&app_data, current_sha)
+            super::resolve_installed_runtime_with_hash(&app_data, current_sha, "")
                 .unwrap()
                 .is_some()
         );
@@ -3921,10 +4013,13 @@ mod runtime_cleanup_tests {
         .unwrap();
         let current_sha = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
 
-        assert!(
-            super::migrate_windows_runtime_to_app_data(&install_dir, &app_data, current_sha)
-                .is_err()
-        );
+        assert!(super::migrate_windows_runtime_to_app_data(
+            &install_dir,
+            &app_data,
+            current_sha,
+            ""
+        )
+        .is_err());
 
         assert_eq!(
             std::fs::read_to_string(app_data_runtime_root.join("runtime-current.txt")).unwrap(),
@@ -3955,7 +4050,7 @@ mod runtime_cleanup_tests {
         write_valid_layered_windows_runtime(&legacy_root, "1.0.0-second");
         let hello_sha = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
 
-        super::migrate_windows_runtime_to_app_data(&install_dir, &app_data, hello_sha).unwrap();
+        super::migrate_windows_runtime_to_app_data(&install_dir, &app_data, hello_sha, "").unwrap();
 
         assert!(legacy_root.exists());
         assert!(!app_data.join("runtime-images").exists());
@@ -3982,7 +4077,7 @@ mod runtime_cleanup_tests {
         )
         .unwrap();
 
-        assert!(super::resolve_installed_runtime_with_hash(&install_dir, "unused").is_err());
+        assert!(super::resolve_installed_runtime_with_hash(&install_dir, "unused", "").is_err());
         let _ = std::fs::remove_dir_all(&install_dir);
     }
 
@@ -4589,6 +4684,23 @@ mod tests {
         ));
     }
 
+    // 读完请求头再关闭测试连接。Windows 对提前丢弃未读数据的连接会发 RST。
+    fn read_probe_request(stream: &mut std::net::TcpStream) {
+        use std::io::BufRead;
+        stream
+            .set_read_timeout(Some(Duration::from_secs(3)))
+            .unwrap();
+        let mut request = std::io::BufReader::new(stream);
+        let mut line = String::new();
+        loop {
+            line.clear();
+            assert_ne!(request.read_line(&mut line).unwrap(), 0);
+            if line == "\r\n" {
+                break;
+            }
+        }
+    }
+
     #[test]
     fn sidecar_http_probe_only_accepts_a_renderable_page() {
         fn serve_once(status_line: &'static str, body: &'static str) -> u16 {
@@ -4596,6 +4708,7 @@ mod tests {
             let port = listener.local_addr().unwrap().port();
             std::thread::spawn(move || {
                 let (mut stream, _) = listener.accept().unwrap();
+                read_probe_request(&mut stream);
                 let response = format!(
                     "HTTP/1.1 {status_line}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
                     body.len()
@@ -4622,6 +4735,7 @@ mod tests {
         let port = listener.local_addr().unwrap().port();
         std::thread::spawn(move || {
             let (mut stream, _) = listener.accept().unwrap();
+            read_probe_request(&mut stream);
             std::thread::sleep(Duration::from_millis(250));
             let body = "<main>CreatorOS cold page ready</main>";
             let response = format!(
@@ -4791,7 +4905,10 @@ fn start_release_background_check(app: &AppHandle, url: &url::Url) {
             release_integrity::verify_tarball(&tarball, &RELEASE_SIDECAR_BLAKE3, &RELEASE_BACKGROUND.cancelled)
         });
         match result {
-            Ok(true) => { if let Some(logger) = RELEASE_LOGGER.get() { logger.log("shell", "后台安装资源完整性校验完成"); } },
+            Ok(true) => {
+                worker_app.state::<desktop_update::Updates>().integrity_checked(&worker_app);
+                if let Some(logger) = RELEASE_LOGGER.get() { logger.log("shell", "后台安装资源完整性校验完成"); }
+            },
             Ok(false) => {}, // 应用已退出：取消，不报成PASS。
             Err(error) => on_failure(&worker_app, error),
         }

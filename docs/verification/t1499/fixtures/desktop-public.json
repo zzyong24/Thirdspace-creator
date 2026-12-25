@@ -1,0 +1,18 @@
+{
+  "content": "CreatorOS isolated updater test v1.3.1\n",
+  "root": "mgNB2Mp75JRS/hUy2U/BRzqN2LNzo2+OJR7RXXbp9y8=",
+  "updaterKey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDI3NDJDMTY3RENDOUJEQTkKUldTcHZjbmNaOEZDSi9rNE10a0IydUNpc2Rkdk53RThMc2doY1hsRmZyK1J0NTNVY0R1UWR2VHUK",
+  "latest": {
+    "version": "1.3.1",
+    "notes": "",
+    "desktop": {
+      "schema": "creatoros-desktop-update/v1",
+      "platforms": {
+        "windows-x86_64": {
+          "payload": "eyJzY2hlbWEiOiJjcmVhdG9yb3MtZGVza3RvcC11cGRhdGUvdjEiLCJwYWNrYWdlUmVmIjoiY3JlYXRvcm9zLW9mZmljaWFsIiwiY2hhbm5lbFJlZiI6Im9mZmljaWFsIiwiYXBwSWRlbnRpZmllciI6ImNsb3VkLmFpdG9uZ2Jhbi5jcmVhdG9yb3MiLCJ2ZXJzaW9uIjoiMS4zLjEiLCJ0YXJnZXQiOiJ3aW5kb3dzLXg4Nl82NCIsInVybCI6Imh0dHBzOi8vY3JlYXRvcm9zLmFpdG9uZ2Jhbi5jbG91ZC91cGRhdGVzL2Rlc2t0b3AvMS4zLjEvd2luZG93cy14ODZfNjQtc2V0dXAuZXhlIiwic2hhMjU2IjoiNzNkZjQ5ZjEyMzVkOWM1MTNkNjMyZGRkN2VmMzIwYjJkYmFkMjhjNTVkMWUyOGNkMDAyNjVlNzJhZjkyYjdhOCIsInNpemUiOjM5LCJzaWduYXR1cmUiOiJkVzUwY25WemRHVmtJR052YlcxbGJuUTZJSE5wWjI1aGRIVnlaU0JtY205dElIUmhkWEpwSUhObFkzSmxkQ0JyWlhrS1VsVlRjSFpqYm1OYU9FWkRTalZRWW10bVdYcFpRbk5vWmxSNWMwRk5TVlZ4WjNOMU9XaFFlRGR5TUVabFRXcEhOMVV3TDJwcmMwMDNNR3h5YUdrelpEUTBOSEUzUTJ3eFpHbHlORkpQVm01R2RrdEJZVVJCWWtKRVNtUjNLek5RZG1jNFBRcDBjblZ6ZEdWa0lHTnZiVzFsYm5RNklIUnBiV1Z6ZEdGdGNEb3hOems0TVRZek9ESTBDV1pwYkdVNlEzSmxZWFJ2Y2s5VFh6RXVNeTR4WDNnMk5DMXpaWFIxY0M1bGVHVUtZVEk1VjNWT2IwazNTWEl3ZVVObVNHcEhjRGxxWW5JM1pYVXdTMUV2VWxjelEyRTBaeXRvVTFaMFNqRnRaMFlyTDFGT2FUSmtWVzUzVm10NU5TOVlOak5YYXl0U2VXbFRibVJqU1VjMGQwTjBiVkJ1UkVFOVBRbz0ifQ==",
+          "signature": "lKxRfESehCdbmUMHkVYeC6o70dFh/NGhFCrpEePaUoXGDrjxeSz7d7+2SpjEKxdX37uHTwVhLiKNV03GpBBPAw=="
+        }
+      }
+    }
+  }
+}

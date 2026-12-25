@@ -27,6 +27,7 @@ import Link from "next/link";
 import {radarScopeKey} from "./intelligence-workbench-types";
 import {readRadarView,saveRadarView} from "./radar-view-preferences";
 import * as React from "react";
+import { layoutScale } from "@/lib/layout-scale";
 import { AddCollectionDialog,ImportDouyinShareDialog } from "./collection-import-dialogs";
 import { EveryInfraSearchPanel } from "./everyinfra-search-panel";
 import { operationKey } from "./radar-operation-key";
@@ -649,28 +650,21 @@ function IntelligenceWorkbenchScope({
     (event: React.PointerEvent<HTMLDivElement>) => {
       event.preventDefault();
       const startX = event.clientX;
-      const startWidth = detailWidth;
-      const move = (next: PointerEvent) =>
-        setDetailWidth(
-          clampDetailWidth(startWidth + (startX - next.clientX)),
-        );
+      const scale = layoutScale(event.currentTarget);
+      let width = detailWidth;
+      const move = (next: PointerEvent) => {
+        width = clampDetailWidth(detailWidth + (startX - next.clientX) / scale);
+        setDetailWidth(width);
+      };
       const up = () => {
         window.removeEventListener("pointermove", move);
         window.removeEventListener("pointerup", up);
-        persistWidth(
-          clampDetailWidth(
-            Number(
-              document
-                .querySelector<HTMLElement>(
-                  '[data-testid="intelligence-detail"]',
-                )
-                ?.getBoundingClientRect().width ?? detailWidth,
-            ),
-          ),
-        );
+        window.removeEventListener("pointercancel", up);
+        persistWidth(width);
       };
       window.addEventListener("pointermove", move);
       window.addEventListener("pointerup", up, { once: true });
+      window.addEventListener("pointercancel", up, { once: true });
     },
     [detailWidth, persistWidth],
   );

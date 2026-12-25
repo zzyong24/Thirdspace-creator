@@ -151,3 +151,12 @@ describe("渠道包清单", () => {
     );
   });
 });
+
+it("渠道自动更新拒绝被替换的发行根和根编号", async () => {
+  const {assertIdentityLock}=await import("./package-flavor.mjs");
+  const lock={schema:"creatoros-package-identity-lock/v1",...compilePackagePlan(fixture,{target:"windows-x86_64"}).packageIdentity};
+  expect(()=>assertIdentityLock(fixture,lock)).not.toThrow();
+  for (const key of ["releaseTrustRootKeyId","releaseTrustRootSha256"]) {
+    expect(()=>assertIdentityLock(fixture,{...lock,[key]:"other"})).toThrow(key);
+  }
+});

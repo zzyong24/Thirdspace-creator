@@ -9,6 +9,11 @@ on:
         description: "已提交的渠道 packageRef（例如 zhisu-ai）"
         required: true
         type: string
+      generate_updates:
+        description: "同时生成对应渠道的签名自动更新制品，不修改线上更新源"
+        required: false
+        type: boolean
+        default: false
       only:
         description: "构建平台"
         required: false
@@ -223,6 +228,7 @@ jobs:
       - name: 准备 Windows 少文件 production closure
         if: runner.os == 'Windows'
         env:
+          NEXT_PUBLIC_CREATOROS_PACKAGE_REF: ${{ inputs.package_ref }}
           CREATOROS_PACKAGE_BRAND_INPUT_PATH: frontend/src-tauri/target/package-flavors/${{ inputs.package_ref }}/windows-x86_64/package-brand-build-input.json
           CREATOROS_VERDICT_SIGNING_KEY_B64: ${{ secrets.CREATOROS_VERDICT_SIGNING_KEY_B64 }}
           CREATOROS_VERDICT_PUBKEY_B64: ${{ secrets.CREATOROS_VERDICT_PUBKEY_B64 }}
@@ -236,6 +242,7 @@ jobs:
       - name: 构建渠道正式安装包
         working-directory: frontend
         env:
+          CREATOROS_UPDATE_ROOT_PRIVATE_KEY_PEM: ${{ secrets.CREATOROS_UPDATE_ROOT_PRIVATE_KEY_PEM }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
           CREATOROS_LICENSE_PROJECT_KEY: "creatoros"
@@ -419,6 +426,34 @@ jobs:
           compression-level: 0
           retention-days: 14
 
+      - name: 从已验收渠道包生成独立的更新制品
+        if: inputs.generate_updates == true
+        working-directory: frontend
+        env:
+          CREATOROS_RELEASE: "1"
+          CREATOROS_GENERATE_UPDATE_ONLY: "1"
+          CREATOROS_UPDATE_ROOT_PRIVATE_KEY_PEM: ${{ secrets.CREATOROS_UPDATE_ROOT_PRIVATE_KEY_PEM }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+        run: |
+          node scripts/desktop/package-channel.mjs \
+            --manifest "branding/packages/${PACKAGE_REF}/package.json" \
+            --target "$TARGET" --mode release
+
+      - name: 保存渠道签名制品
+        if: inputs.generate_updates == true
+        uses: actions/upload-artifact@v4
+        with:
+          name: channel-update-input-${{ matrix.target }}
+          path: frontend/src-tauri/target/package-flavors/${{ inputs.package_ref }}/${{ matrix.target }}/auto-update/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+      - name: 清理本轮临时签名目录
+        if: always() && hashFiles('frontend/node_modules/@noble/hashes/package.json') != ''
+        run: node frontend/scripts/desktop/release-ci.mjs --cleanup
+
       - name: 清理 macOS 一次性钥匙串
         if: always() && runner.os == 'macOS'
         run: |
@@ -426,3 +461,40 @@ jobs:
             security delete-keychain "$APPLE_CI_KEYCHAIN_PATH" >/dev/null 2>&1 || true
             rm -f "$APPLE_CI_KEYCHAIN_PATH"
           fi
+
+  assemble-updates:
+    needs: [plan, build]
+    if: inputs.generate_updates == true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            frontend/scripts/desktop
+            frontend/src-tauri/tauri.conf.json
+            frontend/branding
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "25.9.0"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: channel-update-input-*
+          path: update-input
+          merge-multiple: true
+      - name: 用仓库内渠道清单和锁验证归属
+        env:
+          MATRIX: ${{ needs.plan.outputs.matrix }}
+          PACKAGE_REF: ${{ inputs.package_ref }}
+        run: |
+          targets=$(echo "$MATRIX" | jq -er 'map(.target|sub("^macos-";"darwin-"))|join(",")')
+          node frontend/scripts/desktop/desktop-update-release.mjs update-input update-output "$targets" \
+            "frontend/branding/packages/${PACKAGE_REF}/package.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signed-auto-update-${{ inputs.package_ref }}
+          path: update-output/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

@@ -107,9 +107,9 @@ describe("本地验收包交付名", () => {
       copyFile,
     });
 
-    expect(target).toBe("/Users/tester/Downloads/CreatorOS-0.3.0.dmg");
+    expect(target).toBe(join("/Users/tester", "Downloads", "CreatorOS-0.3.0.dmg"));
     expect(copyFile).toHaveBeenCalledWith(
-      "/workspace/frontend/src-tauri/target/release-fast/bundle/dmg/CreatorOS_0.3.0_aarch64.dmg",
+      join("/workspace/frontend", "src-tauri/target/release-fast/bundle/dmg", "CreatorOS_0.3.0_aarch64.dmg"),
       target,
     );
   });
@@ -129,9 +129,9 @@ describe("本地验收包交付名", () => {
       copyFile,
     });
 
-    expect(target).toBe("/Users/tester/Downloads/智溯AI-0.3.0.dmg");
+    expect(target).toBe(join("/Users/tester", "Downloads", "智溯AI-0.3.0.dmg"));
     expect(copyFile).toHaveBeenCalledWith(
-      "/workspace/frontend/src-tauri/target/release-fast/bundle/dmg/智溯AI_0.3.0_aarch64.dmg",
+      join("/workspace/frontend", "src-tauri/target/release-fast/bundle/dmg", "智溯AI_0.3.0_aarch64.dmg"),
       target,
     );
   });
@@ -143,7 +143,7 @@ describe("macOS 本地验收包安装交付", () => {
     const rename = vi.fn();
     const commands = [];
     const sourceApp =
-      "/workspace/frontend/src-tauri/target/release-fast/bundle/macos/CreatorOS.app";
+      join("/workspace/frontend", "src-tauri/target/release-fast/bundle/macos", "CreatorOS.app");
     const stagingApp = "/Applications/.CreatorOS.app.installing-4242";
     const targetApp = "/Applications/CreatorOS.app";
     const spawn = vi.fn((command, args) => {
@@ -214,7 +214,7 @@ describe("macOS 本地验收包安装交付", () => {
   it("渠道包安装到独立应用名并按渠道二进制确认真实进程", () => {
     const commands = [];
     const sourceApp =
-      "/workspace/frontend/src-tauri/target/release-fast/bundle/macos/智溯AI.app";
+      join("/workspace/frontend", "src-tauri/target/release-fast/bundle/macos", "智溯AI.app");
     const stagingApp = "/Applications/.智溯AI.app.installing-717";
     const spawn = vi.fn((command, args) => {
       commands.push([command, args]);

@@ -20,6 +20,9 @@ import { platform, arch } from "node:process";
 import { readManifest, writeManifest } from "./release-manifest.mjs";
 import { createBuildTimingRecorder } from "./build-timing.mjs";
 import { assertVerdictKeyMaterial } from "./verdict-key-material.mjs";
+import { locateArtifact } from "./desktop-update.mjs";
+import { emitDesktopPart } from "./desktop-update-release.mjs";
+import { assertSidecarSigningKey } from "./sign-sidecar.mjs";
 
 const FRONTEND = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const SRC_TAURI = join(FRONTEND, "src-tauri");
@@ -42,6 +45,7 @@ function updaterTarget() {
     "darwin-arm64": "darwin-aarch64",
     "darwin-x64": "darwin-x86_64",
     "win32-x64": "windows-x86_64",
+    "win32-arm64": "windows-aarch64",
     "linux-x64": "linux-x86_64",
   };
   return map[`${platform}-${arch}`] ?? `${platform}-${arch}`;
@@ -243,6 +247,15 @@ function run(name, cmd, args, env = {}) {
 }
 
 function main() {
+  // 在常规安装制品收集完毕后单独调用，旧人工发布入口不依赖更新私钥。
+  if (process.env.CREATOROS_GENERATE_UPDATE_ONLY === "1") {
+    if (process.env.CREATOROS_RELEASE !== "1" || process.env.CREATOROS_SIGNED_SIDECAR_CAPSULE_PATH) {
+      throw Error("自动更新制品只能由具备完整签名材料的发行构建生成");
+    }
+    emitDesktopPart({ target: updaterTarget(), bundle: BUNDLE_DIR, ...assertSidecarSigningKey() });
+    console.log("[release] 自动更新目标已签名，尚未发布。");
+    return;
+  }
   // [T-535] 在 updater / URL 等其它发布前置之前先挡住必白屏安装包。
   assertVerdictKeyMaterial();
 
@@ -280,7 +293,9 @@ function main() {
   run("package 流水线(含 updater 签名)", process.execPath, [join("scripts", "desktop", "package.mjs")]);
 
   // 2) 定位 updater 产物 + .sig。
-  const found = findUpdaterArtifact();
+  // 分平台精确找文件，避免本机多架构构建时拿到上次的同名制品。
+  const desktop = /^(?:darwin|windows)-/.test(target) ? locateArtifact(BUNDLE_DIR, target) : null;
+  const found = desktop ? { artifact: desktop, sig: desktop + ".sig" } : findUpdaterArtifact();
   if (!found) {
     console.error("[release] ✗ 未找到 updater 产物(.app.tar.gz/.msi.zip/.nsis.zip)+ 对应 .sig。");
     console.error("[release]   确认 tauri.conf.json bundle.createUpdaterArtifacts:true 且签名 env 生效。");

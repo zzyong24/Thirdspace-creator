@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { OwnedDevicePanel } from "./owned-device-panel";
 import { ActivateForm } from "./activate-form";
 import { EntitlementClaimPanel } from "./entitlement-claim-panel";
+import { DesktopReady } from "@/components/shell/desktop-update";
 import { getActivationService } from "@/server/persistence-client";
 import { isDesktopRuntime } from "@/server/activation";
 import { isActivationAllowed } from "@/lib/activation-gate.server";
@@ -60,8 +61,10 @@ export default async function ActivatePage(): Promise<React.JSX.Element> {
   return (
     <main
       data-testid="activate-page"
+      data-slot="activation-page"
       className="flex min-h-screen items-center justify-center bg-background px-4"
     >
+      <DesktopReady />
       <div className="flex w-full max-w-md flex-col gap-6 rounded-xl bg-card p-4 sm:p-8 text-card-foreground ring-1 ring-foreground/10">
         <div className="flex flex-col gap-2">
           <h1 className="text-xl font-semibold">{heading}</h1>

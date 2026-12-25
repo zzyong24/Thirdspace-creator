@@ -136,6 +136,18 @@ async function loadMaterializer(){
   // 工程要求Node>=24；其原生同步ESM加载器消费无顶层await的受控提取件，保同一node:fs对象的CAS spy。
   const loaded=createRequire(import.meta.url)(file);materializer=loaded.materializeInstallerControl;sourceCliMaterializer=loaded.materializeSourceCli;return materializer;
 }
+// 普通 Windows 账户不一定有文件符号链接权限。遇到 EPERM 时在同一路径
+// 创建真实的目录联接，仍须在读取或写入前被 lstat 的链接检查拒绝。
+function createFixtureLink(target, file) {
+  fs.unlinkSync(file);
+  try {
+    fs.symlinkSync(target, file);
+  } catch (error) {
+    if (process.platform !== "win32" || error.code !== "EPERM") throw error;
+    fs.symlinkSync(resolve(target, ".."), file, "junction");
+  }
+  expect(fs.lstatSync(file).isSymbolicLink()).toBe(true);
+}
 const names=["frontend/src-tauri/windows/installer-hooks.nsh","frontend/scripts/desktop/windows-runtime-config.test.mjs"];
 function fixture(){
   const tmp=fs.mkdtempSync(join(tmpdir(),"t247-installer-git-"));roots.push(tmp);
@@ -203,7 +215,7 @@ describe("T247 保留可信安装来源及精确H装配",()=>{
       if(kind==="foreign")fs.writeFileSync(join(f.root,names[1]),"foreign\n");
       if(kind==="controlforeign")fs.writeFileSync(join(f.control,names[1]),"foreign\n");
       if(kind==="sourcehash")f.expectedBefore[names[1]]="0".repeat(64);
-      if(kind==="link"){fs.unlinkSync(join(f.root,names[1]));fs.symlinkSync(join(f.control,names[1]),join(f.root,names[1]));}
+      if(kind==="link"){createFixtureLink(join(f.control,names[1]),join(f.root,names[1]));}
       if(kind==="allowlist")f.expectedBefore={"../escape":"0".repeat(64)};
       if(kind==="anchor")fs.writeFileSync(join(f.root,"anchor.bin"),"changed");
       expect(()=>run(f),kind).toThrow();expect(readFileSync(join(f.root,names[0])).toString()).toBe("old fixture 0\n");
@@ -239,7 +251,7 @@ describe("T247 固定N三CLI原blob在Vitest加载边界保持",()=>{
       if(kind==="head")f.source="0".repeat(40);
       if(kind==="missing"){fs.unlinkSync(join(f.root,sourceCliNames[2]));f.source=f.commitFixture(f.root);}
       if(kind==="foreign")fs.writeFileSync(join(f.root,sourceCliNames[2]),"foreign\n");
-      if(kind==="link"){fs.unlinkSync(join(f.root,sourceCliNames[2]));fs.symlinkSync(join(f.root,sourceCliNames[1]),join(f.root,sourceCliNames[2]));}
+      if(kind==="link"){createFixtureLink(join(f.root,sourceCliNames[1]),join(f.root,sourceCliNames[2]));}
       if(kind==="identity")f.expected=Object.fromEntries(sourceCliNames.map(name=>[name,"0".repeat(64)]));
       if(kind==="extra")f.expected={"../foreign":"0".repeat(64)};
       expect(()=>sourceCliMaterializer(f),kind).toThrow();expect(readFileSync(join(f.root,sourceCliNames[0]))).toEqual(first);

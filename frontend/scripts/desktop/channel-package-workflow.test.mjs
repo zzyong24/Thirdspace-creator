@@ -1,4 +1,6 @@
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -87,4 +89,49 @@ describe("T-753 可复用渠道 GitHub 正式构建契约", () => {
     expect(packageChannel).toContain("releaseManifest.codesign ?? null");
     expect(packageChannel).toContain("releaseManifest.notarize ?? null");
   });
+});
+
+it("渠道包复用受限的发行签名与按渠道合并，安装包先独立交付", () => {
+  expect(workflow).toMatch(/generate_updates:[\s\S]*?default: false/);
+  expect(workflow.indexOf("上传 Windows 渠道安装包")).toBeGreaterThan(0);
+  expect(workflow.indexOf("CREATOROS_GENERATE_UPDATE_ONLY:")).toBeGreaterThan(workflow.indexOf("上传 Windows 渠道安装包"));
+  expect(workflow).toContain("CREATOROS_UPDATE_ROOT_PRIVATE_KEY_PEM:");
+  expect(workflow).toContain("NEXT_PUBLIC_CREATOROS_PACKAGE_REF:");
+  expect(packageChannel).toContain("runCIRelease(");
+  expect(packageChannel.indexOf('CREATOROS_GENERATE_UPDATE_ONLY')).toBeLessThan(packageChannel.indexOf('scripts/desktop/package.mjs'));
+  expect(workflow).toContain("pattern: channel-update-input-*");
+  const assemble=workflow.slice(workflow.indexOf("  assemble-updates:"));
+  expect(assemble).toContain("desktop-update-release.mjs");
+  expect(assemble).toContain('branding/packages/${PACKAGE_REF}/package.json');
+  expect(assemble).toContain("needs: [plan, build]");
+  expect(assemble).not.toMatch(/secrets\.|PRIVATE_KEY|contents: write/);
+});
+
+it("未安装依赖的渠道计划作业也能核对两个平台的更新源", () => {
+  // 只带 checkout 能拿到的文件，不带 npm 依赖、环境中的密钥或既有构建结果。
+  const temp = mkdtempSync(join(tmpdir(), "creatoros-channel-plan-"));
+  const frontend = join(temp, "frontend");
+  const ref = "tc-traffic-center";
+  const manifest = join("branding", "packages", ref, "package.json");
+  try {
+    for (const path of ["scripts/desktop", "src-tauri/tauri.conf.json", "branding/packages/" + ref]) {
+      cpSync(join(process.cwd(), path), join(frontend, path), { recursive: true });
+    }
+    const env = { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot };
+    for (const target of ["macos-aarch64", "windows-x86_64"]) {
+      const result = spawnSync(process.execPath, [
+        "scripts/desktop/package-channel.mjs", "--manifest", manifest,
+        "--target", target, "--mode", "release", "--plan-only",
+      ], { cwd: frontend, env, encoding: "utf8" });
+      expect(result.status, result.stderr).toBe(0);
+      const stage = join(frontend, "src-tauri/target/package-flavors", ref, target);
+      const identity = JSON.parse(readFileSync(join(stage, "package-identity.json"), "utf8"));
+      const config = JSON.parse(readFileSync(join(frontend, manifest), "utf8"));
+      expect(identity.updateEndpoint).toBe(
+        config.updates.packageUpdateOrigin + "/updates/v2/packages/" + ref + "/" + config.updates.channel + "/latest.json",
+      );
+    }
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
 });

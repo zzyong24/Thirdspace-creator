@@ -41,6 +41,30 @@ import {
   workbenchArchiveExtractCommand,
 } from "./build-sidecar.mjs";
 
+// Windows 的 pnpm 实际使用目录联接，普通账户无需开发者模式。
+// 只有测试字面相对路径或文件符号链接时才依赖 symlink 权限。
+function directoryLink(target, dest) {
+  if (process.platform === "win32") symlinkSync(target, dest, "junction");
+  else symlinkSync(relative(dirname(dest), target), dest, "dir");
+  expect(lstatSync(dest).isSymbolicLink()).toBe(true);
+}
+function canCreateSymlinks() {
+  if (process.platform !== "win32") return true;
+  const root = mkdtempSync(join(tmpdir(), "creatoros-link-permission-"));
+  try {
+    writeFileSync(join(root, "target"), "fixture");
+    symlinkSync("target", join(root, "alias"));
+    return true;
+  } catch (error) {
+    if (error.code === "EPERM") return false;
+    throw error;
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+const hasSymlinks = canCreateSymlinks();
+const relativeLinkTest = it.skipIf(!hasSymlinks);
+
 describe("Windows prepared production closure 接续", () => {
   const env = { CREATOROS_PRODUCTION_CLOSURE: "1", CREATOROS_SKIP_SIDECAR_REBUILD: "1", CREATOROS_SIDECAR_SIGNING_REQUIRED: "1" };
   function fixture() {
@@ -92,7 +116,7 @@ describe("Windows prepared production closure 接续", () => {
     try {
       rmSync(f.externalBin);expect(() => assertPreparedProductionRuntime(f)).toThrow();writeFileSync(f.externalBin,"node");
       mkdirSync(join(f.root,"node_modules"));expect(() => assertPreparedProductionRuntime(f)).toThrow(/node_modules/);rmSync(join(f.root,"node_modules"),{recursive:true});
-      symlinkSync(f.externalBin,join(f.root,"outside-link"));expect(() => assertPreparedProductionRuntime(f)).toThrow(/outside-link/);
+      directoryLink(dirname(f.externalBin),join(f.root,"outside-link"));expect(() => assertPreparedProductionRuntime(f)).toThrow(/outside-link/);
     } finally { rmSync(f.base, { recursive:true,force:true }); }
   });
 });
@@ -120,7 +144,7 @@ describe("T-843 CreatorOS CLI 随包运行时", () => {
 });
 
 describe("macOS bundle 可搬运复制", () => {
-  it("保留 Framework 的相对 symlink，不改写成构建机绝对路径", () => {
+  relativeLinkTest("保留 Framework 的相对 symlink，不改写成构建机绝对路径", () => {
     const root = mkdtempSync(join(tmpdir(), "creatoros-portable-bundle-"));
     try {
       const src = join(root, "cache", "Browser.app");
@@ -345,7 +369,7 @@ it("嵌套物化把截断依赖放到完整包名目录", () => {
 
     const depLink = join(pnpm, rootEntry, "node_modules", "@csstools", "css-parser-algorithms");
     mkdirSync(dirname(depLink), { recursive: true });
-    symlinkSync(relative(dirname(depLink), depDir), depLink, "dir");
+    directoryLink(depDir, depLink);
 
     const dest = join(root, "materialized", "root-package");
     materializeNestedEntryTree(pnpm, rootEntry, dest, new Set([rootEntry]));
@@ -359,7 +383,7 @@ it("嵌套物化把截断依赖放到完整包名目录", () => {
 });
 
 describe("生产依赖闭包去重", () => {
-  it("macOS/Linux 按 pnpm entry 线性复制并保留内部相对链", () => {
+  relativeLinkTest("macOS/Linux 按 pnpm entry 线性复制并保留内部相对链", () => {
     const { root, pnpm } = makeStore();
     try {
       const rootEntry = "renderer@1.0.0";
@@ -397,7 +421,7 @@ describe("生产依赖闭包去重", () => {
 
       const link = (fromPkgDir, packageName, targetDir) => {
         const dest = join(dirname(fromPkgDir), packageName);
-        symlinkSync(relative(dirname(dest), targetDir), dest, "dir");
+        directoryLink(targetDir, dest);
       };
       link(rootDir, "left", leftDir);
       link(rootDir, "right", rightDir);
@@ -445,7 +469,7 @@ describe("生产依赖闭包去重", () => {
     }
   });
 
-  it("macOS ONNX ABI 别名改成相对 symlink，避免同一 dylib 存两份", () => {
+  relativeLinkTest("macOS ONNX ABI 别名改成相对 symlink，避免同一 dylib 存两份", () => {
     const root = mkdtempSync(join(tmpdir(), "creatoros-onnx-alias-"));
     try {
       const bin = join(
@@ -471,7 +495,7 @@ describe("生产依赖闭包去重", () => {
     }
   });
 
-  it("Playwright 顶层解析锚复用 .pnpm 真身", () => {
+  relativeLinkTest("Playwright 顶层解析锚复用 .pnpm 真身", () => {
     const root = mkdtempSync(join(tmpdir(), "creatoros-package-anchor-"));
     try {
       const target = join(root, "node_modules", ".pnpm", "playwright@1", "node_modules", "playwright");
@@ -500,7 +524,7 @@ describe("PDF 附件解析桌面运行时闭包", () => {
     expect(canvasNativePackageFor("plan9", "x64")).toBeNull();
   });
 
-  it("macOS/Linux 从 pdf-parse 根 entry 带齐 canvas 与原生依赖并建立解析锚", () => {
+  relativeLinkTest("macOS/Linux 从 pdf-parse 根 entry 带齐 canvas 与原生依赖并建立解析锚", () => {
     const { root, pnpm } = makeStore();
     try {
       const pdfEntry = "pdf-parse@2.4.5";
@@ -584,7 +608,7 @@ describe("PDF 附件解析桌面运行时闭包", () => {
       const canvasDir = makeEntry(pnpm, canvasEntry, "@napi-rs/canvas", "canvas-win");
       const link = join(pnpm, pdfEntry, "node_modules", "@napi-rs", "canvas");
       mkdirSync(dirname(link), { recursive: true });
-      symlinkSync(relative(dirname(link), canvasDir), link, "dir");
+      directoryLink(canvasDir, link);
 
       const runtimeRoot = join(root, "runtime-win");
       materializeRuntimePackageClosure({
@@ -625,7 +649,7 @@ describe("T-1435 Pi运行时完整复制与Windows归档", () => {
         writeFileSync(join(dep, "index.js"), "module.exports = 'portable-pi';");
         mkdirSync(join(pi, "dist/core"), { recursive: true });
         writeFileSync(join(pi, "dist/core/sdk.js"), "module.exports = require('pi-fixture-dep');");
-        symlinkSync(relative(join(pnpm, entry, "node_modules"), dep), join(pnpm, entry, "node_modules/pi-fixture-dep"), "dir");
+        directoryLink(dep, join(pnpm, entry, "node_modules/pi-fixture-dep"));
         const destPnpm = join(root, "runtime/node_modules/.pnpm");
         mkdirSync(destPnpm, { recursive: true });
         bundlePiEngine({ srcPnpm: pnpm, destPnpm, targetPlatform: "win32", buildOnly: true });
@@ -681,7 +705,7 @@ describe("T-1435 Codex沙箱运行资源不误判递归安装包", () => {
       finally { rmSync(root, { recursive: true, force: true }); }
     });
   }
-  for (const mode of ["missing", "broken", "schema", "root", "name", "version", "hash", "alias", "alias-object", "entry", "node", "raw-bytes", "symlink-map", "symlink-manifest"]) it(`分层Codex拒绝无效图${mode}`, () => {
+  for (const mode of ["missing", "broken", "schema", "root", "name", "version", "hash", "alias", "alias-object", "entry", "node", "raw-bytes", "symlink-map", "symlink-manifest"]) it.skipIf(!hasSymlinks && mode.startsWith("symlink-"))(`分层Codex拒绝无效图${mode}`, () => {
     const root=mkdtempSync(join(tmpdir(),"codex-scoped-graph-"));
     try {
       const pkg=roots[2];fixture(root,pkg);

@@ -642,7 +642,7 @@ describe("T-482 内容雷达工作区", () => {
       ),
     ).toBeInTheDocument();
     expect(
-      within(dialog).getByRole("button", {
+      await within(dialog).findByRole("button", {
         name: "保存并开始首次同步",
       }),
     ).toBeDisabled();
@@ -1157,7 +1157,7 @@ describe("T-482 内容雷达工作区", () => {
     expect(screen.queryByText(/有 0 个收藏夹/)).not.toBeInTheDocument();
 
     await userEvent.click(
-      within(dialog).getByRole("button", {
+      await within(dialog).findByRole("button", {
         name: "保存并开始首次同步",
       }),
     );
@@ -1232,7 +1232,7 @@ describe("T-482 内容雷达工作区", () => {
     ).toHaveValue("爆款参考");
 
     await userEvent.click(
-      within(dialog).getByRole("button", {
+      await within(dialog).findByRole("button", {
         name: "保存并开始首次同步",
       }),
     );
@@ -2017,7 +2017,7 @@ describe("T-482 内容雷达工作区", () => {
       await screen.findByText(/抖音收藏登录已失效/),
     ).toBeInTheDocument();
     await userEvent.click(
-      screen.getByRole("button", { name: "重新登录所选采集账号" }),
+      await screen.findByRole("button", { name: "重新登录所选采集账号" }),
     );
     await waitFor(() => {
       expect(stub.reconnectCollector).toHaveBeenCalledWith({
@@ -2177,7 +2177,8 @@ describe("T-482 内容雷达工作区", () => {
     expect(
       await screen.findByText(/已识别「示例博主」/),
     ).toBeInTheDocument();
-    expect(save).toBeEnabled();
+    // 验证结果先展示，React 的异步过渡结束后才恢复保存按钮。
+    await waitFor(() => expect(save).toBeEnabled());
     await userEvent.click(save);
     expect(stub.createSource).toHaveBeenCalledWith(
       expect.objectContaining({

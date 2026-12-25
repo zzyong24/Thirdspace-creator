@@ -1746,8 +1746,17 @@ function bundleXenovaTransformers() {
     //   (CI W-diag 实证:@xenova entry 下 onnxruntime-node 成真目录,其 require
     //   'onnxruntime-common' walk-up 无处命中)。改 npm 经典嵌套物化直接落 anchor 位置:
     //   全真文件零链,tar/用户机无 symlink 权限需求。mac 走下方 .pnpm+相对链原方案不动。
-    materializeNestedEntryTree(srcPnpm, rootEntry, anchor, new Set([rootEntry]));
-    console.log(`[build-sidecar]   嵌套物化 @xenova/transformers 全树 → frontend/node_modules(win 无链布局)`);
+    // 规范包和带 hash 的包在同一 @xenova 目录，按 Node 的父级查找规则共享原生依赖。
+    // 保持与 Next 自带的另一版 sharp 隔离，避免再次复制 ONNX、sharp 和所有 DLL。
+    cpSync(resolveEntryPackage(srcPnpm, rootEntry).dir, anchor, { recursive: true, dereference: true });
+    const shared = join(anchorDir, "node_modules");
+    rmSync(shared, { recursive: true, force: true });
+    for (const dep of pnpmDepsOfEntry(srcPnpm, rootEntry)) {
+      if (dep === rootEntry) continue;
+      const dest = join(shared, resolveEntryPackage(srcPnpm, dep).name);
+      materializeNestedEntryTree(srcPnpm, dep, dest, new Set([rootEntry, dep]));
+    }
+    console.log("[build-sidecar]   @xenova/transformers 已共享 Windows 原生依赖");
     const walk = (dir, depth) => {
       if (depth > 8) return;
       for (const n of readdirSync(dir, { withFileTypes: true })) {
@@ -1759,7 +1768,7 @@ function bundleXenovaTransformers() {
         } else walk(p, depth + 1);
       }
     };
-    walk(anchor, 0);
+    walk(shared, 0);
   } else {
     // ① BFS 闭包 + verbatim 整拷覆盖(不剪枝:sharp/onnxruntime 树都是运行时真用的)。
     const closure = collectPnpmClosure(srcPnpm, rootEntry);
@@ -1829,7 +1838,7 @@ function bundleXenovaTransformers() {
     // 无法本机复现,只有 CI 真机能给证据:每项是 symlink/junction/真目录?目标是什么?解析到吗?)
     const probes =
       platform === "win32"
-        ? [join(anchor, "node_modules"), join(anchor, "node_modules", "onnxruntime-node", "node_modules")]
+        ? [join(anchorDir, "node_modules"), join(anchorDir, "node_modules", "onnxruntime-node", "node_modules")]
         : [join(destPnpm, rootEntry, "node_modules"),
            (() => { const e = readdirSync(destPnpm).find((x) => x.startsWith("onnxruntime-node@")); return e ? join(destPnpm, e, "node_modules") : null; })()];
     for (const nm of probes) {
@@ -2143,88 +2152,54 @@ function bundleMacDylibs(libDir, binaries) {
   console.log(`[build-sidecar]   [T-437] ✓ 自检：co-ship ${collected.size} 个 dylib + 全 @rpath 自包含 + 全库 adhoc 重签，二进制零 /opt 依赖`);
 }
 
-// [T-440] Windows：.next/node_modules/ 下 Turbopack 给 serverExternalPackages 生成的带 hash 别名
-//   （pg-<hash>/pglite-<hash>/ai-<hash>/@xenova… 实测 13 个）全是指向 .pnpm 的 symlink/junction，
-//   verbatim 拷到用户机即死链 → server.js require 这些 external 包 MODULE_NOT_FOUND → 白屏。
-//   materializeStandaloneWin 只管 frontend/node_modules 的 next 闭包，漏了这一处。
-//
-//   ⚠️ **不能用 cpSync(dereference) 物化**（T-440 第一版就栽在这，用户 Windows 真机报「依赖树不断
-//   展开 / 没递归到包内部」）：Windows 上 cpSync 对 junction 只**展平一层** —— 包真身拷过来了，但它
-//   自己的依赖（pnpm 靠兄弟 symlink 解析）没跟过来 → 传递依赖 walk-up 找不到即崩；而在 mac 上用
-//   dereference 硬展开又会撞 pnpm 的循环依赖（a→b→a）无限套娃、体积爆炸。两边都是死路。
-//   正解 = 复用 materializeNestedEntryTree：npm 经典嵌套物化，真身 + 传递依赖一次到位，seenChain
-//   防环（与 T-372 W 给 xenova/pi 用的是同一套，已在 Windows 验证过）。
-//
-//   源 .pnpm 必须用 **REPO 的**（结构完整）而非 sidecar 内那份 —— 后者在 Windows 上已被主 verbatim
-//   拷贝把 junction 解引用成一层真目录，依赖图信息已丢失，从它出发收不全闭包。
-function materializeNextExternalsWin() {
-  const srcPnpm = join(REPO, "node_modules", ".pnpm");
-  const nnm = join(SIDECAR_RUNTIME, "frontend", ".next", "node_modules");
-  if (!existsSync(nnm)) {
-    console.log("[build-sidecar]   [T-440] 无 .next/node_modules（无 external 别名）→ 跳过");
-    return;
-  }
-  if (!existsSync(srcPnpm)) {
-    throw new Error(`[build-sidecar] [T-440] 源 .pnpm 缺(${srcPnpm})—— 无法嵌套物化 external 包`);
-  }
-  let nested = 0;
-  let copied = 0;
-  const walk = (dir) => {
-    for (const name of readdirSync(dir)) {
-      const p = join(dir, name);
-      const st = lstatSync(p);
-      if (st.isSymbolicLink()) {
-        // 链目标 → .pnpm entry 名(Windows junction 目标是反斜杠,先归一化;同 pnpmDepsOfEntry)。
-        let tgt = "";
-        try { tgt = readlinkSync(p).replace(/\\/g, "/"); } catch { tgt = ""; }
-        const idx = tgt.indexOf("/.pnpm/");
-        if (idx >= 0) {
-          const entry = tgt.slice(idx + "/.pnpm/".length).split("/node_modules/")[0];
-          if (!entry || !existsSync(join(srcPnpm, entry))) {
-            throw new Error(
-              `[build-sidecar] [T-440] external 链指向的 entry 在源 .pnpm 缺失:${entry || "?"}(${p})`,
-            );
-          }
-          rmSync(p, { recursive: true, force: true });
-          // 递归嵌套物化:真身 + 传递依赖一次到位(seenChain 防环),而非只展平一层。
-          materializeNestedEntryTree(srcPnpm, entry, p, new Set([entry]));
-          nested++;
-        } else {
-          // 非 .pnpm 链(罕见):退回真身实拷。
-          let real = null;
-          try { real = realpathSync(p); } catch { real = null; }
-          if (!real || !existsSync(real)) {
-            throw new Error(`[build-sidecar] [T-440] external 链无法解析:${p} → ${tgt || "?"}`);
-          }
-          rmSync(p, { recursive: true, force: true });
-          cpSync(real, p, { recursive: true, dereference: true });
-          copied++;
-        }
-      } else if (st.isDirectory()) {
-        walk(p); // scope 目录（@electric-sql/… 等）继续下探
-      }
+// [T-440/T-1499] Windows 普通用户复制 junction 后，别名可能变成只有包本体的目录。
+// 从复制前的 standalone 找回确切的 pnpm entry，不能只检查目标是否仍是链接。
+// 各版本的依赖在别名下分别提升，避免同机两个 ai 版本互相覆盖和逐路径展开依赖树。
+export function materializeNextExternalsWin({
+  srcPnpm = join(REPO, "node_modules", ".pnpm"),
+  standaloneModules = join(STANDALONE_SRC, "frontend/.next/node_modules"),
+  runtime = join(SIDECAR_RUNTIME, "frontend"),
+} = {}) {
+  const modules = join(runtime, ".next", "node_modules");
+  if (!existsSync(standaloneModules)) return;
+  const names = readdirSync(standaloneModules).flatMap((name) => {
+    if (name.startsWith(".")) return [];
+    if (!name.startsWith("@")) return [name];
+    return readdirSync(join(standaloneModules, name)).map((child) => join(name, child));
+  });
+  let repaired = 0;
+  for (const name of names) {
+    const original = join(standaloneModules, name);
+    const alias = join(modules, name);
+    const meta = join(original, "package.json");
+    if (!existsSync(meta)) {
+      if (!lstatSync(original).isSymbolicLink()) continue;
+      throw new Error("[T-440] 无法读取 external 别名：" + name);
     }
-  };
-  walk(nnm);
-  // 硬自检:物化后该子树必须**零 symlink** —— 留一个都可能在用户机成死链(失败即 build 炸)。
-  const left = [];
-  const scan = (dir) => {
-    for (const n of readdirSync(dir)) {
-      const q = join(dir, n);
-      const s = lstatSync(q);
-      if (s.isSymbolicLink()) left.push(q);
-      else if (s.isDirectory()) scan(q);
+    const manifest = JSON.parse(readFileSync(meta, "utf8"));
+    const target = realpathSync(original).replaceAll("\\", "/");
+    const traced = target.match(/\/\.pnpm\/([^/]+)\/node_modules\//)?.[1];
+    const entry = traced ?? findPnpmEntryForPackage(srcPnpm, manifest.name, manifest.version);
+    if (!entry) throw new Error("[T-440] 未找到 external 依赖：" + name);
+    const pkg = resolveEntryPackage(srcPnpm, entry);
+    const version = JSON.parse(readFileSync(join(pkg.dir, "package.json"), "utf8")).version;
+    if (manifest.name !== pkg.name || manifest.version !== version) {
+      throw new Error("[T-440] external 版本不一致：" + name);
     }
-  };
-  scan(nnm);
-  if (left.length) {
-    throw new Error(
-      `[build-sidecar] [T-440] 自检失败:.next/node_modules 物化后仍有 ${left.length} 个 symlink\n${left.slice(0, 5).join("\n")}`,
-    );
+    rmSync(alias, { recursive: true, force: true });
+    // Playwright 和 PDF 已由各自的打包步骤在 frontend/node_modules 准备完整依赖。
+    const delegated = pkg.name === "@playwright/test" || pkg.name === "pdf-parse";
+    const shareNative = pkg.name === "@xenova/transformers" && process.env.CREATOROS_SKIP_XENOVA !== "1";
+    const body = shareNative ? join(runtime, "node_modules", name) : alias;
+    mkdirSync(dirname(body), { recursive: true });
+    cpSync(pkg.dir, body, { recursive: true, dereference: true });
+    if (!delegated && !shareNative) {
+      const roots = [...pnpmDepsOfEntry(srcPnpm, entry)].filter((dep) => dep !== entry);
+      if (roots.length) materializeHoistedEntryClosure(srcPnpm, roots, join(body, "node_modules"));
+    }
+    repaired++;
   }
-  console.log(
-    `[build-sidecar]   [T-440] .next/node_modules 物化:嵌套 ${nested} 个 + 实拷 ${copied} 个,自检零 symlink`,
-  );
+  console.log("[build-sidecar] [T-440] 已从源依赖图组装 " + repaired + " 个 Windows external 别名");
 }
 
 // [T-225b] sharp(旧版 0.32.x,@xenova/transformers 依赖)原生库 co-ship —— 同 onnxruntime 的

@@ -10,13 +10,8 @@
 # 偏离 SPEC §12 已论证:mac x86_64 不出——GitHub 托管 Intel runner 已退役,交叉编译
 # 会产出错架构原生依赖(better-sqlite3 等);Intel Mac 内测覆盖列遗留。
 #
-# [T-396c/T-492] 分发模型已渠道化(SPEC 2026-07-18 channel-links §6):客户端 updater
-# endpoint 已摘除,更新 = 「版本检查(activation-manager latest-version 端点)+ 跳渠道
-# downloadUrl(飞书/网盘)」。release.mjs 仍在构建链内部生成并校验 updater 产物,但用户下载
-# artifact / draft release 只上传可双击安装的 DMG 或 setup.exe,不再重复上传 updater 包、
-# minisign 签名或 latest.json。
-# **发布动作 = 手动传安装包到各渠道飞书/网盘 + activation-manager 后台更新
-# latestVersion/releaseNotes 与各渠道 downloadUrl**(全流程见 docs/RELEASING.md)。
+# [T-1499] 仅显式选择时生成双签名自动更新目录，普通安装包/草稿不混入更新物。
+# 此流程只交付目录。对外发布前先就位不可变制品，再原子切换对应的 latest.json。
 name: desktop-release
 
 on:
@@ -28,6 +23,11 @@ on:
         type: choice
         options: ["macos", "windows", "all"]
         default: "macos"
+      generate_updates:
+        description: "生成本包自动更新制品和签名清单（需完整签名配置，仅交付，不部署）"
+        required: false
+        type: boolean
+        default: false
       validate_installers:
         description: "额外运行安装/启动/卸载与签名验收（默认关闭，失败报告不阻断制品上传）"
         required: false
@@ -467,8 +467,8 @@ jobs:
       - name: 构建并接入 Windows production closure(T-675)
         if: runner.os == 'Windows' && inputs.windows_capsule_mode != 'consume'
         env:
-          GH_TOKEN: ${{ github.token }}
           CREATOROS_MIGRATION_ASSET_GIT_VERIFY: "1"
+          GH_TOKEN: ${{ github.token }}
           CREATOROS_VERDICT_SIGNING_KEY_B64: ${{ secrets.CREATOROS_VERDICT_SIGNING_KEY_B64 }}
           CREATOROS_VERDICT_PUBKEY_B64: ${{ secrets.CREATOROS_VERDICT_PUBKEY_B64 }}
           CREATOROS_CLIENT_CONFIG_PULL_ENABLED: "1"
@@ -891,6 +891,26 @@ jobs:
           name: desktop-${{ matrix.updater_target }}
           path: dist-upload/
           if-no-files-found: error
+
+      - name: 以最终应用生成本平台更新制品
+        if: inputs.generate_updates == true && inputs.windows_capsule_mode == 'none'
+        working-directory: frontend
+        env:
+          CREATOROS_RELEASE: "1"
+          CREATOROS_GENERATE_UPDATE_ONLY: "1"
+          CREATOROS_UPDATE_ROOT_PRIVATE_KEY_PEM: ${{ secrets.CREATOROS_UPDATE_ROOT_PRIVATE_KEY_PEM }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+        run: node scripts/desktop/release-ci.mjs
+
+      - name: 单独保存平台更新制品
+        if: inputs.generate_updates == true && inputs.windows_capsule_mode == 'none'
+        uses: actions/upload-artifact@v4
+        with:
+          name: update-input-${{ matrix.updater_target }}
+          path: frontend/src-tauri/target/auto-update/
+          if-no-files-found: error
+          compression-level: 0
 
       - name: 校验 Windows 安装包 tarball 化(T-454·反转 T-446,setup.exe 只带 sidecar.tar.gz)
         if: ${{ (inputs.validate_installers == true && runner.os == 'Windows') && inputs.windows_capsule_mode != 'prepare' }}
@@ -1814,6 +1834,42 @@ jobs:
             frontend/src-tauri/target/release-fast/bundle/creatoros-release-attestation.json
           if-no-files-found: warn
           retention-days: 30
+
+  assemble-updates:
+    needs: [plan, build]
+    if: inputs.generate_updates == true && inputs.windows_capsule_mode == 'none'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            frontend/scripts/desktop
+            frontend/src-tauri/tauri.conf.json
+            frontend/branding/trust
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "25.9.0"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: update-input-*
+          path: update-input
+          merge-multiple: true
+      - name: 校验所有平台且最后生成更新清单
+        env:
+          MATRIX: ${{ needs.plan.outputs.matrix }}
+        run: |
+          targets=$(echo "$MATRIX" | jq -er 'map(.updater_target) | join(",")')
+          node frontend/scripts/desktop/desktop-update-release.mjs update-input update-output "$targets"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signed-auto-update
+          path: update-output/
+          if-no-files-found: error
+          compression-level: 0
 
   draft-release:
     needs: build

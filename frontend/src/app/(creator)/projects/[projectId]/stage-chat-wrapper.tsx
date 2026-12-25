@@ -14,10 +14,12 @@
  * [T-297] 编导栏可拖拽调宽(仿稿面 DraftResizableLayout):pointer 拖分隔条 + 键盘 ←/→ 微调
  * + localStorage 持久,钳到 [300,640]。**默认宽 = 最大 640**(用户要「默认就是编导对话能拖到
  * 的最左/最大宽」)。稿面走 content-fill(内部滚动)故用 DraftResizableLayout;本阶段页是整页
- * 滚动 + sticky 右栏,不改滚动上下文,只把 aside 宽度做成可拖(容器 ref 量 right - 指针 x)。
+ * 滚动 + sticky 右栏,不改滚动上下文,只把 aside 宽度做成可拖(按指针位移换算布局宽度)。
  */
 
 import * as React from "react";
+import { layoutWidth, PROJECT_RAIL_COMPACT } from "@/lib/layout-scale";
+import { useRailDrag } from "@/features/draft-workbench/use-rail-drag";
 import {VideoStageChatDock} from "@/features/draft-workbench/stage-chat-dock";
 import {ProjectVideoSessionContext} from "@/features/reference-editors/project-video-session-registry";
 import { usePathname } from "next/navigation";
@@ -65,14 +67,16 @@ function StandardStageChatWrapper({
   const [railWidth, setRailWidth] = React.useState<number>(DEFAULT_RAIL);
   // [T-411] 折叠态(镜像稿面 DraftResizableLayout)。SSR/首帧默认展开避免 hydration 闪。
   const [collapsed, setCollapsed] = React.useState(false);
+  // 只保留有过交互的项目对话，首次打开窄窗仍按需挂载。
+  const [engagedProject, setEngagedProject] = React.useState<string | null>(null);
   const mobileTrigger=React.useRef<HTMLButtonElement>(null),mobilePanel=React.useRef<HTMLElement>(null);
   const [viewportNarrow,setViewportNarrow]=React.useState(false),[mobileOpen,setMobileOpen]=React.useState(false);
-  React.useEffect(()=>{const media=window.matchMedia("(max-width: 1279px)");const sync=()=>setViewportNarrow(media.matches);sync();media.addEventListener("change",sync);return()=>media.removeEventListener("change",sync);},[]);
+  React.useEffect(()=>{const media=window.matchMedia(PROJECT_RAIL_COMPACT);const sync=()=>setViewportNarrow(media.matches);sync();media.addEventListener("change",sync);return()=>media.removeEventListener("change",sync);},[]);
   const containerRef = React.useRef<HTMLDivElement>(null);
   const [availableWidth,setAvailableWidth]=React.useState(0);
   React.useLayoutEffect(()=>{
     const container=containerRef.current;if(!container)return;
-    const measure=()=>{const width=Math.floor(container.getBoundingClientRect().width);if(width>0)setAvailableWidth(width);};
+    const measure=()=>{const width=Math.floor(layoutWidth(container));if(width>0)setAvailableWidth(width);};
     measure();
     const observer=typeof ResizeObserver!=="undefined"?new ResizeObserver(measure):null;
     observer?.observe(container);window.addEventListener("resize",measure);
@@ -81,6 +85,9 @@ function StandardStageChatWrapper({
   // Preserve the original width preference. Only the rendered width adapts;
   // if both editor and minimum rail cannot fit, use the same local dialog.
   const narrow=viewportNarrow||(availableWidth>0&&availableWidth<MIN_EDITOR_WIDTH+MIN_RAIL+RESIZE_HANDLE_WIDTH);
+  const panelHidden = narrow ? !mobileOpen : collapsed;
+  const keepPanel = engagedProject !== null && engagedProject === projectId;
+  const engage = keepPanel ? undefined : () => setEngagedProject(projectId);
   const maxAvailableRail=availableWidth>0?Math.min(MAX_RAIL,Math.max(MIN_RAIL,availableWidth-MIN_EDITOR_WIDTH-RESIZE_HANDLE_WIDTH)):MAX_RAIL;
   const actualRailWidth=Math.min(railWidth,maxAvailableRail);
   React.useEffect(()=>{if(narrow&&mobileOpen)requestAnimationFrame(()=>mobilePanel.current?.querySelector<HTMLButtonElement>('button')?.focus());},[narrow,mobileOpen]);
@@ -98,8 +105,6 @@ function StandardStageChatWrapper({
     else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus();}
   }
 
-  const draggingRef = React.useRef(false);
-  const dragChangedRef = React.useRef(false);
 
   React.useEffect(() => {
     try {
@@ -149,48 +154,17 @@ function StandardStageChatWrapper({
     const prev = lastNonceRef.current;
     lastNonceRef.current = nonce;
     if (nonce !== null && nonce !== prev) {
+      setEngagedProject(projectId);
       setCollapsed(false);setMobileOpen(true);
     }
-  }, [nonce]);
+  }, [nonce, projectId]);
 
-  const onPointerDown = React.useCallback((e: React.PointerEvent) => {
-    e.preventDefault();
-    draggingRef.current = true;
-    dragChangedRef.current = false;
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId);
-    } catch {
-      /* jsdom/老浏览器无 pointer capture → 靠 move 事件 */
-    }
-    document.body.style.userSelect = "none";
-  }, []);
-
-  const onPointerMove = React.useCallback((e: React.PointerEvent) => {
-    if (!draggingRef.current) return;
-    const rect = containerRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    // 右栏宽 = 容器右缘 - 指针 x(拖左 → 变宽,拖右 → 变窄)。
-    const next=Math.min(clampRail(rect.right-e.clientX),maxAvailableRail);
-    setRailWidth(w=>{if(next!==Math.min(w,maxAvailableRail)){dragChangedRef.current=true;return next;}return w;});
-  }, [maxAvailableRail]);
-
-  const endDrag = React.useCallback(
-    (e: React.PointerEvent) => {
-      if (!draggingRef.current) return;
-      draggingRef.current = false;
-      try {
-        e.currentTarget.releasePointerCapture(e.pointerId);
-      } catch {
-        /* noop */
-      }
-      document.body.style.userSelect = "";
-      setRailWidth((w) => {
-        if(!dragChangedRef.current)return w;
-        const actual=Math.min(w,maxAvailableRail);persist(actual);
-        return actual;
-      });
-    },
-    [persist,maxAvailableRail],
+  const railDrag = useRailDrag(
+    actualRailWidth,
+    (width) => Math.min(clampRail(width), maxAvailableRail),
+    setRailWidth,
+    persist,
+    showRail && !narrow && !collapsed,
   );
 
   const onKeyDown = React.useCallback(
@@ -237,10 +211,7 @@ function StandardStageChatWrapper({
           tabIndex={0}
           data-slot="stage-rail-resize-handle"
           data-testid="stage-rail-resize-handle"
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={endDrag}
-          onPointerCancel={endDrag}
+          {...railDrag}
           onKeyDown={onKeyDown}
           className={cn(
             "hidden w-1.5 shrink-0 cursor-col-resize touch-none select-none bg-border/40 transition-colors",
@@ -249,14 +220,35 @@ function StandardStageChatWrapper({
         />
       ) : null}
 
-      {showRail && narrow && !mobileOpen ? <Button ref={mobileTrigger} variant="outline" className="fixed bottom-5 right-5 z-40" onClick={()=>setMobileOpen(true)}>打开编导</Button> : null}
-      {showRail ? (!(narrow?!mobileOpen:collapsed) ? (
-        <aside ref={mobilePanel} role={narrow?"dialog":undefined} aria-modal={narrow?true:undefined} aria-label="编导对话" onKeyDown={mobileKeys}
+      {showRail && narrow && !mobileOpen ? (
+        <Button
+          ref={mobileTrigger}
+          variant="outline"
+          className="sticky top-6 ml-2 h-auto w-9 shrink-0 self-start p-2 tracking-wider [writing-mode:vertical-rl]"
+          onClick={() => setMobileOpen(true)}
+        >
+          打开编导
+        </Button>
+      ) : null}
+      {showRail && (!panelHidden || keepPanel) ? (
+        <aside
+          key={projectId}
+          ref={mobilePanel}
+          role={narrow && mobileOpen ? "dialog" : undefined}
+          aria-modal={narrow && mobileOpen ? true : undefined}
+          aria-label="编导对话"
+          hidden={panelHidden}
+          inert={panelHidden}
+          aria-hidden={panelHidden || undefined}
+          onKeyDown={mobileKeys}
+          onInputCapture={engage}
+          onPointerDownCapture={engage}
+          onFocusCapture={engage}
           data-slot="stage-chat-rail"
           style={{ width: narrow?"min(100vw, 640px)":actualRailWidth }}
-          className={cn("shrink-0 border-l border-border bg-surface",narrow?"fixed inset-y-0 right-0 z-50 shadow-lg":"block")}
+          className={cn("shrink-0 border-l border-border bg-surface",panelHidden?"hidden":narrow?"fixed inset-y-0 right-0 z-50 shadow-lg":"block")}
         >
-          <div className={cn("flex flex-col",narrow?"h-full overflow-y-auto":"sticky top-0 h-[calc(100vh-4rem)]")}>
+          <div className={cn("flex flex-col",narrow?"h-full overflow-y-auto":"sticky top-0 h-[calc(var(--creatoros-window-height)-4rem)]")}>
             {/* [T-411] 右栏头部:显眼的「收起编导」开关(与稿面一致)。 */}
             <div
               data-slot="stage-rail-header"
@@ -267,7 +259,7 @@ function StandardStageChatWrapper({
                 data-slot="stage-rail-collapse-toggle"
                 data-testid="stage-rail-collapse-toggle"
                 aria-label="收起编导栏"
-                onClick={() => {setCollapsedPersisted(true);closeMobile();}}
+                onClick={() => { if (narrow) closeMobile(); else setCollapsedPersisted(true); }}
                 className={cn(
                   "flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-xs text-text-subtle transition-colors",
                   "hover:bg-surface-subtle hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40",
@@ -282,7 +274,8 @@ function StandardStageChatWrapper({
             </div>
           </div>
         </aside>
-      ) : (
+      ) : null}
+      {showRail && !narrow && collapsed ? (
         /* [T-411] 收起态展开 affordance —— sticky 竖排「⟨ 编导」,点击展开(阶段页整页滚动故 sticky);
            仅 xl+ 出现(右栏本就 hidden xl:block);窄屏本无右栏,不需此入口。 */
         <div className="hidden shrink-0 xl:block">
@@ -294,7 +287,7 @@ function StandardStageChatWrapper({
             title="展开编导栏"
             onClick={() => setCollapsedPersisted(false)}
             className={cn(
-              "sticky top-0 flex h-[calc(100vh-4rem)] w-7 cursor-pointer flex-col items-center gap-1 border-l border-border bg-surface py-3 text-xs text-text-subtle transition-colors",
+              "sticky top-0 flex h-[calc(var(--creatoros-window-height)-4rem)] w-7 cursor-pointer flex-col items-center gap-1 border-l border-border bg-surface py-3 text-xs text-text-subtle transition-colors",
               "hover:bg-surface-subtle hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/40",
             )}
           >
@@ -302,7 +295,7 @@ function StandardStageChatWrapper({
             <span className="[writing-mode:vertical-rl]">编导</span>
           </button>
         </div>
-      )) : null}
+      ) : null}
     </div>
   );
 }

@@ -16,6 +16,8 @@
  */
 
 import * as React from "react";
+import { PROJECT_RAIL_COMPACT } from "@/lib/layout-scale";
+import { useRailDrag } from "@/features/draft-workbench/use-rail-drag";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useDraftChatRequest } from "./draft-chat-request";
@@ -44,8 +46,6 @@ export function DraftResizableLayout({
   const [railWidth, setRailWidth] = React.useState<number>(DEFAULT_RAIL);
   // [T-150] 折叠态。SSR/首帧默认 false(展开)避免 hydration 闪,挂载后读回持久值。
   const [collapsed, setCollapsed] = React.useState(false);
-  const containerRef = React.useRef<HTMLDivElement>(null);
-  const draggingRef = React.useRef(false);
   const [narrow, setNarrow] = React.useState(false);
   const [mobileOpen, setMobileOpen] = React.useState(false);
   const panelRef = React.useRef<HTMLElement>(null);
@@ -67,7 +67,7 @@ export function DraftResizableLayout({
   }, []);
   React.useEffect(() => {
     if (typeof window.matchMedia !== "function") return;
-    const media = window.matchMedia("(max-width: 1279px)");
+    const media = window.matchMedia(PROJECT_RAIL_COMPACT);
     const sync = () => setNarrow(media.matches);
     sync();
     media.addEventListener("change", sync);
@@ -164,42 +164,7 @@ export function DraftResizableLayout({
     [persistCollapsed],
   );
 
-  const onPointerDown = React.useCallback((e: React.PointerEvent) => {
-    e.preventDefault();
-    draggingRef.current = true;
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId);
-    } catch {
-      /* jsdom/老浏览器无 pointer capture → 拖拽仍靠 move 事件 */
-    }
-    document.body.style.userSelect = "none";
-  }, []);
-
-  const onPointerMove = React.useCallback((e: React.PointerEvent) => {
-    if (!draggingRef.current) return;
-    const rect = containerRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    // 右栏宽 = 容器右缘 - 指针 x(拖左 → 变宽,拖右 → 变窄)。
-    setRailWidth(clampRail(rect.right - e.clientX));
-  }, []);
-
-  const endDrag = React.useCallback(
-    (e: React.PointerEvent) => {
-      if (!draggingRef.current) return;
-      draggingRef.current = false;
-      try {
-        e.currentTarget.releasePointerCapture(e.pointerId);
-      } catch {
-        /* noop */
-      }
-      document.body.style.userSelect = "";
-      setRailWidth((w) => {
-        persist(w);
-        return w;
-      });
-    },
-    [persist],
-  );
+  const railDrag = useRailDrag(railWidth, clampRail, setRailWidth, persist, !narrow && !collapsed);
 
   const onKeyDown = React.useCallback(
     (e: React.KeyboardEvent) => {
@@ -238,7 +203,7 @@ export function DraftResizableLayout({
   }, [nonce, narrow]);
 
   return (
-    <div ref={containerRef} data-slot="studio-editor-split" className="flex min-h-0 flex-1" onFocusCapture={event => {
+    <div data-slot="studio-editor-split" className="flex min-h-0 flex-1" onFocusCapture={event => {
       if (event.target instanceof HTMLElement && event.currentTarget.contains(event.target)) lastFocusedRef.current = event.target;
     }}>
       <div
@@ -263,10 +228,7 @@ export function DraftResizableLayout({
           tabIndex={0}
           data-slot="draft-rail-resize-handle"
           data-testid="draft-rail-resize-handle"
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={endDrag}
-          onPointerCancel={endDrag}
+          {...railDrag}
           onKeyDown={onKeyDown}
           className={cn(
             "hidden w-1.5 shrink-0 cursor-col-resize touch-none select-none bg-border/40 transition-colors",
@@ -336,7 +298,17 @@ export function DraftResizableLayout({
           <span className="[writing-mode:vertical-rl]">编导</span>
         </button>
       ) : null}
-      {narrow && !mobileOpen ? <Button ref={mobileTriggerRef} data-slot="draft-rail-mobile-trigger" variant="outline" className="fixed bottom-5 right-5 z-40" onClick={() => setMobileOpen(true)}>打开编导</Button> : null}
+      {narrow && !mobileOpen ? (
+        <Button
+          ref={mobileTriggerRef}
+          data-slot="draft-rail-mobile-trigger"
+          variant="outline"
+          className="ml-2 h-auto w-9 shrink-0 self-center p-2 tracking-wider [writing-mode:vertical-rl]"
+          onClick={() => setMobileOpen(true)}
+        >
+          打开编导
+        </Button>
+      ) : null}
     </div>
   );
 }

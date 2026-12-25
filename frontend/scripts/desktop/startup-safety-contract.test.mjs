@@ -169,3 +169,18 @@ describe("T-535 desktop startup safety contract", () => {
     expect(rustShell).toContain("[CreatorOS] MAIN_PAGE_LOAD_FINISHED");
   });
 });
+
+describe("T-1498 桌面初始窗口与静态启动页", () => {
+  it("使用系统的可用工作区约束首次建窗，允许小屏完整显示", () => {
+    const main = rustShell.slice(rustShell.indexOf("let main_window_builder"), rustShell.indexOf("let _splash_win"));
+    expect(main).toContain(".prevent_overflow()");
+    const match = main.match(/\.min_inner_size\(([\d.]+),\s*([\d.]+)\)/);
+    expect(Number(match?.[1])).toBeLessThanOrEqual(800);
+    expect(Number(match?.[2])).toBeLessThanOrEqual(540);
+  });
+  it("字体和加载指示器在主站未就绪时即可缩放，路径过长也可阅读", () => {
+    expect(splashHtml).toMatch(/@media screen[\s\S]*?clamp\([\s\S]*?dvh/);
+    expect(splashHtml).toMatch(/#creatoros-splash-detail\s*\{[^}]*?overflow-wrap:\s*anywhere/);
+    expect(splashHtml).toContain("prefers-reduced-motion");
+  });
+});

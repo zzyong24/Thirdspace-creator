@@ -46,10 +46,13 @@ const { db, client } = await createDb(),
   };
 const now = () => performance.now(),
   r = (x) => +x.toFixed(2),
-  entryPath = resolve(
-    import.meta.dirname,
-    "../../../ai-worker/dist/execution-worker.cjs",
-  );
+  // 隔离安装回归传入真实包根目录，原先两版对照仍使用各自的本地构建。
+  runtime = process.argv.find((item) => item.startsWith("--runtime="))?.slice(10),
+  entryPath = runtime
+    ? resolve(runtime, "frontend/runtime/execution-worker.cjs")
+    : resolve(import.meta.dirname, "../../../ai-worker/dist/execution-worker.cjs");
+// 从安装目录首次启动还包含操作系统对原生程序的校验。这里只延长隔离实验的观察窗口。
+const observeMs = runtime ? 120_000 : 9000;
 let seq = 0;
 const repo = createAiRepository(db, {
   userId: ctx.userId,
@@ -79,7 +82,7 @@ const out = {
       "parentRssMiB",
     ],
   },
-  within = async (p, ms = 9500) => {
+  within = async (p, ms = observeMs + 500) => {
     let tid;
     try {
       return await Promise.race([
@@ -230,7 +233,7 @@ try {
     const ts = now();
     rec.id = submitted.executionTaskId;
     const consume = async () => {
-      const signal = AbortSignal.timeout(9000),
+      const signal = AbortSignal.timeout(observeMs),
         res = chatExecutionResponse(
           host,
           ctx,

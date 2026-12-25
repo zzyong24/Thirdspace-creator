@@ -151,7 +151,7 @@ export function NewProjectDialog() {
         data-overlay-panel="new-project"
         className={cn(
           // [T-056④] 高度随内容:固定 860px 是裁宪前 5 字段的尺寸,字段减少后留白过多。
-          "relative z-10 flex max-h-[calc(100vh-72px)] w-full max-w-[640px] flex-col gap-3.5 overflow-y-auto rounded-2xl bg-popover px-6 py-5 text-[13px] text-popover-foreground shadow-2xl ring-1 ring-foreground/10 focus:outline-none",
+          "relative z-10 flex max-h-[calc(var(--creatoros-window-height)-72px)] w-full max-w-[640px] flex-col gap-3.5 overflow-y-auto rounded-2xl bg-popover px-6 py-5 text-[13px] text-popover-foreground shadow-2xl ring-1 ring-foreground/10 focus:outline-none",
         )}
       >
         <header className="flex items-start justify-between gap-3">

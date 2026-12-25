@@ -31,7 +31,7 @@ export function VideoStageChatDock({projectId,projectTitle,children,active=true}
   <div className="w-full min-w-0 @[960px]/video-dock:w-auto @[960px]/video-dock:flex-1">{children}</div>
   <aside className={docked?'hidden':'flex w-full min-w-0 shrink-0 flex-col border-t border-border bg-surface @[960px]/video-dock:w-[360px] @[960px]/video-dock:border-l @[960px]/video-dock:border-t-0'} hidden={docked||!active} inert={docked||!active} aria-hidden={docked||!active||undefined} aria-label="编导对话">
    <div className="flex justify-end border-b border-border p-2"><Button size="sm" variant="ghost" onClick={()=>setCollapsed(v=>!v)}>{collapsed?'展开编导':'收起编导'}</Button></div>
-   <div ref={attachParking} className="h-[min(720px,calc(100dvh-180px))] min-h-0 min-w-0" hidden={collapsed} inert={collapsed}/>
+   <div ref={attachParking} className="h-[min(720px,calc(var(--creatoros-window-height)-180px))] min-h-0 min-w-0" hidden={collapsed} inert={collapsed}/>
   </aside>
   {portalTarget&&projectId&&projectTitle?createPortal(<DraftChatRail projectId={projectId} projectTitle={projectTitle}/>,portalTarget):null}
  </div></div></Context.Provider>;

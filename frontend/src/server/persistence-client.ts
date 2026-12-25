@@ -681,6 +681,7 @@ interface PersistenceBundle {
   reportingLocal: ReturnType<typeof createReportingLocal>;
   projectListCoverIds: (ctx: RequestContext, projectIds: readonly string[]) => Promise<Record<string, string | null>>;
   readPageRevision: () => Promise<string>;
+  hasUpdateBlockingTasks: () => Promise<boolean>;
   cliInvocations: CliInvocationService;
   projects: Transport;
   taxonomy: Transport;
@@ -7404,6 +7405,10 @@ getArticleForImage: (ctx, {outputId}) => articlesService.getArticle(ctx, outputI
     observability,observabilityHost,
     reportingLocal,
     readPageRevision: createPageReadRevisionReader(db),
+    // 同时覆盖持久执行队列与旧的进程内 AI 任务，仅安装前检查。
+    hasUpdateBlockingTasks: async () =>
+      (await persistentTaskService.hasActiveTasks(schedulerCtx)) ||
+      (await aiService.listRunningTasksSystem(schedulerCtx)).length > 0,
     projectListCoverIds: (ctx, projectIds) => readProjectListCoverIds(ctx, projectIds, { projects: projectsService, publishing: publishingService }),
     cliInvocations,
     projects: projectsWithTranscribe, // wrap:透传 CRUD + 拦 projects.transcribe(T-374)
@@ -7738,6 +7743,11 @@ export function __resetPersistenceForTests(): void {
 
 export async function getBrowserTaskAuthorizationRuntime(): Promise<PersistenceBundle["browserTaskAuthorizationRuntime"]> {
   return (await getBundle()).browserTaskAuthorizationRuntime;
+}
+
+/** 仅用于桌面升级，账号和任务信息不会离开服务进程。 */
+export async function hasUpdateBlockingTasks(): Promise<boolean> {
+  return (await getBundle()).hasUpdateBlockingTasks();
 }
 
 /** 仅展示缓存读取提交版本；业务服务和 AI 不使用展示快照。 */

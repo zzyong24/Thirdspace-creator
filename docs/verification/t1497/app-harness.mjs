@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 const root = resolve(import.meta.dirname, "../../..");
-const taskName = "CreatorOS 1497 优化验收";
+const defaultSpace = "CreatorOS 1497 优化验收";
 async function ego(code) {
   const runner = spawn("ego-browser", ["nodejs"], { timeout: 280_000 });
   let diagnostic = "";
@@ -20,7 +20,7 @@ async function ego(code) {
   const [status] = await once(runner, "close");
   if (status !== 0) throw Error("界面验证中断 " + diagnostic);
 }
-export async function runJourney(journey, args, prepare) {
+export async function runJourney(journey, args, prepare, taskName = defaultSpace) {
   execFileSync("ego-browser", ["skill"], { stdio: "ignore" });
   const socket = createServer();
   socket.listen(0, "127.0.0.1");

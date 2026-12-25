@@ -1382,7 +1382,9 @@ mod tests {
             assert_eq!(path, TICKET);
             let request: serde_json::Value = serde_json::from_str(raw).unwrap();
             assert_eq!(request["machineId"], "native-machine");
-            let claims = serde_json::json!({"contractVersion":"config-access-ticket-v3","issuer":"activation-manager","audience":"config.pull","scope":"client-config:read","projectKey":"creatoros","channelRef":"official","entitlementBindingHash":digest("real-authority"),"authorizationRefHash":digest("real-authority"),"activationUnitKind":"channel_plan","authorizationVersion":1,"jti":REF,"issuedAt":iso_ms(now()),"expiresAt":iso_ms(now()+300_000)});
+            // 两次取时可能跨过毫秒边界，导致本应恰好五分钟的测试票据超期。
+            let issued_at = now();
+            let claims = serde_json::json!({"contractVersion":"config-access-ticket-v3","issuer":"activation-manager","audience":"config.pull","scope":"client-config:read","projectKey":"creatoros","channelRef":"official","entitlementBindingHash":digest("real-authority"),"authorizationRefHash":digest("real-authority"),"activationUnitKind":"channel_plan","authorizationVersion":1,"jti":REF,"issuedAt":iso_ms(issued_at),"expiresAt":iso_ms(issued_at+300_000)});
             let b64 = |raw: Vec<u8>| base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(raw);
             let header=b64(serde_json::to_vec(&serde_json::json!({"alg":"EdDSA","kid":"test-key","typ":"TS-CLIENT-CONFIG-TICKET"})).unwrap());
             let payload = b64(serde_json::to_vec(&claims).unwrap());

@@ -12,6 +12,7 @@ import {
 } from "node:fs";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 
+import { selectTracedEntry, bundleAiEntry } from "./traced-entry.mjs";
 import { isNonRuntimeTracedAsset } from "./traced-asset-policy.mjs";
 
 const [reportArg, outputArg] = process.argv.slice(2);
@@ -329,14 +330,9 @@ function copyTracedEntry(entryName, destinationPath) {
 }
 
 for (const [packageName, versions] of entriesByName) {
-  const mainEntry = versions
-    .slice()
-    .sort(
-      (left, right) =>
-        (dependedBy.get(left)?.size ?? 0) - (dependedBy.get(right)?.size ?? 0) ||
-        left.localeCompare(right),
-    )
-    .at(-1);
+  const mainEntry = selectTracedEntry(versions, dependedBy, entry =>
+    resolve(outputRoot, "node_modules/.pnpm", entry, "node_modules", packageName),
+  );
   mainEntryByName.set(packageName, mainEntry);
   copyTracedEntry(mainEntry, resolve(externalModulesRoot, packageName));
 }
@@ -435,12 +431,25 @@ let removedHashedAliases = 0;
 for (const [entryName, aliasPath] of externalAliasByEntry) {
   const packageName = packageNameForEntry(entryName);
   const aliasSpecifier = aliasPath.replaceAll("\\", "/");
+  // 两个 ai 入口的哈希名不能同时改写成同一裸包名，后续 finalize 会删掉嵌套依赖。
+  const splitAi = packageName === "ai" && entriesByName.get(packageName).length > 1;
+  const retained = splitAi && mainEntryByName.get(packageName) !== entryName;
+  if (splitAi) {
+    const destination = resolve(externalModulesRoot, retained ? aliasSpecifier : packageName);
+    if (retained) copyTracedEntry(entryName, destination);
+    bundleAiEntry({
+      repoRoot,
+      source: resolve(sourcePnpm, entryName, "node_modules", packageName),
+      destination,
+    });
+  }
   let aliasReferences = 0;
   for (const javaScriptFile of serverJavaScriptFiles) {
     const source = readFileSync(javaScriptFile, "utf8");
     if (!source.includes(aliasSpecifier)) continue;
-    const rewritten = source.replaceAll(aliasSpecifier, packageName);
     aliasReferences += source.split(aliasSpecifier).length - 1;
+    if (retained) continue;
+    const rewritten = source.replaceAll(aliasSpecifier, packageName);
     writeFileSync(javaScriptFile, rewritten);
   }
   if (aliasReferences === 0) {
@@ -448,6 +457,7 @@ for (const [entryName, aliasPath] of externalAliasByEntry) {
       `[closure-rat] hashed external alias 未在 server chunks 中出现:${aliasSpecifier}`,
     );
   }
+  if (retained) continue;
   rewrittenExternalReferences += aliasReferences;
   const aliasDirectory = resolve(externalModulesRoot, aliasPath);
   if (existsSync(aliasDirectory)) {

@@ -1,6 +1,5 @@
 /**
- * [T-130] 稿面可拖拽分栏单测。pointer 拖拽的几何数学依赖真实 getBoundingClientRect(jsdom 恒返
- * 0),故这里用 **键盘可调**(←/→,共享同一 clampRail + setRailWidth + persist 逻辑)覆盖核心:
+ * [T-130] 稿面可拖拽分栏单测。覆盖指针缩放、分隔条间距、键盘可调(←/→)与以下核心行为：
  * slot 渲染、默认宽、加宽/收窄、边界钳制、localStorage 持久 + 读回。
  *
  * [T-150] 追加:右栏折叠开关(收起/展开)的持久、收起态布局、以及「收起态来新 request →
@@ -110,6 +109,22 @@ function renderLayout() {
 
 const KEY = "creatoros:draft:rail-width";
 const COLLAPSE_KEY = "creatoros:draft:rail-collapsed";
+
+it("在 150% 界面拖动分栏后只保存逻辑宽度，换回普通窗口仍是同一偏好", () => {
+  const { container, unmount } = renderLayout();
+  const split = container.querySelector<HTMLElement>('[data-slot="studio-editor-split"]')!;
+  Object.defineProperty(split, "currentCSSZoom", {value: 1.5});
+  vi.spyOn(split, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 2400, 900));
+  const handle = screen.getByTestId("draft-rail-resize-handle");
+  fireEvent.pointerDown(handle, { pointerId: 1, clientX: 1805 });
+  fireEvent.pointerMove(handle, { pointerId: 1, clientX: 1760 });
+  fireEvent.pointerUp(handle, { pointerId: 1, clientX: 1760 });
+  expect(handle).toHaveAttribute("aria-valuenow", "410");
+  expect(localStorage.getItem(KEY)).toBe("410");
+  unmount();
+  renderLayout();
+  expect(screen.getByTestId("draft-rail-resize-handle")).toHaveAttribute("aria-valuenow", "410");
+});
 
 describe("DraftResizableLayout (T-130)", () => {
   it("渲染左右 slot + 分隔条(role=separator,默认宽 380,inline width 跟随)", () => {

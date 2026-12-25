@@ -82,7 +82,7 @@
 [data-page="topics"] > header > div:last-child { flex-wrap: wrap; }
 
 /* Settings is a working dialog: readable panels, quiet navigation, bounded height. */
-[data-slot="settings-dialog"] { width: calc(100vw - 48px); max-width: 1040px; height: min(840px, calc(100svh - 64px)); border-radius: var(--creatoros-radius-panel); }
+[data-slot="settings-dialog"] { width: calc(var(--creatoros-window-width) - 48px); max-width: 1040px; height: min(840px, calc(var(--creatoros-window-height) - 64px)); border-radius: var(--creatoros-radius-panel); }
 [data-slot="settings-tabs"] { background: var(--creatoros-surface-subtle); padding: 12px; gap: 4px; }
 [data-slot="settings-tabs"] > button { min-height: 36px; font-weight: 400; }
 [data-slot="settings-tabs"] > button[aria-selected="true"] { font-weight: 500; }
@@ -95,7 +95,7 @@
   [data-page="group-overview"] [aria-label="账号组指标"] > div:last-child { grid-column: 1 / -1; }
 }
 @media (max-width: 767px) {
-  [data-slot="settings-dialog"] { width: calc(100vw - 24px); height: calc(100svh - 24px); max-width: none; }
+  [data-slot="settings-dialog"] { width: calc(var(--creatoros-window-width) - 24px); height: calc(var(--creatoros-window-height) - 24px); max-width: none; }
   [data-slot="settings-tabs"] { grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 8px; }
   [data-slot="settings-tabs"] > button { font-size: 12px; gap: 6px; padding-inline: 8px; min-height: 44px; }
   [data-slot="settings-panels"] { padding: 16px; }

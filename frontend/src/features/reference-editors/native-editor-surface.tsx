@@ -85,6 +85,22 @@ export const NativeEditorSurface = React.forwardRef<NativeEditorHandle, Props>(f
     css.rel = 'stylesheet'; css.href = `/reference-editors/${editor}/native/native.css`;
     const baseStyle = document.createElement('style');
     baseStyle.textContent = ':host{display:block;height:100%;min-height:0;color:var(--creatoros-text);background:var(--creatoros-surface);font-family:var(--creatoros-font-sans)}*,*::before,*::after{box-sizing:border-box}[data-native-portal-root]>*{pointer-events:auto}:where(a,button,input,textarea,select,[tabindex]):focus-visible{outline:2px solid var(--creatoros-brand);outline-offset:2px}@media(prefers-reduced-motion:reduce){[data-native-dialog-content]{animation:none}:where(a,button,input,textarea,select,[role="tab"]){transition-property:color,background-color,border-color,opacity}}';
+    // Shadow DOM 的控件继承全局比例。编辑器内部以 clientX/Y 计算平移与时间，
+    // 只有对应的画纸、预览视口和轨道需要 1:1，工具栏、属性栏仍随窗口缩放。
+    // 固定版本的节点结构由跨屏回归加载实际发行资源检查。
+    if (editor === 'kuaitu') {
+      baseStyle.textContent += `
+        .creatoros-workspace { zoom: calc(1 / var(--creatoros-ui-scale, 1)); }
+        .creatoros-workspace .canvas-box > .box { zoom: var(--creatoros-ui-scale, 1); }
+      `;
+    } else if (editor === 'opencut-classic') {
+      baseStyle.textContent += `
+        [aria-label="Timeline"] > div.relative.flex-1.overflow-hidden,
+        .native-preview-panel .relative.flex.size-full.overflow-hidden {
+          zoom: calc(1 / var(--creatoros-ui-scale, 1));
+        }
+      `;
+    }
     let mounted: NativeEditorHandle | undefined;
     let cssResolve: () => void;
     let cssReject: (error: Error) => void;

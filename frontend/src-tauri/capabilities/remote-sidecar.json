@@ -8,7 +8,7 @@
   },
   "permissions": [
     "core:default",
-    "updater:default",
+    "allow-desktop-update",
     "process:default",
     "opener:default",
     "allow-export-daily-report-csv",

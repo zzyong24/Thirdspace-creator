@@ -125,7 +125,7 @@
 [data-design="manuscript"] [data-page="canvas-editor"] > header { background:var(--creatoros-surface); border-bottom:1px solid var(--creatoros-border); }
 
 /* Settings uses an independent dialog portal, outside AppShell. */
-[data-slot="settings-dialog"] { max-width:1160px; width:calc(100vw - 64px); height:min(860px,calc(100svh - 64px)); border-radius:14px; }
+[data-slot="settings-dialog"] { max-width:1160px; width:calc(var(--creatoros-window-width) - 64px); height:min(860px,calc(var(--creatoros-window-height) - 64px)); border-radius:14px; }
 [data-slot="settings-tabs"] { background:var(--creatoros-canvas); padding:16px 10px; }
 [data-slot="settings-tabs"] > button[aria-selected="true"] { background:var(--creatoros-surface); color:var(--creatoros-text); }
 [data-slot="settings-panels"] { padding:24px; }
@@ -162,7 +162,7 @@
  [data-design="manuscript"] [data-page="work-composition"] > .grid { grid-template-columns:minmax(0,1fr); }
  [data-design="manuscript"] [data-slot="knowledge-workspace"] > [aria-label="资料目录"] { max-height:200px; }
  [data-design="manuscript"] [data-slot="draft-pane"] { padding:16px; }
- [data-slot="settings-dialog"] { width:calc(100vw - 24px); height:calc(100svh - 24px); }
+ [data-slot="settings-dialog"] { width:calc(var(--creatoros-window-width) - 24px); height:calc(var(--creatoros-window-height) - 24px); }
  [data-slot="settings-panels"] { padding:16px; }
  [data-slot="settings-tabs"] { padding:8px; }
 }

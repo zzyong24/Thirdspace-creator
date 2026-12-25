@@ -63,9 +63,9 @@ it("受限空间键盘和拖拽按实际宽度响应，空间不足使用同一�
   expect(handle).toHaveAttribute("aria-valuenow","320");
   fireEvent.keyDown(handle,{key:"ArrowLeft"});
   expect(handle).toHaveAttribute("aria-valuenow","320");
-  fireEvent.pointerDown(handle,{pointerId:1});
-  fireEvent(handle,new MouseEvent("pointermove",{bubbles:true,clientX:740}));
-  fireEvent.pointerUp(handle,{pointerId:1});
+  fireEvent(handle,new MouseEvent("pointerdown",{bubbles:true,clientX:709}));
+  fireEvent(handle,new MouseEvent("pointermove",{bubbles:true,clientX:723}));
+  fireEvent(handle,new MouseEvent("pointerup",{bubbles:true,clientX:723}));
   expect(handle).toHaveAttribute("aria-valuenow","306");
   expect(localStorage.getItem("creatoros:stage:rail-width")).toBe("306");
   resize(1000);
@@ -298,4 +298,39 @@ it('常驻视频切页只隐藏唯一编导，未发送输入和DOM实例保留'
  expect(screen.getByLabelText('未发送的编导输入')).toBe(input);
  view.rerender(<StageChatWrapper active projectId="p" projectTitle="项目"><p>当前视频</p></StageChatWrapper>);
  expect(screen.getByLabelText('未发送的编导输入')).toHaveValue('还没有发送的剪辑要求');expect(screen.getAllByTestId('director')).toHaveLength(1);
+});
+
+it("项目编导输入在缩窗、开合及恢复桌面分栏后原样保留，切项目不串稿", async () => {
+  const resize = measuredContainer(1380);
+  const view = render(<StageChatWrapper projectId="p" projectTitle="项目"><p>编辑区</p></StageChatWrapper>);
+  const draft = screen.getByRole("textbox", { name: "未发送的编导输入" });
+  fireEvent.input(draft, { target: { value: "给这篇文章加一个标题" } });
+  resize(960);
+  const open = () => fireEvent.click(screen.getByRole("button", { name: "打开编导" }));
+  open();
+  expect(screen.getByRole("textbox", { name: "未发送的编导输入" })).toBe(draft);
+  fireEvent.click(screen.getByRole("button", { name: "收起编导栏" }));
+  expect(screen.queryByRole("dialog", { name: "编导对话" })).toBeNull();
+  expect(draft.closest("aside")).toHaveAttribute("inert");
+  open();
+  expect(draft).toHaveValue("给这篇文章加一个标题");
+  fireEvent.keyDown(draft, {key: "Escape"});
+  resize(1380);
+  expect(screen.getByRole("textbox", { name: "未发送的编导输入" })).toBe(draft);
+  expect(localStorage.getItem("creatoros:stage:rail-collapsed")).toBeNull();
+  route.path = "/projects/q/article";
+  view.rerender(<StageChatWrapper projectId="q" projectTitle="新项目"><p>其他内容</p></StageChatWrapper>);
+  expect(screen.getByRole("textbox", { name: "未发送的编导输入" })).toHaveValue("");
+});
+
+it("超宽但矮的窗口用可打开的完整编导浮层", () => {
+  window.matchMedia = vi.fn((query: string): MediaQueryList => ({
+    matches: query.includes("max-height: 640px"), media: query, onchange: null,
+    addListener: vi.fn(), removeListener: vi.fn(), dispatchEvent: vi.fn(),
+    addEventListener: vi.fn(), removeEventListener: vi.fn(),
+  }));
+  measuredContainer(1920);
+  render(<StageChatWrapper projectId="p" projectTitle="项目"><p>稿件</p></StageChatWrapper>);
+  expect(screen.getByRole("button", { name: "打开编导" })).toBeVisible();
+  expect(screen.queryByRole("separator")).toBeNull();
 });

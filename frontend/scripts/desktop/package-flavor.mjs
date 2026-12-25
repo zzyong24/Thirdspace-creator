@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 
+import { releaseIdentity } from "./desktop-update.mjs";
+
 const TOP_LEVEL = new Set([
   "schema", "packageRef", "productRef", "projectKey", "expectedChannelRef",
   "displayName", "theme", "binaryName", "appIdentifier", "keychainService",
@@ -184,8 +186,7 @@ export function compilePackagePlan(input, { target }) {
       keychainService: manifest.keychainService,
       windowsUpgradeCode: manifest.windowsUpgradeCode,
       expectedChannelRef: manifest.expectedChannelRef,
-      releaseTrustRootKeyId: "creatoros-update-root-20260805-01",
-      releaseTrustRootSha256: "54f51d62d88b4bf429acef9a21d869a9a0957e1695d79938c00bff7e869f8a4c",
+      ...releaseIdentity,
     },
     iconKey,
     latestUrl: `${manifest.updates.packageUpdateOrigin}/updates/v2/packages/${manifest.packageRef}/${manifest.updates.channel}/latest.json`,
@@ -195,6 +196,9 @@ export function compilePackagePlan(input, { target }) {
 
 export function assertIdentityLock(manifest, lock) {
   if (lock.schema !== "creatoros-package-identity-lock/v1") fail("identity.lock schema 不受支持");
+  for (const [key, approved] of Object.entries(releaseIdentity)) {
+    if (lock[key] !== approved) fail(`${key} 与已锁定的发行签名身份不符`);
+  }
   for (const key of ["packageRef", "appIdentifier", "keychainService", "windowsUpgradeCode"]) {
     if (manifest[key] !== lock[key]) fail(`${key} 已被 identity.lock 固化，禁止变更`);
   }

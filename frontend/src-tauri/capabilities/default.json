@@ -8,7 +8,6 @@
     "shell:allow-execute",
     "opener:default",
     "shell:allow-kill",
-    "updater:default",
     "process:default"
   ]
 }

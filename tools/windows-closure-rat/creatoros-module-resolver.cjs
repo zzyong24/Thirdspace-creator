@@ -209,7 +209,19 @@ function resolveFromWorkerGraph(specifier,context) {
   const parent=fileURLToPath(context.parentURL);
   const inGraph=contained(path.resolve(runtimeRoot,'frontend/.next/worker-packages'),parent);
   const isEntry=workerEntries.has(parent);
-  if(!inGraph&&!isEntry)return null;
+  if (!inGraph && !isEntry) {
+    // PDF 的 canvas 由 pdfjs 动态加载，NFT 只保留 JS。Next 与 Worker 锁定同一
+    // pdf-parse 时复用包内已经验证的完整入口，避免复制原生库或混用不同版本。
+    if (specifier !== "pdf-parse" || !contained(path.join(runtimeRoot, "frontend/.next/server"), parent)) return null;
+    const traced = path.join(runtimeRoot, "frontend/.next/vendor/pdf-parse/package.json");
+    if (!fs.existsSync(traced) || !fs.existsSync(mapPath)) return null;
+    const graph = loadWorkerGraph();
+    const id = graph.entries["frontend/runtime/execution-worker.cjs"]?.dependencies[specifier];
+    const node = graph.nodes.get(id);
+    const manifest = JSON.parse(fs.readFileSync(traced, "utf8"));
+    if (node?.name !== specifier || manifest.name !== specifier || node.version !== manifest.version) return null;
+    return graphPackageTarget(node, "", new Set(context.conditions || ["node", "require", "default"]));
+  }
   const graph=loadWorkerGraph();
   const owner=inGraph?[...graph.nodes.values()].find(node=>contained(node.root,parent)):graph.entries[path.relative(runtimeRoot,parent).split(path.sep).join('/')];
   if(!owner)throw graphError('调用方缺少映射');

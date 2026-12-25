@@ -94,7 +94,7 @@ html.dark { color-scheme:dark; }
 :is(:is([data-ui="dialog-content"],[data-slot="dialog-content"]),[data-slot="alert-dialog-content"]) {
   border:1px solid var(--creatoros-border); border-radius:var(--creatoros-radius-panel);
   background:var(--creatoros-surface); color:var(--creatoros-text);
-  max-height:calc(100dvh - 48px); overflow-y:auto; overscroll-behavior:contain;
+  max-height:calc(var(--creatoros-window-height) - 48px); overflow-y:auto; overscroll-behavior:contain;
 }
 [data-slot="dialog-title"] { font-size:18px; line-height:1.5; font-weight:600; padding-right:32px; }
 [data-slot="settings-tabs"] button { min-height:40px; border-radius:var(--creatoros-radius-control); }
@@ -224,7 +224,7 @@ html.dark { color-scheme:dark; }
 /* Impeccable refinement: preserve the workspace, improve reading and control rhythm. */
 ::selection { color:var(--creatoros-text); background:var(--creatoros-brand-soft); }
 :where(input,textarea,[contenteditable="true"]) { caret-color:var(--creatoros-brand); }
-[data-slot="app-shell"] { height:100dvh; }
+[data-slot="app-shell"] { height:var(--creatoros-window-height); }
 [data-design="manuscript"] [data-slot="app-page-content"] { scrollbar-gutter:stable; }
 [data-design="manuscript"] [data-slot="app-page-content"] :is(h1,h2,h3) { text-wrap:pretty; }
 [data-slot="section-card-action"] > div { flex-wrap:wrap; }
@@ -245,14 +245,90 @@ html.dark { color-scheme:dark; }
   [role="group"][aria-label="平台筛选"] button { flex-shrink:0; min-height:40px; }
 }
 
-/* 按有效窗口大小放大导航与助手相关页面，保留画布和编辑器坐标。 */
-@media (min-width: 2200px) and (min-height: 1000px) {
-  :is([data-slot="app-sidebar"], [data-slot="app-top-header"], [data-page="intelligence"],
-      [data-page="positioning"], [data-page="settings"]) { zoom: 1.15; }
-  /* 相对壳层取高，100dvh 会随 zoom 一起放大并裁掉底部账号区。 */
-  [data-slot="app-sidebar"] { height: 100%; }
+/* 全应用以 CSS 视口为准。OS 的 DPI 和浏览器缩放已反映在视口中。
+ * 1440 起每增宽 400px 放大 10%，最高 150%。保留至少 864px 的逻辑高度，
+ * 小窗口沿用原排版。tan(atan2(a,b)) 是同单位长度 a/b 的无量纲比值，
+ * 兼容尚不支持 calc(length / length) 的系统 WebView。 */
+body {
+  --creatoros-ui-scale: 1;
+  --creatoros-window-height: calc(100dvh / var(--creatoros-ui-scale));
+  --creatoros-window-width: calc(100vw / var(--creatoros-ui-scale));
 }
-@media (min-width: 2800px) and (min-height: 1250px) {
-  :is([data-slot="app-sidebar"], [data-slot="app-top-header"], [data-page="intelligence"],
-      [data-page="positioning"], [data-page="settings"]) { zoom: 1.3; }
+@media screen and (min-width: 1441px) and (min-height: 865px) {
+  @supports (zoom: tan(atan2(1px, 1px))) {
+    body {
+      --creatoros-width-scale: calc(1 + tan(atan2(100vw - 1440px, 4000px)));
+      --creatoros-height-scale: tan(atan2(100dvh, 864px));
+      --creatoros-ui-scale: clamp(1, min(var(--creatoros-width-scale), var(--creatoros-height-scale)), 1.5);
+      zoom: var(--creatoros-ui-scale);
+    }
+  }
 }
+/* 较旧的 WebView 不能计算长度比值，也要保留大屏可读性。 */
+@supports not (zoom: tan(atan2(1px, 1px))) {
+  @media screen and (min-width: 1920px) and (min-height: 1000px) {
+    body { --creatoros-ui-scale: 1.12; zoom: var(--creatoros-ui-scale); }
+  }
+  @media screen and (min-width: 2560px) and (min-height: 1152px) {
+    body { --creatoros-ui-scale: 1.28; zoom: var(--creatoros-ui-scale); }
+  }
+  @media screen and (min-width: 3200px) and (min-height: 1320px) {
+    body { --creatoros-ui-scale: 1.45; zoom: var(--creatoros-ui-scale); }
+  }
+}
+
+/* 工具条、检查器和侧栏随软件缩放。独立助手有自己的阅读比例，
+ * 无限画布在自己的坐标系中平移缩放，两者不叠加外层比例。 */
+[data-overlay="copilot"][data-slot="overlay-layer"],
+[data-canvas-coordinates] {
+  zoom: calc(1 / var(--creatoros-ui-scale));
+  --creatoros-window-height: 100dvh;
+  --creatoros-window-width: 100vw;
+}
+[data-slot="app-sidebar"] { height: 100%; }
+[data-slot="activation-page"] { min-height: var(--creatoros-window-height); }
+[data-ui="dialog-content"][data-fullscreen-editor] { max-height: var(--creatoros-window-height); max-width: var(--creatoros-window-width); }
+[data-canvas-coordinates] > [data-canvas-welcome] { zoom: var(--creatoros-ui-scale); }
+
+/* Radix 的定位外壳使用视口坐标，内部内容使用布局尺寸。先在外壳计算
+ * 触发器与碰撞边界，再向内容传递，防止 transform 与锚点宽度放大两次。 */
+[data-radix-popper-content-wrapper] {
+  zoom: calc(1 / var(--creatoros-ui-scale));
+  --creatoros-anchor-width: calc(var(--radix-popper-anchor-width) / var(--creatoros-ui-scale));
+  --creatoros-anchor-height: calc(var(--radix-popper-anchor-height) / var(--creatoros-ui-scale));
+  --creatoros-popup-width: calc(var(--radix-popper-available-width) / var(--creatoros-ui-scale));
+  --creatoros-popup-height: calc(var(--radix-popper-available-height) / var(--creatoros-ui-scale));
+}
+[data-radix-popper-content-wrapper] > * {
+  zoom: var(--creatoros-ui-scale);
+  --radix-popper-anchor-width: var(--creatoros-anchor-width);
+  --radix-popper-anchor-height: var(--creatoros-anchor-height);
+  --radix-popper-available-width: var(--creatoros-popup-width);
+  --radix-popper-available-height: var(--creatoros-popup-height);
+}
+/* 始终按项目内对话的剩余空间重排。候选卡和编辑器会消耗不同的高度。 */
+[data-slot="project-chat-viewport"] { container: project-chat / size; }
+@container project-chat (max-height: 640px) {
+  [data-slot="ai-copilot-content"], [data-slot="copilot-conversation"], [data-slot="prompt-form"] { gap: 6px; }
+  [data-slot="copilot-message-scroll"] { min-height: 96px; padding: 8px; }
+  [data-slot="prompt-composer"] { padding: 8px; }
+  [data-slot="prompt-input"] { min-height: 40px; padding-block: 2px; }
+  [data-slot="copilot-attachment-picker"] { padding: 4px 6px; }
+  [data-slot="suggested-action-chips"] { gap: 6px; }
+  [data-slot="suggested-action-chips"] > :first-child {
+    min-width: 0; flex: 1 1 180px; flex-wrap: nowrap; overflow-x: auto; padding-block: 2px;
+    overscroll-behavior-x: contain;
+  }
+  [data-slot="suggested-chip"] { flex-shrink: 0; }
+  [data-slot="suggested-action-chips"] > :last-child { margin-left: auto; }
+}
+
+/* 矮窗口中快捷指令条随稿件滚动，避免挡住保存、光标和正文第一行。 */
+[data-slot="draft-pane"] { scroll-padding-block-end: 7rem; }
+@media (max-height: 760px) {
+  [data-slot="draft-pane"] { scroll-padding-block-end: 1rem; }
+  [data-slot="studio-floating-ai-bar"] { position: static; }
+}
+
+/* 拖动窗口时，弹层尺寸和位置必须同步变化。保留原有入场动效。 */
+[data-ui="dialog-content"], [data-slot="overlay-panel"] { transition-property: background-color, color, border-color; }

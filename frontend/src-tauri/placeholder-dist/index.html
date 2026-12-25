@@ -13,20 +13,31 @@
         color: #e5e5ea;
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       }
-      body { display: flex; align-items: center; justify-content: center; }
+      body { display: flex; }
+      /* 启动页离线独立加载。按主界面相同比例计算根字号，不依赖服务或脚本。 */
+      @media screen {
+        html { font-size: clamp(16px, min(16px + (100vw - 1440px) / 250, 100dvh / 54), 24px); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        body #creatoros-splash-spinner { animation: none; }
+      }
       main {
         display: flex;
-        max-width: 680px;
+        box-sizing: border-box;
+        margin: auto;
+        min-width: 0;
+        max-width: min(46.5rem, 100%);
+        overflow-wrap: anywhere;
         flex-direction: column;
         align-items: center;
-        gap: 18px;
-        padding: 32px;
+        gap: 1.125rem;
+        padding: 2rem;
         text-align: center;
       }
       #creatoros-splash-spinner {
-        width: 38px;
-        height: 38px;
-        border: 3px solid #24242c;
+        width: 2.375rem;
+        height: 2.375rem;
+        border: .1875rem solid #24242c;
         border-top-color: #6b8afd;
         border-radius: 50%;
         animation: creatoros-spin .8s linear infinite;
@@ -34,27 +45,29 @@
       #creatoros-splash-status {
         max-width: 80vw;
         color: #e5e5ea;
-        font-size: 16px;
+        font-size: 1rem;
         font-weight: 600;
         letter-spacing: .3px;
       }
       #creatoros-splash-detail {
         display: none;
         color: #9b9ba5;
-        font-size: 13px;
+        font-size: .8125rem;
         line-height: 1.7;
         white-space: pre-wrap;
+        max-width: 100%;
+        overflow-wrap: anywhere;
       }
       #creatoros-open-logs {
         display: none;
-        margin-top: 8px;
-        padding: 10px 16px;
+        margin-top: .5rem;
+        padding: .625rem 1rem;
         border: 1px solid #353540;
         border-radius: 9px;
         background: #202027;
         color: #f2f2f5;
         cursor: pointer;
-        font-size: 13px;
+        font-size: .8125rem;
       }
     </style>
   </head>

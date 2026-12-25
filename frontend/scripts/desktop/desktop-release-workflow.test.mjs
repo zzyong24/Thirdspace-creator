@@ -678,3 +678,21 @@ describe("桌面正式构建的 Runtime Image 缓存契约", () => {
     );
   });
 });
+
+it("更新签名独立于安装包，合并任务只拿公钥，不能替代或发布普通安装包", () => {
+  expect(workflow).toMatch(/generate_updates:[\s\S]*?default: false/);
+  const first=workflow.indexOf("name: desktop-${{ matrix.updater_target }}");
+  const part=workflow.indexOf("CREATOROS_GENERATE_UPDATE_ONLY:");
+  expect(first).toBeGreaterThan(0);
+  expect(part).toBeGreaterThan(first);
+  const step=workflow.slice(workflow.indexOf("      - name: 以最终应用生成"),workflow.indexOf("name: update-input-${{ matrix.updater_target }}"));
+  expect(step).toContain("inputs.generate_updates == true && inputs.windows_capsule_mode == 'none'");
+  expect(step).toContain("node scripts/desktop/release-ci.mjs");
+  const merge=workflow.slice(workflow.indexOf("  assemble-updates:"),workflow.indexOf("  draft-release:"));
+  expect(merge).toContain("needs: [plan, build]");
+  expect(merge).toContain("pattern: update-input-*");
+  expect(merge).toContain("map(.updater_target)");
+  expect(merge).toContain("node frontend/scripts/desktop/desktop-update-release.mjs");
+  expect(merge).toContain("name: signed-auto-update");
+  expect(merge).not.toMatch(/secrets\.|PRIVATE_KEY|gh release|contents: write/);
+});

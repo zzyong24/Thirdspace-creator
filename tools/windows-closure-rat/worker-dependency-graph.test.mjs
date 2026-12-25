@@ -83,3 +83,32 @@ test('T247显式npm 真实锁定tr46声明punycode强制包路径中文转换可
  writeFileSync(f.entry,"const tr46=require('tr46');console.log(JSON.stringify({ascii:tr46.toASCII('例子.测试'),unicode:tr46.toUnicode('xn--fsqu00a.xn--0zwm56d')}))");
  const p=run(f);assert.equal(p.status,0,p.stderr);assert.deepEqual(JSON.parse(p.stdout),{ascii:'xn--fsqu00a.xn--0zwm56d',unicode:{domain:'例子.测试',error:false}});
  }finally{rmSync(f.root,{recursive:true,force:true});}});
+
+test("Next 的 PDF 解析只复用同版本的随包 Worker 原生依赖，保留独立入口", () => {
+  const f = fixture();
+  try {
+    const pdf = pkg(f.source, "pdf-parse", { dependencies: { canvas: "1" } }, {
+      "index.js": "module.exports = require('canvas')",
+    });
+    pkg(pdf, "canvas", {}, { "index.js": "module.exports='native'" });
+    stageScopedWorkerDependencies({ ...f.options, packages: ["pdf-parse"] });
+    globalPkg(f, "pdf-parse", "module.exports='traced'");
+    const server = join(f.runtimeRoot, "frontend/.next/server/route.cjs");
+    mkdirSync(dirname(server), { recursive: true });
+    writeFileSync(server, "console.log(require('pdf-parse'))");
+    const probe = () => {
+      const child = spawnSync(process.execPath, ["--require", join(f.runtimeRoot, "frontend/creatoros-module-resolver.cjs"), server], {
+        env: { ...process.env, CREATOROS_RUNTIME_ROOT: f.runtimeRoot, NODE_PATH: "" }, encoding: "utf8",
+      });
+      assert.equal(child.status, 0, child.stderr);
+      return child.stdout.trim();
+    };
+    assert.equal(probe(), "native");
+    writeFileSync(join(f.runtimeRoot, "frontend/.next/vendor/pdf-parse/package.json"), JSON.stringify({
+      name: "pdf-parse", version: "2", main: "index.js",
+    }));
+    assert.equal(probe(), "traced");
+  } finally {
+    rmSync(f.root, { recursive: true, force: true });
+  }
+});

@@ -1574,7 +1574,7 @@ mod tests {
     }
     fn node_fixture() -> Value {
         serde_json::from_str(include_str!(
-            "../../../docs/verification/t1423/fixtures/node-observation-v1.json"
+            "../../../docs/verification/t1499/fixtures/node-observation-v1.json"
         ))
         .unwrap()
     }
@@ -1593,6 +1593,48 @@ mod tests {
         fn wall_ms(&self) -> i64 {
             self.0
         }
+    }
+    #[test]
+    fn retained_historical_fixture_rejects_mismatched_identity_before_http() {
+        // 历史任务重编号后的原样本，声明的身份元组与封包内的摘要不匹配。
+        let old: Value = serde_json::from_str(include_str!(
+            "../../../docs/verification/t1423/fixtures/node-observation-v1.json"
+        )).unwrap();
+        let store = observed_store(&old);
+        let http = MockHttp::new(vec![]);
+        let result = restore_observed(
+            &cfg(),
+            &Ports {
+                http: &http,
+                store: &store,
+                clock: &At(NOW + 1000),
+                budget: &TestBudget(Cell::new(NATIVE_BUDGET)),
+                points: &[],
+            },
+            old["observationToken"].as_str().unwrap(),
+            old["syntheticMasterKeyBase64"].as_str().unwrap(),
+            old["syntheticBootNonce"].as_str().unwrap(),
+            &mut std::collections::HashMap::new(),
+        );
+        assert_eq!(result.reason_code, "RESTORE_CONTINUE_REQUIRED");
+        assert_eq!(store.writes.get(), 0);
+    }
+    #[test]
+    fn node_fixture_and_installed_license_share_the_same_identity_and_budget() {
+        let fixture = node_fixture();
+        let record = observed_store(&fixture).read().unwrap();
+        let observation = open_observation(
+            fixture["observationToken"].as_str().unwrap(),
+            fixture["syntheticMasterKeyBase64"].as_str().unwrap(),
+        ).expect("Node 观察记录应可由客户端读取");
+        assert_eq!(observation.contract_version, OBSERVATION_CONTRACT);
+        assert!(uuid_v4(&observation.observation_id));
+        assert!(hash(&observation.license_identity_hash));
+        assert!(observation.boot_nonce_hash == sha256(fixture["syntheticBootNonce"].as_str().unwrap().as_bytes()));
+        let issued = utc_ms(&observation.issued_at).unwrap();
+        assert_eq!(issued, NOW);
+        assert_eq!(utc_ms(&observation.expires_at), Some(issued + OBSERVATION_TTL_MS));
+        assert!(stable_identity(&record).as_deref() == Some(observation.license_identity_hash.as_str()));
     }
     #[test]
     fn actual_node_envelope_pins_the_native_saved_object_and_cannot_be_replayed() {
