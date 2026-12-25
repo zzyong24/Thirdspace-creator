@@ -89,6 +89,27 @@ describe("applySchemaOverride(回灌方向)", () => {
     expect(second.validate({value:"文本"}).valid).toBe(false);
     expect(second.validate({value:1}).valid).toBe(true);
   });
+  it.each([false, true])("嵌套 $id 只在当前快照生效，前次编译失败=%s", (failFirst) => {
+    const root = "https://example.invalid/nested/" + (failFirst ? "bad" : "good");
+    const ref = root + "/field";
+    const schema = {
+      $id: root,
+      type: "object",
+      properties: { value: { $ref: ref } },
+      required: ["value"],
+    };
+    const first = () => applySchemaOverride({
+      ...schema,
+      $defs: { field: { $id: ref, type: failFirst ? "invalid" : "string" } },
+    });
+    if (failFirst) expect(first).toThrow();
+    else expect(first().validate({ value: "文本" }).valid).toBe(true);
+    // 第二份快照有同名字段，但没有声明 ref。不得沿用上一次编译时的别名。
+    expect(() => applySchemaOverride({
+      ...schema,
+      $defs: { field: { type: "number" } },
+    })).toThrow(/resolve reference/);
+  });
   it("非法 JSON Schema(ajv 编译失败)→ 显式抛错(不静默放过卡不住的契约)", () => {
     // type 取了 ajv 不认的值 → compile 抛。
     expect(() =>

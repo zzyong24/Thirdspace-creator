@@ -336,6 +336,8 @@ PGlite.close不等于解除所有引用：Vitest4的vi.fn初始实现被mock注�
 
 ### T-1497 · 聊天等待、重复生成和长历史
 
+- `Ajv.removeSchema(snapshot)` 只删除根键，嵌套 `$id` 等别名可能继续生效。下一个快照恰好有同一路径时，缺失的 `$ref` 会意外编译成功。含标识符或锚点的快照独立编译，分别验证前一个快照成功和失败的情况。复测用 `pnpm --dir ai-worker exec vitest run src/prompt/schema-bridge.test.ts --retry=0`。
+
 - 原生 Codex 在 `turn/completed` 上可同时给出失败终态和结构化的 HTTP 状态。401 / 403 可以解释当前请求的拒绝原因，但不能证明此前的工具没有执行。只校验匹配的线程与回合，保留未决账本，核对任务入口与刷新回读。不要从自由文本或临时重连事件提取状态码。正式页面回归见 `docs/verification/t1497/verify-model-flow.mjs` 中的 `--auth-fault=401` 和 `--auth-fault=403`。
 
 - 工具目录装配可能隐含同一冻结上下文的多次读库和摘要核对。请在完整页面记录装配前后时间与事务数。只在一次装配内分发独立副本，离开后每次执行重新校验权限、原任务和租约。对应回归为 `backend/src/modules/ai/chat-tool-assembly.test.ts`。

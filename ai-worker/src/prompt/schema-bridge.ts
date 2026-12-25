@@ -28,10 +28,21 @@ import type { ErrorObject, ValidateFunction } from "ajv";
 /** JSON Schema 配置载体(结构化对象;序列化即 JSON,可存 DB / 下发 / 配置面编辑)。 */
 export type JsonSchema = Record<string, unknown>;
 
-// 复用编译器和元模式，不让用户快照按对象身份永久留在编译器，也不跨快照注册 $id。
 const options = { allErrors: true, strict: false, addUsedSchema: false };
-const ajv = new Ajv2020(options);
-const normalizingAjv = new Ajv2020({ ...options, removeAdditional: true });
+function createCompilers() {
+  return {
+    validator: new Ajv2020(options),
+    normalizer: new Ajv2020({ ...options, removeAdditional: true }),
+  };
+}
+const shared = createCompilers();
+
+// Ajv 删除根 schema 时仍会保留嵌套标识符的别名。只有不注册这些名称的快照能复用编译器。
+function definesSchemaName(value: unknown): boolean {
+  if (value === null || typeof value !== "object") return false;
+  return Object.hasOwn(value, "$id") || Object.hasOwn(value, "$anchor") ||
+    Object.hasOwn(value, "$dynamicAnchor") || Object.values(value).some(definesSchemaName);
+}
 
 /**
  * 把一个 skill 的 outputSchema(Zod)导出成 JSON Schema(配置口子的「导出」方向)。
@@ -63,12 +74,13 @@ export interface SchemaValidator {
 export function applySchemaOverride(jsonSchema: JsonSchema): SchemaValidator {
   let compiled: ValidateFunction;
   let normalizer: ValidateFunction;
+  const compilers = definesSchemaName(jsonSchema) ? createCompilers() : shared;
   try {
-    compiled = ajv.compile(jsonSchema);
+    compiled = compilers.validator.compile(jsonSchema);
     // SEMANTIC_BOUNDARY_ALLOW: 这里只修正 JSON 协议漂移，不参与任何内容判断或创作取舍。
     // `removeAdditional:true` 只响应 schema 明确写出的 additionalProperties:false；必填
     // 缺失、类型错误和其他约束仍由严格 compiled 判失败。
-    normalizer = normalizingAjv.compile(jsonSchema);
+    normalizer = compilers.normalizer.compile(jsonSchema);
   } catch (err) {
     throw new Error(
       `applySchemaOverride: 下发的 JSON Schema 非法,无法编译成校验器: ${
@@ -76,8 +88,10 @@ export function applySchemaOverride(jsonSchema: JsonSchema): SchemaValidator {
       }`,
     );
   } finally {
-    ajv.removeSchema(jsonSchema);
-    normalizingAjv.removeSchema(jsonSchema);
+    if (compilers === shared) {
+      shared.validator.removeSchema(jsonSchema);
+      shared.normalizer.removeSchema(jsonSchema);
+    }
   }
   return {
     jsonSchema,
