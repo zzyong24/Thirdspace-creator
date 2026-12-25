@@ -55,7 +55,9 @@ it.each(['delayed-term','ignore-term'] as const)('close等待owned进程真实�
   const closing=rpc.close(),joined=rpc.close();
   await joined;expect(closed,'重复close也必须等待同一个真实退出屏障').toBe(true);await closing;
   expect(child.exitCode!==null||child.signalCode!==null).toBe(true);
-  if(mode==='ignore-term')expect(child.signalCode).toBe('SIGKILL');
+  // Windows 通过 taskkill /T /F 结束进程树。重复 close 和退出事件在两个平台上都必须汇合。
+  if(process.platform==='win32')expect(child.exitCode).toEqual(expect.any(Number));
+  else if(mode==='ignore-term')expect(child.signalCode).toBe('SIGKILL');
  }finally{await rpc.close();await stopped;}
 },180000);
 

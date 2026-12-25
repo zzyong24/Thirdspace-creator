@@ -89,7 +89,7 @@ beforeEach(()=>{
  fixture.firstConfig={config:{mcp_servers:{'fixture-mcp':{enabled:true}}}};
  fixture.secondConfig=configuration();fixture.capabilities={imageGeneration:true,namespaceTools:true};fixture.models={data:[{isDefault:true,inputModalities:['text','image']}]};
  fixture.readFile.mockImplementation(async(file:string)=>{expect(file).toBe(fixture.artifactMetadata);return JSON.stringify({version:'0.159.3'});});
- fixture.realpath.mockImplementation(async(file:string)=>{expect(file).toMatch(/vendor\/.+\/bin\/codex(?:\.exe)?$/);return fixture.binary;});
+ fixture.realpath.mockImplementation(async(file:string)=>{expect(file.replaceAll('\\','/')).toMatch(/vendor\/.+\/bin\/codex(?:\.exe)?$/);return fixture.binary;});
  fixture.access.mockResolvedValue(undefined);
  fixture.execFile.mockImplementation((...args:unknown[])=>{const callback=args[3] as (error:Error|null,stdout:string,stderr:string)=>void;callback(null,'codex-cli 0.159.3\n','');});
 });
