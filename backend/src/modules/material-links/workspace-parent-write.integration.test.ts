@@ -41,11 +41,34 @@ async function pgFixture(){
  const selection={fromGroupId:from,toGroupId:to,projectIds:['parent-project'],knowledgeIds:[],conversationIds:[]};
  async function watch(done:()=>boolean){for(let i=0;i<200;i++){const result=await runtime.pool.query("SELECT 1 FROM pg_stat_activity WHERE datname=$1 AND application_name=$2 AND wait_event_type='Lock'",[name,`${name}_writer`]);if(result.rows.length)return true;if(done())return false;await new Promise(resolve=>setTimeout(resolve,10));}throw Error('未观察到真实SQL锁等待');}
  async function watchMigration(done:()=>boolean){for(let i=0;i<200;i++){const result=await runtime.pool.query("SELECT 1 FROM pg_stat_activity WHERE datname=$1 AND application_name<>$2 AND pid<>pg_backend_pid() AND wait_event_type='Lock'",[name,`${name}_writer`]);if(result.rows.length)return true;if(done())return false;await new Promise(resolve=>setTimeout(resolve,10));}throw Error('迁移未进入真实SQL锁等待');}
- return {runtime,writer,deps,scope,from,to,selection,watch,watchMigration,write:async(db:Db)=>{return createMaterialLinksService({...deps,db,assertProjectOwned:async(c,id)=>{const [p]=await db.select().from(projects).where(and(eq(projects.id,id),eq(projects.userId,c.userId),eq(projects.groupId,c.groupId!)));if(!p)throw Error('项目不存在');return p;},assertAssetOwned:async(c,id)=>{const [a]=await db.select().from(assets).where(and(eq(assets.id,id),eq(assets.userId,c.userId),eq(assets.groupId,c.groupId!)));if(!a)throw Error('素材不存在');return a;}}).create(scope,{projectId:'parent-project',entityType:'asset',entityId:'reference-asset'});}};
+ return {runtime,writer,deps,scope,from,to,selection,watch,watchMigration,write:async(db:Db,final=false)=>{return createMaterialLinksService({...deps,db,resolveOutputProjectId:async (c,id)=>{
+   const [row]=await db.select({id:projects.id}).from(contentOutputs)
+     .innerJoin(projects,eq(contentOutputs.projectId,projects.id))
+     .where(and(eq(contentOutputs.id,id),eq(projects.userId,c.userId),eq(projects.groupId,c.groupId!)));
+   if(!row) throw Error('产出不存在');
+   return row.id;
+ },assertProjectOwned:async(c,id)=>{const [p]=await db.select().from(projects).where(and(eq(projects.id,id),eq(projects.userId,c.userId),eq(projects.groupId,c.groupId!)));if(!p)throw Error('项目不存在');return p;},assertAssetOwned:async(c,id)=>{const [a]=await db.select().from(assets).where(and(eq(assets.id,id),eq(assets.userId,c.userId),eq(assets.groupId,c.groupId!)));if(!a)throw Error('素材不存在');return a;}}).create(scope,{projectId:'parent-project',entityType:'asset',entityId:'reference-asset',...(final ? {contentOutputId:'parent-output',stage:'production',role:'final'} : {})});}};
 }
 it.skipIf(!pgUrl)('真实PG迁移先校验：用料链公共子项写等待并在旧scope拒绝',async()=>{
  const f=await pgFixture(),paused=gate(),resume=gate();const migrations=createGroupMigrationService({...f.deps,observePhase:async phase=>{if(phase==='apply:validated'){paused.release();await resume.promise;}}});const preview=await migrations.preview(f.scope,f.selection);const move=outcome(migrations.apply(f.scope,{...f.selection,digest:preview.digest,idempotencyKey:'move'}));await paused.promise;const write=outcome(f.write(f.writer));let blocked=false;try{blocked=await f.watch(write.done);}finally{resume.release();}expect(blocked).toBe(true);expect((await move.result).error).toBeUndefined();expect((await write.result).error).toBeDefined();
 },180000);
 it.skipIf(!pgUrl)('真实PG公共用料链子项写先提交：迁移等待后重验digest拒绝过期预览',async()=>{
  const f=await pgFixture(),paused=gate(),resume=gate(),migrations=createGroupMigrationService(f.deps);const preview=await migrations.preview(f.scope,f.selection);const write=outcome(f.writer.transaction(async tx=>{await f.write(tx as unknown as Db);paused.release();await resume.promise;}));await paused.promise;const move=outcome(migrations.apply(f.scope,{...f.selection,digest:preview.digest,idempotencyKey:'move'}));let blocked=false;try{blocked=await f.watchMigration(move.done);}finally{resume.release();}expect(blocked).toBe(true);expect((await write.result).error).toBeUndefined();expect((await move.result).error).toMatchObject({code:'ConflictError'});
+},180000);
+it.skipIf(!pgUrl).each([true,false])('真实PG两扇窗口同时补关联，只有一条用料记录（成片 %s）',async(final)=>{
+  const f=await pgFixture();
+  const writeSecond = () => outcome(f.write(f.writer,final));
+  let second!: ReturnType<typeof writeSecond>;
+  const first = await f.runtime.db.transaction(async tx=>{
+    const row = await f.write(tx as unknown as Db,final);
+    // 此时第一笔已插入但未提交。第二个连接必须等到提交后再判断是否已有相同关联。
+    second=writeSecond();
+    await f.watch(second.done);
+    return row;
+  });
+  const {value,error}=await second.result;
+  expect(error).toBeUndefined();
+  const ids=await f.runtime.pool.query("SELECT id FROM material_links WHERE project_id=$1",['parent-project']);
+  expect(ids.rows).toEqual([{id:first.id}]);
+  expect(value?.id).toBe(first.id);
 },180000);

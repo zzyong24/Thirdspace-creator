@@ -90,10 +90,22 @@ function materialLinkRepository(db:Db,deps:RepoDeps,locked:boolean):MaterialLink
     },
 
     async create(input) {
-      if(!locked)return withWorkspaceParentWrite(db,writeCtx,projectParent,[input.projectId],async tx=>{
-        if(input.contentOutputId){const [output]=await tx.select({id:contentOutputs.id}).from(contentOutputs).where(and(eq(contentOutputs.id,input.contentOutputId),eq(contentOutputs.projectId,input.projectId))).for('share');if(!output)throw new OwnershipError('产出不属于当前项目');}
-        return materialLinkRepository(tx as unknown as Db,deps,true).create(input);
-      });
+      if (!locked) {
+        // 同一作品可能在两扇窗口恢复。先按组、项目、作品的顺序锁定，
+        // 让后来的请求在前一次提交后再查重。无作品的用料只锁所属项目。
+        const parent: WorkspaceWriteParent = input.contentOutputId
+          ? projectParent
+          : { ...projectParent, lock: "update" };
+        return withWorkspaceParentWrite(db, writeCtx, parent, [input.projectId], async tx => {
+          if (input.contentOutputId) {
+            const [output] = await tx.select({ id: contentOutputs.id }).from(contentOutputs)
+              .where(and(eq(contentOutputs.id, input.contentOutputId), eq(contentOutputs.projectId, input.projectId)))
+              .for("update");
+            if (!output) throw new OwnershipError("产出不属于当前项目");
+          }
+          return materialLinkRepository(tx as unknown as Db, deps, true).create(input);
+        });
+      }
       // [T-813] 保存重试幂等：响应丢失/刷新后再次保存同一项目素材时返回既有边，
       // 不让一份正文在长期上下文里重复出现。
       const role = input.role ?? "reference";

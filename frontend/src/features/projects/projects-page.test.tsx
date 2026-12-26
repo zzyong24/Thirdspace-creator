@@ -96,6 +96,30 @@ describe("项目列表读取", () => {
     expect(container.querySelectorAll('[data-slot=platform-icon][data-platform=bilibili]')).toHaveLength(3);
     expect(resolveMetricFacts).not.toHaveBeenCalled();
   });
+  it.each([
+    ["drafting", ["writing"]],
+    ["production", ["film"]],
+    ["active", ["writing","film","early"]],
+  ] as const)("阶段筛选 %s 命中进行中项目，保留暂停和归档归属", async(status,expected)=>{
+    const {canonicalDataset} = await import("@/fixtures/canonical");
+    const {buildProjectsViewModel} = await import("@/fixtures/selectors");
+    const vm=buildProjectsViewModel(canonicalDataset.projects);
+    const base={...vm.rows[0]!,source:"manual" as const,status:"active" as const,outputs:[]};
+    const rows=[
+      {...base,id:"writing",currentStage:"script" as const},
+      {...base,id:"film",currentStage:"production" as const},
+      {...base,id:"early",currentStage:"research" as const},
+      {...base,id:"paused",currentStage:"script" as const,status:"paused" as const},
+      {...base,id:"expired",currentStage:"production" as const,status:"archived" as const},
+      {...base,id:"published",currentStage:"script" as const,status:"completed" as const},
+    ];
+    const {container}=await renderProjects({viewModel:{...vm,rows},status});
+    expect(ids(container)).toEqual(expected);
+    for(const [id,count] of Object.entries({all:5,active:3,drafting:1,production:1,published:1,review:1,archived:1})){
+      const button=container.querySelector<HTMLElement>('[data-slot="status-tab"][data-tab-id="'+id+'"]')!;
+      expect(within(button).getByTestId("status-tab-count")).toHaveTextContent(String(count));
+    }
+  });
   it("历史作品仍能选择按发布时间排序",async()=>{
     expect(ids((await renderReal("published")).container)).toEqual(["z","b","a"]);
   });

@@ -151,14 +151,7 @@ export async function ProjectsPage({
   const vm = viewModel ?? buildProjectsViewModel(realProjects,{persisted:true});
   // T-595：页面直接消费采集边界归一后的项目域，不再二次解释 hidden。
   const baseRows = vm.rows;
-  const tabs = buildProjectStatusTabs(baseRows);
-
-  // [T-051 2b] 状态 tab 真筛选:tab 计数看全量(上面),行集按选中 tab 过滤。
-  // [T-102] 「全部」视图排除已归档项目(只在「已归档」tab 显示);其余 tab 精确匹配。
-  const filteredRows =
-    status === "all"
-      ? baseRows.filter((row) => mapProjectRowToTab(row) !== "archived")
-      : baseRows.filter((row) => mapProjectRowToTab(row) === status);
+  const { tabs, filteredRows } = projectRowsForTab(baseRows, status);
   let rowsForSort: readonly ProjectListRow[] = filteredRows;
   let metricReadFailed = false;
   if (!viewModel && isMetricSort(sort) && filteredRows.length) {
@@ -553,38 +546,26 @@ function sortProjectRows(
   }
 }
 
-// [T-073] 签名从 vm 收窄到 rows:tab 计数基于「默认过滤已隐藏后」的行集(与列表一致)。
-function buildProjectStatusTabs(
-  rows: ReadonlyArray<ProjectListRow>,
-): ReadonlyArray<StatusTabsBarTab> {
-  const counts: Record<string, number> = {
-    all: rows.length,
-    active: 0,
-    drafting: 0,
-    production: 0,
-    published: 0,
-    review: 0,
-    archived: 0,
-  };
+// 按同一次生命周期判断统计和筛选。写稿与制作是进行中的子集，归档项目单列。
+function projectRowsForTab(rows: readonly ProjectListRow[], status: string) {
+  const counts = { all: 0, active: 0, drafting: 0, production: 0, published: 0, review: 0, archived: 0 };
+  const filteredRows: ProjectListRow[] = [];
   for (const row of rows) {
-    const key = mapProjectRowToTab(row);
-    if (key in counts) {
-      counts[key] = (counts[key] ?? 0) + 1;
+    const { tab } = deriveProjectLifecycle(row);
+    const stage = tab !== "active" ? null
+      : row.currentStage === "script" ? "drafting"
+      : row.currentStage === "production" ? "production" : null;
+    counts[tab]++;
+    if (tab !== "archived") counts.all++;
+    if (stage) counts[stage]++;
+    if (status === "all" ? tab !== "archived" : status === tab || status === stage) {
+      filteredRows.push(row);
     }
   }
-  // Tab counts are the REAL project distribution (D-PRJ-b): no fixture override.
-  // [T-102] 「全部」不含已归档:归档项目只在「已归档」tab 出现(用户裁决),
-  //   故 all 计数 = 总数 - 归档数;per-status 桶来自 mapProjectRowToTab。
-  counts.all = rows.length - (counts.archived ?? 0);
-  return PROJECT_TAB_ORDER.map((descriptor) => ({
-    id: descriptor.id,
-    label: descriptor.label,
-    count: counts[descriptor.id] ?? 0,
+  const tabs: readonly StatusTabsBarTab[] = PROJECT_TAB_ORDER.map(({ id, label }) => ({
+    id, label, count: counts[id],
   }));
-}
-
-function mapProjectRowToTab(row: ProjectListRow): string {
-  return deriveProjectLifecycle(row).tab;
+  return { tabs, filteredRows };
 }
 
 // ---------------------------------------------------------------------------

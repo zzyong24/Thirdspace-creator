@@ -275,7 +275,10 @@
         "frontend/src/features/copilot/chat-script-draft-card.test.tsx",
         "contract/tests/endpoint-bootstrap.test.mjs",
         "contract/tests/registry.test.ts",
-        "frontend/src/features/draft-workbench/blind-predict-row.test.tsx"
+        "frontend/src/features/draft-workbench/blind-predict-row.test.tsx",
+        "backend/src/modules/material-links/material-links.repository.ts",
+        "backend/src/modules/material-links/workspace-parent-write.integration.test.ts",
+        "backend/src/modules/material-links/material-links.service.test.ts"
       ],
       "verify_commands": {
         "implementation": [
