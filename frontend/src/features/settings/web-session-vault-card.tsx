@@ -34,6 +34,7 @@ type WebSessionStatusCache = Record<string, CachedWebSessionStatus>;
 
 const STATUS_STORAGE_PREFIX = "creatoros.settings.web-session-status.v2.";
 const SCOPE_HEADER = "X-CreatorOS-Vault-Scope";
+const WINDOW_HEADER = "X-CreatorOS-Vault-Window";
 const LIST_BODY_ID = "web-session-vault-list";
 const SCOPE_CHANGED_MESSAGE = "当前登录身份需要重新核对，请重新加载网站列表或刷新页面。";
 
@@ -42,8 +43,11 @@ type VaultView = {scope?: string | null; cache: WebSessionStatusCache};
 class VaultScopeChanged extends Error {
   constructor(readonly rejected = false) { super(SCOPE_CHANGED_MESSAGE); }
 }
+class LoginWindowExpired extends Error {
+  constructor() { super("登录窗口已关闭或已被替换，请重新打开登录窗口。"); }
+}
 
-async function requestWebSession(body: Record<string, unknown>, owner?: string | null) {
+async function requestWebSession(body: Record<string, unknown>, owner?: string | null, windowId?: string) {
   if (body.action !== "list" && owner === undefined) {
     throw new Error("未能加载网站列表，请刷新页面后重试。");
   }
@@ -54,20 +58,26 @@ async function requestWebSession(body: Record<string, unknown>, owner?: string |
       "content-type": "application/json",
       ...handshakeHeaders(),
       ...(body.action !== "list" && owner ? { [SCOPE_HEADER]: owner } : {}),
+      ...(windowId !== undefined ? { [WINDOW_HEADER]: windowId } : {}),
     },
     body: JSON.stringify(body),
   });
   const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   if (res.status === 409) throw new VaultScopeChanged(true);
+  const header = res.headers?.get(SCOPE_HEADER) ?? "";
+  const scope = /^[0-9a-f]{64}$/.test(header) ? header : null;
+  if (res.status === 412 && windowId !== undefined) {
+    if (scope !== owner) throw new VaultScopeChanged();
+    throw new LoginWindowExpired();
+  }
   if (!res.ok) {
     throw new Error(
       typeof data?.error === "string" ? data.error : `请求失败(${res.status})`,
     );
   }
-  const header = res.headers?.get(SCOPE_HEADER) ?? "";
-  const scope = /^[0-9a-f]{64}$/.test(header) ? header : null;
   if (owner !== undefined && scope !== owner) throw new VaultScopeChanged();
-  return {data, scope};
+  const opened = body.action === "login" ? res.headers?.get(WINDOW_HEADER) ?? undefined : undefined;
+  return {data, scope, opened};
 }
 
 function formatWhen(iso: string | null): string {
@@ -163,13 +173,13 @@ function WebSessionVaultView({ resetView }: { resetView: () => void }) {
     setReloadReason(err.rejected ? "rejected" : "scope");
   }, [retireView]);
   const callWebSession = React.useCallback(
-    async (body: Record<string, unknown>) => {
+    async (body: Record<string, unknown>, windowId?: string) => {
       if (!activeView.current) throw new Error("原设置页已关闭。");
       try {
-        const {data} = await requestWebSession(body, view.current.scope);
+        const {data, opened} = await requestWebSession(body, view.current.scope, windowId);
         // 旧窗口回执不能写回徽标，也不能触发下一次列表请求。
         if (!activeView.current) throw new Error("原设置页已关闭。");
-        return data;
+        return body.action === "login" ? {...data, windowId:opened} : data;
       } catch (err) {
         if (err instanceof VaultScopeChanged) handleScopeChange(err);
         throw err;
@@ -191,6 +201,7 @@ function WebSessionVaultView({ resetView }: { resetView: () => void }) {
   // [T-221] 待确认登录:开窗后登录窗保持打开,等用户点「我登好了」。null = 无待确认窗。
   const [pendingLogin, setPendingLogin] = React.useState<{
     domain: string;
+    windowId?: string;
     operation?: "confirm" | "cancel";
   } | null>(null);
 
@@ -295,10 +306,11 @@ function WebSessionVaultView({ resetView }: { resetView: () => void }) {
         const res = (await callWebSession({ action: "login", url })) as {
           domain?: string;
           pending?: boolean;
+          windowId?: string;
         };
         if (res?.pending === true && typeof res.domain === "string" && res.domain) {
           refreshingDomains.current?.delete(res.domain);
-          setPendingLogin({ domain: res.domain });
+          setPendingLogin({ domain: res.domain, windowId: res.windowId });
           setFeedback(
             `已打开 ${res.domain} 的登录窗口。请在弹出的浏览器里登录（账号密码或扫码都可以），完成后回到这里点「我登好了」。`,
           );
@@ -329,12 +341,12 @@ function WebSessionVaultView({ resetView }: { resetView: () => void }) {
   const confirmLogin = React.useCallback(async () => {
     if (!pendingLogin || pendingLogin.operation || rowBusy[pendingLogin.domain]) return;
     const domain = pendingLogin.domain;
-    setPendingLogin({ domain, operation:"confirm" });
+    setPendingLogin({ ...pendingLogin, operation:"confirm" });
     try {
       const res = (await callWebSession({
         action: "loginConfirm",
         domain,
-      })) as { loggedIn?: boolean };
+      }, pendingLogin.windowId)) as { loggedIn?: boolean };
       if (typeof res?.loggedIn !== "boolean") throw new Error("未收到登录确认结果，请重试。");
       refreshingDomains.current?.delete(domain);
       if (res.loggedIn) {
@@ -348,7 +360,7 @@ function WebSessionVaultView({ resetView }: { resetView: () => void }) {
       setPendingLogin(null);
       await refresh();
     } catch (err) {
-      setPendingLogin({ domain });
+      setPendingLogin(err instanceof LoginWindowExpired ? null : pendingLogin);
       setFeedback(err instanceof Error ? err.message : "确认登录失败,请重试。");
     }
   }, [callWebSession, pendingLogin, refresh, rememberStatus, rowBusy]);
@@ -357,16 +369,17 @@ function WebSessionVaultView({ resetView }: { resetView: () => void }) {
   const cancelLogin = React.useCallback(async () => {
     if (!pendingLogin || pendingLogin.operation || rowBusy[pendingLogin.domain]) return;
     const domain = pendingLogin.domain;
-    setPendingLogin({domain, operation:"cancel"});
+    setPendingLogin({...pendingLogin, operation:"cancel"});
     setFeedback(null);
     try {
-      const result = await callWebSession({action:"loginCancel", domain}) as {cancelled?:boolean};
+      const result = await callWebSession({action:"loginCancel", domain}, pendingLogin.windowId) as {cancelled?:boolean};
       if (result?.cancelled !== true) throw new Error("未确认取消");
       setPendingLogin(null);
       setFeedback("已取消登录。");
     } catch (err) {
-      setPendingLogin({domain});
-      setFeedback(err instanceof VaultScopeChanged ? err.message : "未能确认取消登录，窗口可能仍然打开，请重试。");
+      setPendingLogin(err instanceof LoginWindowExpired ? null : pendingLogin);
+      setFeedback(err instanceof VaultScopeChanged || err instanceof LoginWindowExpired
+        ? err.message : "未能确认取消登录，窗口可能仍然打开，请重试。");
     }
   }, [callWebSession, pendingLogin, rowBusy]);
 

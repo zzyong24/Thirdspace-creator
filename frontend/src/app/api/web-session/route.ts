@@ -24,6 +24,7 @@ import { isSafeWebDomain } from "@/lib/web-domain";
 
 export const dynamic = "force-dynamic";
 const scopeHeader = "X-CreatorOS-Vault-Scope";
+const windowHeader = "X-CreatorOS-Vault-Window";
 
 interface WebSessionBody {
   action?: "list" | "login" | "loginConfirm" | "loginCancel" | "status" | "remove";
@@ -95,15 +96,19 @@ export async function POST(req: Request): Promise<Response> {
         }
         // [T-221] 开窗即返(不阻塞、不赌 cookie 自动关):弹独立 Chromium 让用户自己登,返回
         //   { domain, pending:true }。登好由前端触发 loginConfirm 才关窗持久化。非法 URL → 抛 → 400。
-        const result = await runtime.loginSession(ctx, url);
-        return success(result);
+        const {domain, pending, windowId} = await runtime.loginSession(ctx, url);
+        const response = success({domain, pending});
+        response.headers.set(windowHeader, windowId);
+        return response;
       }
       case "loginConfirm": {
         // [T-221] 用户显式「我登好了」→ 关登录窗 + 持久化 profile,认可成功。
         const domain = typeof body.domain === "string" ? body.domain.trim() : "";
         const bad = rejectBadDomain(domain);
         if (bad) return bad;
-        const result = await runtime.confirmSession(domain, ctx);
+        const windowId = req.headers.get(windowHeader);
+        const result = windowId === null ? await runtime.confirmSession(domain, ctx)
+          : await runtime.confirmSession(domain, ctx, windowId);
         return success(result);
       }
       case "loginCancel": {
@@ -111,7 +116,9 @@ export async function POST(req: Request): Promise<Response> {
         const domain = typeof body.domain === "string" ? body.domain.trim() : "";
         const bad = rejectBadDomain(domain);
         if (bad) return bad;
-        const result = await runtime.cancelSession(domain, ctx);
+        const windowId = req.headers.get(windowHeader);
+        const result = windowId === null ? await runtime.cancelSession(domain, ctx)
+          : await runtime.cancelSession(domain, ctx, windowId);
         return success(result);
       }
       case "status": {
@@ -138,6 +145,11 @@ export async function POST(req: Request): Promise<Response> {
         );
     }
   } catch (err) {
+    if ((err as {code?:string} | null)?.code === "WEB_LOGIN_WINDOW_STALE") {
+      return NextResponse.json({error:"登录窗口已关闭或已被替换，请重新打开登录窗口。"}, {
+        status:412, headers:{[scopeHeader]:scope},
+      });
+    }
     // 非法 URL(webDomainFromUrl 抛)/ 非法域名(login 分支域名由 URL 派生、绕过入口校验,
     //   webAuthDirFor 白名单硬拒抛 WebDomainError,结构化 code 识别跨 bundle 稳定)→ 400 诚实;其余 → 500。
     const msg = err instanceof Error ? err.message : String(err);

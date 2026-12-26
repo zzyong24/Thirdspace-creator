@@ -126,6 +126,46 @@ afterAll(async () => {
 });
 
 describe("[T-1506] 登录确认、状态和移除共享用户归属", () => {
+  it.each(["confirmSession","cancelSession"] as const)("T-1506 窗口 A 的 %s 排在重开之后，不得取走或保存 B", async action => {
+    const domain = action.toLowerCase() + ".example.org";
+    const a = fakeContext(), b = fakeContext();
+    ports.open.mockResolvedValueOnce(a).mockResolvedValueOnce(b);
+    const first = await runtime.loginSession(ctx, "https://" + domain);
+    try {
+      // B 已进入维护队列，但仍在等待磁盘检查。此时取到的旧 handle 不能决定 A 的请求有效。
+      const reopening = runtime.loginSession(ctx, "https://" + domain);
+      const stale = runtime[action](domain, ctx, first.windowId).catch(error => error);
+      const second = await reopening;
+      const result = await stale;
+      expect(a.close).toHaveBeenCalledOnce();
+      expect(b.close).not.toHaveBeenCalled();
+      expect(ports.saveState).not.toHaveBeenCalled();
+      expect(result).toMatchObject({code:"WEB_LOGIN_WINDOW_STALE"});
+      expect(first.windowId).toBeTruthy();
+      expect(second.windowId).not.toBe(first.windowId);
+      await expect(runtime[action](domain,ctx,"")).rejects.toMatchObject({code:"WEB_LOGIN_WINDOW_STALE"});
+      await expect(runtime.confirmSession(domain,ctx,second.windowId)).resolves.toEqual({domain,loggedIn:true});
+      await expect(runtime[action](domain,ctx,second.windowId)).rejects.toMatchObject({code:"WEB_LOGIN_WINDOW_STALE"});
+      expect(b.close).toHaveBeenCalledOnce();
+      expect(ports.saveState).toHaveBeenCalledOnce();
+    } finally {
+      await runtime.cancelSession(domain,ctx);
+    }
+  });
+
+  it("T-1506 窗口明确移除后不允许迟到确认，无头旧客户端仍可取消", async () => {
+    const domain = "remove-window.example.org", opened = fakeContext();
+    ports.open.mockResolvedValueOnce(opened);
+    ports.removeState.mockResolvedValueOnce(true);
+    const stale = await runtime.loginSession(ctx, "https://" + domain);
+    expect(await runtime.removeSession(ctx,domain)).toEqual({removed:true});
+    expect(opened.close).toHaveBeenCalledOnce();
+    await expect(runtime.confirmSession(domain,ctx,stale.windowId)).rejects.toMatchObject({code:"WEB_LOGIN_WINDOW_STALE"});
+    await runtime.loginSession(ctx,"https://" + domain);
+    expect(await runtime.cancelSession(domain,ctx)).toEqual({domain,cancelled:true});
+    expect(ports.saveState).not.toHaveBeenCalled();
+  });
+
   it("数据库暂不可读时不把网站列表伪装成空，也不向界面泄漏读取详情", async () => {
     ports.listDomains.mockRejectedValueOnce(new Error("private database location"));
     await expect(runtime.listSessions(ctx)).rejects.toThrow(/^暂时无法读取网站列表，请重新加载。$/);
@@ -395,10 +435,11 @@ describe("[T-1506] 登录确认、状态和移除共享用户归属", () => {
     ports.open.mockResolvedValueOnce(opened);
     vi.useFakeTimers({toFake:["setTimeout","clearTimeout"]});
     try {
-      await runtime.loginSession(ctx, "https://" + domain);
+      const openedWindow = await runtime.loginSession(ctx, "https://" + domain);
       await vi.advanceTimersByTimeAsync(15 * 60_000 - 1);
       expect(opened.close).not.toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(1);
+      await expect(runtime.confirmSession(domain,ctx,openedWindow.windowId)).rejects.toMatchObject({code:"WEB_LOGIN_WINDOW_STALE"});
       expect(await runtime.confirmSession(domain, ctx)).toEqual({domain, loggedIn:false});
       expect(opened.close).toHaveBeenCalledOnce();
       expect(ports.saveState).not.toHaveBeenCalled();
@@ -410,6 +451,30 @@ describe("[T-1506] 关窗未确认", () => {
   const failed = () => new Error("browser close failed " + base);
   const closeFailure = /^网站登录窗口尚未关闭，请稍后重试。$/;
   const failOnce = () => vi.fn(async () => {}).mockRejectedValueOnce(failed());
+
+  it("T-1506 窗口 B 关窗失败，旧窗口的到期回调和取消都不能替 B 补关", async () => {
+    const domain = "retry-window.example.org", close = failOnce();
+    ports.open.mockResolvedValueOnce(fakeContext()).mockResolvedValueOnce(fakeContext(close));
+    const timers = vi.spyOn(globalThis,"setTimeout");
+    try {
+      const first = await runtime.loginSession(ctx,"https://" + domain);
+      const expire = timers.mock.calls.find(([,delay]) => delay === 15 * 60_000)![0] as () => void;
+      const second = await runtime.loginSession(ctx,"https://" + domain);
+      await expect(runtime.confirmSession(domain,ctx,second.windowId)).rejects.toThrow(closeFailure);
+      // 模拟 A 的过期回调已经进入事件队列，清除定时器不能阻止这一次调用。
+      expire();
+      const stale = await runtime.cancelSession(domain,ctx,first.windowId).catch(error=>error);
+      expect(close).toHaveBeenCalledOnce();
+      expect(stale).toMatchObject({code:"WEB_LOGIN_WINDOW_STALE"});
+      // B 的重试只能收尾，不能回写、重演确认或把身份状态涂成未登录。
+      await expect(runtime.confirmSession(domain,ctx,second.windowId)).rejects.toMatchObject({code:"WEB_LOGIN_WINDOW_STALE"});
+      expect(close).toHaveBeenCalledTimes(2);
+      expect(ports.saveState).not.toHaveBeenCalled();
+    } finally {
+      timers.mockRestore();
+      await runtime.cancelSession(domain,ctx);
+    }
+  });
 
   it.each(["首次关窗","补关","读取登录态"])("%s未返回时，等待到期停止确认，迟到结果不写入或删除", async stage => {
     const domain = "stalled-" + ["首次关窗","补关","读取登录态"].indexOf(stage) + ".example.org";

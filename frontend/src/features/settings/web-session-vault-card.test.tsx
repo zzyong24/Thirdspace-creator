@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WebSessionVaultCard } from "./web-session-vault-card";
 
 const SCOPE_HEADER = "X-CreatorOS-Vault-Scope";
+const WINDOW_HEADER = "X-CreatorOS-Vault-Window";
 const OWNER_A = "a".repeat(64);
 const OWNER_B = "b".repeat(64);
 const OLD_STORAGE_KEY = "creatoros.settings.web-session-status.v1";
@@ -50,6 +51,63 @@ function delayedResponse() {
 describe("T-1506 重新加载网站列表", () => {
   const reload = {name:"重新加载网站列表"};
   const domain = SESSIONS[0]!.domain;
+
+  it.each([["我登好了","loginConfirm"],["取消","loginCancel"]] as const)("T-1506 窗口过期前后点击%s，普通失败不丢标记，过期只撤下确认条", async (button, action) => {
+    const cache = JSON.stringify({[domain]:{loggedIn:true,checkedAt:"2026-07-24T10:00:00.000Z"}});
+    window.localStorage.setItem(STATUS_STORAGE_KEY,cache);
+    const opened = jsonResponse({domain,pending:true});
+    opened.headers.set(WINDOW_HEADER,"window-a");
+    const replaced = jsonResponse({domain,pending:true});
+    replaced.headers.set(WINDOW_HEADER,"window-b");
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({sessions:SESSIONS}))
+      .mockResolvedValueOnce(opened)
+      .mockResolvedValueOnce(Object.assign(jsonResponse({error:"暂时无法关闭"}),{ok:false,status:500}))
+      .mockResolvedValueOnce(Object.assign(jsonResponse({error:"窗口已过期"}),{ok:false,status:412}))
+      .mockResolvedValueOnce(replaced)
+      .mockResolvedValueOnce(jsonResponse({domain,cancelled:true}));
+    vi.stubGlobal("fetch",fetchMock);
+    const view = render(<WebSessionVaultCard/>);
+    await view.findByText(domain);
+    fireEvent.change(view.container.querySelector('[data-slot="web-session-url-input"]')!,{target:{value:"https://" + domain}});
+    const click = (name:string) => act(async () => {fireEvent.click(view.getByRole("button",{name}));});
+    await click("登录");
+    await click(button);
+    expect(view.getByRole("button",{name:button})).toBeEnabled();
+    await click(button);
+    expect(view.queryByRole("button",{name:"我登好了"})).toBeNull();
+    expect(view.container.textContent).toContain("重新打开");
+    expect(view.container.textContent).toContain("已登录 1");
+    expect(view.container.textContent).toContain("zhihu.com");
+    expect(window.localStorage.getItem(STATUS_STORAGE_KEY)).toBe(cache);
+    await click("登录");
+    await click("取消");
+    expect(requestedActions(fetchMock)).toEqual(["list","login",action,action,"login","loginCancel"]);
+    expect(fetchMock.mock.calls.map(([,init]) => new Headers(init.headers).get(WINDOW_HEADER)))
+      .toEqual([null,null,"window-a","window-a",null,"window-b"]);
+    expect(fetchMock.mock.calls.every(([,init]) => !String(init.body).includes("window-"))).toBe(true);
+    expect(window.localStorage.getItem(STATUS_STORAGE_KEY)).toBe(cache);
+  });
+
+  it("T-1506 窗口过期回执属于另一分区时不操作当前登录栏", async () => {
+    const opened = jsonResponse({domain,pending:true});
+    opened.headers.set(WINDOW_HEADER,"window-a");
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({sessions:SESSIONS}))
+      .mockResolvedValueOnce(opened)
+      .mockResolvedValueOnce(Object.assign(jsonResponse({error:"窗口过期"},OWNER_B),{ok:false,status:412}));
+    vi.stubGlobal("fetch",fetchMock);
+    const view = render(<WebSessionVaultCard/>);
+    await view.findByText(domain);
+    fireEvent.change(view.container.querySelector('[data-slot="web-session-url-input"]')!,{target:{value:"https://" + domain}});
+    await act(async () => {fireEvent.click(view.getByRole("button",{name:"登录"}));});
+    await act(async () => {fireEvent.click(view.getByRole("button",{name:"取消"}));});
+    expect(view.getByRole("button",{name:"取消"})).toBeEnabled();
+    expect(view.getByRole("button",reload)).toBeEnabled();
+    expect(view.container.textContent).toContain("当前登录身份需要重新核对");
+    expect(window.localStorage.getItem(STATUS_STORAGE_KEY)).toBeNull();
+    expect(requestedActions(fetchMock)).toEqual(["list","login","loginCancel"]);
+  });
 
   it("首次列表失败时可就地重试，重复点击只重读一次列表，不自动探测或打开登录", async () => {
     const pending = delayedResponse();

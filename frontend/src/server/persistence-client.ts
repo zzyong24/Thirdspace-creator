@@ -815,11 +815,11 @@ interface PersistenceBundle {
     loginSession: (
       ctx: RequestContext,
       url: string,
-    ) => Promise<{ domain: string; pending: boolean }>;
+    ) => Promise<{ domain: string; pending: boolean; windowId: string }>;
     /** [T-221] 用户显式「我登好了」:storageState 回写 DB(T-370a)+ 关登录窗,认可成功。 */
-    confirmSession: (domain: string, ctx: RequestContext) => Promise<{ domain: string; loggedIn: boolean }>;
+    confirmSession: (domain: string, ctx: RequestContext, windowId?: string) => Promise<{ domain: string; loggedIn: boolean }>;
     /** [T-221] 用户「取消」登录:关登录窗,不留登录承诺。 */
-    cancelSession: (domain: string, ctx: RequestContext) => Promise<{ domain: string; cancelled: boolean }>;
+    cancelSession: (domain: string, ctx: RequestContext, windowId?: string) => Promise<{ domain: string; cancelled: boolean }>;
     /** 被动探针(headless 不弹窗):DB state 注入回灌后查是否已登录(含存量惰性迁移)。 */
     sessionStatus: (
       ctx: RequestContext,
@@ -1399,26 +1399,37 @@ async function buildPersistence(): Promise<PersistenceBundle> {
   const webSessionKey = (ctx: RequestContext, domain: string) => JSON.stringify([ctx.userId, domain]);
   const enqueueWebSession = createWebSessionMaintenance();
   type RetryWebClose = () => Promise<void>;
-  const pendingWebCloses = new Map<string, RetryWebClose>();
+  const pendingWebCloses = new Map<string, {close: RetryWebClose; windowId?: string}>();
+  const pendingWebLogins = new Map<string, {
+    handle: WebLoginHandle; timer: ReturnType<typeof setTimeout>; windowId: string;
+  }>();
+  const staleWindow = () => Object.assign(new Error("登录窗口已关闭或已被替换，请重新打开登录窗口。"), {
+    code: "WEB_LOGIN_WINDOW_STALE",
+  });
   const withWebSessionMaintenance = <T>(
     ctx: RequestContext,
     domain: string,
-    run: (onClosePending: (retry: RetryWebClose, completion?: Promise<void>) => void) => Promise<T>,
-    options?: MaintenanceOptions,
+    run: (onClosePending: (retry: RetryWebClose, completion?: Promise<void>, windowId?: string) => void) => Promise<T>,
+    options?: MaintenanceOptions & {expectedWindow?: string},
   ) => {
     const key = webSessionKey(ctx, domain);
     return enqueueWebSession(key, async () => {
-      // 只为该用户和主域补关一次。未能确认关闭时不启动、不移动、不删除档案。
+      // 取锁后再核对窗口。旧页面和迟到的到期回调都不能为新窗口补关。
+      const expected = options?.expectedWindow;
       const retry = pendingWebCloses.get(key);
       if (retry) {
-        await retry();
+        if (expected !== undefined && retry.windowId !== expected) throw staleWindow();
+        await retry.close();
         pendingWebCloses.delete(key);
       }
-      return run((close, completion) => {
-        pendingWebCloses.set(key, close);
+      // 确认或取消已取走原 handle 时只允许补关，不能重放保存或改写登录徽标。
+      if (expected !== undefined && pendingWebLogins.get(key)?.windowId !== expected) throw staleWindow();
+      return run((close, completion, windowId) => {
+        const entry = {close, windowId};
+        pendingWebCloses.set(key, entry);
         // 只有同一窗口后来确实关闭才释放引用，迟到回执不能删除新窗口的补关能力。
         void completion?.then(() => {
-          if (pendingWebCloses.get(key) === close) pendingWebCloses.delete(key);
+          if (pendingWebCloses.get(key) === entry) pendingWebCloses.delete(key);
         }, () => {});
       });
     }, options);
@@ -1729,10 +1740,6 @@ async function buildPersistence(): Promise<PersistenceBundle> {
   //   headless 探针(泛化 douyin-cdp 登录/探针)。`/api/web-session` route 据此提供管理面板。
   // [T-221] 开窗、确认、取消与移除使用同一用户与域名键，避免跨请求关错窗口或移除后写回。
   //   兜底:15min 未确认自动 cancel(防用户关标签页后遗留独立 Chromium 进程)。
-  const pendingWebLogins = new Map<
-    string,
-    { handle: WebLoginHandle; timer: ReturnType<typeof setTimeout> }
-  >();
   const disposePendingLogin = (key: string): WebLoginHandle | null => {
     const entry = pendingWebLogins.get(key);
     if (!entry) return null;
@@ -1820,25 +1827,29 @@ async function buildPersistence(): Promise<PersistenceBundle> {
     loginSession: async (
       ctx: RequestContext,
       url: string,
-    ): Promise<{ domain: string; pending: boolean }> => {
+    ): Promise<{ domain: string; pending: boolean; windowId: string }> => {
       const domain = webDomainFromUrl(url); // 非法 URL → 抛,route 转 400
       webAuthDirFor(domain);
       return withWebSessionMaintenance(ctx, domain, async onClosePending => {
         const key = webSessionKey(ctx, domain);
         const [profile] = await webDirectories.profiles(ctx.userId, [domain]);
         await disposePendingLogin(key)?.cancel();
+        const windowId = globalThis.crypto.randomUUID();
         const handle = await openWebLoginWindow(
           {authDir: profile!.authDir, url, domain},
-          {onClosePending, saveState: (d, stateJson) => browserSessionsService.saveState(ctx, d, stateJson)},
+          {
+            onClosePending: (close, completion) => onClosePending(close, completion, windowId),
+            saveState: (d, stateJson) => browserSessionsService.saveState(ctx, d, stateJson),
+          },
         );
         const timer = setTimeout(() => {
           void withWebSessionMaintenance(ctx, domain, async () => {
             // 已进入事件队列的旧定时器不能收走后续新开的窗口。
             if (pendingWebLogins.get(key)?.handle === handle) await disposePendingLogin(key)?.cancel();
-          }, {cleanup:true}).catch(() => {});
+          }, {cleanup:true, expectedWindow:windowId}).catch(() => {});
         }, 15 * 60 * 1000);
-        pendingWebLogins.set(key, { handle, timer });
-        return { domain, pending: true };
+        pendingWebLogins.set(key, { handle, timer, windowId });
+        return { domain, pending: true, windowId };
       });
     },
     // [T-221] 用户显式「我登好了」:取回该域待确认 handle → confirm(关窗 + 持久化 profile)→ 认可成功。
@@ -1846,6 +1857,7 @@ async function buildPersistence(): Promise<PersistenceBundle> {
     confirmSession: async (
       domain: string,
       ctx: RequestContext,
+      windowId?: string,
     ): Promise<{ domain: string; loggedIn: boolean }> => {
       const raw = domain.trim().toLowerCase().replace(/^www\./, "");
       const d = isSafeWebDomain(raw)
@@ -1856,12 +1868,13 @@ async function buildPersistence(): Promise<PersistenceBundle> {
         if (!handle) return { domain: d, loggedIn: false };
         const { loggedIn } = await handle.confirm();
         return { domain: d, loggedIn };
-      });
+      }, {expectedWindow:windowId});
     },
     // [T-221] 用户「取消」:取回并关窗,不留登录承诺。无待确认窗 → 幂等回 cancelled=true。
     cancelSession: async (
       domain: string,
       ctx: RequestContext,
+      windowId?: string,
     ): Promise<{ domain: string; cancelled: boolean }> => {
       const raw = domain.trim().toLowerCase().replace(/^www\./, "");
       const d = isSafeWebDomain(raw)
@@ -1870,7 +1883,7 @@ async function buildPersistence(): Promise<PersistenceBundle> {
       return withWebSessionMaintenance(ctx, d, async () => {
         await disposePendingLogin(webSessionKey(ctx, d))?.cancel();
         return { domain: d, cancelled: true };
-      });
+      }, {expectedWindow:windowId});
     },
     sessionStatus: async (
       ctx: RequestContext,
