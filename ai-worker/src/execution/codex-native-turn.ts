@@ -100,13 +100,15 @@ export async function runCodexNativeTurn(options:{rpc:CodexRpcSession;mcpNames:s
    const turn=record(params.turn);if(turn.id!==turnId||completionSeen)return;completionSeen=true;
    try{
     signal.throwIfAborted();
-    // 只信已绑定回合的最终结构化状态。临时 error 事件、错误原文和其他回合不能决定授权提示。
+    // 只信已绑定回合的最终结构化状态。临时 error 事件、错误原文和其他回合不能决定停止提示。
     // 请求可能在工具执行后才被拒绝，仍按 unknown_result 结算，禁止另起一轮。
     if(turn.status==='failed'){
      const info=record(record(turn.error).codexErrorInfo);
      const status=record(info.httpConnectionFailed).httpStatusCode;
      if(status===401)throw new CodexHostError('CODEX_MODEL_AUTH_REQUIRED');
      if(status===403)throw new CodexHostError('CODEX_MODEL_ACCESS_DENIED');
+     // 0.159.3 耗尽自身尝试后，HTTP 状态可能在这个分支。宿主不能再次发起调用。
+     if(status===429||record(info.responseTooManyFailedAttempts).httpStatusCode===429)throw new CodexHostError('CODEX_MODEL_RATE_LIMITED');
     }
     if(turn.status!=='completed'||!Array.isArray(turn.items))throw new CodexHostError('CODEX_TURN_RESULT_UNKNOWN');
     let result:NativeTurnResult;

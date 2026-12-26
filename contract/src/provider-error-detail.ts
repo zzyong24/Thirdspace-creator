@@ -11,6 +11,7 @@ export const CODEX_TURN_STOP_MESSAGES = {
   CODEX_TOOL_SCHEMA_EXHAUSTED: CODEX_TOOL_SCHEMA_EXHAUSTED_MESSAGE,
   CODEX_MODEL_AUTH_REQUIRED: "Codex 未通过模型服务的身份验证（401）。已停止自动请求，请检查 Codex 登录和模型授权。再次发送前请先核对原任务。",
   CODEX_MODEL_ACCESS_DENIED: "模型服务拒绝了这次 Codex 请求（403）。已停止自动请求，请检查所选模型的访问权限。再次发送前请先核对原任务。",
+  CODEX_MODEL_RATE_LIMITED: "Codex 模型请求受限（429），已停止自动请求。请先在任务中心核对原任务，稍后再试。",
 } as const;
 export function isCodexTurnStopCode(code: unknown): code is keyof typeof CODEX_TURN_STOP_MESSAGES {
   return typeof code === "string" && Object.hasOwn(CODEX_TURN_STOP_MESSAGES, code);

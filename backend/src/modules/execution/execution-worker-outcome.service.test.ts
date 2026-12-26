@@ -22,6 +22,7 @@ describe("持久重试调度",()=>{
   it.each([
     ["unknown_result","CODEX_MODEL_AUTH_REQUIRED","身份验证"],
     ["unknown_result","CODEX_MODEL_ACCESS_DENIED","访问权限"],
+    ["unknown_result","CODEX_MODEL_RATE_LIMITED","请求受限"],
     ["unknown_result","CODEX_TOOL_SCHEMA_EXHAUSTED","核对原任务"],
     ["failed","STRUCTURED_OUTPUT_INVALID","格式不符合要求"],
   ] as const)("结构错误与授权拒绝 %s 持久保存停止原因，不进入自动重试",async(outcome,errorCode,detail)=>{

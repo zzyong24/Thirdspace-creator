@@ -16,16 +16,22 @@ function fixture(){
 it.each([
  ['failed',401,'CODEX_MODEL_AUTH_REQUIRED'],
  ['failed',403,'CODEX_MODEL_ACCESS_DENIED'],
+ ['failed',429,'CODEX_MODEL_RATE_LIMITED'],
  ['failed',500,'CODEX_TURN_RESULT_UNKNOWN'],
  ['failed','401','CODEX_TURN_RESULT_UNKNOWN'],
  ['failed',null,'CODEX_TURN_RESULT_UNKNOWN'],
  ['interrupted',401,'CODEX_TURN_RESULT_UNKNOWN'],
-] as const)('只识别本轮终态结构化授权拒绝 %s/%s，不采信错误原文或临时事件', async (status,httpStatusCode,expected) => {
+ ['failed',429,'CODEX_MODEL_RATE_LIMITED','responseTooManyFailedAttempts'],
+ ['failed',503,'CODEX_TURN_RESULT_UNKNOWN','responseTooManyFailedAttempts'],
+ ['failed','429','CODEX_TURN_RESULT_UNKNOWN','responseTooManyFailedAttempts'],
+ ['failed',429,'CODEX_TURN_RESULT_UNKNOWN','untrusted'],
+ ['interrupted',429,'CODEX_TURN_RESULT_UNKNOWN','responseTooManyFailedAttempts'],
+] as const)('只识别本轮终态结构化拒绝 %s/%s，不采信错误原文或临时事件', async (status,httpStatusCode,expected,kind:string='httpConnectionFailed') => {
  const f=fixture();
  const running=runCodexNativeTurn({rpc:f.rpc,mcpNames:[],cwd:'/tmp/owned-task',prompt:'目标',signal:new AbortController().signal,tools:[],...f.callbacks});
  const stopped=running.catch(error=>error);
  await vi.waitFor(()=>expect(f.callbacks.onTurn).toHaveBeenCalledWith('turn-actual'));
- const error={message:'private-diagnostic: 401 403',codexErrorInfo:{httpConnectionFailed:{httpStatusCode}}};
+ const error={message:'private-diagnostic: 401 403 429',codexErrorInfo:{[kind]:{httpStatusCode}}};
  await f.rpc.onNotification('error',{threadId:'thread-actual',turnId:'turn-actual',willRetry:true,error});
  await f.rpc.onNotification('turn/completed',{threadId:'thread-actual',turn:{id:'other',status:'failed',items:[],error}});
  await f.rpc.onNotification('turn/completed',{threadId:'thread-actual',turn:{id:'turn-actual',status,items:[],error}});
