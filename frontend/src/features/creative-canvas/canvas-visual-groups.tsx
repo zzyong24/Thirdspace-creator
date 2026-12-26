@@ -1,6 +1,6 @@
 "use client";
 import {useCreationClient} from "@/lib/creation-workspace-scope";
-import {useEffect,useRef,useState} from "react";
+import {useEffect,useLayoutEffect,useRef,useState} from "react";
 import {ArrowDown,ArrowUp,BookOpen,Check,Download,RefreshCw,X} from "lucide-react";
 import type {CanvasDocument,CanvasVisualGroup} from "@creatoros/contract";
 import {client} from "@/lib/contract-client";
@@ -11,13 +11,17 @@ export type GroupTaskView={status:string;error:string|null;assetId:string|null;r
 export type MaterialSelection={nodeId:string;taskId?:string;resultId?:string};
 export type MaterialTarget={outputId:string;publicationId?:string;expectedCurrentRevisionId?:string;platform:string;title:string};
 type Output={id:string;title:string};type Publication={id:string;currentRevisionId:string;platform:string;status:string};
-type Props={document:CanvasDocument;projectId:string|null;projectTitle:string|null;links:GroupTaskLink[];tasks:Record<string,GroupTaskView>;busyGroup:string|null;busyPublishing:boolean;onPatch:(id:string,patch:Partial<CanvasVisualGroup>)=>void;onGenerate:(id:string,nodeId?:string)=>void;onAdopt:(id:string,selections:MaterialSelection[],target:MaterialTarget)=>Promise<{publicationId:string;revisionId:string}|null>;onDownload:(assetId:string)=>void;onClose:()=>void;onSelectNode:(id:string)=>void;onOpenTemplates:()=>void;onCreateOutput:()=>Promise<string|null>;onInspectNode:(id:string)=>void};
+type Props={document:CanvasDocument;projectId:string|null;projectTitle:string|null;links:GroupTaskLink[];tasks:Record<string,GroupTaskView>;busyGroup:string|null;busyPublishing:boolean;onPatch:(id:string,patch:Partial<CanvasVisualGroup>)=>void;onGenerate:(id:string,nodeId?:string)=>void;onAdopt:(id:string,selections:MaterialSelection[],target:MaterialTarget)=>Promise<{publicationId:string;revisionId:string}|null>;onDownload:(assetId:string)=>void;onClose:()=>void;onSelectNode:(id:string)=>void;onOpenTemplates:()=>void;onCreateOutput:()=>Promise<string|null>;onInspectNode:(id:string)=>void;onChoicesChange?:(choices:Readonly<Record<string,string>>)=>void};
 function errorText(e:unknown){return e instanceof Error?e.message:"读取失败，请重试";}
-export function CanvasVisualGroups({document,projectId,projectTitle,links,tasks,busyGroup,busyPublishing,onPatch,onGenerate,onAdopt,onDownload,onClose,onSelectNode,onOpenTemplates,onCreateOutput,onInspectNode}:Props){
+export function CanvasVisualGroups({document,projectId,projectTitle,links,tasks,busyGroup,busyPublishing,onPatch,onGenerate,onAdopt,onDownload,onClose,onSelectNode,onOpenTemplates,onCreateOutput,onInspectNode,onChoicesChange}:Props){
  const client=useCreationClient();
 
  const groups=document.visualGroups??[];
  const [groupId,setGroupId]=useState(groups[groups.length-1]?.id??""),[outputs,setOutputs]=useState<Output[]>([]),[outputId,setOutputId]=useState(""),[platform,setPlatform]=useState("xiaohongshu"),[publications,setPublications]=useState<Publication[]>([]),[publicationId,setPublicationId]=useState(""),[title,setTitle]=useState(""),[excluded,setExcluded]=useState<Set<string>>(new Set()),[chosen,setChosen]=useState<Record<string,string>>({}),[error,setError]=useState(""),[notice,setNotice]=useState(""),[loading,setLoading]=useState(false),[readVersion,setReadVersion]=useState(0),[creating,setCreating]=useState(false);
+ useLayoutEffect(()=>{
+  onChoicesChange?.(chosen);
+  return ()=>onChoicesChange?.({});
+ },[chosen,onChoicesChange]);
  const epoch=useRef(0),group=groups.find(g=>g.id===groupId)??groups[0];
  useEffect(()=>{let live=true;const current=++epoch.current;queueMicrotask(()=>{if(live&&epoch.current===current){setOutputs([]);setOutputId("");setPublications([]);setPublicationId("");setError("");setLoading(Boolean(projectId));}});if(!projectId)return()=>{live=false;};void client.listOutputs({params:{projectId},query:undefined,body:undefined}).then(result=>{if(live&&epoch.current===current){const rows=result as unknown as Output[];setOutputs(rows);setOutputId(rows[0]?.id??"");}}).catch(e=>{if(live&&epoch.current===current)setError(errorText(e));}).finally(()=>{if(live&&epoch.current===current)setLoading(false);});return()=>{live=false;epoch.current++;};},[projectId,readVersion]);
  useEffect(()=>{let live=true;queueMicrotask(()=>{if(live){setPublications([]);setPublicationId("");setLoading(Boolean(outputId));}});if(!outputId)return()=>{live=false;};void client.listPublications({params:{outputId},query:{page:1,pageSize:100},body:undefined}).then(result=>{if(live){const rows=(result as unknown as Publication[]).filter(p=>p.platform===platform&&p.status==="draft");setPublications(rows);setPublicationId(rows[0]?.id??"");}}).catch(e=>{if(live)setError(errorText(e));}).finally(()=>{if(live)setLoading(false);});return()=>{live=false;};},[outputId,platform,readVersion]);

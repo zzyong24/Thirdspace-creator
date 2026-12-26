@@ -5,7 +5,7 @@ import {Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription,DialogFo
 import {Button} from "@/components/ui/button";
 import {AssetPicker} from "@/components/media/asset-picker";
 import {assetChoice,mediaIdentity} from "@/components/media/asset-picker.types";
-import {useCallback,useEffect,useMemo,useRef,useState} from "react";
+import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from "react";
 import {useRouter} from "next/navigation";
 import Link from "next/link";
 import {ArrowLeft,ArrowRight,BookOpen,Check,FileText,FolderOpen,Hand,ImagePlus,Layers3,Maximize2,Minus,Plus,Save,Settings2,} from "lucide-react";
@@ -104,6 +104,12 @@ function ScopedCanvasEditor({canvasId}:{canvasId:string}){
  }
  useEffect(()=>{try{attemptsRef.current=new Map(JSON.parse(localStorage.getItem(`creatoros-canvas-submission:${workspaceKey}:${canvasId}`)??'[]'));}catch{attemptsRef.current.clear();}},[workspaceKey,canvasId]);
  const inspectedLinks=useRef(new Set<string>());
+ // 只记预览需求，不留文件证明。刷新仍从当次清单核对原任务和精确文件。
+ const displayedLinks=useRef(new Set<string>());
+ const groupChoices=useRef<Readonly<Record<string,string>>>({});
+ const onGroupChoicesChange=useCallback((choices:Readonly<Record<string,string>>)=>{
+  groupChoices.current=choices;
+ },[]);
  const focusQueued=useRef(false);
  const pendingSubmissions=useRef(new Map<string,number>());
  const failedTaskReads=useRef(0);
@@ -154,7 +160,8 @@ function ScopedCanvasEditor({canvasId}:{canvasId:string}){
       if(!row.taskId)return null;
       if(handled.has(row.taskId))throw Error("画布任务重复关联，请核对生成记录");
       handled.add(row.taskId);
-      const preview=offset+index<40||inspectedLinks.current.has(row.id);
+      const preview=offset+index<40||inspectedLinks.current.has(row.id)
+       ||displayedLinks.current.has(row.id)||groupChoices.current[row.nodeId]===row.taskId;
       try{
        return [row.taskId,await read(row,preview?"preview":"summary")] as const;
       }catch(cause){
@@ -192,7 +199,7 @@ function ScopedCanvasEditor({canvasId}:{canvasId:string}){
     setLinks([]);setTasksLoaded(false);setTaskViews({});setTaskReadError(errorText(cause));
     // 提交回执已经到达、首轮清单尚未读到时也可能瞬断，不能依赖上轮是否活动。
     if(!canRecheckTaskRead(cause)){
-     inspectedLinks.current.clear();pendingSubmissions.current.clear();setNeedsRecheck(false);
+     inspectedLinks.current.clear();displayedLinks.current.clear();pendingSubmissions.current.clear();setNeedsRecheck(false);
     }else setNeedsRecheck(++failedTaskReads.current<MAX_TASK_RECHECKS);
    }
   };
@@ -275,6 +282,15 @@ function ScopedCanvasEditor({canvasId}:{canvasId:string}){
   return grouped;
  },[links]);
  const latestResults=useMemo(()=>{const values=new Map<string,import("./infinite-canvas-node").CanvasResult>();for(const row of [...links].sort((a,b)=>b.createdAt.localeCompare(a.createdAt)||b.id.localeCompare(a.id))){if(!row.taskId)continue;const selection=taskViews[row.taskId]?.selection;if(selection?.status!=="available"||values.has(row.nodeId))continue;const assetId=selection.file.assetId;values.set(row.nodeId,{generationLinkId:row.id,fileId:selection.file.assetFileId,checksum:selection.checksum,assetId,taskId:row.taskId,inputRevision:row.inputRevision,createdAt:row.createdAt,status:selection.phase==="confirmed"?"succeeded":"awaiting_confirmation",attached:Boolean(canvas?.projectId&&attachedResults[assetId]===canvas.projectId),isPreviousVersion:row.inputRevision<(canvas?.revision??0),requestedAspectRatio:taskViews[row.taskId]?.aspectRatio??undefined});}return values;},[links,taskViews,attachedResults,canvas]);
+ useLayoutEffect(()=>{
+  if(!tasksLoaded)return;
+  const visible=new Set<string>();
+  for(const node of docRef.current?.nodes??[]){
+   const preview=latestResults.get(node.id);
+   if(preview)visible.add(preview.generationLinkId);
+  }
+  displayedLinks.current=visible;
+ },[latestResults,tasksLoaded]);
  function hasGeneratedResult(nodeId:string){return latestResults.has(nodeId)||links.some(row=>row.nodeId===nodeId&&row.taskId&&['succeeded','awaiting_confirmation'].includes(taskViews[row.taskId]?.status??''));}
  function generationState(nodeId:string):string|null {
   if(busyNode===nodeId)return "提交中…";
@@ -489,7 +505,7 @@ function ScopedCanvasEditor({canvasId}:{canvasId:string}){
     <div className="absolute bottom-4 right-4 z-10 flex items-center gap-1 rounded-xl border bg-background p-1 shadow-lg"><span className="px-1 text-xs text-muted-foreground">{zoomPercent}%</span><button type="button" onClick={()=>setTool(value=>value==="select"?"pan":"select")} aria-pressed={tool==="pan"} className="inline-flex min-h-8 items-center gap-1 rounded-lg px-2 text-xs hover:bg-muted"><Hand className="size-3.5"/>{tool==="pan"?"手型：平移":"选择：框选"}</button><button type="button" aria-label="缩小" onClick={()=>zoomBy(1/1.2)} className="rounded-lg p-2 hover:bg-muted"><Minus className="size-3.5"/></button><button type="button" aria-label="放大" onClick={()=>zoomBy(1.2)} className="rounded-lg p-2 hover:bg-muted"><Plus className="size-3.5"/></button><button type="button" onClick={fitContent} className="inline-flex min-h-8 items-center gap-1 rounded-lg px-2 text-xs hover:bg-muted"><Maximize2 className="size-3.5"/>适合内容</button></div>
     {showAssets?<CanvasAssetPicker assets={assets} hasMore={assetsHasMore} loadingMore={loadingAssets} onLoadMore={()=>void loadMoreAssets()} onInsert={asset=>addNode(asset.assetType as "image"|"video",asset)} onClose={()=>setShowAssets(false)} onUpload={()=>void leaveCanvas("/assets")} uploadDisabled={navigating}/>:null}
     {showTemplates?<CanvasTemplateLibrary accountId={canvas.accountId} assets={assets} capabilities={capabilities} aspectRatio={templateRatio} onAspectRatio={setTemplateRatio} onInsert={insertTemplate} onClose={()=>setShowTemplates(false)} onUpload={()=>void leaveCanvas("/assets")} onLoadMoreAssets={()=>void loadMoreAssets()} hasMoreAssets={assetsHasMore} loadingAssets={loadingAssets}/>:null}
-    {showGroups?<CanvasVisualGroups document={doc} projectId={canvas.projectId} projectTitle={projectTitle} links={links} tasks={taskViews} busyGroup={busyGroup} busyPublishing={busyPublishing} onPatch={patchGroup} onGenerate={(id,nodeId)=>void generateGroup(id,nodeId)} onAdopt={adoptGroup} onDownload={id=>void downloadResult(id)} onClose={()=>setShowGroups(false)} onSelectNode={id=>{setSelectedId(id);setSelectedIds(new Set([id]));}} onOpenTemplates={()=>showPanel("templates")} onCreateOutput={createPublishOutput} onInspectNode={id=>{setSelectedId(id);setSelectedIds(new Set([id]));showPanel("inspector");}}/>:null}
+    {showGroups?<CanvasVisualGroups onChoicesChange={onGroupChoicesChange} document={doc} projectId={canvas.projectId} projectTitle={projectTitle} links={links} tasks={taskViews} busyGroup={busyGroup} busyPublishing={busyPublishing} onPatch={patchGroup} onGenerate={(id,nodeId)=>void generateGroup(id,nodeId)} onAdopt={adoptGroup} onDownload={id=>void downloadResult(id)} onClose={()=>setShowGroups(false)} onSelectNode={id=>{setSelectedId(id);setSelectedIds(new Set([id]));}} onOpenTemplates={()=>showPanel("templates")} onCreateOutput={createPublishOutput} onInspectNode={id=>{setSelectedId(id);setSelectedIds(new Set([id]));showPanel("inspector");}}/>:null}
     {contextPoint?<div className="absolute z-30 min-w-36 rounded-xl border bg-background p-1 shadow-xl" style={{left:contextPoint.clientX,top:contextPoint.clientY}}><button type="button" className="block w-full rounded px-2 py-2 text-left text-xs hover:bg-muted" onClick={()=>addNode("text",undefined,{x:contextPoint.x,y:contextPoint.y})}>添加文字</button><button type="button" className="block w-full rounded px-2 py-2 text-left text-xs hover:bg-muted" onClick={()=>addNode("image_generation",undefined,{x:contextPoint.x,y:contextPoint.y})}>添加图片生成</button></div>:null}
    </div>
    {showInspector?<aside className="max-h-[45vh] w-full shrink-0 space-y-4 overflow-y-auto border-t p-4 text-sm xl:max-h-none xl:w-80 xl:border-l xl:border-t-0"><h2 className="font-semibold">节点设置</h2>{selected?<><label className="block">名称<input value={selected.label} onChange={event=>updateNode({label:event.target.value})} className="mt-1 w-full rounded border bg-background p-2"/></label>{selected.type==="text"?<label className="block">内容<textarea value={selected.text} onChange={event=>updateNode({text:event.target.value} as Partial<CanvasNode>)} rows={7} className="mt-1 w-full rounded border bg-background p-2"/></label>:null}{selected.type==="image_generation"||selected.type==="video_generation"?<fieldset hidden={selected.type==="video_generation"} className="space-y-3"><label className="block">生成描述<textarea value={selected.prompt} onChange={event=>updateNode({prompt:event.target.value} as Partial<CanvasNode>)} rows={7} className="mt-1 w-full rounded border bg-background p-2"/></label><label className="block">模式<select value={selected.mode} onChange={event=>updateNode({mode:event.target.value as typeof selected.mode,referenceAssetId:undefined,referenceFileId:undefined,...(event.target.value==="image_to_video"?{aspectRatio:undefined}:{})} as Partial<CanvasNode>)} className="mt-1 w-full rounded border bg-background p-2">{selected.type==="image_generation"?<><option value="text_to_image" disabled={selected.visualMode==="real_person"}>文生图</option><option value="image_to_image">参考图生图</option></>:<><option value="text_to_video">文生视频</option><option value="image_to_video">首帧图生视频</option></>}</select></label>{selected.mode.startsWith("image_to_")?<AssetPicker showIdentity={false} ownerKey={`${workspaceKey}:${canvasId}:${selected.id}`} label="参考图片" source={{kind:"library",key:"canvas-inspector-reference",label:"素材库图片",allowedTypes:["image"],map:asset=>assetChoice(asset)}} value={selected.referenceAssetId?(()=>{const asset=assets.find(item=>item.id===selected.referenceAssetId);return {choiceKey:JSON.stringify([selected.referenceAssetId,selected.referenceFileId??null]),value:asset??{id:selected.referenceAssetId,currentFileId:selected.referenceFileId??"",name:"已选参考图",assetType:"image"},name:asset?.name??"已选参考图",identity:selected.referenceFileId?mediaIdentity({id:selected.referenceAssetId,currentFileId:selected.referenceFileId,name:asset?.name??"已选参考图",assetType:"image"}):null};})():null} onConfirm={choice=>updateNode({referenceAssetId:choice.value.id,referenceFileId:choice.identity?.file.assetFileId??choice.value.currentFileId} as Partial<CanvasNode>)} allowClear={selected.visualMode!=="real_person"} onClear={()=>updateNode({referenceAssetId:undefined,referenceFileId:undefined} as Partial<CanvasNode>)}/>:null}{selected.mode==="image_to_video"?<p className="text-xs text-muted-foreground">首帧图决定画幅，无需手动选择。</p>:<label className="block">画幅<select aria-label="画幅" value={selected.aspectRatio??selectedVisualGroup?.aspectRatio??""} onChange={event=>updateNode({aspectRatio:event.target.value||undefined} as Partial<CanvasNode>)} className="mt-1 w-full rounded border bg-background p-2">{!selectedVisualGroup?<option value="">模型默认</option>:null}{visualAspectRatios.map(ratio=><option key={ratio} value={ratio} disabled={ratioUnsupported(ratio)}>{coverAspectRatioLabel(ratio)}</option>)}</select>{selectedVisualGroup?<span className="mt-1 block text-xs text-muted-foreground">选择画幅会同步这组的全部图片生成页。</span>:null}{(selected.aspectRatio??selectedVisualGroup?.aspectRatio)==="21:9"?<span className="mt-1 block text-xs text-muted-foreground">公众号头图底稿，发布前请按平台要求裁切。</span>:null}</label>}{selected.type==="video_generation"?<label className="block">分辨率<select value={selected.resolution??"768P"} onChange={event=>updateNode({resolution:event.target.value as "768P"|"2K"} as Partial<CanvasNode>)} className="mt-1 w-full rounded border bg-background p-2"><option value="768P">768P</option>{capabilities.find(item=>item.mode===selected.mode)?.model?.toLowerCase()==="minimax-h3"?<option value="2K">2K</option>:null}</select></label>:null}{selected.type==="video_generation"?<label className="block">时长（秒）<input type="number" min={4} max={15} value={selected.durationSec??6} onChange={event=>updateNode({durationSec:Number(event.target.value)} as Partial<CanvasNode>)} className="mt-1 w-full rounded border bg-background p-2"/></label>:null}{(()=>{const capability=capabilities.find(item=>item.mode===selected.mode);return <p className="text-xs text-muted-foreground">{capability?.available?`当前模型：${capability.model}`:capability?.reason??"正在读取模型能力…"}</p>;})()}<button type="button" disabled={Boolean(busyNode)||Boolean(generationState(selected.id))||saveState==="conflict"||!selected.prompt.trim()||(selected.mode.startsWith("image_to_")&&!selected.referenceAssetId)||capabilities.find(item=>item.mode===selected.mode)?.available!==true} onClick={()=>void generate()} className="w-full rounded bg-primary px-3 py-2 text-primary-foreground disabled:opacity-50">{generationState(selected.id)??"生成"}</button></fieldset>:null}<button type="button" onClick={removeSelected} className="rounded border px-3 py-1 text-destructive">删除节点</button></>:<p className="text-muted-foreground">选择对象后可在这里调整参数，或与编导讨论。</p>}

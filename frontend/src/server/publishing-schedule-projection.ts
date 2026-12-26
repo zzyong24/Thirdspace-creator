@@ -338,14 +338,18 @@ export async function buildPublishingScheduleProjection(
 
   async function readCalendar() {
     if (!calendarContext) throw contextError ?? new Error("日历上下文不可用");
+    // 页面窗口止于下月首日（不含），仓储按 plannedDate 闭区间筛选。
+    const monthEnd = new Date(window.from);
+    monthEnd.setUTCMonth(monthEnd.getUTCMonth() + 1, 0);
+    const calendarWindow = { ...window, to: monthEnd.toISOString() };
     const entries: ContentCalendarEntryResource[] = [];
     const seen = new Set<string>();
     let total: number | undefined;
     do {
       const pagination = { limit: 500, offset: entries.length };
       const page = ctx.groupId
-        ? await deps.calendar.listGroupCalendar(ctx, ctx.groupId, window, pagination)
-        : await deps.calendar.listCalendar(ctx, accountId!, window, pagination);
+        ? await deps.calendar.listGroupCalendar(ctx, ctx.groupId, calendarWindow, pagination)
+        : await deps.calendar.listCalendar(ctx, accountId!, calendarWindow, pagination);
       total ??= page.total;
       if (total !== page.total || (!page.rows.length && entries.length < total)) {
         throw new Error("日历分页已变化，请重新加载");
