@@ -1,6 +1,7 @@
 // [T-369] chromium-guard 单测:锁/残留清理、同 profile 并发串行、活 context 跳过预检、
 // 超时/失败人话报错。全 fake deps(不碰真进程/真文件系统/真浏览器)。
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { join } from "node:path";
 
 import {
   BrowserLaunchError,
@@ -59,7 +60,7 @@ describe("ensureChromiumLaunchable", () => {
     await ensureChromiumLaunchable("/tmp/fake-profile", fake.deps);
     expect(fake.killed).toEqual([111, 222]);
     expect(fake.removed).toEqual(
-      SINGLETON_LOCK_FILES.map((f) => `/tmp/fake-profile/${f}`),
+      SINGLETON_LOCK_FILES.map((f) => join("/tmp/fake-profile", f)),
     );
   });
 

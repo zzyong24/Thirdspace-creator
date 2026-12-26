@@ -95,7 +95,8 @@ describe("removeSession —— symlink 逃逸拒删(防御③,realpath 复查)",
   it(".auth/web/<domain> 是指向库外目录的软链 → 拒删,受害目录完好", async () => {
     // evil.com 通过白名单(合法 hostname)、containment 也过(base/evil.com 在库内),
     // 但真实路径指向库外 victim —— 只有 realpath 复查能挡住。
-    await symlink(victim, nodePath.join(base, "evil.com"), "dir");
+    // Windows 用目录联接走真实 reparse point，普通用户不需要创建符号链接的特权。
+    await symlink(victim, nodePath.join(base, "evil.com"), process.platform === "win32" ? "junction" : "dir");
     const res = await runtime.removeSession(ctx, "evil.com");
     expect(res).toEqual({ removed: false });
     expect(await exists(nodePath.join(victim, "master-key.txt"))).toBe(true);
