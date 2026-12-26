@@ -25,7 +25,7 @@
       "files": [
         "frontend/src/server/persistence-client.ts"
       ],
-      "file_sha256": "eb427a262ea01541550dd7369ed0e5fb3c3a0c6f5bc17f45ef004c2f60a5a8ed",
+      "file_sha256": "8f9e3d02cd3ee81356a2036ea727f50b551efea4ff868e3abbc6bb2de6c7fcb9",
       "categories": [
         "credential_store",
         "language_toolchain",
@@ -72,7 +72,7 @@
       "files": [
         "frontend/src/server/persistence-client.ts"
       ],
-      "file_sha256": "eb427a262ea01541550dd7369ed0e5fb3c3a0c6f5bc17f45ef004c2f60a5a8ed",
+      "file_sha256": "8f9e3d02cd3ee81356a2036ea727f50b551efea4ff868e3abbc6bb2de6c7fcb9",
       "categories": [
         "credential_store",
         "language_toolchain",
@@ -81,7 +81,7 @@
       "disposition": "in-budget",
       "decision": "DEC-T1506",
       "scope_source": "docs/features/t1506-browser-reliability.md",
-      "reason": "维护原桌面服务中的登录窗口与档案队列，沿用原生启动方式。没有增加浏览器并发或新的可执行文件。",
+      "reason": "网页读取沿用现有目录和启动守卫。仅在还没有执行启动且存在其他空位时让位，保留原用户、预算及并发上限。",
       "acceptance": "依据任务范围与文件内容核对实现边界。回归样本及尚未覆盖的情形见该任务的验收目录。"
     },
     {
@@ -98,6 +98,21 @@
       "scope_source": "docs/features/t1507-response-time.md",
       "reason": "执行器 IPC 是已有路径，本文件无改动。仍由受控 Worker 负责模型调用。",
       "acceptance": "依据任务范围与文件内容核对实现边界。回归样本及尚未覆盖的情形见该任务的验收目录。"
+    },
+    {
+      "task_id": "T-1507",
+      "files": [
+        "ai-worker/src/execution/codex-account-precheck.test.ts"
+      ],
+      "file_sha256": "b14bc11b5c3628cf6c4e60a23e3649a72e4c175c6bb39a79db982ab1a9d6c23a",
+      "categories": [
+        "ipc"
+      ],
+      "disposition": "in-budget",
+      "decision": "DEC-T1507",
+      "scope_source": "docs/features/t1507-response-time.md",
+      "reason": "测试在独立内存中模拟原进程消息端口，核对单轮版本检查与取消后的清理。没有增加真实通道或跨进程权限。",
+      "acceptance": "状态入口每次查询单独检查一次版本，下次查询或模型执行必须重新核验。配置回退仍读回独立权限。"
     },
     {
       "task_id": "T-1507",
@@ -134,7 +149,7 @@
       "files": [
         "frontend/src/server/persistence-client.ts"
       ],
-      "file_sha256": "eb427a262ea01541550dd7369ed0e5fb3c3a0c6f5bc17f45ef004c2f60a5a8ed",
+      "file_sha256": "8f9e3d02cd3ee81356a2036ea727f50b551efea4ff868e3abbc6bb2de6c7fcb9",
       "categories": [
         "credential_store",
         "language_toolchain",
