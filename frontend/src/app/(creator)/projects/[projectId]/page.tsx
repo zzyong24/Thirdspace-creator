@@ -46,7 +46,7 @@ export default async function DraftWorkbenchRoute({
   let project: Awaited<ReturnType<typeof sessionClient.getProject>>;
   try {project=await resolveProjectRoute(projectId,sessionClient);}
   catch(error){
-    if (error instanceof AmbiguousProjectTitle) return <ProjectTitleChoices error={error} />;
+    if (error instanceof AmbiguousProjectTitle) return <ProjectTitleChoices error={error} works={view === "works"} />;
     if(isOwnershipError(error))return <main data-page="project-cross-account-404" className="flex flex-col gap-card-gap"><CrossAccountEmptyState groupId={session.ctx.groupId} entityLabel="项目" backHref="/projects" backLabel="回项目列表"/></main>;
     notFound();
   }

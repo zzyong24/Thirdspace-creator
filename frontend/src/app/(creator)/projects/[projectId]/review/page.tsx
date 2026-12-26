@@ -57,11 +57,12 @@ export default async function AnalyticsReviewRoute({
   }
   // User-scoped read: an empty account reads empty, not the canonical seed.
   const scoped = createServerClient(session.ctx);
+  const filters = workspaceQueryFromSearch(searchParams ? await searchParams : {});
   let resolvedId = projectId;
   try {
     resolvedId = (await resolveProjectRoute(projectId, scoped)).id;
   } catch (err) {
-    if (err instanceof AmbiguousProjectTitle) return <ProjectTitleChoices error={err} review />;
+    if (err instanceof AmbiguousProjectTitle) return <ProjectTitleChoices error={err} review={filters} />;
     if (isOwnershipError(err)) {
       return (
         <main
@@ -84,24 +85,29 @@ export default async function AnalyticsReviewRoute({
     scoped as unknown as ReviewDataClient,
   );
   // [T-063e] 预测 vs 实际 对照(校准飞轮对照步并入复盘;null = 本项目未做盲预测)。
-  const filters=workspaceQueryFromSearch(searchParams?await searchParams:{});
   let groupFilters:React.ReactNode, metricsContent:React.ReactNode, analysisScope:string|undefined;
   let publicationIds:readonly string[]|undefined;
   if(session.ctx.groupId){
+    let filterWorkspace: React.ComponentProps<typeof GroupWorkspaceFilters>["workspace"] | undefined;
+    let evidence: React.ComponentProps<typeof GroupProjectEvidence> | undefined;
     try{
       const groupData=await scoped.getGroupOverview({params:{groupId:session.ctx.groupId},query:filters,body:undefined});
       const workspace=groupData.workspace;
-      groupFilters=<GroupWorkspaceFilters workspace={workspace}/>;
+      filterWorkspace = workspace;
       const report=projectEvidence(await scoped.getDailyReport({params:undefined,query:{...filters,startDate:workspace.startDate,endDate:workspace.endDate},body:undefined}),resolvedId);
       publicationIds=report.works.map(w=>w.publicationId);
       const accountNames=Object.fromEntries(workspace.accounts.map(a=>[a.id,a.name]));
-      metricsContent=<GroupProjectEvidence report={report} accountNames={accountNames}/>;
       analysisScope=`账号组 ${workspace.groupName}（${workspace.groupId}），${workspace.platform?platformName(workspace.platform):'全部平台'}，账号 ${workspace.accountId?accountNames[workspace.accountId]??workspace.accountId:'全部'}；${workspace.startDate}—${workspace.endDate}期间发布版本截至采集时的累计表现；publicationId: ${publicationIds.join(', ')||'无发布事实'}`;
+      evidence = {report, accountNames};
     }catch{
       publicationIds=[];
-      metricsContent=<ErrorState error={{code:'group_review_unavailable',message:'所选平台复盘数据暂时不可用，请重新读取。手动复盘记录仍可使用。'}}/>;
       analysisScope='所选平台数据读取失败，没有可核验的发布后证据；仅诊断当前稿件，不作效果归因';
     }
+    // 报告暂时不可用时，已经成功读取的筛选仍应允许用户切换。
+    if (filterWorkspace) groupFilters = <GroupWorkspaceFilters workspace={filterWorkspace} />;
+    metricsContent = evidence
+      ? <GroupProjectEvidence {...evidence} />
+      : <ErrorState error={{code:'group_review_unavailable',message:'所选平台复盘数据暂时不可用，请重新读取。手动复盘记录仍可使用。'}}/>;
   }
   const predictionComparison = await buildPredictionComparison(
     resolvedId,

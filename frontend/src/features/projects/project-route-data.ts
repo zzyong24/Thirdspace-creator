@@ -2,7 +2,7 @@ import 'server-only';
 
 import {collectAllPages} from '@/lib/complete-pagination';
 
-interface ProjectIdentity { id: string; title: string; updatedAt?: string }
+interface ProjectIdentity { id: string; title: string; updatedAt?: string; brief?: string }
 interface ProjectReader<Project> {
   getProject(input:{params:{projectId:string};query:undefined;body:undefined}):Promise<Project>;
   listProjects(input:{params:undefined;query:{page:number;pageSize:number};body:undefined}):Promise<unknown>;
