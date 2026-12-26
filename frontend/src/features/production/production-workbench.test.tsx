@@ -33,8 +33,10 @@ const mockClient = vi.hoisted(() => ({
   createMaterialLink: vi.fn(async () => ({ id: "mlink-1" })),
   deleteMaterialLink: vi.fn(async () => undefined),
   createOutput: vi.fn(async () => ({ id: "out-1" })),
-  getOutput: vi.fn(async () => ({ id: "out-1", primaryAssetId: null as string|null })),
-  patchOutput: vi.fn(async () => ({ id: "out-1" })),
+  getOutput: vi.fn(async () => ({ id: "out-1", projectId: "p-1", primaryAssetId: null as string | null })),
+  patchOutput: vi.fn(async ({ params, body }: { params: { outputId: string }; body: { primaryAssetId: string } }) => ({
+    id: params.outputId, projectId: "p-1", primaryAssetId: body.primaryAssetId as string | null,
+  })),
   getOutputProduction: vi.fn(
     async (): Promise<{
       id: string;
@@ -71,7 +73,9 @@ const mockClient = vi.hoisted(() => ({
   })),
   createProductionSegment: vi.fn(async () => ({ id: "seg-1" })),
   createProductionExport: vi.fn(async () => ({ id: "exp-1" })),
-  completeExport: vi.fn(async ({ params, body }: { params: { exportId: string }; body: { resultAssetId: string } }) => ({
+  completeExport: vi.fn(async ({ params, body }: { params: { exportId: string }; body: { resultAssetId: string } }): Promise<{
+    id: string; status: string; productionId: string; resultAssetId: string; primaryLinkNeedsCheck?: true;
+  }> => ({
     id: params.exportId, status: "ready", productionId: "prod-1", resultAssetId: body.resultAssetId,
   })),
   createAITask: vi.fn(async () => ({ id: "ai-task-1", status: "queued" })),
@@ -273,6 +277,8 @@ beforeEach(() => {
   mockClient.listAssetUsage.mockResolvedValue([]);
   mockClient.getAsset.mockResolvedValue({ fileSize: null });
   mockClient.listPublications.mockResolvedValue([]);
+  mockClient.getOutput.mockReset();
+  mockClient.patchOutput.mockReset();
   mockClient.getOutputProduction.mockImplementation(async () => ({
     id: "prod-1",
     status: state.prodStatus,
@@ -1158,7 +1164,7 @@ describe("ProductionWorkbench", () => {
   it("T1505 历史任务不能覆盖另一条已登记的主成片", async () => {
     mockClient.listExecutionTasks.mockResolvedValue([recoveredRender]);
     mockClient.getExecutionTask.mockResolvedValue(recoveredRender);
-    mockClient.getOutput.mockResolvedValueOnce({ id: "out-1", primaryAssetId: "newer-upload" });
+    mockClient.getOutput.mockResolvedValueOnce({ id: "out-1", projectId: "p-1", primaryAssetId: "newer-upload" });
     render(<ProductionWorkbench {...makeProps({ initialStatus: "ready" })} />);
     await waitFor(() => expect(mockClient.getOutput).toHaveBeenCalledTimes(1));
     expect(mockClient.patchOutput).not.toHaveBeenCalled();
@@ -1166,12 +1172,32 @@ describe("ProductionWorkbench", () => {
     expect(mockClient.putOutputProduction).not.toHaveBeenCalled();
   });
 
+  it.each(["其他作品", "其他产出", "补写回执非本作品"])("T1505 历史补写核对 %s，归属异常时不继续推进", async (mode) => {
+    mockClient.listExecutionTasks.mockResolvedValue([recoveredRender]);
+    mockClient.getExecutionTask.mockResolvedValue(recoveredRender);
+    mockClient.listAssetUsage.mockResolvedValue([finalLink]);
+    if (mode === "补写回执非本作品") {
+      mockClient.patchOutput.mockResolvedValueOnce({ id: "out-1", projectId: "other", primaryAssetId: "asset-final" });
+    } else {
+      mockClient.getOutput.mockResolvedValueOnce({
+        id: mode === "其他产出" ? "other" : "out-1",
+        projectId: mode === "其他作品" ? "other" : "p-1", primaryAssetId: null,
+      });
+    }
+    const { container } = render(<ProductionWorkbench {...makeProps()} />);
+    await waitFor(() => expect(mockClient.getOutput).toHaveBeenCalledTimes(1));
+    expect(mockClient.patchOutput).toHaveBeenCalledTimes(mode === "补写回执非本作品" ? 1 : 0);
+    expect(mockClient.createMaterialLink).not.toHaveBeenCalled();
+    expect(mockClient.putOutputProduction).not.toHaveBeenCalled();
+    expect(container.querySelector('[data-slot="render-finalize-error"]')).toHaveTextContent("核对");
+  });
+
   it("T1505 历史补写收到 409 只读回新的主成片，不再次补写或推进旧任务状态", async () => {
     mockClient.listExecutionTasks.mockResolvedValue([recoveredRender]);
     mockClient.listAssetUsage.mockResolvedValue([finalLink]);
     mockClient.getExecutionTask.mockResolvedValue(recoveredRender);
-    mockClient.getOutput.mockResolvedValueOnce({ id: "out-1", primaryAssetId: null })
-      .mockResolvedValueOnce({ id: "out-1", primaryAssetId: "concurrent-upload" });
+    mockClient.getOutput.mockResolvedValueOnce({ id: "out-1", projectId: "p-1", primaryAssetId: null })
+      .mockResolvedValueOnce({ id: "out-1", projectId: "p-1", primaryAssetId: "concurrent-upload" });
     mockClient.patchOutput.mockRejectedValueOnce(Object.assign(new Error("切换主成片"), { status: 409 }));
     const { container } = render(<ProductionWorkbench {...makeProps()} />);
     await waitFor(() => expect(mockClient.getOutput).toHaveBeenCalledTimes(2));
@@ -1190,7 +1216,7 @@ describe("ProductionWorkbench", () => {
       spec:{taskType:"video.render",goal:"成片",inputs:[],params:{},constraints:{}},
       manifest:null,adoptedAssetIds:["asset-final"],errorMessage:null};
     mockClient.listExecutionTasks.mockResolvedValue([done]);
-    mockClient.getOutput.mockResolvedValueOnce({id:"out-1",primaryAssetId:"asset-final"});
+    mockClient.getOutput.mockResolvedValueOnce({id:"out-1",projectId:"p-1",primaryAssetId:"asset-final"});
     mockClient.listAssetUsage.mockResolvedValue([{projectId:"p-1",contentOutputId:"out-1",entityType:"asset",entityId:"asset-final",role:"final",stage:"production"}]);
     let calls=0;
     mockClient.getExecutionTask.mockImplementation(async()=>{if(++calls>6)return new Promise<never>(()=>{});return done;});
@@ -1348,10 +1374,18 @@ describe("ProductionWorkbench", () => {
     expect(mockClient.patchOutput).not.toHaveBeenCalled();
   });
 
-  it.each(["同一成片", "不同成片"])("[T-548] 失败任务卡内重试后跟踪新 taskId，成片幂等关联项目、完成 export 并恢复内联预览（%s）", async (receipt) => {
+  it.each(["同一成片", "不同成片", "主成片待补", "主成片已另选", "补写冲突"])("[T-548] 失败任务卡内重试后跟踪新 taskId，成片幂等关联项目、完成 export 并恢复内联预览（%s）", async (receipt) => {
     if (receipt === "不同成片") mockClient.completeExport.mockResolvedValueOnce({
-      id: "exp-1", status: "ready", productionId: "prod-1", resultAssetId: "prior-asset",
+      id: "exp-1", status: "ready", productionId: "prod-1", resultAssetId: "prior-asset", primaryLinkNeedsCheck: true,
     });
+    const shouldCheck = ["主成片待补", "主成片已另选", "补写冲突"].includes(receipt);
+    if (shouldCheck) mockClient.completeExport.mockResolvedValueOnce({
+      id: "exp-1", status: "ready", productionId: "prod-1", resultAssetId: "asset-final-retry", primaryLinkNeedsCheck: true,
+    });
+    if (receipt === "主成片已另选") mockClient.getOutput.mockResolvedValueOnce({
+      id: "out-1", projectId: "p-1", primaryAssetId: "different-primary",
+    });
+    if (receipt === "补写冲突") mockClient.patchOutput.mockRejectedValueOnce(Object.assign(new Error("主成片已变化"), { status: 409 }));
     let retryAdopted = false;
     mockClient.listAITasks.mockResolvedValueOnce([
       { id: "ai-9", status: "awaiting_confirmation" },
@@ -1555,7 +1589,16 @@ describe("ProductionWorkbench", () => {
         }),
       ),
     );
-    if (receipt === "不同成片") {
+    expect(mockClient.getOutput).toHaveBeenCalledTimes(shouldCheck ? 1 : 0);
+    expect(mockClient.patchOutput).toHaveBeenCalledTimes(["主成片待补", "补写冲突"].includes(receipt) ? 1 : 0);
+    if (receipt === "主成片已另选") {
+      expect(state.prodStatus).not.toBe("ready");
+      expect(within(container).getByText(/已保留当前主成片/)).toBeVisible();
+      expect(mockClient.getDownloadUrl).toHaveBeenCalledWith(expect.objectContaining({ params: { assetId: "different-primary" } }));
+      expect(mockClient.completeExport).toHaveBeenCalledTimes(1);
+      return;
+    }
+    if (receipt === "不同成片" || receipt === "补写冲突") {
       expect(state.prodStatus).not.toBe("ready");
       expect(container.querySelector('[data-slot="production-final-video"]')).toBeNull();
       expect(container.querySelector('[data-slot="render-finalize-error"]')).toHaveTextContent("核对");
@@ -1667,6 +1710,90 @@ describe("ProductionWorkbench", () => {
     });
   }
 
+  const checkPrimary = {
+    id: "exp-1", status: "ready", productionId: "prod-1", resultAssetId: "asset-video-1", primaryLinkNeedsCheck: true,
+  } as const;
+
+  it.each(["旧回执", "同一成片", "空位补写"])("T1505 主成片核对 %s，成功前按需核对真实产出且最多补写一次", async (mode) => {
+    if (mode !== "旧回执") mockClient.completeExport.mockResolvedValueOnce(checkPrimary);
+    if (mode === "同一成片") mockClient.getOutput.mockResolvedValueOnce({
+      id: "out-1", projectId: "p-1", primaryAssetId: checkPrimary.resultAssetId,
+    });
+    const { container } = render(<ProductionWorkbench {...makeProps({ outputId: null })} />);
+    submitFinal(container);
+    await waitFor(() => expect(container.querySelector('[data-slot="final-notice"]')).toBeVisible());
+    expect(state.prodStatus).toBe("ready");
+    expect(mockClient.getOutput).toHaveBeenCalledTimes(mode === "旧回执" ? 0 : 1);
+    expect(mockClient.patchOutput).toHaveBeenCalledTimes(mode === "空位补写" ? 1 : 0);
+    if (mode === "空位补写") expect(mockClient.patchOutput).toHaveBeenCalledWith(expect.objectContaining({
+      params: { outputId: "out-1" }, body: { primaryAssetId: checkPrimary.resultAssetId, expectedPrimaryAssetId: null },
+    }));
+    expect(mockClient.createOutput).toHaveBeenCalledTimes(1);
+    expect(mockClient.completeExport).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    "已另选", "其他产出", "其他项目", "读取失败", "写入冲突", "补写失败", "回执仍空", "回执其他素材", "回执其他项目", "回执其他产出",
+  ])("T1505 主成片核对 %s，保留素材和用户选择，不误报成功或自动重试", async (mode) => {
+    mockClient.completeExport.mockResolvedValueOnce(checkPrimary);
+    const owner = { id: "out-1", projectId: "p-1" };
+    if (mode === "已另选") mockClient.getOutput.mockResolvedValueOnce({ ...owner, primaryAssetId: "current-primary" });
+    if (mode === "其他产出") mockClient.getOutput.mockResolvedValueOnce({ ...owner, id: "other-output", primaryAssetId: null });
+    if (mode === "其他项目") mockClient.getOutput.mockResolvedValueOnce({ ...owner, projectId: "other-project", primaryAssetId: null });
+    if (mode === "读取失败") mockClient.getOutput.mockRejectedValueOnce(new Error("读取失败"));
+    if (mode === "写入冲突") mockClient.patchOutput.mockRejectedValueOnce(Object.assign(new Error("已另选"), { status: 409 }));
+    if (mode === "补写失败") mockClient.patchOutput.mockRejectedValueOnce(new Error("写入失败"));
+    if (mode === "回执仍空") mockClient.patchOutput.mockResolvedValueOnce({ ...owner, primaryAssetId: null });
+    if (mode === "回执其他素材") mockClient.patchOutput.mockResolvedValueOnce({ ...owner, primaryAssetId: "wrong-asset" });
+    if (mode === "回执其他项目") mockClient.patchOutput.mockResolvedValueOnce({ ...owner, projectId: "other", primaryAssetId: checkPrimary.resultAssetId });
+    if (mode === "回执其他产出") mockClient.patchOutput.mockResolvedValueOnce({ ...owner, id: "other", primaryAssetId: checkPrimary.resultAssetId });
+    const { container } = render(<ProductionWorkbench {...makeProps()} />);
+    submitFinal(container);
+    await waitFor(() => expect(mockClient.completeExport).toHaveBeenCalledTimes(1));
+    const mayWrite = !["已另选", "其他产出", "其他项目", "读取失败"].includes(mode);
+    expect(mockClient.getOutput).toHaveBeenCalledTimes(1);
+    expect(mockClient.patchOutput).toHaveBeenCalledTimes(mayWrite ? 1 : 0);
+    expect(mockClient.createUpload).toHaveBeenCalledTimes(1);
+    expect(mockClient.createExecutionTask).not.toHaveBeenCalled();
+    expect(state.prodStatus).toBe("rendering");
+    expect(container.querySelector('[data-slot="final-notice"]')).toBeNull();
+    expect(container.querySelector('[data-slot="final-error"]')).toHaveTextContent(/核对|已保留当前主成片/);
+    expect(container.textContent).not.toContain("成品上传登记中");
+    if (mode === "已另选") expect(mockClient.getDownloadUrl).toHaveBeenCalledWith(
+      expect.objectContaining({ params: { assetId: "current-primary" } }),
+    );
+  });
+
+  it("T1505 主成片核对中切换作品，迟到的空值不能触发补写", async () => {
+    const pending = deferred<{ id: string; projectId: string; primaryAssetId: string | null }>();
+    mockClient.completeExport.mockResolvedValueOnce(checkPrimary);
+    mockClient.getOutput.mockReturnValueOnce(pending.promise);
+    const { container, rerender } = render(<ProductionWorkbench {...makeProps()} />);
+    submitFinal(container);
+    await waitFor(() => expect(mockClient.completeExport).toHaveBeenCalledTimes(1));
+    expect(mockClient.getOutput).toHaveBeenCalledTimes(1);
+    rerender(<ProductionWorkbench {...makeProps({ outputId: "other-output" })} />);
+    await act(async () => pending.resolve({ id: "out-1", projectId: "p-1", primaryAssetId: null }));
+    expect(mockClient.patchOutput).not.toHaveBeenCalled();
+    expect(container.querySelector('[data-slot="final-notice"]')).toBeNull();
+    expect(container.querySelector('[data-slot="final-error"]')).toBeNull();
+  });
+
+  it("T1505 主成片核对发生冲突时，上一次替换确认不能沿用到下一次上传", async () => {
+    state.prodStatus = "ready";
+    mockClient.completeExport.mockResolvedValueOnce(checkPrimary);
+    mockClient.patchOutput.mockRejectedValueOnce(Object.assign(new Error("主成片已变化"), { status: 409 }));
+    const { container } = render(<ProductionWorkbench {...makeProps({ initialStatus: "ready" })} />);
+    fireEvent.click(container.querySelector('[data-slot="method-upload"]')!);
+    fireEvent.click(container.querySelector('[data-slot="final-replace-confirm"] input')!);
+    submitFinal(container);
+    await waitFor(() => expect(container.querySelector('[data-slot="final-error"]')).toHaveTextContent("核对"));
+    expect(container.querySelector('[data-slot="final-replace-confirm"] input')).not.toBeChecked();
+    expect(container.querySelector('[data-slot="production-final-picker"]')).toBeDisabled();
+    expect(mockClient.patchOutput).toHaveBeenCalledTimes(1);
+    expect(mockClient.completeExport).toHaveBeenCalledTimes(1);
+  });
+
   it("T1505 首次上传懒建产出，状态推进慢于回填也能完成且不重复创建", async () => {
     const progress = deferred<void>();
     mockClient.putOutputProduction.mockImplementationOnce(async ({ body }) => {
@@ -1734,12 +1861,14 @@ describe("ProductionWorkbench", () => {
     "T1505 上传后收到其他导出结果或未就绪回执 %j，不据此推进状态",
     async (mismatch) => {
       mockClient.completeExport.mockResolvedValueOnce({
-        id: "exp-1", resultAssetId: "asset-video-1", productionId: "prod-1", status: "ready", ...mismatch,
+        ...checkPrimary, ...mismatch,
       });
       const { container } = render(<ProductionWorkbench {...makeProps()} />);
       submitFinal(container);
       await waitFor(() => expect(mockClient.completeExport).toHaveBeenCalledTimes(1));
       expect(state.prodStatus).toBe("rendering");
+      expect(mockClient.getOutput).not.toHaveBeenCalled();
+      expect(mockClient.patchOutput).not.toHaveBeenCalled();
       expect(container.querySelector('[data-slot="final-notice"]')).toBeNull();
       expect(container.querySelector('[data-slot="final-error"]')).toHaveTextContent("核对");
       expect(mockClient.createUpload).toHaveBeenCalledTimes(1);
@@ -2007,19 +2136,23 @@ describe("ProductionWorkbench", () => {
     const { container } = render(<ProductionWorkbench {...makeProps()} />);
     const remove = () => container.querySelector('[data-slot="broll-remove"]') as HTMLButtonElement;
     await waitFor(() => expect(remove()).toBeEnabled());
-    expect(mockClient.estimateProductionMaterials).toHaveBeenCalledTimes(1);
+    // 按钮可用表示界面已提交，估算请求在随后的 effect 发出，逐次等到它实际发生。
+    const expectEstimates = (count: number) => waitFor(() =>
+      expect(mockClient.estimateProductionMaterials).toHaveBeenCalledTimes(count),
+    );
+    await expectEstimates(1);
     await uploadVideo(container);
-    expect(mockClient.estimateProductionMaterials).toHaveBeenCalledTimes(2);
+    await expectEstimates(2);
     await uploadSrt(container, GOOD_SRT);
-    expect(mockClient.estimateProductionMaterials).toHaveBeenCalledTimes(3);
+    await expectEstimates(3);
     fireEvent.change(container.querySelector('[data-slot="broll-picker"] input')!, {
       target: { files: ["a", "b"].map(name => new File(["image"], name + ".png", { type: "image/png" })) },
     });
     await waitFor(() => expect(remove()).toBeEnabled());
-    expect(mockClient.estimateProductionMaterials).toHaveBeenCalledTimes(4);
+    await expectEstimates(4);
     fireEvent.click(remove());
     await waitFor(() => expect(mockClient.deleteMaterialLink).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(mockClient.estimateProductionMaterials).toHaveBeenCalledTimes(5));
+    await expectEstimates(5);
   });
 
   it("T1505 补传只成功一部分时更新一次估算，整批都失败时不重读", async () => {

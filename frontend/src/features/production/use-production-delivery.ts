@@ -1,18 +1,56 @@
 "use client";
-import {useCreationScope,useCreationWorkspace} from "@/lib/creation-workspace-scope";
+import {useCreationScope,useCreationWorkspace,type CreationClient} from "@/lib/creation-workspace-scope";
 import * as React from "react";
 import type { ENDPOINTS } from "@creatoros/contract";
 import {uploadProductionAsset,type WireProduction} from "./production-resource-operations";
 import type {ProductionStatus} from "./production-flow";
 
-/** 同一导出记录重复完成会返回最早的成片，只有与本次提交相符才可推进制作状态。 */
-export function assertCompletedExport(
-  receipt: typeof ENDPOINTS.completeExport.response["_output"],
-  expected: { exportId: string; productionId: string; resultAssetId: string },
-) {
+type DeliveryOwner = { projectId: string; outputId: string };
+type DeliveryClient = Pick<CreationClient, "getOutput" | "patchOutput">;
+
+export async function readPrimaryOutput(client: DeliveryClient, owner: DeliveryOwner) {
+  const output = await client.getOutput({
+    params: { outputId: owner.outputId }, query: undefined, body: undefined,
+  });
+  if (output.id !== owner.outputId || output.projectId !== owner.projectId) {
+    throw new Error("所读取的主成片不属于当前作品，请刷新核对。");
+  }
+  return output;
+}
+
+/** 所有补写都只能填空，回执必须确认本次素材仍属原作品。 */
+export async function fillMissingPrimary(client: DeliveryClient, owner: DeliveryOwner, assetId: string) {
+  const body = { primaryAssetId: assetId, expectedPrimaryAssetId: null };
+  const saved = await client.patchOutput({ params: { outputId: owner.outputId }, query: undefined, body });
+  if (saved.id !== owner.outputId || saved.projectId !== owner.projectId || saved.primaryAssetId !== assetId) {
+    throw new Error("主成片关联回执与当前作品不符，请刷新核对。");
+  }
+}
+
+/** 同一导出记录重复完成会返回最早的成片。只有服务端标注主成片待核对时才读取产出。 */
+export async function confirmCompletedExport(
+  receipt: typeof ENDPOINTS.completeExport.response["_output"] & { primaryLinkNeedsCheck?: true },
+  expected: DeliveryOwner & { exportId: string; productionId: string; resultAssetId: string },
+  client: DeliveryClient,
+  checkCurrent: () => void,
+): Promise<{ preserved: string } | null> {
+  checkCurrent();
   if (receipt.status !== "ready" || receipt.id !== expected.exportId ||
       receipt.productionId !== expected.productionId || receipt.resultAssetId !== expected.resultAssetId) {
     throw new Error("未收到与本次成片一致的导出回执，请刷新核对。");
+  }
+  if (receipt.primaryLinkNeedsCheck !== true) return null;
+  try {
+    const output = await readPrimaryOutput(client, expected);
+    checkCurrent();
+    if (output.primaryAssetId === expected.resultAssetId) return null;
+    if (output.primaryAssetId !== null) return { preserved: output.primaryAssetId };
+    await fillMissingPrimary(client, expected, expected.resultAssetId);
+    checkCurrent();
+    return null;
+  } catch {
+    checkCurrent();
+    throw new Error("成片已保存在素材库，暂未确认主成片关联。请刷新核对，无需重复上传或生成。");
   }
 }
 
@@ -137,6 +175,7 @@ export function useProductionDelivery({projectId,outputId,status,finalVideoAsset
         return;
       }
       setFinalBusy(true);
+      let submitted = false;
       try {
         const durationSec=await readVideoDuration(file);check();
         if (durationSec == null || durationSec <= 0) {
@@ -181,7 +220,7 @@ export function useProductionDelivery({projectId,outputId,status,finalVideoAsset
         // 状态机跳转语义(SPEC §5 待决点 1,选「补记中间态」):后端 putProduction 只接受
         // 相邻 +1(跨步 → ConflictError),不为本路径开非相邻跳 —— 复用 statusStepsTo 依次
         // PUT recording→editing→rendering(advanceStatus 内部逐步),语义零改动。
-        await resolveOutput();
+        const finalOutputId = await resolveOutput();
         const productionId = await advanceStatus("rendering");
         check();
         if (!productionId) {
@@ -202,17 +241,24 @@ export function useProductionDelivery({projectId,outputId,status,finalVideoAsset
           },
         })) as unknown as { id: string };
         check();
+        submitted = true;
         const receipt = await client.completeExport({
           params: { exportId: exp.id },
           query: undefined,
           body: { resultAssetId: assetId },
         });
+        const existing = await confirmCompletedExport(receipt, {
+          projectId, outputId: finalOutputId, exportId: exp.id, productionId, resultAssetId: assetId,
+        }, client, check);
         check();
-        assertCompletedExport(receipt, { exportId: exp.id, productionId, resultAssetId: assetId });
+        if (existing) {
+          setFinalVideoAssetId(existing.preserved);
+          setFinalError("已保留当前主成片。本次成片已存入素材库，无需重复上传。");
+          return;
+        }
         const readyId = await advanceStatus("ready").catch(() => null);
         check();
         setFinalVideoAssetId(assetId);
-        setReplaceOk(false);
         if (readyId !== productionId) {
           setFinalError("已收到成品导出回执，尚未核实就绪状态，请刷新核对。");
           return;
@@ -225,7 +271,11 @@ export function useProductionDelivery({projectId,outputId,status,finalVideoAsset
           err instanceof Error ? err.message : "成品上传失败,请重试",
         );
       } finally {
-        if(current())setFinalBusy(false);
+        if (current()) {
+          // 替换确认只对应这次提交。冲突或回执丢失后也不得把它沿用到下一次上传。
+          if (submitted) setReplaceOk(false);
+          setFinalBusy(false);
+        }
       }
     },
     [

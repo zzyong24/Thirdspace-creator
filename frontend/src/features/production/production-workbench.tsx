@@ -42,7 +42,7 @@ import * as React from "react";
 import {TaskRuntimeActions} from "@/components/ai/task-runtime-actions";
 import {useVideoDecisionTask,readVideoDecisionCandidate,submitVideoDecisionTask,videoDecisionRuntimeLabel} from "./use-video-decision-task";
 import {BrollThumb,FinalVideoPreview} from "./production-media-previews";
-import {assertCompletedExport, useProductionDelivery} from "./use-production-delivery";
+import {confirmCompletedExport, fillMissingPrimary, readPrimaryOutput, useProductionDelivery} from "./use-production-delivery";
 import {useProductionMaterialInventory} from "./use-production-material-inventory";
 import { Check, Copy } from "lucide-react";
 
@@ -1241,15 +1241,13 @@ function ProductionWorkbenchSession({
           return;
         }
         // 旧任务恢复只能补缺。若用户已登记另一份成片，不能把旧文件重新写回主产出。
-        const readOutput = () => client.getOutput({
-          params: { outputId: finalOutputId }, query: undefined, body: undefined,
-        });
+        const owner = { projectId, outputId: finalOutputId };
         const preservePrimary = (assetId: string) => {
           setFinalVideoAssetId(assetId);
           setRenderFinalizeError(null);
           setPreservedRenderTaskId(task.id);
         };
-        const output = exportId ? null : await readOutput();
+        const output = exportId ? null : await readPrimaryOutput(client, owner);
         if (abandoned) return;
         if (output?.primaryAssetId && output.primaryAssetId !== resultAssetId) return preservePrimary(output.primaryAssetId);
         // [T-548] execution.confirm 只把文件收进素材库，不会自动产生项目用料边。
@@ -1292,17 +1290,22 @@ function ProductionWorkbenchSession({
             query: undefined,
             body: { resultAssetId },
           });
-          assertCompletedExport(receipt, { exportId, productionId: latestProduction.id, resultAssetId });
-        } else if (output && !output.primaryAssetId) {
+          const existing = await confirmCompletedExport(receipt, {
+            ...owner, exportId, productionId: latestProduction.id, resultAssetId,
+          }, client, () => {
+            if (abandoned) throw new DOMException("作品已变化", "AbortError");
+          });
+          if (abandoned) return;
+          if (existing) return preservePrimary(existing.preserved);
+        } else if (output?.primaryAssetId === null) {
           // 另一窗口可能已在用料核对期间登记新主成片。只有仍为空时才允许恢复。
-          const body = { primaryAssetId: resultAssetId, expectedPrimaryAssetId: null };
           try {
-            await client.patchOutput({ params: { outputId: finalOutputId }, query: undefined, body });
+            await fillMissingPrimary(client, owner, resultAssetId);
           } catch (error) {
             if (abandoned) return;
             if (!error || typeof error !== "object" || !("status" in error) || Number(error.status) !== 409) throw error;
             setFinalVideoAssetId(null);
-            const current = await readOutput();
+            const current = await readPrimaryOutput(client, owner);
             if (abandoned) return;
             if (current.primaryAssetId && current.primaryAssetId !== resultAssetId) return preservePrimary(current.primaryAssetId);
             throw new Error("主成片已变化，请重新核对后再关联。");
@@ -1721,7 +1724,7 @@ function ProductionWorkbenchSession({
       ) : null}
 
       {preservedRenderTaskId && preservedRenderTaskId === renderTaskId ? (
-        <p role="status" className="text-xs text-muted-foreground">已保留当前主成片，历史渲染结果未覆盖它。</p>
+        <p role="status" className="text-xs text-muted-foreground">已保留当前主成片。其他渲染结果仍在素材库中。</p>
       ) : null}
       {method === "upload" ? (
         /* [T-366a] 上传成品视频路径(复用两阶段上传链;mp4/mov + 时长探针;§5.1③ 禁覆盖) */
