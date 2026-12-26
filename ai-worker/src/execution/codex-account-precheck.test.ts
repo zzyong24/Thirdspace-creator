@@ -10,7 +10,7 @@ const fixture=vi.hoisted(()=>({
  artifactMetadata:'/t1294-locked-artifact/@openai/codex/package.json',
  platformMetadata:'/t1294-locked-artifact/platform/package.json',binary:'/t1294-locked-artifact/codex',
  requireInputs:[] as string[],resolveInputs:[] as string[],
- readFile:vi.fn(),realpath:vi.fn(),access:vi.fn(),execFile:vi.fn(),
+ readFile:vi.fn(),realpath:vi.fn(),access:vi.fn(),execFile:vi.fn(),mkdtemp:vi.fn(),rm:vi.fn(),
 }));
 vi.mock('node:module',async original=>{
  const actual=await original<typeof import('node:module')>();
@@ -24,7 +24,7 @@ vi.mock('node:module',async original=>{
   }};
  }};
 });
-vi.mock('node:fs/promises',async original=>({...await original<typeof import('node:fs/promises')>(),readFile:fixture.readFile,realpath:fixture.realpath,access:fixture.access}));
+vi.mock('node:fs/promises',async original=>({...await original<typeof import('node:fs/promises')>(),readFile:fixture.readFile,realpath:fixture.realpath,access:fixture.access,mkdtemp:fixture.mkdtemp,rm:fixture.rm}));
 vi.mock('node:child_process',async original=>({...await original<typeof import('node:child_process')>(),execFile:fixture.execFile}));
 vi.mock('./codex-app-server-protocol',async original=>{
  const actual=await original<typeof import('./codex-app-server-protocol')>();
@@ -108,6 +108,45 @@ describe('T1507 只读状态复用同一次已验证的账号和模型读取',()
   fixture.secondConfig=configuration(true);
   fixture.models={data:[{id:'original',inputModalities:['text']},model]};
  });
+ it('状态 IPC 每次只核验一次随包版本，安装状态与建目录顺序不变，执行会话仍独立核验',async()=>{
+  const send=vi.fn();
+  let receive!:(message:unknown)=>Promise<void>;
+  vi.stubGlobal('process',Object.create(process,{
+   connected:{value:true},send:{value:send},
+   on:{value:(event:string,listener:typeof receive)=>{if(event==='message')receive=listener;}},
+  }));
+  try{
+   await import('./codex-status-entry');
+   expect(send).toHaveBeenCalledExactlyOnceWith({type:'ready'});
+   const check=async(requestId:string,value:Record<string,unknown>)=>{
+    await receive({type:'status',requestId,deadlineAt:Date.now()+120000});
+    expect(send).toHaveBeenLastCalledWith({type:'result',requestId,value:expect.objectContaining(value)});
+   };
+   fixture.mkdtemp.mockResolvedValueOnce('/t1507-owned-probe');
+   fixture.firstConfig=configuration(true);
+   await check('ok',{installed:true,version:CODEX_RUNTIME_VERSION,available:true});
+   expect(fixture.execFile).toHaveBeenCalledTimes(1);
+   expect(fixture.execFile.mock.invocationCallOrder[0]).toBeLessThan(fixture.mkdtemp.mock.invocationCallOrder[0]!);
+   expect(fixture.rm).toHaveBeenCalledExactlyOnceWith('/t1507-owned-probe',{recursive:true,force:true});
+   expect(session(0).options.cwd).toBe('/t1507-owned-probe');
+   expect(session(0).close).toHaveBeenCalledOnce();
+   fixture.execFile.mockImplementationOnce((...args:unknown[])=>{
+    (args[3] as (error:null,stdout:string,stderr:string)=>void)(null,'codex-cli 0.0.0\n','');
+   });
+   await check('changed',{installed:false,version:null,available:false,errorCode:'CODEX_VERSION_UNSUPPORTED'});
+   expect(fixture.mkdtemp).toHaveBeenCalledTimes(1);
+   fixture.mkdtemp.mockRejectedValueOnce(new Error('directory unavailable'));
+   await check('no-dir',{installed:true,version:CODEX_RUNTIME_VERSION,available:false,errorCode:'CODEX_STATUS_UNAVAILABLE'});
+   expect(fixture.execFile).toHaveBeenCalledTimes(3);
+   expect(fixture.rm).toHaveBeenCalledTimes(1);
+   expect(fixture.sessions).toHaveLength(1);
+   fixture.secondConfig=configuration(false);
+   fixture.steps.push({value:account});
+   const execution=await create(new AbortController());
+   try{expect(fixture.execFile).toHaveBeenCalledTimes(4);}
+   finally{await execution.rpc.close();}
+  }finally{vi.unstubAllGlobals();}
+ });
  it('同一个只读探针无可执行 RPC；只读一次账号、列表、图片能力，所有结果均无身份原文',async()=>{
   const c=new AbortController();
   fixture.steps=[{value:{account:{...account.account,email:'private@example.invalid'}}}];
@@ -172,6 +211,7 @@ describe('T1507 只读状态复用同一次已验证的账号和模型读取',()
   expect(session(1).args).toContain('features.code_mode=false');
   expect(requests(1).map(r=>r.method)).toEqual(['initialize','config/read','account/read','model/list']);
   expect(fixture.sessions.every(s=>s.close.mock.calls.length===1)).toBe(true);
+  expect(fixture.execFile).toHaveBeenCalledTimes(1);
  });
  it.each(['namespace','shell','mcp','new-mcp','invalid-text','unknown-image'] as const)('图片配置异常且保留命名空间，%s 仍拒绝且不读账号',async mode=>{
   const mixed=disabledImageWithNamespace();
@@ -216,6 +256,7 @@ describe('T1507 只读状态复用同一次已验证的账号和模型读取',()
   const attempts=fixture.sessions.flatMap(s=>s.requests.filter(r=>r.method==='account/read'));
   expect(attempts).toHaveLength(2);expect(attempts[0]!.params).toBe(attempts[1]!.params);
   expect(requests(2).map(r=>r.method)).toEqual(['initialize','config/read','account/read','account/read','model/list']);
+  expect(fixture.execFile).toHaveBeenCalledTimes(1);
  });
  it.each(['untrusted','changed','cancel','cleanup','timeout'] as const)('配置 %s 不触发回退或读账号',async mode=>{
   const c=new AbortController(),bad=configuration(true);

@@ -82,11 +82,18 @@ async function initialized(binary:string,cwd:string,names:readonly string[],sign
   try {await rpc.request('initialize',{clientInfo:{name:'creatoros',title:'CreatorOS',version:'1'},capabilities:{experimentalApi:true}});rpc.initialized();return rpc;}
   catch(error){await rpc.close();throw error;}
 }
-/** 只允许随包锁定的进程。状态探针也走相同的配置发现、禁用 MCP 和权限读回。 */
-async function openVerifiedConfig(cwd:string,signal:AbortSignal,probeEnv:NodeJS.ProcessEnv|undefined,imageMode:boolean|'status',taskTools=false,omitAutomaticSkillInstructions=false){
-  const imageGeneration=imageMode!==false;
+type CodexWorkspace=string|(()=>Promise<string>);
+/** 每次请求独立核验随包版本。只读探针可在确认已安装后再创建临时目录。 */
+async function prepareCodexRuntime(workspace:CodexWorkspace,signal:AbortSignal,probeEnv?:NodeJS.ProcessEnv){
   signal.throwIfAborted();
-  const binary=await resolveBundledCodex(),env=codexRuntimeEnvironment(probeEnv);
+  const binary=await resolveBundledCodex();
+  const cwd=typeof workspace==='string'?workspace:await workspace();
+  return {binary,cwd,signal,env:codexRuntimeEnvironment(probeEnv)};
+}
+/** 同一探针重验文本配置时仍从头发现配置、禁用 MCP 和读回权限。 */
+async function openVerifiedConfig(runtime:Awaited<ReturnType<typeof prepareCodexRuntime>>,imageMode:boolean|'status',taskTools=false,omitAutomaticSkillInstructions=false){
+  const {binary,cwd,signal,env}=runtime;
+  const imageGeneration=imageMode!==false;
   signal.throwIfAborted();
   const first=await initialized(binary,cwd,[],signal,env,imageGeneration,taskTools,omitAutomaticSkillInstructions);
   const readConfig=(session:CodexRpcSession)=>session.request('config/read',{includeLayers:false,cwd});
@@ -138,7 +145,8 @@ function verifyImageModel(raw:unknown){
 }
 /** 执行型调用仍严格要求所选能力，不能因状态探针允许文本降级而放宽。 */
 export async function createControlledCodexSession(cwd:string,signal:AbortSignal,probeEnv?:NodeJS.ProcessEnv,imageGeneration=false,taskTools=false,omitAutomaticSkillInstructions=false):Promise<{rpc:CodexRpcSession;authenticated:boolean;loginStatus:"authenticated"|"not-required"|"unauthenticated";defaultModelEndpoint:boolean;mcpNames:string[]}>{
-  const {rpc,defaultModelEndpoint,mcpNames}=await openVerifiedConfig(cwd,signal,probeEnv,imageGeneration,taskTools,omitAutomaticSkillInstructions);
+  const runtime=await prepareCodexRuntime(cwd,signal,probeEnv);
+  const {rpc,defaultModelEndpoint,mcpNames}=await openVerifiedConfig(runtime,imageGeneration,taskTools,omitAutomaticSkillInstructions);
   try{
     const account=await readAccount(rpc,signal);
     if(imageGeneration){
@@ -176,10 +184,10 @@ async function readStatusSnapshot(rpc:CodexRpcSession,signal:AbortSignal,imageEr
   return {available:authenticated,loginStatus,...(defaultModelId?{defaultModelId}:{}),...(availableModels?{availableModels}:{}),capabilities,...(!authenticated?{errorCode:'CODEX_LOGIN_REQUIRED'}:{})};
 }
 /** 仅提供一次只读快照和清理能力，不向状态宿主交出 RPC、账号或原始配置。 */
-export async function createCodexStatusProbe(cwd:string,signal:AbortSignal,probeEnv?:NodeJS.ProcessEnv){
-  signal.throwIfAborted();
+export async function createCodexStatusProbe(workspace:CodexWorkspace,signal:AbortSignal,probeEnv?:NodeJS.ProcessEnv){
+  const runtime=await prepareCodexRuntime(workspace,signal,probeEnv);
   let config:Awaited<ReturnType<typeof openVerifiedConfig>>;
-  try{config=await openVerifiedConfig(cwd,signal,probeEnv,'status');}
+  try{config=await openVerifiedConfig(runtime,'status');}
   catch(error){
     // 仅配置阶段明确拒绝参数或图片开关已关闭但残留 image_gen，且原进程已关闭，才重验一次。
     // 认证、MCP 校验、超时或取消失败绝不借此重新发起账户读取。
@@ -188,7 +196,7 @@ export async function createCodexStatusProbe(cwd:string,signal:AbortSignal,probe
     const rejectedConfig=error.code==='CODEX_RPC_REJECTED'&&error.rpcCode===-32602&&
        (error.rpcMethod==='initialize'||error.rpcMethod==='config/read');
     if(!rejectedConfig&&!(error instanceof DisabledImageNamespace))throw error;
-    config=await openVerifiedConfig(cwd,signal,probeEnv,false);
+    config=await openVerifiedConfig(runtime,false);
     config.imageErrorCode=error.code;
   }
   const {rpc,imageErrorCode}=config;

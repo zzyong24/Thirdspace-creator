@@ -2,7 +2,7 @@ import {mkdtemp,rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {localCodexStatusRequestSchema,localCodexStatusSchema} from '@creatoros/contract/execution-worker';
-import {createCodexStatusProbe,resolveBundledCodex,CODEX_RUNTIME_VERSION,CodexHostError} from './codex-app-server';
+import {createCodexStatusProbe,CODEX_RUNTIME_VERSION,CodexHostError} from './codex-app-server';
 if(!process.send)throw Error('LOCAL_CODEX_STATUS_PRIVATE_IPC_REQUIRED');
 const active=new Map<string,AbortController>();
 process.on('message',async raw=>{
@@ -15,9 +15,11 @@ process.on('message',async raw=>{
  let reply:unknown;
  let installed=false,owned:Awaited<ReturnType<typeof createCodexStatusProbe>>|undefined,cwd:string|undefined;
  try{
-  await resolveBundledCodex();installed=true;signal.throwIfAborted();
-  cwd=await mkdtemp(join(tmpdir(),'creatoros-codex-status-'));
-  owned=await createCodexStatusProbe(cwd,signal);
+  owned=await createCodexStatusProbe(async()=>{
+   installed=true;signal.throwIfAborted();
+   cwd=await mkdtemp(join(tmpdir(),'creatoros-codex-status-'));
+   return cwd;
+  },signal);
   const snapshot=await owned.read();
   signal.throwIfAborted();
   reply={type:'result',requestId:request.requestId,value:localCodexStatusSchema.parse({engine:'codex',installed,version:CODEX_RUNTIME_VERSION,...snapshot})};
