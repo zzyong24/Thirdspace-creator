@@ -1,0 +1,4 @@
+{"n":1,"counters":{"list":1,"innerTask":2,"innerResult":2,"get":1,"material":1},"samples":[3.951,3.447,4.024,3.856,3.241,2.972,3.313,2.91,2.842,2.763]}
+{"n":10,"counters":{"list":1,"innerTask":20,"innerResult":20,"get":10,"material":10},"samples":[22.387,21.45,21.642,21.578,22.671,20.427,21.798,21.005,25.812,23.3]}
+{"n":40,"counters":{"list":1,"innerTask":80,"innerResult":80,"get":40,"material":40},"samples":[80.443,81.153,78.574,77.133,76.923,76.509,78.359,77.34,76.145,77.5]}
+{"n":100,"counters":{"list":1,"innerTask":140,"innerResult":140,"get":100,"material":40},"samples":[106.079,104.236,105.365,105.802,101.568,103.889,103.972,100.301,119.688,106.16]}

@@ -2,6 +2,68 @@
   "schema": "complexity-ledger/v1",
   "entries": [
     {
+      "task_id": "T-1502",
+      "files": [
+        "backend/src/index.ts"
+      ],
+      "file_sha256": "0a92c72ce04b8d747a2773cc800e644f2c7b0b774beb6bd0e7dbab9ecafd6a45",
+      "categories": [
+        "credential_store"
+      ],
+      "disposition": "in-budget",
+      "decision": "DEC-T1502",
+      "scope_source": "docs/features/t1502-library.md",
+      "reason": "沿用既有导出。素材只读模型不涉及凭据或加密路径。",
+      "acceptance": "只记录既有实现与变更边界，实际通过条件见对应任务与回归证据。"
+    },
+    {
+      "task_id": "T-1502",
+      "files": [
+        "frontend/src/server/persistence-client.ts"
+      ],
+      "file_sha256": "f72b123dc4c95b51a529ace77087322425b46ab894adf3517f997ee46c2191f8",
+      "categories": [
+        "credential_store",
+        "language_toolchain",
+        "native_executable"
+      ],
+      "disposition": "in-budget",
+      "decision": "DEC-T1502",
+      "scope_source": "docs/features/t1502-library.md",
+      "reason": "既有桌面运行时装配保持不变。仅按需装配读操作，不引入新的密钥、守护进程及原生工具链。",
+      "acceptance": "只记录既有实现与变更边界，实际通过条件见对应任务与回归证据。"
+    },
+    {
+      "task_id": "T-1504",
+      "files": [
+        "backend/src/modules/intelligence/intelligence-generation-bridge.ts"
+      ],
+      "file_sha256": "2f67c9fcfd5fb1d405822d5c0631e7d66f5d9b9be280dce426ca049d5e332284",
+      "categories": [
+        "ipc"
+      ],
+      "disposition": "in-budget",
+      "decision": "DEC-T1502",
+      "scope_source": "docs/features/t1504-discovery.md",
+      "reason": "现有执行链仍通过唯一任务账本恢复，检索不扩展执行权。",
+      "acceptance": "只记录既有实现与变更边界，实际通过条件见对应任务与回归证据。"
+    },
+    {
+      "task_id": "T-1504",
+      "files": [
+        "backend/src/modules/intelligence/intelligence.service.ts"
+      ],
+      "file_sha256": "5da027bd7fafb702cb6a2554a0b1c7c4f3ed4b30ca8c49eb45137ecf045b56b6",
+      "categories": [
+        "ipc"
+      ],
+      "disposition": "in-budget",
+      "decision": "DEC-T1502",
+      "scope_source": "docs/features/t1504-discovery.md",
+      "reason": "保留原执行恢复与 IPC 约定。本次只调整雷达读取，不新增后台任务、通道或执行权。",
+      "acceptance": "只记录既有实现与变更边界，实际通过条件见对应任务与回归证据。"
+    },
+    {
       "task_id": "T-915",
       "files": [
         "ai-worker/src/execution/worker-entry.ts"

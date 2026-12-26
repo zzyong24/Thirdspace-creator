@@ -1,0 +1,146 @@
+{
+  "chunks": [
+    {
+      "path": "static/chunks/0rabtzxia2vuz.js",
+      "bytes": 27716,
+      "gzip6": 9895,
+      "digest": "ddeca522e8adf249858cd3a8d12e310bb9cdca46e4f485bc5ef2915981d3249b",
+      "markers": []
+    },
+    {
+      "path": "static/chunks/1ly_ecz1jant-.js",
+      "bytes": 54769,
+      "gzip6": 12933,
+      "digest": "a071b60ac666859b778e8031be376b7ab9d060cd2d60fc24f0165f535f3464b1",
+      "markers": []
+    },
+    {
+      "path": "static/chunks/2r39jp0t1ovms.js",
+      "bytes": 27415,
+      "gzip6": 8551,
+      "digest": "819ec6e1c26ab3465c362e850164e01c25fa9e5536ea9bc441ce698db399cf60",
+      "markers": []
+    },
+    {
+      "path": "static/chunks/2pdmtm065sv6j.js",
+      "bytes": 29426,
+      "gzip6": 10058,
+      "digest": "e29f449a8b5b5cfbf2723c7e94f4d2155ed247bc247cf784eed8d50249c8608b",
+      "markers": []
+    },
+    {
+      "path": "static/chunks/33dehmaulg0hu.js",
+      "bytes": 25303,
+      "gzip6": 8290,
+      "digest": "a68d27aa8781c3be1e0981b3cf39bc9c754dc37227c6c35e7b40cff97d6c9b84",
+      "markers": []
+    },
+    {
+      "path": "static/chunks/3_5_ljcy2-q1z.js",
+      "bytes": 40371,
+      "gzip6": 14528,
+      "digest": "7a71f337b5d40e18eaa64d5202dc232f744acdadda1e484de417ea87705d0167",
+      "markers": [
+        "script.draft"
+      ]
+    },
+    {
+      "path": "static/chunks/3eisosfa89bl-.js",
+      "bytes": 26285,
+      "gzip6": 10357,
+      "digest": "923cde18e9c3b3cceed8147c5589011e0c00eb2bc6b08e53451ad22919289d6a",
+      "markers": []
+    },
+    {
+      "path": "static/chunks/40h_t2-a7nta4.js",
+      "bytes": 26078,
+      "gzip6": 7463,
+      "digest": "d85345fd98b57ba754947f54ba78cb9732eb65c27099cb5260322b22369dabf3",
+      "markers": []
+    },
+    {
+      "path": "static/chunks/06rm-ycupxuje.js",
+      "bytes": 112653,
+      "gzip6": 38462,
+      "digest": "80b61334bca1eddaaf6e2b4e4f27eb3427289a06a83648253207d581fdeb9ed9",
+      "markers": []
+    },
+    {
+      "path": "static/chunks/0czxp44x5x7f2.js",
+      "bytes": 724842,
+      "gzip6": 163993,
+      "digest": "b9186bab4141ab9c743d41d1f78ba88dc00b11bc8e60269710cf45c6e8f5a31c",
+      "markers": [
+        "zod",
+        "script.draft",
+        "intelligence.items.list"
+      ]
+    },
+    {
+      "path": "static/chunks/2srbobzr1cg9l.js",
+      "bytes": 609804,
+      "gzip6": 173009,
+      "digest": "c0bcd3af95909c535c39a4df53e47858ce57dccb1b3632f294c6a90765476819",
+      "markers": [
+        "export-materials",
+        "预计大小约",
+        "导出素材包",
+        "video-session"
+      ]
+    },
+    {
+      "path": "static/chunks/1tcdpd-6cx069.js",
+      "bytes": 32437,
+      "gzip6": 11246,
+      "digest": "7fec7ebcb5010b826f89d2947b1dd48efcc30aedb539c90c5a79139cce276218",
+      "markers": []
+    },
+    {
+      "path": "static/chunks/2dwr6ko7-7ad9.js",
+      "bytes": 51087,
+      "gzip6": 16967,
+      "digest": "8861197f11a4a6c27f73060aa2fb0a7bfa9f5fdf1458330c826fd072113422b3",
+      "markers": []
+    },
+    {
+      "path": "static/chunks/1ikzqe7jhmmji.js",
+      "bytes": 24077,
+      "gzip6": 8992,
+      "digest": "47d6d59b3aa697c841566e21004610ebc6c97d234ba047b01816924188ba63d7",
+      "markers": []
+    },
+    {
+      "path": "static/chunks/3-e1s049ntytn.js",
+      "bytes": 745046,
+      "gzip6": 197230,
+      "digest": "c121d0cfa3ca00f50b1afe21bb803a3c57c3a06fd5fbad7ff207e3d2d54f5226",
+      "markers": [
+        "zod",
+        "script.draft",
+        "execution-task-card"
+      ]
+    },
+    {
+      "path": "static/chunks/0xfeed42r1wrc.js",
+      "bytes": 153174,
+      "gzip6": 46595,
+      "digest": "186fa87e0349dfa56a9318724df1460d1816c2bc86a79ea69a037f538e5417b6",
+      "markers": []
+    }
+  ],
+  "raw": 2710483,
+  "gzip6": 738569,
+  "creatorLayouts": 36,
+  "sameOrder": 36,
+  "sameSet": 36,
+  "markersAcrossRoutes": {
+    "script.draft": 36,
+    "zod": 36,
+    "intelligence.items.list": 36,
+    "export-materials": 36,
+    "预计大小约": 36,
+    "导出素材包": 36,
+    "video-session": 36,
+    "execution-task-card": 36
+  }
+}

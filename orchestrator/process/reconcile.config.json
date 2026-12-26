@@ -483,7 +483,11 @@
     "t1497-assistant:e2e": "node docs/verification/t1497/verify-journey.mjs",
     "t1498-responsive:e2e": "node docs/verification/t1498/verify-journey.mjs --reuse",
     "t1499-update:e2e": "node docs/verification/t1499/verify-journey.mjs --reuse",
-    "t1500-positioning:e2e": "node docs/verification/t1500/verify-journey.mjs --reuse"
+    "t1500-positioning:e2e": "node docs/verification/t1500/verify-journey.mjs --reuse",
+    "t1502-workflow:e2e": "node docs/verification/t1502/verify-journey.mjs --task T-1502 --reuse",
+    "t1503-workflow:e2e": "node docs/verification/t1502/verify-journey.mjs --task T-1503 --reuse",
+    "t1504-workflow:e2e": "node docs/verification/t1502/verify-journey.mjs --task T-1504 --reuse",
+    "t1505-workflow:e2e": "node docs/verification/t1502/verify-journey.mjs --task T-1505 --reuse"
   },
   "research_verify_commands": {
     "t987-baseline-timing": "node docs/research/t987/verify-baseline.mjs timing",
