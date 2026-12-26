@@ -191,9 +191,12 @@ export function AssetsInteractiveRegion({
       return;
     }
     const returnPage=scope.view==="all" ? gallery.currentPage : scope.returnPage;
+    const folderPage=scope.view==="byProject" && !openProjectId ? gallery.currentPage : scope.folderPage;
+    const backToFolders = view==="byProject" && !projectId && !unfiled;
     router.push(buildAssetsHref({
       activeType:gallery.activeType,query:gallery.query,pageSize:gallery.pageSize,
-      scope:{view,projectId,unfiled,returnPage},page:view==="all" ? returnPage : 1,
+      scope:{view,projectId,unfiled,returnPage,folderPage},
+      page:view==="all" ? returnPage : backToFolders ? folderPage : 1,
     }));
   }
   // GAP-AST-1: an honest aria-live status line for the wired actions.
@@ -525,7 +528,7 @@ export function AssetsInteractiveRegion({
             onSelect={select}
           />
         )}
-        {gallery && (view !== "trash" || scope) && (view !== "byProject" || openProjectId) ? (
+        {gallery && (view !== "trash" || scope) && (view !== "byProject" || openProjectId || (scope && gallery.totalPages>1)) ? (
           <Pagination
             key={gallery.currentPage}
             scope={scope}
@@ -835,7 +838,7 @@ function Pagination({
     >
       <nav
         data-slot="pagination"
-        aria-label="素材分页"
+        aria-label={scope?.view === "byProject" && !scope.projectId && !scope.unfiled ? "项目目录分页" : "素材分页"}
         className="flex flex-wrap items-center justify-center gap-1 text-xs"
       >
         <button type="button" aria-label="上一页" disabled={currentPage<=1}

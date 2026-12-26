@@ -70,6 +70,28 @@ it("普通画廊可以只投影本页用到的项目，保留文件夹中的空�
   });
 });
 
+it("目录按授权项目数翻页，空目录与通用素材不按素材总数或关联重复分页", async () => {
+  const q = { view: "byProject", projectList: "paged", pageSize: 2 };
+  const page = await read(q);
+  expect(page).toMatchObject({
+    page: 1, projectTotal: 3, total: 25, generalCount: 23, items: [],
+    projects: [{ id: "empty", count: 0 }, { id: "p1", count: 1 }],
+  });
+  expect(await read({ ...q, page: 999, q: "mark_10%" })).toMatchObject({
+    page: 2, projectTotal: 3, total: 1, generalCount: 0, projects: [{ id: "p2", count: 1 }],
+  });
+  const detail = await read({ ...q, projectId: "p2", page: 2, pageSize: 1 });
+  expect(detail).toMatchObject({ total: 2, page: 2, items: [{ id: "last" }] });
+  expect(detail.projects.map(p => p.id).sort()).toEqual(["p1", "p2"]);
+  expect(await read({ ...q, projectId: "private" })).toMatchObject({ total: 0, projects: [], items: [] });
+  expect(await read({ ...q, unfiled: true, type: "image", page: 11 })).toMatchObject({
+    page: 11, total: 23, generalCount: 23, projects: [],
+  });
+  expect(await read({ ...q, page: 2, q: "不存在" })).toMatchObject({
+    projectTotal: 3, total: 0, generalCount: 0, projects: [{ id: "p2", count: 0 }],
+  });
+});
+
 it("旧列表和详情的错误文件指针不能带入其他素材的摘要与文本", async () => {
   const transport = createAssetsTransport(() => service);
   const { data: rows } = (await transport.request(

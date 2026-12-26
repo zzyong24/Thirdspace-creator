@@ -11,7 +11,7 @@ export const TYPE_LABEL: Record<AssetType, string> = {
 };
 export type GallerySearch = Partial<
   Record<
-    "type" | "q" | "page" | "pageSize" | "view" | "project" | "unfiled" | "item" | "returnPage",
+    "type" | "q" | "page" | "pageSize" | "view" | "project" | "unfiled" | "item" | "returnPage" | "folderPage",
     string
   >
 >;
@@ -19,10 +19,11 @@ export type GalleryRequest = ReturnType<typeof ENDPOINTS.getAssetGallery.query.p
 export type GalleryResponse = ReturnType<typeof ENDPOINTS.getAssetGallery.response.parse>;
 export type GalleryScope = Pick<GalleryRequest, "view" | "projectId" | "unfiled" | "itemId"> & {
   returnPage?: number;
+  folderPage?: number;
 };
 export type PageInfo = Pick<
   GalleryResponse,
-  "total" | "page" | "pageSize" | "typeCounts" | "generalCount"
+  "total" | "page" | "pageSize" | "typeCounts" | "generalCount" | "projectTotal"
 >;
 
 function positive(raw: string | undefined, fallback: number) {
@@ -47,7 +48,8 @@ export function galleryRequest(params: GallerySearch): GalleryRequest {
 
 export function galleryScope(params: GallerySearch): GalleryScope {
   const { view, projectId, unfiled, itemId } = galleryRequest(params);
-  return { view, projectId, unfiled, itemId, returnPage: positive(params.returnPage, 1) };
+  return { view, projectId, unfiled, itemId, returnPage: positive(params.returnPage, 1),
+    folderPage: positive(params.folderPage, 1) };
 }
 
 export function buildAssetsHref(params: {
@@ -67,6 +69,8 @@ export function buildAssetsHref(params: {
     sp.set("view", scope.view);
     if (scope.view === "byProject" && scope.projectId) sp.set("project", scope.projectId);
     if (scope.view === "byProject" && scope.unfiled) sp.set("unfiled", "1");
+    if (scope.view === "byProject" && (scope.projectId || scope.unfiled) && scope.folderPage && scope.folderPage > 1)
+      sp.set("folderPage", String(scope.folderPage));
     if (scope.returnPage && scope.returnPage > 1) sp.set("returnPage", String(scope.returnPage));
   }
   const qs = sp.toString();

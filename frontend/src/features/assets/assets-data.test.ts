@@ -82,7 +82,7 @@ it("画廊读取按 URL 条件直达，不重读全库或用料，保留完整�
   });
   const result=await buildAssetsViewModelReal(client,{view:"byProject",project:"p",type:"document",q:" 标记 ",item:"selected",pageSize:"12"});
   expect(gallery).toHaveBeenCalledExactlyOnceWith({params:undefined,body:undefined,query:{
-    view:"byProject",type:"document",projectId:"p",unfiled:false,q:"标记",page:1,pageSize:12,itemId:"selected",
+    view:"byProject",projectList:"paged",type:"document",projectId:"p",unfiled:false,q:"标记",page:1,pageSize:12,itemId:"selected",
   }});
   expect(result.state).toBe("ready");
   expect(result.viewModel.usageHistory[0]?.projectTitle).toBe("分镜");

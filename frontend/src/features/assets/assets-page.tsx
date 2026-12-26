@@ -204,7 +204,7 @@ function deriveGallery(
   const all=scope.view==="trash" ? vm.trashedAssets ?? [] : vm.assets;
   if (info) {
     return {assets:all,projects,query,activeType,scope,pageSize:info.pageSize,currentPage:info.page,
-      totalPages:Math.max(1,Math.ceil(info.total/info.pageSize)),totalCount:info.total,
+      totalPages:Math.max(1,Math.ceil((info.projectTotal ?? info.total)/info.pageSize)),totalCount:info.total,
       typeCounts:vm.typeCounts,generalCount:info.generalCount};
   }
 
@@ -234,12 +234,14 @@ function deriveGallery(
     }
   }
   const totalCount=filtered.length;
-  const totalPages=Math.max(1,Math.ceil(totalCount/pageSize));
-  const index=scope.itemId ? filtered.findIndex(a=>a.id===scope.itemId) : -1;
+  const directory = scope.view==="byProject" && !scope.projectId && !scope.unfiled;
+  const totalPages=Math.max(1,Math.ceil((directory ? options.length : totalCount)/pageSize));
+  const index=!directory && scope.itemId ? filtered.findIndex(a=>a.id===scope.itemId) : -1;
   const currentPage=index>=0 ? Math.floor(index/pageSize)+1 : Math.min(request.page,totalPages);
   const typeCounts=ASSET_TYPES.map(type=>({type,label:TYPE_LABEL[type],count:all.filter(a=>a.type===type).length}));
   return {
-    assets:filtered.slice((currentPage-1)*pageSize,currentPage*pageSize),projects:options,scope,generalCount,
+    assets:directory ? [] : filtered.slice((currentPage-1)*pageSize,currentPage*pageSize),
+    projects:directory ? options.slice((currentPage-1)*pageSize,currentPage*pageSize) : options,scope,generalCount,
     totalCount,totalPages,currentPage,pageSize,query,activeType,typeCounts,
   };
 }

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { entityTags, materialLinks, projects, tags, type Db } from "@creatoros/backend";
 import type { ENDPOINTS } from "@creatoros/contract";
 import { workspaceFilter, type WorkspaceKey } from "../../workspace-scope";
@@ -33,15 +33,19 @@ export function readAssetGallery(
         workspaceFilter(materialLinks, workspace),
         eq(materialLinks.entityType, "asset"),
       );
-      const pageProjectsOnly = !folders && query.projectList === "used";
+      const paged = folders && query.projectList === "paged";
+      const pageProjectsOnly = folders ? paged && !folderIndex : query.projectList === "used";
       const projectScope = and(eq(projects.userId, userId), workspaceFilter(projects, workspace));
-      const options = pageProjectsOnly
-        ? []
-        : await tx
-            .select({ id: projects.id, title: projects.title })
-            .from(projects)
-            .where(projectScope)
-            .orderBy(asc(projects.createdAt), asc(projects.id));
+      const projectTotal = paged && folderIndex
+        ? (await tx.select({ total: count() }).from(projects).where(projectScope))[0]!.total
+        : undefined;
+      const { pageSize } = query;
+      const clampPage = (n: number) => Math.min(query.page, Math.max(1, Math.ceil(n / pageSize)));
+      const directory = tx.select({ id: projects.id, title: projects.title })
+        .from(projects).where(projectScope).orderBy(asc(projects.createdAt), asc(projects.id));
+      const options = pageProjectsOnly ? [] : projectTotal === undefined
+        ? await directory
+        : await directory.limit(pageSize).offset((clampPage(projectTotal) - 1) * pageSize);
       const labels = new Map<string, Label[]>();
       async function readLabels(ids?: string[]) {
         if (ids?.length === 0) return;
@@ -90,22 +94,28 @@ export function readAssetGallery(
       const counts = new Map<string, number>();
       let generalCount: number | undefined;
       if (folders) {
-        const visibleProjects = new Set(options.map((p) => p.id));
+        // 通用素材必须排除挂在其它目录页的素材。只保留本页需要区分的项目，
+        // 其余有权限的关联按素材合并。没有权限的项目不参与任何计数。
+        const relevant = query.projectId ? [query.projectId] : options.map((p) => p.id);
+        const projectKey = !paged ? materialLinks.projectId : relevant.length
+          ? sql<string | null>`case when ${inArray(materialLinks.projectId, relevant)} then ${materialLinks.projectId} end`
+          : sql<null>`null`;
         const ids = new Set(matched.map((a) => a.id));
         const linked = new Set<string>();
         const selected = new Set<string>();
         const pairs = ids.size
           ? await tx
               .selectDistinct({
-                projectId: materialLinks.projectId,
+                projectId: projectKey,
                 assetId: materialLinks.entityId,
               })
               .from(materialLinks)
+              .innerJoin(projects, and(eq(projects.id, materialLinks.projectId), projectScope))
               .where(linkScope)
           : [];
         for (const { projectId, assetId } of pairs) {
-          if (!visibleProjects.has(projectId) || !ids.has(assetId)) continue;
-          counts.set(projectId, (counts.get(projectId) ?? 0) + 1);
+          if (!ids.has(assetId)) continue;
+          if (projectId !== null) counts.set(projectId, (counts.get(projectId) ?? 0) + 1);
           linked.add(assetId);
           if (projectId === query.projectId) selected.add(assetId);
         }
@@ -118,14 +128,10 @@ export function readAssetGallery(
 
       // 只有排序键和 ID 参与全局次序。深链接优先定位真实素材，失效链接由界面明确提示。
       const total = candidates.length;
-      const { pageSize } = query;
       if (!folderIndex)
         candidates.sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id));
-      const index = query.itemId ? candidates.findIndex((a) => a.id === query.itemId) : -1;
-      const page =
-        index >= 0
-          ? Math.floor(index / pageSize) + 1
-          : Math.min(query.page, Math.max(1, Math.ceil(total / pageSize)));
+      const index = !folderIndex && query.itemId ? candidates.findIndex((a) => a.id === query.itemId) : -1;
+      const page = index >= 0 ? Math.floor(index / pageSize) + 1 : clampPage(projectTotal ?? total);
       const ids = folderIndex
         ? []
         : candidates.slice((page - 1) * pageSize, page * pageSize).map((a) => a.id);
@@ -176,8 +182,9 @@ export function readAssetGallery(
           pageSize,
           typeCounts,
           generalCount,
+          ...(projectTotal === undefined ? {} : { projectTotal }),
           usage,
-          projects: folders ? options.map((p) => ({ ...p, count: counts.get(p.id) ?? 0 })) : options,
+          projects: folders && !pageProjectsOnly ? options.map((p) => ({ ...p, count: counts.get(p.id) ?? 0 })) : options,
         },
       };
     },

@@ -37,8 +37,8 @@ export const assetsOperations = {
       projectId: id.optional(),
       unfiled: z.union([z.boolean(),z.enum(["true","false"])]).transform(v=>v===true || v==="true").optional(),
       itemId: id.optional(),
-      // 普通列表只需页内用料标题。项目视图始终返回完整目录（含空项目）。
-      projectList: z.enum(["all","used"]).optional(),
+      // 旧调用方保留完整目录。paged 在目录页按项目翻页，打开后只取页内素材用过的项目。
+      projectList: z.enum(["all","used","paged"]).optional(),
     }).strict(),
     response: z.object({
       items: z.array(assetResource),
@@ -50,6 +50,7 @@ export const assetsOperations = {
         audio:z.number().int().nonnegative(),document:z.number().int().nonnegative(),subtitle:z.number().int().nonnegative(),
       }),
       projects: z.array(z.object({id,title:z.string(),count:z.number().int().nonnegative().optional()})),
+      projectTotal: z.number().int().nonnegative().optional(),
       generalCount: z.number().int().nonnegative().optional(),
       usage: z.array(z.object({id,projectId:id,entityId:id,role:z.string(),stage:z.string(),createdAt:iso8601})),
     }),

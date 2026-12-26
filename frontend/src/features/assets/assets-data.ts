@@ -258,7 +258,7 @@ export async function readAssetsPageData(
       try {
         const {items,projects,usage,...pageInfo} = await client.getAssetGallery({
           params:undefined,body:undefined,
-          query:query.view === "byProject" ? query : {...query,projectList:"used"},
+          query:{...query,projectList:query.view === "byProject" ? "paged" : "used"},
         });
         const titles = new Map(projects.map(p=>[p.id,p.title]));
         const summaries = buildAssetSummariesFromResources(items);

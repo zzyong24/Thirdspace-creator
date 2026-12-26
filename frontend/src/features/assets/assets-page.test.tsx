@@ -436,6 +436,31 @@ describe("AssetsPage", () => {
     expect(folder.container.querySelector('[data-slot=asset-detail-panel]')).toHaveAttribute("data-asset-id","item24");
   });
 
+  it("项目目录只显示当前页和通用素材，并记住素材与目录各自的页码",async()=>{
+    const projects=Array.from({length:49},(_,i)=>({id:"project"+i,title:"工程"+i,count:0}));
+    const common={view:"byProject",returnPage:"6",pageSize:"24",q:"讲义"};
+    const {container,unmount}=await renderAssets({...common,projects,page:"3"});
+    expect(container.querySelectorAll('[data-slot=assets-folder]')).toHaveLength(2);
+    expect(container.querySelector('[data-slot=pagination-page][aria-current=page]')).toHaveTextContent("3");
+    fireEvent.click(container.querySelector('[data-project-id=project48]')!);
+    const enter=new URL(navigate.mock.lastCall?.[0],"http://localhost");
+    expect(Object.fromEntries(enter.searchParams)).toMatchObject({folderPage:"3",returnPage:"6",project:"project48",q:"讲义"});
+    unmount();
+    const folder=await renderAssets({...common,projects,project:"project48",folderPage:"3"});
+    fireEvent.click(folder.container.querySelector('[data-slot=assets-folder-back]')!);
+    const back=new URL(navigate.mock.lastCall?.[0],"http://localhost");
+    expect(Object.fromEntries(back.searchParams)).toMatchObject({page:"3",returnPage:"6",view:"byProject"});
+    expect(back.searchParams.has("project")).toBe(false);
+  });
+
+  it("项目索引按项目数显示末页，素材零命中也能打开空目录",async()=>{
+    const {container}=await renderAssets({view:"byProject",page:"3",projects:[{id:"p",title:"最后一个项目",count:0}],
+      pageInfo:{projectTotal:49,pageSize:24,page:3,total:0,generalCount:0,
+        typeCounts:{image:0,video:0,audio:0,document:0,subtitle:0}}});
+    expect(container.querySelector('[data-project-id=p]')).toHaveTextContent("最后一个项目");
+    expect(container.querySelector('[data-slot=pagination-page][aria-current=page]')).toHaveTextContent("3");
+  });
+
   it("直达深页选中准确素材，缺失时不得展示第一项冒充目标",async()=>{
     const {buildAssetsViewModel}=await import("@/fixtures/selectors");
     const vm=buildAssetsViewModel();

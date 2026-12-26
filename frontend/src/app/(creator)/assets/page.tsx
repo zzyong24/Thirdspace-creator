@@ -28,6 +28,7 @@ export default async function AssetsRoutePage({
     item: firstParam(params.item),
     unfiled: firstParam(params.unfiled),
     returnPage: firstParam(params.returnPage),
+    folderPage: firstParam(params.folderPage),
     type: firstParam(params.type),
     q: firstParam(params.q),
     page: firstParam(params.page),
