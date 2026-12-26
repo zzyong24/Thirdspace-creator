@@ -70,10 +70,40 @@ export interface GalleryProps {
 // ---------------------------------------------------------------------------
 
 interface AssetsInteractiveRegionProps {
-  readonly viewModel: AssetsViewModel;
+  readonly viewModel: Pick<AssetsViewModel, "assets" | "trashedAssets" | "usageHistory">;
   // Optional so the unit test (which passes only `viewModel`) keeps rendering
   // the full fixture list, page 1, no filter — its DOM-shape assertions hold.
   readonly gallery?: GalleryProps;
+}
+
+function subscribeToHistory(onChange: () => void) {
+  window.addEventListener("popstate", onChange);
+  return () => window.removeEventListener("popstate", onChange);
+}
+
+// 同页只改地址和本地选中态，不为点卡片再请求整页。浏览器前进、后退或
+// 从其他页恢复时，缓存的服务端 props 可能仍是点击前的 item，以当前地址为准。
+function useAssetSelection(scope?: GalleryScope) {
+  const initialId = scope?.itemId ?? null;
+  const [local, setLocal] = React.useState<{ initialId: string | null; id: string } | null>(null);
+  if (local && local.initialId !== initialId) setLocal(null);
+  const selectedId = React.useSyncExternalStore(
+    subscribeToHistory,
+    () => scope && window.location.pathname === "/assets"
+      ? new URLSearchParams(window.location.search).get("item") || null
+      : local?.id ?? initialId,
+    () => initialId,
+  );
+  const select = React.useCallback((id: string) => {
+    if (scope && window.location.pathname === "/assets") {
+      const url = new URL(window.location.href);
+      if (url.searchParams.get("item") === id) return;
+      url.searchParams.set("item", id);
+      window.history.pushState(null, "", url.pathname + url.search + url.hash);
+    }
+    setLocal({ initialId, id });
+  }, [scope, initialId]);
+  return { selectedId, select };
 }
 
 export function AssetsInteractiveRegion({
@@ -97,10 +127,10 @@ export function AssetsInteractiveRegion({
   const [localView, setView] = React.useState<"all" | "byProject" | "trash">("all");
   const scope=gallery?.scope;
   const view=scope?.view ?? localView;
-  // [T-381] 回收站同样按新旧排(统一排序纪律)。
-  const trashedAssets = React.useMemo(
-    () => sortAssetsByNewest(viewModel.trashedAssets ?? []),
-    [viewModel.trashedAssets],
+  // [T-381] 分页回收站的 gallery.assets 已是本页回收行，只对旧入口单独排序。
+  const trashRows = React.useMemo(
+    () => scope ? allAssets : sortAssetsByNewest(viewModel.trashedAssets ?? []),
+    [scope, allAssets, viewModel.trashedAssets],
   );
   const [localProjectId, setOpenProjectId] = React.useState<string | null>(null);
   const openProjectId = scope ? (scope.unfiled ? "__general__" : scope.projectId ?? null) : localProjectId;
@@ -143,11 +173,8 @@ export function AssetsInteractiveRegion({
     const g = projectGroups.groups.find((x) => x.projectId === openProjectId);
     return g ? allAssets.filter((a) => g.assetIds.has(a.id)) : allAssets;
   }, [view, openProjectId, allAssets, projectGroups,scope]);
-  const [selectedId, setSelectedId] = React.useState<string | null>(
-    scope?.itemId ?? galleryAssets[0]?.id ?? null,
-  );
-  const missingItem = Boolean(scope?.itemId && selectedId === scope.itemId && !galleryAssets.some(a=>a.id===scope.itemId));
-  const selected = missingItem ? null : galleryAssets.find(a=>a.id===selectedId) ?? galleryAssets[0] ?? null;
+  const { selectedId, select } = useAssetSelection(scope);
+  const showDetail = view !== "trash" && (view !== "byProject" || !!openProjectId);
 
   // Module 07 E3–E6 needs-backend detail-panel actions. Each calls its mapped
   // contract op over the typed client (→ /api/v1 dispatch → the same pglite
@@ -172,7 +199,19 @@ export function AssetsInteractiveRegion({
   // GAP-AST-1: an honest aria-live status line for the wired actions.
   // [T-231③] 复制链接已改常驻 disabled + 「规划中」徽标(asset-detail-panel.tsx),
   // 不再经此状态行播报。
-  const [actionStatus, setActionStatus] = React.useState<string>("");
+  const [notice, setNotice] = React.useState<{
+    itemId: string | null; text: string; trashed: boolean;
+  } | null>(null);
+  const setActionStatus = React.useCallback((text: string, trashed = false) => {
+    setNotice({ itemId: selectedId, text, trashed });
+  }, [selectedId]);
+  if (notice && notice.itemId !== selectedId) setNotice(null);
+  // 只有用户尚未指定目标时可以默认展示首项。首项刚被回收也要等用户重选，
+  // 否则成功回执和可操作的详情会指向不同素材。
+  const selected = !showDetail ? null : selectedId
+    ? galleryAssets.find(a => a.id === selectedId) ?? null
+    : notice?.trashed ? null : galleryAssets[0] ?? null;
+  const missingItem = showDetail && selectedId && !selected && !notice?.trashed;
 
   // E3 下载: GET assets.get confirms ownership + currentFileId, but the real
   // signed URL points at `mock://object-storage` (no byte store this wave). We
@@ -201,7 +240,7 @@ export function AssetsInteractiveRegion({
         }
       });
     },
-    [],
+    [setActionStatus],
   );
 
   // [T-381] 复制地址:/api/v1/local/path 解析该 asset 的本机绝对路径(media-root+
@@ -236,7 +275,7 @@ export function AssetsInteractiveRegion({
         }
       });
     },
-    [],
+    [setActionStatus],
   );
 
   // [T-055d/T-788 SPEC §7.2] 在系统文件管理器中显示；route 先做 gate-F1 三重路径防护，
@@ -272,7 +311,7 @@ export function AssetsInteractiveRegion({
         }
       });
     },
-    [],
+    [setActionStatus],
   );
 
   // [T-231③] E4 复制链接:真实对象存储签名链接尚未接入,原实现往剪贴板写
@@ -286,16 +325,20 @@ export function AssetsInteractiveRegion({
   const handleFavorite = React.useCallback(
     (assetId: string) => {
       startTransition(async () => {
-        const updated = (await client.toggleFavorite({
-          params: { assetId },
-          query: undefined,
-          body: undefined,
-        })) as { isFavorite?: boolean };
-        setActionStatus(updated?.isFavorite ? "已加入收藏。" : "已取消收藏。");
+        try {
+          const updated = await client.toggleFavorite({
+            params: { assetId },
+            query: undefined,
+            body: undefined,
+          });
+          setActionStatus(updated.isFavorite ? "已加入收藏。" : "已取消收藏。");
+        } catch {
+          setActionStatus("收藏操作失败，请检查素材状态或访问权限。");
+        }
         router.refresh();
       });
     },
-    [router],
+    [router, setActionStatus],
   );
 
   // E6 更多 → 移入回收站: POST assets.trash (active → deleted), then refresh so
@@ -306,6 +349,7 @@ export function AssetsInteractiveRegion({
   const [trashCandidateId, setTrashCandidateId] = React.useState<string | null>(
     null,
   );
+  if (trashCandidateId && trashCandidateId !== selected?.id) setTrashCandidateId(null);
   const handleTrash = React.useCallback((assetId: string) => {
     setTrashCandidateId(assetId);
   }, []);
@@ -314,14 +358,19 @@ export function AssetsInteractiveRegion({
     if (!assetId) return;
     setTrashCandidateId(null);
     startTransition(async () => {
-      await client.trashAsset({
-        params: { assetId },
-        query: undefined,
-        body: undefined,
-      });
+      try {
+        await client.trashAsset({
+          params: { assetId },
+          query: undefined,
+          body: undefined,
+        });
+        setActionStatus("已移入回收站。", true);
+      } catch {
+        setActionStatus("移入回收站失败，请检查素材状态或访问权限。");
+      }
       router.refresh();
     });
-  }, [router, trashCandidateId]);
+  }, [router, trashCandidateId, setActionStatus]);
 
   // [T-248 批B] 回收站还原: POST assets.restore (deleted → active),Dialog 双按钮
   // 确认门(全站禁原生 window.confirm,同 [T-097] 移入回收站模式):点「还原」先记
@@ -330,6 +379,9 @@ export function AssetsInteractiveRegion({
   const [restoreCandidateId, setRestoreCandidateId] = React.useState<
     string | null
   >(null);
+  if (restoreCandidateId && (view !== "trash" || !trashRows.some(row => row.id === restoreCandidateId))) {
+    setRestoreCandidateId(null);
+  }
   const handleRestore = React.useCallback((assetId: string) => {
     setRestoreCandidateId(assetId);
   }, []);
@@ -338,17 +390,27 @@ export function AssetsInteractiveRegion({
     if (!assetId) return;
     setRestoreCandidateId(null);
     startTransition(async () => {
-      await client.restoreAsset({
-        params: { assetId },
-        query: undefined,
-        body: undefined,
-      });
-      setActionStatus("已还原到素材库。");
+      try {
+        await client.restoreAsset({
+          params: { assetId },
+          query: undefined,
+          body: undefined,
+        });
+        setActionStatus("已还原到素材库。");
+      } catch {
+        setActionStatus("还原失败，请检查素材状态或访问权限。");
+      }
       router.refresh();
     });
-  }, [router, restoreCandidateId]);
+  }, [router, restoreCandidateId, setActionStatus]);
 
   // [T-060③a] 「附到项目」退役 —— 素材只两条来路(素材中心=通用,项目内上传=项目素材)。
+  const actionStatus = (
+    <p data-slot="asset-action-status" role="status" aria-live="polite"
+      className={notice ? "px-2 text-sm text-muted-foreground" : "sr-only"}>
+      {notice?.text}
+    </p>
+  );
 
   return (
     <div
@@ -367,7 +429,7 @@ export function AssetsInteractiveRegion({
           title={view === "trash" ? "回收站" : view === "byProject" && !openProjectId ? "项目素材" : "素材库"}
           totalCount={
             view === "trash" && !scope
-              ? trashedAssets.length
+              ? trashRows.length
               : gallery?.totalCount ?? allAssets.length
           }
         />
@@ -408,12 +470,13 @@ export function AssetsInteractiveRegion({
             </button>
           ) : null}
         </div>
+        {!selected && actionStatus}
         {missingItem && <p role="status" className="text-sm text-muted-foreground">未找到该素材，请检查筛选条件或当前账号组。</p>}
-        {selected && view !== "trash" && (view !== "byProject" || openProjectId) ? <a data-slot="asset-detail-jump" href="#asset-detail">查看所选素材 ↓</a> : null}
+        {selected ? <a data-slot="asset-detail-jump" href="#asset-detail">查看所选素材 ↓</a> : null}
         {view === "trash" ? (
           // [T-248 批B] 回收站视图:已回收素材列表,每项带「还原」确认门。
           <TrashList
-            assets={scope ? allAssets : trashedAssets}
+            assets={trashRows}
             pending={pending}
             onRestore={handleRestore}
           />
@@ -456,7 +519,7 @@ export function AssetsInteractiveRegion({
           <AssetCardGrid
             assets={galleryAssets}
             selectedId={selected?.id ?? null}
-            onSelect={setSelectedId}
+            onSelect={select}
           />
         )}
         {gallery && (view !== "trash" || scope) && (view !== "byProject" || openProjectId) ? (
@@ -471,7 +534,7 @@ export function AssetsInteractiveRegion({
           />
         ) : null}
       </div>
-      <div id="asset-detail" data-slot="asset-detail-rail" hidden={view === "trash" || (view === "byProject" && !openProjectId)} className="flex flex-col gap-2">
+      <div id="asset-detail" data-slot="asset-detail-rail" hidden={!showDetail} className="flex flex-col gap-2">
         <a data-slot="asset-gallery-jump" href="#asset-gallery">← 返回素材</a>
         <AssetDetailPanel
           compact
@@ -484,20 +547,7 @@ export function AssetsInteractiveRegion({
           onReveal={handleReveal}
           actionsPending={pending}
         />
-        {/* GAP-AST-1: honest status line. 收藏 is REAL (persisted toggle);
-            复制链接 已常驻 disabled 规划中 ([T-231③]) — we never claim a real
-            public link succeeded. */}
-        <p
-          data-slot="asset-action-status"
-          role="status"
-          aria-live="polite"
-          className={
-            "px-2 text-[11px] text-muted-foreground " +
-            (actionStatus ? "" : "sr-only")
-          }
-        >
-          {actionStatus}
-        </p>
+        {selected && actionStatus}
       </div>
       {/* [T-097] 移入回收站确认框 —— Dialog 双按钮(确认执行/取消关闭),替代原生 confirm。 */}
       <Dialog
