@@ -165,6 +165,114 @@ it("保存并切换要等页面读回对应版本；若保存期间继续输入�
   await screen.findByText("编辑器 v3");
 });
 
+// 已确认的版本和用户仍在写的这一笔必须独立。用真实读回顺序验证切换两端。
+function renderSwitchPage() {
+  const view = (version: string, body: string) => (
+    <ScriptStructureToggle sections={[{...SECTIONS[0]!, body}]} artifactId="art-1" currentVersionId={version} projectId="p">
+      <div data-testid="readback">{body}</div>
+    </ScriptStructureToggle>
+  );
+  const mounted = render(view("v1", "旧稿"));
+  const click = (name: string) => fireEvent.click(screen.getByRole("button", {name}));
+  const change = (value: string) => fireEvent.change(screen.getByLabelText("第 1 段正文"), {target:{value}});
+  const refresh = (version: string, body: string) => mounted.rerender(view(version, body));
+  return {click, change, refresh};
+}
+
+it("分镜回执后只放弃在途追加输入，等页面读回已保存稿再切换", async () => {
+  const pending = structureDeferred<unknown>();
+  mockCreateArtifactVersion.mockReturnValueOnce(pending.promise);
+  const {click, change, refresh} = renderSwitchPage();
+  change("已写入的第一笔");
+  click("纯文本稿"); click("保存并切换");
+  change("保存期间追加");
+  await act(async () => pending.resolve({id:"v2", artifactId:"art-1"}));
+  click("纯文本稿"); click("放弃修改并切换");
+  expect(screen.queryByTestId("readback")).toBeNull();
+  expect(screen.getByLabelText("第 1 段正文")).toHaveValue("保存期间追加");
+  expect(mockRouter.refresh).toHaveBeenCalledOnce();
+  refresh("v2", "已写入的第一笔");
+  expect(screen.getByTestId("readback")).toHaveTextContent("已写入的第一笔");
+  expect(mockCreateArtifactVersion).toHaveBeenCalledOnce();
+});
+
+it("分镜放弃在等待读回时仍可撤销，输入法开始和新输入都取消旧切换", async () => {
+  mockCreateArtifactVersion.mockResolvedValueOnce({id:"v2", artifactId:"art-1"});
+  const {click, change, refresh} = renderSwitchPage();
+  change("第一笔"); click("保存");
+  await waitFor(() => expect(mockRouter.refresh).toHaveBeenCalledOnce());
+  change("第二笔"); click("纯文本稿"); click("放弃修改并切换");
+  const body = screen.getByLabelText("第 1 段正文");
+  fireEvent.compositionStart(body);
+  refresh("v2", "第一笔");
+  fireEvent.compositionEnd(body);
+  change("第三笔");
+  expect(body).toHaveValue("第三笔");
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  expect(mockCreateArtifactVersion).toHaveBeenCalledOnce();
+});
+
+it.each(["之前", "之后"])("分镜连续保存时首笔在第二笔回执%s到达，保留第二笔和它的版本", async (timing) => {
+  mockCreateArtifactVersion.mockResolvedValueOnce({id:"v2", artifactId:"art-1"})
+    .mockResolvedValueOnce({id:"v3", artifactId:"art-1"});
+  const {click, change, refresh} = renderSwitchPage();
+  change("第一笔"); click("保存");
+  await waitFor(() => expect(mockRouter.refresh).toHaveBeenCalledOnce());
+  change("第二笔");
+  if (timing === "之前") refresh("v2", "第一笔");
+  click("保存");
+  await waitFor(() => expect(mockRouter.refresh).toHaveBeenCalledTimes(2));
+  if (timing === "之后") refresh("v2", "第一笔");
+  expect(screen.getByLabelText("第 1 段正文")).toHaveValue("第二笔");
+  click("纯文本稿");
+  expect(screen.queryByTestId("readback")).toBeNull();
+  refresh("v3", "第二笔");
+  expect(screen.getByTestId("readback")).toHaveTextContent("第二笔");
+  expect(mockCreateArtifactVersion).toHaveBeenCalledTimes(2);
+});
+
+it("等待读回期间改为手工保存，取消先前放弃修改的切换", async () => {
+  mockCreateArtifactVersion.mockResolvedValueOnce({id:"v2", artifactId:"art-1"})
+    .mockResolvedValueOnce({id:"v3", artifactId:"art-1"});
+  const {click, change, refresh} = renderSwitchPage();
+  change("第一笔"); click("保存");
+  await waitFor(() => expect(mockRouter.refresh).toHaveBeenCalledOnce());
+  change("第二笔"); click("纯文本稿"); click("放弃修改并切换");
+  click("保存");
+  await waitFor(() => expect(mockRouter.refresh).toHaveBeenCalledTimes(2));
+  refresh("v2", "第一笔");
+  expect(screen.queryByTestId("readback")).toBeNull();
+  refresh("v3", "第二笔");
+  expect(screen.getByLabelText("第 1 段正文")).toHaveValue("第二笔");
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+});
+
+it("分镜保存读回直接遇到其他版本时明确提示，不能无限等待或擅自切换", async () => {
+  mockCreateArtifactVersion.mockResolvedValueOnce({id:"v2", artifactId:"art-1"});
+  const {click, change, refresh} = renderSwitchPage();
+  change("已确认保存"); click("纯文本稿"); click("保存并切换");
+  await waitFor(() => expect(mockRouter.refresh).toHaveBeenCalledOnce());
+  refresh("v3", "另一版");
+  expect(screen.getByRole("alertdialog")).toHaveTextContent("其他版本");
+  expect(screen.queryByTestId("readback")).toBeNull();
+  click("打开已读回的稿件");
+  expect(screen.getByTestId("readback")).toHaveTextContent("另一版");
+  expect(mockCreateArtifactVersion).toHaveBeenCalledOnce();
+});
+
+it("分镜发生明确版本冲突后放弃修改，不能切回已知过期的稿件", async () => {
+  mockCreateArtifactVersion.mockRejectedValueOnce(new HttpTransportError("冲突", {status:409,code:ErrorCode.ConflictError}));
+  const {click, change, refresh} = renderSwitchPage();
+  change("本地修改"); click("保存");
+  await screen.findByRole("alert");
+  click("纯文本稿"); click("放弃修改并切换");
+  expect(screen.queryByTestId("readback")).toBeNull();
+  expect(mockRouter.refresh).toHaveBeenCalledOnce();
+  refresh("v2", "其他窗口的修改");
+  expect(screen.getByTestId("readback")).toHaveTextContent("其他窗口的修改");
+  expect(mockCreateArtifactVersion).toHaveBeenCalledOnce();
+});
+
 it("保存并切换遇到冲突保留当前稿和初始版本，不自动重试", async () => {
   mockCreateArtifactVersion.mockRejectedValueOnce(new HttpTransportError("冲突",{status:409,code:ErrorCode.ConflictError}));
   renderToggle(SECTIONS, {artifactId:"art-1",currentVersionId:"v1",projectId:"p"});

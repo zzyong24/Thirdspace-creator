@@ -19,7 +19,6 @@
  */
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, Plus, Sparkles, Trash2 } from "lucide-react";
 import { ErrorCode } from "@creatoros/contract";
 
@@ -273,7 +272,6 @@ function ScriptStructureEditor({
   readonly assetLabelsPending?: boolean;
   readonly assetLabelsUnavailable?: boolean;
 }) {
-  const router = useRouter();
   const { openChat, registerFlush, registerScript } = useDraftChatRequest();
   const scopeKey = creationScopeKey(useCreationScope());
   const [draftScopeKey] = React.useState(() => creationScopeKey(readCreationScope()));
@@ -298,16 +296,18 @@ function ScriptStructureEditor({
       : null,
   );
   const pendingSaveRef = React.useRef<Promise<PersistedScriptAnchor | null> | null>(null);
-  const { prompt, composing, compositionProps, inputInProgress, cancel: cancelSwitch, switchGeneration } =
-    useScriptViewSwitch({
-      currentVersionId,
-      savedVersion: () => persistedAnchorRef.current?.versionId ?? null,
-      isDirty: () => statusRef.current !== "saved",
-      isSaving: () => Boolean(pendingSaveRef.current),
-      save: () => persistCurrentSections("结构编辑", false, true),
-      targetId: () => artifactIdRef.current,
-      status: writing ? "saving" : status,
-    });
+  const {
+    prompt, composing, compositionProps, inputInProgress, cancel: cancelSwitch, switchGeneration,
+    beginSave, committed, conflicted, isSuperseded,
+  } = useScriptViewSwitch({
+    currentVersionId,
+    savedVersion: () => persistedAnchorRef.current?.versionId ?? null,
+    isDirty: () => statusRef.current !== "saved",
+    isSaving: () => Boolean(pendingSaveRef.current),
+    save: () => persistCurrentSections("结构编辑", false, true),
+    targetId: () => artifactIdRef.current,
+    status: writing ? "saving" : status,
+  });
   useForegroundActivity(writing ? "分镜脚本正在保存" : "分镜脚本有未保存的修改",
     status !== "saved" || inputInProgress || writing);
   React.useEffect(() => {
@@ -323,7 +323,7 @@ function ScriptStructureEditor({
   const propsKey = React.useMemo(() => JSON.stringify({ currentVersionId, sections }), [currentVersionId, sections]);
   const appliedKeyRef = React.useRef(propsKey);
   React.useEffect(() => {
-    if (appliedKeyRef.current === propsKey) return;
+    if (appliedKeyRef.current === propsKey || isSuperseded(currentVersionId)) return;
     if (status !== "saved" || composing.current) return;
     if (scopeKey !== draftScopeKey || creationScopeKey(readCreationScope()) !== scopeKey) return;
     const sameContent = editorCanonical(payloadSections(localRef.current)) === editorCanonical(payloadSections(toEditable(sections)));
@@ -337,7 +337,7 @@ function ScriptStructureEditor({
       persistedAnchorRef.current = { artifactId, versionId: currentVersionId };
     }
     appliedKeyRef.current = propsKey;
-  }, [artifactId, currentVersionId, propsKey, sections, status, scopeKey, draftScopeKey, composing, inputInProgress]);
+  }, [artifactId, currentVersionId, propsKey, sections, status, scopeKey, draftScopeKey, composing, inputInProgress, isSuperseded]);
 
   const markDirty = React.useCallback(() => {
     editRevisionRef.current += 1;
@@ -445,8 +445,9 @@ function ScriptStructureEditor({
     const anchor = { artifactId: intent.artifactId, versionId: intent.versionId };
     persistedAnchorRef.current = anchor;
     intentRef.current = null;
+    committed(anchor.versionId, intent.priorVersionId);
     return { anchor, body: intent.body };
-  }, []);
+  }, [committed]);
   const persistCurrentSections = React.useCallback(async (
     changeSummary = "结构编辑",
     strict = false,
@@ -455,6 +456,7 @@ function ScriptStructureEditor({
     if (scopeKey !== draftScopeKey) throw Error("工作区已切换，请返回原工作区保存稿件。");
     if (composing.current) throw Error("请先完成中文输入，再保存稿件。");
     if (pendingSaveRef.current) return pendingSaveRef.current;
+    beginSave();
     setSaveError(null);
     setWriting(true);
     const revision = editRevisionRef.current;
@@ -530,6 +532,7 @@ function ScriptStructureEditor({
         // 仅此调用的明确无写解除意图，原错误继续交上层；其它状态/码及网络未知仍保回执。
         if (error instanceof HttpTransportError && error.status === 409 && error.code === ErrorCode.ConflictError
           && intentRef.current === intent && intent.versionId === null && intent.priorVersionId) {
+          conflicted(intent.priorVersionId);
           // 首次ensure也保这次实际读到的原base；下次不得把并发current静默换成新base。
           if (!persistedAnchorRef.current) persistedAnchorRef.current = { artifactId: intent.artifactId, versionId: intent.priorVersionId };
           intentRef.current = null;
@@ -545,10 +548,10 @@ function ScriptStructureEditor({
       const anchor = { artifactId: targetId, versionId };
       persistedAnchorRef.current = anchor;
       if (!strict) intentRef.current = null;
+      committed(versionId, intent.priorVersionId);
       if (composing.current || revision !== editRevisionRef.current) throw new Error("保存期间稿件有新修改，请重新保存。");
       statusRef.current = "saved";
       setStatus("saved");
-      router.refresh();
       return anchor;
     })();
     pendingSaveRef.current = saving;
@@ -570,7 +573,7 @@ function ScriptStructureEditor({
       pendingSaveRef.current = null;
       setWriting(false);
     }
-  }, [artifactId, projectId, scopeKey, draftScopeKey, nonEmpty, router, composing, recoverIntent]);
+  }, [artifactId, projectId, scopeKey, draftScopeKey, nonEmpty, beginSave, committed, conflicted, composing, recoverIntent]);
 
   const prepareRef = React.useRef<() => Promise<ScriptSourceRef>>(async () => { throw Error("脚本尚未准备好"); });
   React.useLayoutEffect(() => { prepareRef.current = async () => {

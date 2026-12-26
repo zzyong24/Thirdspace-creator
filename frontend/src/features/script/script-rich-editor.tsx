@@ -22,7 +22,6 @@
  */
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
 import { EditorContent, useEditor, createDocument, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import {
@@ -202,7 +201,6 @@ export function ScriptRichEditor({
   projectId = null,
   onEditorReady,
 }: ScriptRichEditorProps) {
-  const router = useRouter();
   const creationScope=useCreationScope(),scriptScopeKey=creationScopeKey(creationScope);
   // [T-108 v2] 稿面对话请求 context —— 编辑器把 flushSave 注册进去,让审核/盲预测按钮
   // 自动发前先 flush 保存最新内容(审最新版,非 DB 旧版)。稿面外(无 Provider)返回 no-op。
@@ -234,17 +232,19 @@ export function ScriptRichEditor({
   // eslint-disable-next-line react-hooks/refs -- latest-value ref 供事件/卸载回调读取，不参与渲染
   saveStatusRef.current = saveStatus;
   const pendingSaveRef = React.useRef<Promise<void> | null>(null);
-  const { prompt, composing, compositionProps, inputInProgress, cancel: cancelSwitch, switchGeneration } =
-    useScriptViewSwitch({
-      currentVersionId,
-      awaitingSnapshot,
-      savedVersion: () => savedVersionRef.current,
-      isDirty: () => saveStatusRef.current !== "saved",
-      isSaving: () => Boolean(pendingSaveRef.current),
-      save: () => performSave(true),
-      status: writing ? "saving" : saveStatus,
-      targetId: () => artifactIdRef.current,
-    });
+  const {
+    prompt, composing, compositionProps, inputInProgress, cancel: cancelSwitch, switchGeneration,
+    beginSave, committed, conflicted, isSuperseded,
+  } = useScriptViewSwitch({
+    currentVersionId,
+    awaitingSnapshot,
+    savedVersion: () => savedVersionRef.current,
+    isDirty: () => saveStatusRef.current !== "saved",
+    isSaving: () => Boolean(pendingSaveRef.current),
+    save: () => performSave(true),
+    status: writing ? "saving" : saveStatus,
+    targetId: () => artifactIdRef.current,
+  });
   useForegroundActivity(writing ? "脚本正在保存" : "脚本有未保存的修改",
     saveStatus !== "saved" || inputInProgress || writing);
   // 订阅 editor 的事务,强制工具栏 aria-pressed 随选区刷新。
@@ -298,7 +298,7 @@ export function ScriptRichEditor({
   // 旧页面可能只有正文。若先编辑后刷新，基点必须按原文档核实。
   const unversionedSource = React.useRef(currentVersionId ? null : (initialHtml || "<p></p>"));
   React.useEffect(() => {
-    if (!editor) return;
+    if (!editor || isSuperseded(currentVersionId)) return;
     const next = initialHtml || "<p></p>";
     if (appliedHtmlRef.current === next && appliedVersionRef.current === currentVersionId) return;
     // 保存在途,或这是刚存内容的 refresh echo:吞掉(标记已消费但不 setContent),防丢在途键入。
@@ -333,7 +333,7 @@ export function ScriptRichEditor({
     // setContent(emitUpdate:false) 不触发 onUpdate,故在此显式同步派生态(刚载入 = 已保存)。
     setSaveStatus("saved");
     setWordCount(editor.getText().length);
-  }, [initialHtml, editor, scriptScopeKey, draftScopeKey, saveStatus, currentVersionId, artifactId, composing, inputInProgress]);
+  }, [initialHtml, editor, scriptScopeKey, draftScopeKey, saveStatus, currentVersionId, artifactId, composing, inputInProgress, isSuperseded]);
 
   // 把 editor 句柄交给可选回调(测试用;生产不传)。仅在实例创建后触发一次。
   React.useEffect(() => {
@@ -393,6 +393,7 @@ export function ScriptRichEditor({
     if (pendingSaveRef.current) return pendingSaveRef.current;
     if (!editor || !isCurrentOwner()) throw Error("工作区或稿件已切换，请返回原稿核对。");
     if (composing.current) throw Error("请先完成中文输入，再保存稿件。");
+    beginSave();
     const generation = generationRef.current;
     const html = editor.getHTML();
     const contentText = editor.getText();
@@ -440,6 +441,7 @@ export function ScriptRichEditor({
           // 切组后迟到的回执必须核对版本及原文。旧的无项目调用仍兼容原有的全文读回。
           savedVersionRef.current = exact.id;
           saveIntentRef.current = null;
+          committed(exact.id, previous.priorVersion);
           if (html !== previous.html) throw Error("原保存已确认，期间的新输入保留，请再次保存当前修改。");
           recovered = true;
         } else {
@@ -485,8 +487,10 @@ export function ScriptRichEditor({
         } catch (error) {
           // 仅服务端明确的并发拒绝能证明没有提交，重试仍以同一编辑基点比较。
           if (priorVersion && error instanceof HttpTransportError && error.status === 409 &&
-              error.code === ErrorCode.ConflictError && saveIntentRef.current === intent)
+              error.code === ErrorCode.ConflictError && saveIntentRef.current === intent) {
+            conflicted(priorVersion);
             saveIntentRef.current = null;
+          }
           throw error;
         }
         if (!saved.id?.trim() || saved.id === priorVersion || (saved.artifactId && saved.artifactId !== targetId))
@@ -495,13 +499,13 @@ export function ScriptRichEditor({
         check();
         savedVersionRef.current = saved.id;
         saveIntentRef.current = null;
+        committed(saved.id, priorVersion);
       }
       checkInput();
       saveStatusRef.current = "saved";
       setHasReceipt(true);
       setAwaitingSnapshot(false);
       setSaveStatus("saved");
-      router.refresh();
     })();
     pendingSaveRef.current = saving;
     try {
@@ -523,7 +527,7 @@ export function ScriptRichEditor({
       savePendingRef.current = false;
       setWriting(false);
     }
-  }, [artifactId, projectId, editor, router, composing, isCurrentOwner]);
+  }, [artifactId, projectId, editor, beginSave, committed, conflicted, composing, isCurrentOwner]);
 
   const prepareScriptRef=React.useRef<()=>Promise<{kind:"project_script";id:string;versionId:string}>>(async()=>{throw Error("脚本尚未准备好");});
   React.useLayoutEffect(()=>{prepareScriptRef.current=async()=>{

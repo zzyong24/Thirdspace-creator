@@ -590,6 +590,57 @@ describe("真实富文本编辑器严格保存", () => {
     expect(mockCreateArtifactVersion).toHaveBeenCalledOnce();
     expect(mockCreateArtifactVersion.mock.calls[0]?.[0]).toMatchObject({body:{expectedCurrentVersionId:"blank"}});
   });
+  it("纯文本首存后放弃在途追加输入，读回正式稿前不能切回空分镜", async () => {
+    mockEnsureScript.mockResolvedValueOnce({artifactId:"new-art", initialVersionId:"blank"});
+    const pending = Promise.withResolvers<unknown>();
+    mockCreateArtifactVersion.mockReturnValueOnce(pending.promise);
+    let editor: Editor | null = null;
+    const view = (saved: boolean) => {
+      const props = {projectId:"p", artifactId:saved ? "new-art" : null, currentVersionId:saved ? "formal" : null};
+      const sections = saved ? [{id:"s", type:"body" as const, heading:"", body:"第一笔", emphasis:false, startSeconds:null, endSeconds:null}] : [];
+      return <ScriptStructureToggle sections={sections} {...props}>
+        <ScriptRichEditor initialHtml={saved ? "<p>第一笔</p>" : ""} {...props} onEditorReady={value => {editor=value;}} />
+      </ScriptStructureToggle>;
+    };
+    const page = render(view(false));
+    const pm = await findProseMirror();
+    act(() => { editor!.commands.setContent("<p>第一笔</p>"); });
+    fireEvent.click(screen.getByRole("button", {name:"保存"}));
+    await waitFor(() => expect(mockCreateArtifactVersion).toHaveBeenCalledOnce());
+    act(() => { editor!.commands.setContent("<p>第二笔</p>"); });
+    await act(async () => pending.resolve({id:"formal", artifactId:"new-art"}));
+    fireEvent.click(screen.getByRole("button", {name:"分镜脚本"}));
+    fireEvent.click(screen.getByRole("button", {name:"放弃修改并切换"}));
+    expect(pm).toBeVisible();
+    expect(pm).toHaveTextContent("第二笔");
+    expect(mockRouter.refresh).toHaveBeenCalledOnce();
+    page.rerender(view(true));
+    expect(screen.getByLabelText("第 1 段正文")).toHaveValue("第一笔");
+    expect(mockCreateArtifactVersion).toHaveBeenCalledOnce();
+  });
+
+  it("纯文本连续保存时迟到的首笔不能覆盖第二笔，读回第二笔后仍支持恢复第一笔", async () => {
+    mockCreateArtifactVersion.mockResolvedValueOnce({id:"v2", artifactId:"art"})
+      .mockResolvedValueOnce({id:"v3", artifactId:"art"});
+    let editor: Editor | null = null;
+    const view = (version: string, text: string) => <ScriptRichEditor projectId="p" artifactId="art"
+      initialHtml={"<p>" + text + "</p>"} currentVersionId={version} onEditorReady={value => {editor=value;}} />;
+    const mounted = render(view("v1", "原稿"));
+    const pm = await findProseMirror();
+    for (const [index, text] of ["第一笔", "第二笔"].entries()) {
+      act(() => { editor!.commands.setContent("<p>" + text + "</p>"); });
+      fireEvent.click(screen.getByRole("button", {name:"保存"}));
+      await waitFor(() => expect(mockRouter.refresh).toHaveBeenCalledTimes(index + 1));
+    }
+    mounted.rerender(view("v2", "第一笔"));
+    expect(pm).toHaveTextContent("第二笔");
+    mounted.rerender(view("v3", "第二笔"));
+    expect(pm).toHaveTextContent("第二笔");
+    mounted.rerender(view("v2", "第一笔"));
+    expect(pm).toHaveTextContent("第一笔");
+    expect(mockCreateArtifactVersion).toHaveBeenCalledTimes(2);
+  });
+
   it("整稿信号先到时不能切到刷新前的旧分镜", async () => {
     const view = (version: string) => <ScriptStructureToggle sections={[]} projectId="p" artifactId="a" currentVersionId={version}>
       <ScriptRichEditor projectId="p" artifactId="a" currentVersionId={version} initialHtml={version==="v1"?"<p>原稿</p>":"<p>新稿</p>"} />
