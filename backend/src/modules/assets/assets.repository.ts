@@ -1,6 +1,6 @@
 import {readAssetGallery,type GalleryQuery} from "./assets-gallery";
 import {exists, like, lt, or} from "drizzle-orm";
-import {withWorkspaceParentWrite} from "../../workspace-write";
+import {withWorkspaceParentWrite, withWorkspaceWrite, type WorkspaceWriteTx} from "../../workspace-write";
 import {ConflictError as WorkspaceConflictError} from "../../errors";
 import {workspaceFilter,workspaceStamp,assertWritableWorkspace,type WorkspaceKey} from "../../workspace-scope";
 import { and, asc, eq, desc, inArray, sql, type Db } from "@creatoros/backend";
@@ -74,6 +74,17 @@ export interface InsertAssetFileInput {
   mediaMetadata: Record<string, unknown>;
 }
 
+type FirstVersionInput = {
+  assetType: string;
+  name: string;
+  description?: string;
+  status: "pending" | "active";
+  storageKey: string;
+  mimeType: string;
+  fileSize: number;
+  head: HeadObjectResult;
+};
+
 export interface AssetRepository {
   seedAssets(rows: AssetRow[]): Promise<void>;
   seedAssetFiles(rows: AssetFileRow[]): Promise<void>;
@@ -118,6 +129,11 @@ export interface AssetRepository {
     sourceUrl: string,
     accountId: string|WorkspaceKey,
   ): Promise<AssetRow | null>;
+  insertGeneratedAsset(
+    userId: string,
+    input: FirstVersionInput,
+    scope: WorkspaceKey,
+  ): Promise<AssetRow>;
   insertAsset(
     userId: string,
     input: {
@@ -247,6 +263,45 @@ export function createAssetRepository(
   function readableGate(scope:string|WorkspaceKey) {
     if(typeof scope==="string"||scope.kind!=="group")return accountGate(scope);
     return or(accountGate(scope),sql`EXISTS(SELECT 1 FROM resource_access_grants g WHERE g.user_id=${assets.userId} AND g.target_group_id=${scope.id} AND g.resource_type='asset' AND g.resource_id=${assets.id} AND g.revoked_at IS NULL)`)!;
+  }
+
+  // 上传与服务端生成共用首版写入。父行出生即带真实文件 ID，两行只在同一事务内可见。
+  async function insertFirstVersion(
+    tx: WorkspaceWriteTx,
+    userId: string,
+    scope: string | WorkspaceKey,
+    assetId: string,
+    input: FirstVersionInput,
+  ) {
+    const fileId = deps.nextId("afile");
+    const now = deps.now();
+    const [asset] = await tx.insert(assets).values({
+      id: assetId,
+      userId,
+      ...workspaceStamp(scope),
+      currentFileId: fileId,
+      assetType: input.assetType,
+      name: input.name,
+      description: input.description ?? "",
+      status: input.status,
+      createdAt: now,
+      updatedAt: now,
+    }).returning();
+    await tx.insert(assetFiles).values({
+      id: fileId,
+      assetId,
+      versionNumber: 1,
+      storageKey: input.storageKey,
+      mimeType: input.head.mimeType || input.mimeType,
+      fileSize: input.head.fileSize || input.fileSize,
+      checksum: input.head.checksum,
+      width: input.head.width,
+      height: input.head.height,
+      durationMs: input.head.durationMs,
+      mediaMetadata: input.head.mediaMetadata,
+      createdAt: now,
+    });
+    return asset!;
   }
 
   // Internal ownership gate reused by the file methods (cross-user / unknown id
@@ -418,6 +473,11 @@ export function createAssetRepository(
         return current?.assetId === asset.id &&
           ((current.mediaMetadata as Record<string, unknown> | null) ?? {})["sourceUrl"] === sourceUrl;
       }) ?? null;
+    },
+
+    async insertGeneratedAsset(userId, input, scope) {
+      const ctx = { userId, ...workspaceStamp(scope), requestId: "asset-generate", source: "user" as const };
+      return withWorkspaceWrite(db, ctx, tx => insertFirstVersion(tx, userId, scope, deps.nextId("asset"), input));
     },
 
     async insertAsset(userId, input, accountId) {
@@ -715,6 +775,7 @@ export function createAssetRepository(
                 assetFiles,
                 and(
                   eq(assetFiles.id, assets.currentFileId),
+                  eq(assetFiles.assetId, assets.id),
                   eq(assetFiles.checksum, input.head.checksum),
                 ),
               )
@@ -761,36 +822,18 @@ export function createAssetRepository(
           return duplicate;
         }
 
-        const fileId = deps.nextId("afile");
-        const now = deps.now();
-        await tx.insert(assets).values({
-          id: session.assetId,
-          userId,
-          ...workspaceStamp(accountId),
-          currentFileId: fileId,
+        const asset = await insertFirstVersion(tx, userId, accountId, session.assetId, {
           assetType: session.assetType,
           name: input.name,
           status: "active",
-          createdAt: now,
-          updatedAt: now,
-        });
-        await tx.insert(assetFiles).values({
-          id: fileId,
-          assetId: session.assetId,
-          versionNumber: 1,
           storageKey: session.storageKey,
-          mimeType: input.head.mimeType || session.mimeType,
-          fileSize: input.head.fileSize || session.fileSize,
-          checksum: input.head.checksum,
-          width: input.head.width,
-          height: input.head.height,
-          durationMs: input.head.durationMs,
-          mediaMetadata: input.head.mediaMetadata,
-          createdAt: now,
+          mimeType: session.mimeType,
+          fileSize: session.fileSize,
+          head: input.head,
         });
         await tx
           .update(assetUploads)
-          .set({ status: "completed", completedAssetFileId: fileId })
+          .set({ status: "completed", completedAssetFileId: asset.currentFileId })
           .where(
             and(
               eq(assetUploads.id, uploadId),
@@ -799,11 +842,7 @@ export function createAssetRepository(
               eq(assetUploads.status, "created"),
             ),
           );
-        const rows = await tx
-          .select()
-          .from(assets)
-          .where(eq(assets.id, session.assetId));
-        return rows[0] ?? null;
+        return asset;
       });
     },
   };

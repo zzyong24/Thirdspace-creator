@@ -827,44 +827,22 @@ export function createAssetsService(
         assetType: input.assetType,
       });
       const head = await storage.headObject(storageKey);
-      // Materialize: asset (active) → first file (v1) → re-point currentFileId (mirror
-      // completeUpload). The repo stamps userId + status='active'.
-      const asset = await repo.insertAsset(
+      // 对象存储在事务外完成。首版与归属一起提交后才通知索引。
+      const asset = await repo.insertGeneratedAsset(
         ctx.userId,
         {
           assetType: input.assetType,
           name: input.name,
           description: input.description?.trim() ?? "",
-          currentFileId: null,
-          // [T-219] 截图端口传 pending → 生为待确认态(素材库 list 按 active 过滤,不显示)。
           status: input.pending ? "pending" : "active",
-        },
-        accountId,
-      );
-      const file = await repo.insertAssetFile(
-        ctx.userId,
-        {
-          assetId: asset.id,
           storageKey,
-          mimeType: head.mimeType || input.mimeType,
-          fileSize: head.fileSize || input.bytes.byteLength,
-          checksum: head.checksum,
-          width: head.width,
-          height: head.height,
-          durationMs: head.durationMs,
-          mediaMetadata: head.mediaMetadata,
+          mimeType: input.mimeType,
+          fileSize: input.bytes.byteLength,
+          head,
         },
         accountId,
       );
-      const updated = await repo.updateAssetStatus(
-        ctx.userId,
-        asset.id,
-        {
-          currentFileId: file.id,
-        },
-        accountId,
-      );
-      return indexed(ctx,updated ?? asset);
+      return indexed(ctx, asset);
     },
 
     async addAssetFile(ctx, assetId, input) {
