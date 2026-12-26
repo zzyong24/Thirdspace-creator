@@ -1,5 +1,6 @@
 import {effectiveModelRouting} from './model-routing-defaults';
 import * as fs from "node:fs/promises";
+import { randomUUID } from "node:crypto";
 import {isDeepStrictEqual} from 'node:util';
 import {ConflictError} from '../execution/execution.errors';
 import {ENDPOINTS,ErrorCode,modelRoutingPutSchema,modelRoutingResourceSchema,type ModelRoutingPut,type ModelRoutingResource} from '@creatoros/contract';
@@ -963,13 +964,14 @@ export function createSettingsService(
       // accepts a bad path.
       if (patch.rootPath !== undefined) {
         const resolved = resolveRootPath(patch.rootPath);
-        const reason = rootPathLegalityReason(resolved);
+        const requested = patch.rootPath.trim();
+        const reason = rootPathLegalityReason(requested.startsWith("/") ? requested : resolved);
         if (reason) throw new StorageValidationError(reason);
         try {
           await fs.mkdir(resolved, { recursive: true });
-          // Probe writability with a throwaway file (removed immediately).
-          const probe = `${resolved}/.creatoros-write-probe`;
-          await fs.writeFile(probe, "");
+          // 只删除本次独占创建成功的文件，保护目录内的已有文件及其他并发探针。
+          const probe = `${resolved}/.creatoros-write-probe-${randomUUID()}`;
+          await fs.writeFile(probe, "", { flag: "wx" });
           await fs.rm(probe, { force: true });
         } catch {
           throw new StorageValidationError(

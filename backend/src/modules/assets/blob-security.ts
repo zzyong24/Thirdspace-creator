@@ -160,9 +160,29 @@ export function rootPathLegalityReason(rootPath: string): string | null {
   if (resolved === path.parse(resolved).root) {
     return "root path may not be the filesystem root";
   }
-  for (const prefix of FORBIDDEN_ROOT_PREFIXES) {
-    if (resolved === prefix || resolved.startsWith(prefix + path.sep)) {
-      return `root path may not be under a system directory (${prefix})`;
+  // 跨平台配置中的 /etc 等绝对路径，在 Windows 上解析盘符前就要识别。
+  // 保留显式盘符路径的本机语义，不能把普通数据盘的同名目录当作系统目录。
+  if (process.platform !== "win32" || /^\/(?!\/)/.test(rootPath)) {
+    const posix = process.platform === "win32"
+      ? path.posix.normalize(rootPath.replaceAll("\\", "/"))
+      : resolved;
+    for (const prefix of FORBIDDEN_ROOT_PREFIXES) {
+      if (posix === prefix || posix.startsWith(prefix + "/")) {
+        return `root path may not be under a system directory (${prefix})`;
+      }
+    }
+  }
+  if (process.platform === "win32") {
+    const systemDirectories = [
+      process.env.SystemRoot ?? process.env.WINDIR,
+      process.env.ProgramFiles, process.env["ProgramFiles(x86)"], process.env.ProgramW6432,
+    ];
+    for (const directory of systemDirectories) {
+      if (!directory || !path.isAbsolute(directory)) continue;
+      const relative = path.relative(directory, resolved);
+      if (!path.isAbsolute(relative) && relative !== ".." && !relative.startsWith(".." + path.sep)) {
+        return "root path may not be under a system directory";
+      }
     }
   }
   return null;
