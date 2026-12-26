@@ -33,7 +33,7 @@ export const isChatReplayRecoveryError=(code:string|null)=>code==="CHAT_MODEL_RE
 /** 纯事实证明：只返回完整已确认前缀后的末个废弃根模型，不读取数据库或改变费用。
  * 调用方必须持有任务行锁；恢复许可与实际同摘要reserve/预算校验分别执行。
  */
-export function provenChatModelRetryTail(task:Task,rawCalls:readonly Call[],purpose:"recover"|"pause"="recover"):Call|null{
+export function provenChatModelRetryTail(task:Task,rawCalls:readonly Call[],purpose:"recover"|"pause"|"expired"="recover"):Call|null{
  const payload=task.payload as Record<string,unknown>|null,input=chatWorkerInputSchema.safeParse(payload?.modelInput);
  if(task.kind!=="ai_task"||task.ownerType!=="ai_task"||!input.success||input.data.executionEngine!=="pi"||
   input.data.userId!==task.userId||input.data.accountId!==task.accountId||payload?.aiTaskId!==task.ownerId)return null;
@@ -41,9 +41,12 @@ export function provenChatModelRetryTail(task:Task,rawCalls:readonly Call[],purp
  if(!tail||new Set(calls.map(c=>c.id)).size!==calls.length||calls.some((c,i)=>c.sequence!==i+1||c.executionTaskId!==task.id||
   !["settled","superseded","rejected"].includes(c.status)||(c.status==="settled"&&(c.totalTokens===null||c.usage===null||
   (c.kind==="model"&&!workerProviderReceiptSchema.safeParse(c.providerResult).success)))))return null;
- // 第三次已结算、还未交回任务即退出。仅用于暂停并等待手动继续，原自动恢复不扩大范围。
+ // 失租由持锁方按数据库里的到期时间确认。只认本次刚废弃的末个根模型。
+ if(purpose==="expired"&&(task.status!=="running"||!task.leaseOwner||!task.leaseExpiresAt||
+   tail.startedAttempt!==task.attempt||(input.data.groupId??null)!==task.groupId))return null;
+ // 明确拒绝的主路仍须按原规则判断是否调用备路，不能凭这条拒绝自动重发主路。
  const retryableRejection=purpose==="pause"&&tail.status==="rejected"&&tail.rejectionCode==="CHAT_MODEL_RETRYABLE_REJECTION";
- const primary=purpose==="pause"?chatFallbackParent(input.data.operationKey,tail.operationKey):null;
+ const primary=purpose==="recover"?null:chatFallbackParent(input.data.operationKey,tail.operationKey);
  if(tail.kind!=="model"||tail.parentCallId!==null||tail.accountingBasis!=="tokens"||
   tail.startedAttempt===null||tail.startedAttempt<1||tail.startedAttempt>task.attempt||tail.toolExecutionClaimId!==null||
   tail.providerJob!==null||tail.providerResult!==null||tail.resultRef!==null||tail.usage!==null||tail.totalTokens!==null||

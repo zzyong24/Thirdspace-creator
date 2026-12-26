@@ -106,6 +106,110 @@ describe("Pi 同一步连续失败的持久暂停",()=>{
     expect(await f.tasks.get(ctx,f.task.id)).toMatchObject({status:"failed",errorCode:"RETRY_BUDGET_EXHAUSTED",retryAt:null});
   });
 
+  it.each(["main","backup"] as const)("失租前刚结算的 %s 掉线，前两轮仍沿同一步恢复，第三轮必须暂停",async route=>{
+    const f=await piFixture("settled-lease-"+route);
+    const key=route==="main"?f.key:f.key+"/fallback/model/1";
+    const restart=createPersistentTaskService(db,{now:f.now});
+    let previous:string|null=null;
+    for(let round=1;round<=3;round++){
+      const ref=await f.claim();
+      if(route==="backup" && round===1){
+        await f.ports.settleGenerationCall(ref,{callId:await f.start(ref),status:"rejected",rejectionCode:"CHAT_MODEL_RETRYABLE_REJECTION"});
+        await f.enableBackup(ref);
+      }
+      const callId=await f.start(ref,key);
+      const calls=(await f.ledger.inspect(ref)).calls;
+      expect(calls.at(-1)).toMatchObject({id:callId,operationKey:key,startedAttempt:round,retryOfCallId:previous});
+      expect(calls).toHaveLength(round+Number(route==="backup"));
+      previous=callId;
+      await f.ports.settleGenerationCall(ref,{callId,status:"superseded",retryAfterMs:300000});
+      const retryAt=new Date(Date.parse(f.now())+300000).toISOString();
+      // 这里没有调用 recordFailure。工作进程在两项提交之间退出。
+      f.advance();
+      const recover=()=>restart.recoverExpiredLeases({taskId:f.task.id,includeSafeUnknownResults:true});
+      expect(await recover()).toMatchObject(round<3?{requeued:1,paused:0}:{requeued:0,paused:1});
+      expect(await recover()).toMatchObject({requeued:0,paused:0});
+      expect(await restart.get(ctx,f.task.id)).toMatchObject({retryAt,attempt:round});
+      await expect(f.start(ref,key)).rejects.toThrow();
+      f.advance(179999);
+      expect(await restart.claimTask(f.claimArgs)).toBeNull();
+      f.advance(1);
+    }
+    expect(await restart.claimTask(f.claimArgs)).toBeNull();
+    expect(await restart.get(ctx,f.task.id)).toMatchObject({runtimeStatus:"waiting_user",errorCode:CHAT_MODEL_RETRY_PAUSED});
+  });
+
+  it("租约到期前 100 毫秒才断线，无服务端等待提示也从结算时退避",async()=>{
+    const f=await piFixture("lease-backoff"),ref=await f.claim();
+    const callId=await f.start(ref);
+    const expires=(await f.tasks.get(ctx,f.task.id)).leaseExpiresAt!;
+    f.advance(Date.parse(expires)-Date.parse(f.now())-100);
+    const settled=Date.parse(f.now());
+    await f.ports.settleGenerationCall(ref,{callId,status:"superseded"});
+    f.advance(100);
+    expect(await f.tasks.recoverExpiredLeases({taskId:f.task.id})).toMatchObject({requeued:1});
+    const next=Date.parse((await f.tasks.get(ctx,f.task.id)).retryAt!);
+    expect(next-settled).toBeGreaterThanOrEqual(500);
+    expect(next-settled).toBeLessThanOrEqual(625);
+    f.advance(next-Date.parse(f.now())-1);
+    expect(await f.tasks.claimTask(f.claimArgs)).toBeNull();
+    f.advance(1);
+    const resumed=await f.claim();
+    expect(await f.start(resumed)).not.toBe(callId);
+  });
+
+  it("失租前主路明确拒绝仍回放拒绝，由原步骤选择备路",async()=>{
+    const f=await piFixture("lease-rejected"),ref=await f.claim();
+    const callId=await f.start(ref),rejectionCode="CHAT_MODEL_RETRYABLE_REJECTION";
+    await f.ports.settleGenerationCall(ref,{callId,status:"rejected",rejectionCode});
+    f.advance();
+    expect(await f.tasks.recoverExpiredLeases({taskId:f.task.id})).toMatchObject({requeued:1});
+    const next=await f.claim();
+    expect(await f.ports.reserveGenerationCall(next,{operationKey:f.key,request:{maxOutputTokens:128,prompt:[]}}))
+      .toMatchObject({callId,status:"rejected",rejectionCode});
+    expect((await f.ledger.inspect(next)).calls).toHaveLength(1);
+  });
+
+  it.each(["calls","deadline","inflight"] as const)("失租恢复时 %s 已无可用预算，不给无效的继续许可", async mode=>{
+    const f=await piFixture("lease-budget-"+mode,mode==="deadline"?{}:{maxCalls:3});
+    for(let n=1;n<=3;n++){
+      const ref=await f.claim(),callId=await f.start(ref);
+      if(mode==="inflight" && n===3)break;
+      await f.ports.settleGenerationCall(ref,{callId,status:"superseded",retryAfterMs:n===3?300000:1000});
+      if(n===3)break;
+      await f.fail(ref,"MODEL_TIMEOUT");
+      f.advance();
+    }
+    if(mode==="deadline")await db.update(executionTasks).set({
+      deadlineAt:new Date(Date.parse(f.now())+300000).toISOString(),
+    }).where(eq(executionTasks.id,f.task.id));
+    f.advance();
+    const restart=createPersistentTaskService(db,{now:f.now});
+    expect(await restart.recoverExpiredLeases({taskId:f.task.id})).toMatchObject({failed:1,paused:0,requeued:0});
+    expect(await restart.get(ctx,f.task.id)).toMatchObject({status:"failed",errorCode:"RETRY_BUDGET_EXHAUSTED",retryAt:null});
+    f.advance(300000);
+    expect(await restart.claimTask(f.claimArgs)).toBeNull();
+  });
+
+  it.each(["broken","group"] as const)("刚写入的失败记录 %s 不能证明原步骤时保留待核对",async mode=>{
+    const f=await piFixture("lease-check-"+mode);
+    const ref=await f.claim();
+    const callId=await f.start(ref);
+    await f.ports.settleGenerationCall(ref,{callId,status:"superseded"});
+    if(mode==="broken")await db.update(executionCalls).set({operationKey:"foreign/model/1"}).where(eq(executionCalls.id,callId));
+    else{
+      const [task]=await db.select().from(executionTasks).where(eq(executionTasks.id,f.task.id));
+      const payload=task!.payload as {modelInput:object};
+      await db.update(executionTasks).set({payload:{...payload,modelInput:{...payload.modelInput,groupId:"other-group"}}})
+        .where(eq(executionTasks.id,f.task.id));
+    }
+    f.advance();
+    const recover=()=>f.tasks.recoverExpiredLeases({taskId:f.task.id,includeSafeUnknownResults:true});
+    expect(await recover()).toMatchObject({unknownResult:1,requeued:0,paused:0});
+    expect(await recover()).toMatchObject({requeued:0});
+    expect(await f.tasks.claimTask(f.claimArgs)).toBeNull();
+  });
+
   async function third(id:string, mode:"held"|"inflight"|"unreported"="held"){
     const f=await piFixture(id);
     for(let round=1;round<=3;round++){

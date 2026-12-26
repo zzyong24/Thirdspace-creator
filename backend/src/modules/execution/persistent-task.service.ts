@@ -2,7 +2,8 @@ import {assertPreparationSource,isPreparationParent,readPreparationParentProof,p
 import {inheritExecutionRoute,frozenExecutionRoute,type ExecutionRoute} from '@creatoros/contract/execution-worker';
 import {userPreferences,intelligenceSyncRuns,itemSourceObservations} from '@creatoros/backend';
 import {createExecutionRoute} from '@creatoros/contract/execution-worker';
-import {mayNeedPiRetryCheck,piChatRetryPause} from "./pi-chat-retry";
+import {isPiChatTask,mayNeedPiRetryCheck,piChatRetryPause} from "./pi-chat-retry";
+import {computeBackoffMs} from "@creatoros/ai-worker/retry-policy";
 import {CHAT_MODEL_RETRY_PAUSED,CHAT_RETRY_RESUME_PREFIX,chatRetryResumeKey,isCodexTurnStopCode} from "@creatoros/contract/provider-error-detail";
 import {PRIVATE_COLLECTION_SOURCE_KINDS,assertPrivateCollectorJob,assertExecutionTaskWorkspaceAdmission} from '../scheduling';
 import {requireWorkspace,workspaceFilter,assertWritableWorkspace} from "../../workspace-scope";
@@ -336,6 +337,32 @@ function outstandingPiPause(row:TaskRow,calls:(typeof executionCalls.$inferSelec
     return {status:"unknown_result",lastErrorCode:"CALL_RESULT_UNKNOWN",lastErrorMessage:"原调用记录不完整，请保留进度并核对原任务"} as const;
   }
   return pause;
+}
+
+/** 仅在锁内判定租约到期且原任务可重排后调用。已提交的失败回执与任务状态可能只写完前者。 */
+function recoverPiRetry(row:TaskRow,calls:(typeof executionCalls.$inferSelect)[],
+  tail:typeof executionCalls.$inferSelect|undefined,wasSuperseded:boolean,stamp:string){
+  const pause=outstandingPiPause(row,calls);
+  if(pause?.status==="unknown_result" || row.status!=="running" || !isPiChatTask(row) ||
+    tail?.kind!=="model" || tail.parentCallId!==null || tail.startedAttempt!==row.attempt ||
+    (!pause && tail.status!=="superseded"))return pause;
+
+  // 本次扫描刚回收的在途模型由原路径处理。旧版暂停及结果未知的重试门保持不变。
+  const restore=wasSuperseded && !pause;
+  if(restore && provenChatModelRetryTail(row,calls,"expired")?.id!==tail.id){
+    return {status:"unknown_result"} as const;
+  }
+  const budget=executionBudgetSchema.safeParse(row.executionBudget);
+  const backoff=wasSuperseded ? Date.parse(tail.updatedAt)+computeBackoffMs(tail.sequence) : 0;
+  const earliest=Math.max(backoff,row.retryAt ? Date.parse(row.retryAt) : 0);
+  if(!budget.success || (budget.data.maxCalls!==null && tail.sequence>=budget.data.maxCalls) ||
+    (row.deadlineAt!==null && earliest>=Date.parse(row.deadlineAt))){
+    return {status:"failed",retryAt:null,retryOfCallId:null,lastErrorCode:"RETRY_BUDGET_EXHAUSTED",
+      lastErrorMessage:"本次任务已用尽重试预算，已停止自动重试"} as const;
+  }
+  const cooldown=earliest>Date.parse(stamp)?{retryAt:new Date(earliest).toISOString()}:{};
+  if(pause)return {...pause,...cooldown};
+  return restore?{status:"queued",retryOfCallId:tail.id,lastErrorCode:null,lastErrorMessage:null,...cooldown} as const:null;
 }
 
 /** 升级前的排队任务也受三轮限制。先检查工作区，再锁任务，普通首次执行不查账本。 */
@@ -1197,6 +1224,7 @@ export function createPersistentTaskService(
           // 丢锚路径在专用helper核验租约；不以该新增门替代计划/产物等既有专用恢复证明。
           const retryAnchor=recoverableChatModelRetryAnchor(row,calls);
           const lastPhysical=calls.slice().sort((a,b)=>a.sequence-b.sequence).at(-1);
+          const wasSuperseded=lastPhysical?.status==="superseded";
           const needsChatAnchor=(asPayload(row.payload).modelInput as {kind?:string}|undefined)?.kind==="chat.run"&&
             (isChatReplayRecoveryError(row.lastErrorCode)||(lastPhysical?.kind==="model"&&lastPhysical.status==="superseded"));
           // 已有started/unknown继续走下方原专用恢复；本门只处理不再有在途事实的丢锚族。
@@ -1285,21 +1313,21 @@ export function createPersistentTaskService(
           } else {
             target = "failed";
           }
-          const piPause=target==="queued"?outstandingPiPause(row,calls):null;
-          if(piPause?.status==="unknown_result" && row.status==="unknown_result")continue;
-          if(piPause)target=piPause.status;
+          const piRetry=target==="queued"?recoverPiRetry(row,calls,lastPhysical,wasSuperseded,stamp):null;
+          if(piRetry?.status==="unknown_result" && row.status==="unknown_result")continue;
+          if(piRetry)target=piRetry.status;
           const updated = await tx
             .update(executionTasks)
             .set({
               status: target,
-              ...piPause,
+              ...piRetry,
               leaseOwner: null,
               leaseExpiresAt: null,
               heartbeatAt: null,
               ...(target === "queued" && recoveredModels ? {retryOfCallId:row.retryOfCallId,lastErrorCode:null,lastErrorMessage:null} : {}),
               ...(target === "queued" && retryAnchor ? {retryOfCallId:retryAnchor.id,lastErrorCode:null,lastErrorMessage:null} : {}),
               ...(target === "unknown_result" ? {lastErrorCode:"CALL_RESULT_UNKNOWN",lastErrorMessage:"已有调用提交结果未知，须同键对账"} : {}),
-              ...(target === "failed"
+              ...(target === "failed" && !piRetry
                 ? {
                     lastErrorCode: row.deadlineAt && Date.parse(row.deadlineAt) <= Date.parse(stamp) ? "EXECUTION_DEADLINE" : preparationGenerationAttemptsExhausted(row)?'GENERATION_RECOVERY_EXHAUSTED':"LEASE_EXPIRED",
                     lastErrorMessage: row.deadlineAt && Date.parse(row.deadlineAt) <= Date.parse(stamp) ? "原任务截止时间已到" : "原执行已停止且重试次数已用尽，请保留原记录核对",
