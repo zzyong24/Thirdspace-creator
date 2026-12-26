@@ -160,6 +160,9 @@ export interface WebSessionCapableContext {
   newPage(): Promise<WebSessionCapablePage>;
   cookies(url?: string): Promise<CookieLike[]>;
   close(): Promise<void>;
+  isClosed?(): boolean;
+  on?(event: "close", listener: () => void): unknown;
+  off?(event: "close", listener: () => void): unknown;
   // [T-370a] 注入/回写能力(可选:真 BrowserContext 都有;老 fake 不实现也不破)。
   storageState?(): Promise<unknown>;
   addCookies?(cookies: unknown[]): Promise<void>;
@@ -358,8 +361,9 @@ async function persistContextState(
 
 export interface WebLoginHandle {
   readonly domain: string;
+  isClosed(): boolean;
   /** 用户显式「我登好了」:关窗(持久化 profile),认可登录成功(不赌 cookie 名)。幂等。 */
-  confirm(): Promise<{ loggedIn: boolean }>;
+  confirm(options?: {requireOpen: boolean}): Promise<{ loggedIn: boolean }>;
   /** 用户「取消」/ 超时:关窗,不留登录承诺。幂等(与 confirm 互斥,先到先关)。 */
   cancel(): Promise<void>;
 }
@@ -385,15 +389,24 @@ export async function openWebLoginWindow(
   }
   let cancelled = false;
   let confirmation: Promise<{loggedIn: boolean}> | undefined;
-  const confirm = async () => {
-    if (cancelled) return {loggedIn: false};
+  const isClosed = () => ctx.isClosed?.() === true;
+  const confirm = async (requireOpen: boolean) => {
+    if (cancelled || (requireOpen && isClosed())) return {loggedIn: false};
     // [T-370a] 趁窗口打开读取登录态，确认关窗后再保存。关窗补偿不得重放保存。
     let stateJson: string | null = null;
     if (deps.saveState && typeof ctx.storageState === "function") {
+      // 只在读取期间监听用户直接关窗。主动关闭前撤销监听，关窗和档案释放仍归启动守卫。
+      const closed = requireOpen && ctx.on && ctx.off ? new AbortController() : undefined;
+      const onClose = () => closed?.abort();
       try {
-        const state = await waitForBrowserStep(() => ctx.storageState!().catch(() => null));
+        if (closed) ctx.on!("close", onClose);
+        const state = await waitForBrowserStep(() => ctx.storageState!().catch(() => null), {
+          signal: closed?.signal,
+        }).finally(() => { if (closed) ctx.off!("close", onClose); });
+        if (closed?.signal.aborted || (requireOpen && isClosed())) return {loggedIn: false};
         if (storageStateHasData(state)) stateJson = JSON.stringify(state);
       } catch (error) {
+        if (closed?.signal.aborted || (requireOpen && isClosed())) return {loggedIn: false};
         await close().catch(() => {});
         throw error;
       }
@@ -404,7 +417,8 @@ export async function openWebLoginWindow(
   };
   return {
     domain: opts.domain,
-    confirm: () => confirmation ??= confirm(),
+    isClosed,
+    confirm: options => confirmation ??= confirm(options?.requireOpen ?? false),
     cancel: async () => {
       cancelled = true;
       if (confirmation) await confirmation.catch(() => {});

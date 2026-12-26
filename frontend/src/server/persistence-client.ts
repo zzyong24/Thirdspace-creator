@@ -1423,7 +1423,14 @@ async function buildPersistence(): Promise<PersistenceBundle> {
         pendingWebCloses.delete(key);
       }
       // 确认或取消已取走原 handle 时只允许补关，不能重放保存或改写登录徽标。
-      if (expected !== undefined && pendingWebLogins.get(key)?.windowId !== expected) throw staleWindow();
+      if (expected !== undefined) {
+        const pending = pendingWebLogins.get(key);
+        if (pending?.windowId !== expected) throw staleWindow();
+        if (pending.handle.isClosed()) {
+          disposePendingLogin(key);
+          throw staleWindow();
+        }
+      }
       return run((close, completion, windowId) => {
         const entry = {close, windowId};
         pendingWebCloses.set(key, entry);
@@ -1866,7 +1873,8 @@ async function buildPersistence(): Promise<PersistenceBundle> {
       return withWebSessionMaintenance(ctx, d, async () => {
         const handle = disposePendingLogin(webSessionKey(ctx, d));
         if (!handle) return { domain: d, loggedIn: false };
-        const { loggedIn } = await handle.confirm();
+        const { loggedIn } = await handle.confirm({requireOpen: windowId !== undefined});
+        if (windowId !== undefined && !loggedIn) throw staleWindow();
         return { domain: d, loggedIn };
       }, {expectedWindow:windowId});
     },

@@ -14,6 +14,8 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from "vitest";
 import { mkdtemp, mkdir, writeFile, symlink, rm, stat, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { EventEmitter } from "node:events";
+import { setImmediate as nextTurn } from "node:timers/promises";
 import nodePath from "node:path";
 import {
   getWebSessionRuntime, getIdentityService,
@@ -126,6 +128,86 @@ afterAll(async () => {
 });
 
 describe("[T-1506] 登录确认、状态和移除共享用户归属", () => {
+  function guardedLoginWindow() {
+    const events = new EventEmitter();
+    let closed = false;
+    // Playwright 的 _onClose 先设置 isClosed 再发 close。通过真正的启动守卫转交同一对象。
+    const externalClose = () => { closed = true; events.emit("close"); };
+    const close = vi.fn(async () => externalClose());
+    const original = fakeContext(close);
+    const state = vi.fn(async () => {
+      if (closed) throw new Error("Target closed");
+      return original.storageState();
+    });
+    const context = {...original, storageState:state, isClosed:() => closed,
+      on:events.on.bind(events), off:events.off.bind(events)};
+    ports.open.mockImplementationOnce(authDir => guardedLaunch(authDir,async () => context,{},{
+      listProfileProcesses:async()=>[], removeFile:async()=>{},
+    }));
+    return {externalClose, close, state, listeners:() => events.listenerCount("close")};
+  }
+
+  it.each(["confirmSession","cancelSession"] as const)("T-1506 外部关窗后 %s 拒绝已结束的标记，不读取或保存旧登录", async action => {
+    const domain = action.toLowerCase() + "-closed.example.org";
+    const win = guardedLoginWindow();
+    const opened = await runtime.loginSession(ctx,"https://" + domain);
+    win.externalClose();
+    await expect(runtime[action](domain,ctx,opened.windowId)).rejects.toMatchObject({code:"WEB_LOGIN_WINDOW_STALE"});
+    expect(win.state).not.toHaveBeenCalled();
+    expect(ports.saveState).not.toHaveBeenCalled();
+    expect(win.close).not.toHaveBeenCalled();
+    await expect(runtime.confirmSession(domain,ctx)).resolves.toEqual({domain,loggedIn:false});
+  });
+
+  it.each(["成功","失败"])("T-1506 外部关窗中断确认，读取迟到%s也不保存且不阻塞后续登录", async result => {
+    const domain = "closing-read.example.org", started = deferred(), held = deferred();
+    const win = guardedLoginWindow();
+    win.state.mockImplementationOnce(async () => {
+      started.resolve();
+      await held.promise;
+      if (result === "失败") throw new Error("Target closed");
+      return fakeContext().storageState();
+    });
+    const opened = await runtime.loginSession(ctx,"https://" + domain);
+    const listeners = win.listeners();
+    let outcome: unknown;
+    const pending = runtime.confirmSession(domain,ctx,opened.windowId)
+      .then(value => {outcome=value;}, error => {outcome=error;});
+    try {
+      await started.promise;
+      win.externalClose();
+      await nextTurn();
+      expect(outcome).toMatchObject({code:"WEB_LOGIN_WINDOW_STALE"});
+      expect(win.listeners()).toBe(listeners);
+      const replacement = await runtime.loginSession(ctx,"https://" + domain);
+      await runtime.cancelSession(domain,ctx,replacement.windowId);
+    } finally {
+      held.resolve();
+      await pending;
+    }
+    await nextTurn();
+    expect(ports.saveState).not.toHaveBeenCalled();
+    expect(win.close).not.toHaveBeenCalled();
+  });
+
+  it.each(["确认","取消","旧版确认","持久目录"])("T-1506 外部关窗保护不拦截正常%s，主动关闭前撤销临时监听", async action => {
+    const domain = "active-confirm.example.org";
+    const win = guardedLoginWindow();
+    if (action === "持久目录") win.state.mockRejectedValueOnce(new Error("读取失败"));
+    const opened = await runtime.loginSession(ctx,"https://" + domain);
+    const listeners = win.listeners();
+    const beforeClose: number[] = [];
+    win.close.mockImplementationOnce(async () => {beforeClose.push(win.listeners()); win.externalClose();});
+    if (action === "取消") {
+      await expect(runtime.cancelSession(domain,ctx,opened.windowId)).resolves.toEqual({domain,cancelled:true});
+    } else {
+      await expect(runtime.confirmSession(domain,ctx,action==="旧版确认"?undefined:opened.windowId))
+        .resolves.toEqual({domain,loggedIn:true});
+    }
+    expect(beforeClose).toEqual([listeners]);
+    expect(ports.saveState).toHaveBeenCalledTimes(action==="确认" || action==="旧版确认" ? 1 : 0);
+  });
+
   it.each(["confirmSession","cancelSession"] as const)("T-1506 窗口 A 的 %s 排在重开之后，不得取走或保存 B", async action => {
     const domain = action.toLowerCase() + ".example.org";
     const a = fakeContext(), b = fakeContext();
