@@ -36,6 +36,28 @@ afterEach(() => {
 });
 
 describe("WebSessionVaultCard 状态缓存", () => {
+  it.each([false, undefined, true])("移除回执为 %s，只在明确成功时清除显示和缓存", async removed => {
+    const cache = { loggedIn: true, checkedAt: "2026-07-24T10:00:00.000Z" };
+    window.localStorage.setItem(STATUS_STORAGE_KEY, JSON.stringify({"chatgpt.com":cache, "zhihu.com":cache}));
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+      const {action} = JSON.parse(String(init?.body));
+      return jsonResponse(action === "list" ? { sessions: SESSIONS } : { removed });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const {container, getByRole} = render(<WebSessionVaultCard />);
+    await waitFor(() => expect(container.textContent).toContain("2 个网站"));
+    fireEvent.click(getByRole("button", {name:"展开网站列表"}));
+    const row = '[data-domain="chatgpt.com"]';
+    fireEvent.click(container.querySelector(row + ' [data-slot="web-session-remove"]')!);
+    await waitFor(() => expect(container.querySelector('[data-slot="web-session-feedback"]')?.textContent)
+      .toContain(removed ? "已移除 chatgpt.com" : "未能确认移除 chatgpt.com"));
+    expect(!!container.querySelector(row)).toBe(!removed);
+    const stored = JSON.parse(window.localStorage.getItem(STATUS_STORAGE_KEY)!);
+    expect(stored["chatgpt.com"]).toEqual(removed ? undefined : cache);
+    expect(stored["zhihu.com"]).toEqual(cache);
+    expect(requestedActions(fetchMock)).toEqual(["list","remove"]);
+  });
+
   it("重复挂载只读取 list + 本机缓存，不自动逐站调用 status", async () => {
     window.localStorage.setItem(
       STATUS_STORAGE_KEY,

@@ -11,24 +11,67 @@
  * 注意:CREATOROS_WEB_AUTH_DIR 必须在**首次** getWebSessionRuntime()(触发 buildPersistence)
  * 之前设好 —— bundle 是进程级单例,故本文件在 import 后、任何 runtime 调用前设置 env。
  */
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from "vitest";
 import { mkdtemp, mkdir, writeFile, symlink, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import nodePath from "node:path";
 import {
-  getWebSessionRuntime,
+  getWebSessionRuntime, getIdentityService,
   __resetPersistenceForTests,
 } from "@/server/persistence-client";
 import type { RequestContext } from "@creatoros/contract";
+import type { WebSessionDeps } from "@/server/ingestion/web-session";
+
+const ports = vi.hoisted(() => ({
+  open: vi.fn<NonNullable<WebSessionDeps["openContext"]>>(),
+  removeState: vi.fn(async (_ctx: RequestContext, _domain: string) => false),
+  saveState: vi.fn(async (_ctx: RequestContext, _domain: string, _json: string) => {}),
+  blockedPath: "",
+}));
+vi.mock("node:fs/promises", async load => {
+  const fs = await load<typeof import("node:fs/promises")>();
+  return {...fs, rm: async (...args: Parameters<typeof fs.rm>) => {
+    if (ports.blockedPath && args[0] === ports.blockedPath) {
+      throw Object.assign(new Error("EBUSY " + ports.blockedPath), {code: "EBUSY"});
+    }
+    return fs.rm(...args);
+  }};
+});
+vi.mock("@creatoros/backend/modules/browser-sessions", async load => ({
+  ...await load<typeof import("@creatoros/backend/modules/browser-sessions")>(),
+  createBrowserSessionsService: () => ({
+    listDomains: async () => [], getState: async () => null,
+    removeState: ports.removeState, saveState: ports.saveState,
+    saveStateVersioned: async () => ({saved: true, revision: "fixture"}),
+  }),
+}));
+vi.mock("@/server/ingestion/web-session", async load => {
+  const web = await load<typeof import("@/server/ingestion/web-session")>();
+  return {
+    ...web,
+    openWebLoginWindow: (opts: Parameters<typeof web.openWebLoginWindow>[0], deps: WebSessionDeps) =>
+      web.openWebLoginWindow(opts, {...deps, openContext: ports.open}),
+    checkWebSessionStatus: (opts: Parameters<typeof web.checkWebSessionStatus>[0], deps: WebSessionDeps) =>
+      web.checkWebSessionStatus(opts, {...deps, openContext: ports.open}),
+    importLegacyProfileState: (opts: Parameters<typeof web.importLegacyProfileState>[0], deps: WebSessionDeps) =>
+      web.importLegacyProfileState(opts, {...deps, openContext: ports.open}),
+  };
+});
+
+function fakeContext(close = vi.fn(async () => {})) {
+  const page = {goto: async () => {}, waitForTimeout: async () => {}};
+  const cookies = [{name:"sessionid", value:"fixture"}];
+  return {pages: () => [page], newPage: async () => page, close,
+    cookies: async () => cookies, storageState: async () => ({cookies, origins:[]})};
+}
+function deferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>(done => { resolve = done; });
+  return {resolve, promise};
+}
 
 // [T-370a] runtime 各操作带 ctx(登录态真值迁 browser_sessions 加密表,user 级 stamp)。
-// 本文件只验路径穿越防线(文件系统侧),ctx 用固定测试用户即可。
-const ctx: RequestContext = {
-  userId: "user-b01",
-  requestId: "r-b01",
-  source: "user",
-  accountId: null,
-};
+let ctx: RequestContext;
 
 let root: string; // 临时根:root/web = 保管库基目录;root/victim = 库外受害哨兵
 let base: string;
@@ -57,12 +100,176 @@ beforeAll(async () => {
   process.env.CREATOROS_WEB_AUTH_DIR = base;
   __resetPersistenceForTests(); // 丢掉其它测试文件可能建过的单例,确保本 env 生效
   runtime = await getWebSessionRuntime();
+  ctx = await (await getIdentityService()).resolveLocalContext();
+});
+
+beforeEach(() => {
+  ports.blockedPath = "";
+  ports.open.mockReset().mockImplementation(async () => fakeContext());
+  ports.saveState.mockReset();
+  ports.removeState.mockReset();
 });
 
 afterAll(async () => {
   delete process.env.CREATOROS_WEB_AUTH_DIR;
   __resetPersistenceForTests();
   await rm(root, { recursive: true, force: true });
+});
+
+describe("[T-1506] 登录确认、状态和移除共享用户归属", () => {
+  it("确认正在关窗时移除必须等保存结束，旧确认不能再写回", async () => {
+    const domain = "confirm-order.example.org";
+    const started = deferred(), pending = deferred(), trace: string[] = [];
+    ports.open.mockResolvedValueOnce(fakeContext(vi.fn(async () => { started.resolve(); await pending.promise; })));
+    ports.saveState.mockImplementationOnce(async () => { trace.push("保存"); });
+    ports.removeState.mockImplementationOnce(async () => { trace.push("移除"); return true; });
+    await runtime.loginSession(ctx, "https://" + domain);
+    const confirm = runtime.confirmSession(domain, ctx);
+    await started.promise;
+    const remove = runtime.removeSession(ctx, domain);
+    await Promise.resolve();
+    pending.resolve();
+    await expect(confirm).resolves.toEqual({domain, loggedIn:true});
+    await expect(remove).resolves.toEqual({removed:true});
+    expect(trace).toEqual(["保存", "移除"]);
+  });
+
+  it("移除先于确认时先关本人的窗口，不能再确认或写回", async () => {
+    const domain = "remove-pending.example.org", opened = fakeContext();
+    ports.open.mockResolvedValueOnce(opened);
+    await runtime.loginSession(ctx, "https://" + domain);
+    await runtime.removeSession(ctx, domain);
+    expect(await runtime.confirmSession(domain, ctx)).toEqual({domain, loggedIn:false});
+    expect(opened.close).toHaveBeenCalledOnce();
+    expect(ports.saveState).not.toHaveBeenCalled();
+  });
+
+  it("数据库失败时拒绝返回成功，错误中没有原始路径", async () => {
+    const domain = "failed-db.example.org";
+    await mkdir(nodePath.join(base, domain));
+    ports.removeState.mockRejectedValueOnce(new Error("数据库故障 " + base));
+    await expect(runtime.removeSession(ctx, domain)).rejects.toThrow(/^移除网站登录失败，请稍后重试。$/);
+  });
+
+  it("原目录仍被占用时拒绝返回成功，保留登录记录供重试", async () => {
+    const domain = "failed-dir.example.org";
+    const dir = nodePath.join(base, domain);
+    await mkdir(dir);
+    ports.blockedPath = await (await import("node:fs/promises")).realpath(dir);
+    ports.removeState.mockResolvedValue(true);
+    await expect(runtime.removeSession(ctx, domain)).rejects.toThrow(/^移除网站登录失败，请稍后重试。$/);
+    expect(ports.removeState).not.toHaveBeenCalled();
+    ports.blockedPath = "";
+    expect(await runtime.removeSession(ctx, domain)).toEqual({removed:true});
+  });
+
+  it("同级档案链接不得被跟随，也不能对对应域执行部分删除", async () => {
+    const sibling = nodePath.join(base, "sibling.example.org"), domain = "alias.example.org";
+    await mkdir(sibling);
+    await symlink(sibling, nodePath.join(base, domain), process.platform === "win32" ? "junction" : "dir");
+    expect(await runtime.removeSession(ctx, domain)).toEqual({removed:false});
+    expect(await exists(sibling)).toBe(true);
+    expect(ports.removeState).not.toHaveBeenCalled();
+  });
+
+  it("别人的本机旧档案既不能列出和探测，也不能作为自己的会话移除", async () => {
+    const domain = "local-only.example.org", dir = nodePath.join(base, domain);
+    const other = {...ctx, userId: "another-local-user"};
+    await mkdir(dir);
+    await writeFile(nodePath.join(dir, "state"), "fixture");
+    expect((await runtime.listSessions(other)).map(s => s.domain)).not.toContain(domain);
+    await runtime.sessionStatus(other, domain);
+    expect(ports.open.mock.calls.some(([path]) => path === dir)).toBe(false);
+    await runtime.removeSession(other, domain);
+    expect(await exists(dir)).toBe(true);
+  });
+
+  it("相同域的两个用户各自开窗，状态探针和确认取消不得跨用户", async () => {
+    const domain = "owned.example.org", other = {...ctx, userId: "other-user"};
+    const a = fakeContext(), b = fakeContext();
+    ports.open.mockResolvedValueOnce(a).mockResolvedValueOnce(b);
+    await runtime.loginSession(ctx, "https://" + domain);
+    try {
+      await runtime.cancelSession(domain, other);
+      expect(await runtime.confirmSession(domain, other)).toEqual({domain, loggedIn:false});
+      await runtime.loginSession(other, "https://" + domain);
+      expect(a.close).not.toHaveBeenCalled();
+      expect(ports.open.mock.calls[0]![0]).not.toBe(ports.open.mock.calls[1]![0]);
+      await runtime.sessionStatus(ctx, domain);
+      expect(ports.open).toHaveBeenCalledTimes(2);
+      expect(await runtime.confirmSession(domain, ctx)).toEqual({domain, loggedIn:true});
+      expect(ports.saveState).toHaveBeenCalledExactlyOnceWith(ctx, domain, expect.any(String));
+      expect(b.close).not.toHaveBeenCalled();
+    } finally {
+      await runtime.cancelSession(domain, other);
+      await runtime.cancelSession(domain, ctx);
+    }
+    expect(b.close).toHaveBeenCalledOnce();
+  });
+
+  it("非本机身份只复用自己的登录目录，列出和移除均不影响主用户对同域的登录", async () => {
+    const domain = "separate.example.org", other = {...ctx, userId: "../用户/有空格"};
+    await mkdir(nodePath.join(base, domain));
+    await runtime.loginSession(other, "https://" + domain);
+    await runtime.confirmSession(domain, other);
+    const ownDir = ports.open.mock.calls[0]![0];
+    const rootReal = await (await import("node:fs/promises")).realpath(base);
+    expect(nodePath.relative(rootReal, ownDir).split(nodePath.sep)).toEqual([
+      expect.stringMatching(/^\.user-[a-f0-9]{64}$/), domain,
+    ]);
+    await mkdir(ownDir, {recursive:true});
+    await runtime.sessionStatus(other, domain);
+    expect(ports.open.mock.calls[1]![0]).toBe(ownDir);
+    expect((await runtime.listSessions(other)).map(row => row.domain)).toEqual([domain]);
+    expect(await runtime.removeSession(other, domain)).toEqual({removed:true});
+    expect(ports.removeState).toHaveBeenCalledExactlyOnceWith(other, domain);
+    expect(await exists(ownDir)).toBe(false);
+    expect(await exists(nodePath.join(base, domain))).toBe(true);
+  });
+
+  it("替换为链接的用户子目录不能导入、探测或移除另一人的档案", async () => {
+    const domain = "linked-owner.example.org", other = {...ctx, userId:"linked-owner"};
+    const actual = nodePath.join(base, domain);
+    await mkdir(actual);
+    await runtime.loginSession(other, "https://" + domain);
+    await runtime.cancelSession(domain, other);
+    const privateDir = nodePath.dirname(ports.open.mock.calls[0]![0]);
+    await symlink(base, privateDir, process.platform === "win32" ? "junction" : "dir");
+    await expect(runtime.sessionStatus(other, domain)).rejects.toMatchObject({code:"BROWSER_PROFILE_PATH_INVALID"});
+    expect(ports.open).toHaveBeenCalledOnce();
+    expect(await runtime.removeSession(other, domain)).toEqual({removed:false});
+    expect(ports.removeState).not.toHaveBeenCalled();
+    expect(await exists(actual)).toBe(true);
+  });
+
+  it("原本机目录内的历史短链域名合并展示并随主域移除", async () => {
+    for (const domain of ["v.douyin.com", "iesdouyin.com", "www.iesdouyin.com"]) {
+      await mkdir(nodePath.join(base, domain));
+    }
+    const domains = (await runtime.listSessions(ctx)).map(site => site.domain);
+    expect(domains.filter(domain => domain.includes("douyin.com"))).toEqual(["douyin.com"]);
+    await runtime.sessionStatus(ctx, "douyin.com");
+    expect(nodePath.basename(ports.open.mock.calls[0]![0])).toBe("v.douyin.com");
+    expect(await runtime.removeSession(ctx, "v.douyin.com")).toEqual({removed:true});
+    for (const domain of ["v.douyin.com", "iesdouyin.com", "www.iesdouyin.com"]) {
+      expect(await exists(nodePath.join(base, domain))).toBe(false);
+    }
+  });
+
+  it("待确认窗口保持原 15 分钟自动回收期限，过期后不保存", async () => {
+    const domain = "expired.example.org", opened = fakeContext();
+    ports.open.mockResolvedValueOnce(opened);
+    vi.useFakeTimers({toFake:["setTimeout","clearTimeout"]});
+    try {
+      await runtime.loginSession(ctx, "https://" + domain);
+      await vi.advanceTimersByTimeAsync(15 * 60_000 - 1);
+      expect(opened.close).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await runtime.confirmSession(domain, ctx)).toEqual({domain, loggedIn:false});
+      expect(opened.close).toHaveBeenCalledOnce();
+      expect(ports.saveState).not.toHaveBeenCalled();
+    } finally { vi.useRealTimers(); }
+  });
 });
 
 describe("removeSession —— 路径穿越攻击一律拒删(防御①②,解析+删除两处)", () => {
@@ -145,10 +352,12 @@ describe("listSessions —— 磁盘遗留的不合规目录名跳过(读操作�
   it("只列合法 hostname 目录,不合规名不炸列表", async () => {
     await mkdir(nodePath.join(base, "example.org"), { recursive: true });
     await mkdir(nodePath.join(base, "bad..name"), { recursive: true }); // 不合规(含 ..)
+    await mkdir(nodePath.join(base, "legacy.123")); // 通过字符检查，但无法作为 URL 主机名解析。
     const out = await runtime.listSessions(ctx);
     const domains = out.map((s) => s.domain);
     expect(domains).toContain("example.org");
     expect(domains).not.toContain("bad..name");
+    expect(domains).not.toContain("legacy.123");
   });
 });
 

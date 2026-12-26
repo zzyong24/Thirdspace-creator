@@ -93,7 +93,7 @@ export async function POST(req: Request): Promise<Response> {
         const domain = typeof body.domain === "string" ? body.domain.trim() : "";
         const bad = rejectBadDomain(domain);
         if (bad) return bad;
-        const result = await runtime.confirmSession(domain);
+        const result = await runtime.confirmSession(domain, ctx);
         return NextResponse.json(result);
       }
       case "loginCancel": {
@@ -101,7 +101,7 @@ export async function POST(req: Request): Promise<Response> {
         const domain = typeof body.domain === "string" ? body.domain.trim() : "";
         const bad = rejectBadDomain(domain);
         if (bad) return bad;
-        const result = await runtime.cancelSession(domain);
+        const result = await runtime.cancelSession(domain, ctx);
         return NextResponse.json(result);
       }
       case "status": {

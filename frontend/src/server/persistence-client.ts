@@ -314,7 +314,7 @@ import type { AlternateSearcher } from "@creatoros/ai-worker/browser/web-read-fa
 // [T-217a] Web Session Vault —— 泛化抖音登录态底座成任意域名保管库(有头登录 + headless 探针)。
 // [T-217a] Web Session Vault —— 泛化抖音登录态底座成任意域名保管库(有头登录 + headless 探针)。
 import { openWebLoginWindow, checkWebSessionStatus, webDomainFromUrl, webSessionLookupDomains, importLegacyProfileState, type WebLoginHandle } from "@/server/ingestion/web-session";
-import { createWebSessionMaintenance } from "@/server/ingestion/web-session-maintenance";
+import { createWebSessionDirectories, createWebSessionMaintenance } from "@/server/ingestion/web-session-maintenance";
 // [B-01] Web Session 域名净化/校验(防路径穿越递归删应用数据/上级目录)。纯函数,与 route 入口共用。
 // [B-01] Web Session 域名净化/校验(防路径穿越递归删应用数据/上级目录)。纯函数,与 route 入口共用。
 import { assertSafeWebDomain, isArchivedWebProfileName, isNestedArchivedWebProfileName, isSafeWebDomain, WebDomainError } from "@/lib/web-domain";
@@ -817,9 +817,9 @@ interface PersistenceBundle {
       url: string,
     ) => Promise<{ domain: string; pending: boolean }>;
     /** [T-221] 用户显式「我登好了」:storageState 回写 DB(T-370a)+ 关登录窗,认可成功。 */
-    confirmSession: (domain: string) => Promise<{ domain: string; loggedIn: boolean }>;
+    confirmSession: (domain: string, ctx: RequestContext) => Promise<{ domain: string; loggedIn: boolean }>;
     /** [T-221] 用户「取消」登录:关登录窗,不留登录承诺。 */
-    cancelSession: (domain: string) => Promise<{ domain: string; cancelled: boolean }>;
+    cancelSession: (domain: string, ctx: RequestContext) => Promise<{ domain: string; cancelled: boolean }>;
     /** 被动探针(headless 不弹窗):DB state 注入回灌后查是否已登录(含存量惰性迁移)。 */
     sessionStatus: (
       ctx: RequestContext,
@@ -1395,7 +1395,11 @@ async function buildPersistence(): Promise<PersistenceBundle> {
   // gate F-3:service 内 master-key 不可用/加密失败 → 抛人话错拒存,绝不明文落库。
   const browserSessionsService: BrowserSessionsService =
     createBrowserSessionsService({ db, now: deps.now, nextId: deps.nextId, masterKey });
-  const withWebSessionMaintenance = createWebSessionMaintenance();
+  const webDirectories = createWebSessionDirectories(webAuthDirBase, localUser.id);
+  const webSessionKey = (ctx: RequestContext, domain: string) => JSON.stringify([ctx.userId, domain]);
+  const enqueueWebSession = createWebSessionMaintenance();
+  const withWebSessionMaintenance = <T>(ctx: RequestContext, domain: string, run: () => Promise<T>) =>
+    enqueueWebSession(webSessionKey(ctx, domain), run);
   const readOrMigrateWebState = async (
     ctx: RequestContext,
     domain: string,
@@ -1421,7 +1425,7 @@ async function buildPersistence(): Promise<PersistenceBundle> {
     const keys = webSessionLookupDomains(domain);
     return keys.length === 1
       ? browserSessionsService.getState(ctx, keys[0]!)
-      : withWebSessionMaintenance(keys[0]!, () => readOrMigrateWebState(ctx, domain));
+      : withWebSessionMaintenance(ctx, keys[0]!, () => readOrMigrateWebState(ctx, domain));
   };
 
   // ── T-038b 抖音采集限流网关(单例接线,SPEC §4.1/§4.4)────────────────────────────
@@ -1697,45 +1701,54 @@ async function buildPersistence(): Promise<PersistenceBundle> {
     },
     projectFolder: resolveProjectFolder,
   };
-  // [T-217a] Web Session Vault runtime —— per-machine 全局(非 user-scoped),文件系统 + sidecar
+  // [T-217a] Web Session Vault runtime —— 本机按用户和域名隔离，文件系统 + sidecar
   //   浏览器能力:list/remove 是 `.auth/web/` 目录读写(不起浏览器);login 有头弹窗、status
   //   headless 探针(泛化 douyin-cdp 登录/探针)。`/api/web-session` route 据此提供管理面板。
-  // [T-221] 待确认登录窗口注册表(按域名):loginSession 开窗后把 handle 存这里(跨 HTTP 请求持有,
-  //   webSessionRuntime 是 getBundle 单例,存活整进程),confirmSession/cancelSession 据域名取回关窗。
+  // [T-221] 开窗、确认、取消与移除使用同一用户与域名键，避免跨请求关错窗口或移除后写回。
   //   兜底:15min 未确认自动 cancel(防用户关标签页后遗留独立 Chromium 进程)。
   const pendingWebLogins = new Map<
     string,
     { handle: WebLoginHandle; timer: ReturnType<typeof setTimeout> }
   >();
-  const disposePendingLogin = (domain: string): WebLoginHandle | null => {
-    const entry = pendingWebLogins.get(domain);
+  const disposePendingLogin = (key: string): WebLoginHandle | null => {
+    const entry = pendingWebLogins.get(key);
     if (!entry) return null;
     clearTimeout(entry.timer);
-    pendingWebLogins.delete(domain);
+    pendingWebLogins.delete(key);
     return entry.handle;
   };
   const webSessionRuntime = {
     listSessions: async (
       ctx: RequestContext,
     ): Promise<Array<{ domain: string; lastLoginAt: string | null }>> => {
-      const { readdir, stat, rm } = await import("node:fs/promises");
+      const { readdir, lstat, rm } = await import("node:fs/promises");
       // [T-370a] DB 加密记录是单一真值(惰性迁移会归档旧目录 → 只看目录会漏)∪ 旧 profile
       //   目录(未迁移存量仍可见)。同域取 DB updatedAt 优先。
       const byDomain = new Map<string, string | null>();
+      const listedDomain = (domain: string) => {
+        if (!isSafeWebDomain(domain)) return;
+        try {
+          return webSessionLookupDomains(domain)[0];
+        } catch {
+          // 个别旧档案名虽符合字符白名单，仍无法被 URL 解析为主机名。
+          return;
+        }
+      };
       const dbRows = await browserSessionsService.listDomains(ctx).catch(() => []);
       // [T-378] DB 侧同样过滤脏行(增殖 bug 曾把 `x.migrated-<ts>` 当域名写进 browser_sessions;
       //   迁移 0048 删存量,这里兜底防旧库/慢迁移把归档名再列给设置页 → 再触发探针增殖)。
       for (const r of dbRows) {
-        if (!isSafeWebDomain(r.domain)) continue;
-        const canonical = webSessionLookupDomains(r.domain)[0]!;
+        const canonical = listedDomain(r.domain);
+        if (!canonical) continue;
         const previous = byDomain.get(canonical);
         if (!previous || r.updatedAt > previous) {
           byDomain.set(canonical, r.updatedAt);
         }
       }
+      const root = await webDirectories.root(ctx.userId);
       let entries: string[] = [];
       try {
-        entries = await readdir(webAuthDirBase);
+        entries = await readdir(root);
       } catch {
         entries = []; // 目录不存在(还没登录过任何站)→ 只看 DB(诚实,不报错)
       }
@@ -1745,7 +1758,7 @@ async function buildPersistence(): Promise<PersistenceBundle> {
         //   顺手 best-effort 删;一层归档(`x.migrated-a`)保留 —— 可能还有未迁移的登录态。
         //   entry 是 readdir basename(无路径分隔符),join 不会越出 base。
         if (isNestedArchivedWebProfileName(domain)) {
-          void rm(nodePath.join(webAuthDirBase, domain), {
+          void rm(nodePath.join(root, domain), {
             recursive: true,
             force: true,
           }).catch(() => {});
@@ -1753,13 +1766,12 @@ async function buildPersistence(): Promise<PersistenceBundle> {
         }
         // [B-01] 白名单预检:磁盘上不合规的遗留目录名(旧版本产物/用户手放/归档后缀)跳过,
         //   不让 webAuthDirFor 的硬校验抛错炸穿整个列表(列表是读操作,宜宽容)。
-        if (!isSafeWebDomain(domain)) continue;
-        if (byDomain.has(domain)) continue; // DB 已有 → 以 DB 为准
-        const dir = webAuthDirFor(domain);
+        const canonical = listedDomain(domain);
+        if (!canonical || byDomain.has(canonical)) continue; // DB 已有 → 以 DB 为准
         try {
-          const s = await stat(dir);
+          const s = await lstat(nodePath.join(root, domain));
           if (!s.isDirectory()) continue;
-          byDomain.set(domain, s.mtime.toISOString()); // profile 目录 mtime ≈ 上次登录/使用时间
+          byDomain.set(canonical, s.mtime.toISOString()); // profile 目录 mtime ≈ 上次登录/使用时间
         } catch {
           continue;
         }
@@ -1776,54 +1788,55 @@ async function buildPersistence(): Promise<PersistenceBundle> {
       url: string,
     ): Promise<{ domain: string; pending: boolean }> => {
       const domain = webDomainFromUrl(url); // 非法 URL → 抛,route 转 400
-      const stale = disposePendingLogin(domain);
-      if (stale) await stale.cancel().catch(() => {}); // 同域重复开窗:先关上一次遗留窗
-      const handle = await openWebLoginWindow(
-        {
-          authDir: webAuthDirFor(domain),
-          url,
-          domain,
-        },
-        {
-          saveState: (d, stateJson) =>
-            browserSessionsService.saveState(ctx, d, stateJson),
-        },
-      );
-      const timer = setTimeout(
-        () => {
-          const h = disposePendingLogin(domain);
-          void h?.cancel().catch(() => {});
-        },
-        15 * 60 * 1000,
-      );
-      pendingWebLogins.set(domain, { handle, timer });
-      return { domain, pending: true };
+      webAuthDirFor(domain);
+      return withWebSessionMaintenance(ctx, domain, async () => {
+        const key = webSessionKey(ctx, domain);
+        const [profile] = await webDirectories.profiles(ctx.userId, [domain]);
+        await disposePendingLogin(key)?.cancel();
+        const handle = await openWebLoginWindow(
+          {authDir: profile!.authDir, url, domain},
+          {saveState: (d, stateJson) => browserSessionsService.saveState(ctx, d, stateJson)},
+        );
+        const timer = setTimeout(() => {
+          void withWebSessionMaintenance(ctx, domain, async () => {
+            // 已进入事件队列的旧定时器不能收走后续新开的窗口。
+            if (pendingWebLogins.get(key)?.handle === handle) await disposePendingLogin(key)?.cancel();
+          }).catch(() => {});
+        }, 15 * 60 * 1000);
+        pendingWebLogins.set(key, { handle, timer });
+        return { domain, pending: true };
+      });
     },
     // [T-221] 用户显式「我登好了」:取回该域待确认 handle → confirm(关窗 + 持久化 profile)→ 认可成功。
     //   无待确认窗(过期/已确认)→ 诚实回 loggedIn=false(不假装成功)。
     confirmSession: async (
       domain: string,
+      ctx: RequestContext,
     ): Promise<{ domain: string; loggedIn: boolean }> => {
       const raw = domain.trim().toLowerCase().replace(/^www\./, "");
       const d = isSafeWebDomain(raw)
         ? webSessionLookupDomains(raw)[0]!
         : raw;
-      const handle = disposePendingLogin(d);
-      if (!handle) return { domain: d, loggedIn: false };
-      const { loggedIn } = await handle.confirm();
-      return { domain: d, loggedIn };
+      return withWebSessionMaintenance(ctx, d, async () => {
+        const handle = disposePendingLogin(webSessionKey(ctx, d));
+        if (!handle) return { domain: d, loggedIn: false };
+        const { loggedIn } = await handle.confirm();
+        return { domain: d, loggedIn };
+      });
     },
     // [T-221] 用户「取消」:取回并关窗,不留登录承诺。无待确认窗 → 幂等回 cancelled=true。
     cancelSession: async (
       domain: string,
+      ctx: RequestContext,
     ): Promise<{ domain: string; cancelled: boolean }> => {
       const raw = domain.trim().toLowerCase().replace(/^www\./, "");
       const d = isSafeWebDomain(raw)
         ? webSessionLookupDomains(raw)[0]!
         : raw;
-      const handle = disposePendingLogin(d);
-      if (handle) await handle.cancel().catch(() => {});
-      return { domain: d, cancelled: true };
+      return withWebSessionMaintenance(ctx, d, async () => {
+        await disposePendingLogin(webSessionKey(ctx, d))?.cancel();
+        return { domain: d, cancelled: true };
+      });
     },
     sessionStatus: async (
       ctx: RequestContext,
@@ -1839,10 +1852,13 @@ async function buildPersistence(): Promise<PersistenceBundle> {
       webAuthDirFor(raw); // 保留 B-01 的 WebDomainError 分类与路径穿越闸门。
       const d = webSessionLookupDomains(raw)[0]!;
       // [T-370a] DB state 注入回灌探针(§2.5)+ 存量惰性迁移(旧目录导入 DB 后归档)。
-      return withWebSessionMaintenance(d, async () => {
+      return withWebSessionMaintenance(ctx, d, async () => {
+        // 用户仍在登录。探针不能占住维护队列等待同一窗口关闭，阻断确认或取消。
+        if (pendingWebLogins.has(webSessionKey(ctx, d))) return {domain:d, loggedIn:false};
+        const profiles = await webDirectories.profiles(ctx.userId, webSessionLookupDomains(d));
         const { loggedIn } = await checkWebSessionStatus(
           {
-            authDir: webAuthDirFor(d),
+            authDir: (profiles.find(item => item.exists) ?? profiles[0]!).authDir,
             domain: d,
           },
           {
@@ -1863,47 +1879,28 @@ async function buildPersistence(): Promise<PersistenceBundle> {
       const raw = domain.trim().toLowerCase().replace(/^www\./, "");
       // 防御①②:非法/越界 domain → webAuthDirFor 抛,绝不触碰文件系统。
       let d: string;
-      let target: string;
       try {
         webAuthDirFor(raw);
         d = webSessionLookupDomains(raw)[0]!;
-        target = webAuthDirFor(d);
-      } catch (err) {
-        console.warn(
-          "[web-session] removeSession 拒绝非法 domain(路径穿越防线):",
-          err instanceof Error ? err.message : String(err),
-        );
+      } catch {
         return { removed: false };
       }
-      return withWebSessionMaintenance(d, async () => {
-        // [T-370a] DB 加密记录一并删(登出必须清单一真值,否则删目录后池注入仍复活登录态)。
-        const dbRemoved = await browserSessionsService
-          .removeState(ctx, d)
-          .catch(() => false);
-        const { rm, realpath } = await import("node:fs/promises");
+      return withWebSessionMaintenance(ctx, d, async () => {
         try {
-          // 防御③:真删除前 realpath 复查——目标的**真实路径**(解开 symlink)必须仍严格位于
-          //   base 的真实路径之内。挡「.auth/web/<domain> 是指向上级的软链」这类逃逸。
-          const baseReal = await realpath(webAuthDirBase);
-          let targetReal: string;
-          try {
-            targetReal = await realpath(target);
-          } catch {
-            // 目录不存在(已惰性迁移归档/从未登录)→ 无目录可删;DB 删过即算移除成功。
-            return { removed: dbRemoved };
+          // 防御③：先核实所有同一登录的目录，拒绝链接到其他用户或网站，避免部分删除。
+          const profiles = await webDirectories.profiles(ctx.userId, webSessionLookupDomains(d));
+          const pending = disposePendingLogin(webSessionKey(ctx, d));
+          await pending?.cancel();
+          // 旧目录仍存在时不能先删 DB，否则下一次惰性迁移会恢复刚移除的登录。
+          const {rm} = await import("node:fs/promises");
+          for (const {authDir, exists} of profiles) {
+            if (exists) await rm(authDir, {recursive:true, force:true});
           }
-          const rel = nodePath.relative(baseReal, targetReal);
-          if (!rel || rel.startsWith("..") || nodePath.isAbsolute(rel)) {
-            console.warn(
-              "[web-session] removeSession 拒绝:真实路径越出保管库根(疑似 symlink 逃逸):",
-              targetReal,
-            );
-            return { removed: dbRemoved };
-          }
-          await rm(targetReal, { recursive: true, force: true });
-          return { removed: true };
-        } catch {
-          return { removed: dbRemoved };
+          const dbRemoved = await browserSessionsService.removeState(ctx, d);
+          return { removed: dbRemoved || profiles.some(item => item.exists) };
+        } catch (error) {
+          if ((error as {code?:string})?.code === "BROWSER_PROFILE_PATH_INVALID") return {removed:false};
+          throw new Error("移除网站登录失败，请稍后重试。");
         }
       });
     },
@@ -1994,7 +1991,7 @@ async function buildPersistence(): Promise<PersistenceBundle> {
         const current = await read(key);
         if (!mayMigrate || current.revision !== null || current.stateJson !== null) return current;
         // 仅首次确认缺失时迁移。与移除操作串行，等待期间已登录则直接采用最新记录。
-        return withWebSessionMaintenance(canonical, async () => {
+        return withWebSessionMaintenance(ctx, canonical, async () => {
           control.signal?.throwIfAborted();
           const latest = await read(canonical);
           if (latest.revision !== null || latest.stateJson !== null) return latest;
@@ -2011,11 +2008,15 @@ async function buildPersistence(): Promise<PersistenceBundle> {
             await saveStateVersioned(canonical, old.stateJson, null);
             return readAfterMigration();
           }
-          // 历史本机目录没有用户标识，只归原本机用户。条件创建失败时保留目录。
-          if (ctx.userId !== localUser.id) return latest;
+          // 登录窗口在等本人确认，不能取走正在使用的目录或注入未确认的会话。
+          if (pendingWebLogins.has(webSessionKey(ctx, canonical))) throw new Error("网站登录尚未确认");
+          control.signal?.throwIfAborted();
+          const profiles = await webDirectories.profiles(ctx.userId, lookup);
+          const profile = profiles.find(item => item.exists);
+          if (!profile) return latest;
           control.signal?.throwIfAborted();
           const legacy = await importLegacyProfileState(
-            {authDir: webAuthDirFor(canonical), domain: canonical},
+            {authDir: profile.authDir, domain: canonical},
             {
               async saveState(d, json) {
                 const result = await saveStateVersioned(d, json, null);

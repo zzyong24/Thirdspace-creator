@@ -285,7 +285,13 @@ export function WebSessionVaultCard() {
     async (domain: string) => {
       setRowBusy((p) => ({ ...p, [domain]: true }));
       try {
-        await callWebSession({ action: "remove", domain });
+        const result = await callWebSession({ action: "remove", domain }) as { removed?: boolean } | null;
+        // 请求完成时服务端仍可能拒绝路径或找不到记录，只有明确移除才能清掉本地状态。
+        if (result?.removed !== true) {
+          setFeedback(`未能确认移除 ${domain} 的登录信息，请刷新页面后重试。`);
+          return;
+        }
+        setPendingLogin((pending) => pending?.domain === domain ? null : pending);
         setSessions((prev) => prev.filter((p) => p.domain !== domain));
         const cache = readStatusCache();
         delete cache[domain];
