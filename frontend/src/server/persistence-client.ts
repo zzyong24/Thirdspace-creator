@@ -1908,6 +1908,9 @@ async function buildPersistence(): Promise<PersistenceBundle> {
           const profiles = await webDirectories.profiles(ctx.userId, webSessionLookupDomains(d));
           const pending = disposePendingLogin(webSessionKey(ctx, d));
           await pending?.cancel();
+          // 启动超时后仍可能有迟到的窗口。逐一核对所有旧域，再开始删除任一目录。
+          const {assertBrowserProfileIdle} = await import("@/server/ingestion/chromium-guard");
+          for (const {authDir} of profiles) await assertBrowserProfileIdle(authDir);
           // 旧目录仍存在时不能先删 DB，否则下一次惰性迁移会恢复刚移除的登录。
           const {rm} = await import("node:fs/promises");
           for (const {authDir, exists} of profiles) {

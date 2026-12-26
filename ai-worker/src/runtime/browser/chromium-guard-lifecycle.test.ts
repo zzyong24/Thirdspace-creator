@@ -1,10 +1,35 @@
 import {afterEach,it,expect,vi} from 'vitest';
-import {ensureChromiumLaunchable,guardedLaunch,liveContextCount,retryBrowserProfileCleanup} from './chromium-guard';
+import {assertBrowserProfileIdle,DEFAULT_LAUNCH_TIMEOUT_MS,ensureChromiumLaunchable,guardedLaunch,liveContextCount,retryBrowserProfileCleanup} from './chromium-guard';
 const execFile = vi.hoisted(() => vi.fn());
 vi.mock("node:child_process", () => ({ execFile }));
 const deps={listProfileProcesses:async()=>[],killPid:async()=>{},removeFile:async()=>{}};
 function deferred<T>(){let resolve!:(value:T)=>void;const promise=new Promise<T>(r=>{resolve=r;});return {promise,resolve};}
 afterEach(()=>vi.useRealTimers());
+it("T-1506 迟到窗口补关无响应时结束等待，保留占用直到真正关闭", async () => {
+  vi.useFakeTimers();
+  const profile = "/isolated/late-window-idle", closed = deferred<void>();
+  const close = vi.fn(() => closed.promise).mockRejectedValueOnce(Error("close failed"));
+  const launch = deferred<{close: () => Promise<void>}>();
+  const failure = expect(guardedLaunch(profile, () => launch.promise, {}, deps)).rejects.toThrow("启动超时");
+  await vi.advanceTimersByTimeAsync(DEFAULT_LAUNCH_TIMEOUT_MS + 1);
+  await failure;
+  launch.resolve({close});
+  await vi.advanceTimersByTimeAsync(0);
+  // 正常启动清理只允许重试已停进程的租约释放。
+  await retryBrowserProfileCleanup(profile);
+  expect(close).toHaveBeenCalledOnce();
+  let result = "pending";
+  const removing = assertBrowserProfileIdle(profile).then(() => {result="ok";}, error => {result=error.code;});
+  await vi.advanceTimersByTimeAsync(DEFAULT_LAUNCH_TIMEOUT_MS + 1);
+  const atDeadline = [result, liveContextCount(profile)];
+  closed.resolve();
+  await vi.advanceTimersByTimeAsync(0);
+  await removing;
+  await assertBrowserProfileIdle(profile);
+  expect(liveContextCount(profile)).toBe(0);
+  expect(close).toHaveBeenCalledTimes(2);
+  expect(atDeadline).toEqual(["CHROMIUM_PROFILE_LOCKED", 1]);
+});
 // 仅伪造 pgrep/ps 回执，关闭和删锁均为替身；Windows 也使用相同 POSIX 夹具。
 async function preflight(rows: string[], profile: string) {
   const kill = vi.fn(async (_pid: number) => {}), remove = vi.fn(async (_path: string) => {});

@@ -21,6 +21,7 @@ import {
 } from "@/server/persistence-client";
 import type { RequestContext } from "@creatoros/contract";
 import { openWebLoginWindow, type WebSessionDeps } from "@/server/ingestion/web-session";
+import { DEFAULT_LAUNCH_TIMEOUT_MS, guardedLaunch } from "@/server/ingestion/chromium-guard";
 
 const ports = vi.hoisted(() => ({
   open: vi.fn<NonNullable<WebSessionDeps["openContext"]>>(),
@@ -440,6 +441,64 @@ describe("removeSession —— symlink 逃逸拒删(防御③,realpath 复查)",
     expect(await exists(nodePath.join(victim, "master-key.txt"))).toBe(true);
     // 软链本体也未被动(保守:整个操作拒绝,不做部分清理)。
     expect(await exists(nodePath.join(base, "evil.com"))).toBe(true);
+  });
+});
+
+describe("[T-1506] 迟到的启动仍然占用登录目录", () => {
+  const fakeGuard = {listProfileProcesses: async () => [], removeFile: async () => {}};
+
+  it("登录超时后拒绝移除，迟到窗口关窗失败只在下次显式操作时补关", async () => {
+    const domain = "late-window.example.org";
+    const dir = nodePath.join(base, domain);
+    await mkdir(dir);
+    const launched = deferred(), ready = deferred(), closing = deferred();
+    const close = vi.fn(async () => {}).mockImplementationOnce(async () => {
+      closing.resolve();
+      throw new Error("close refused");
+    });
+    ports.open.mockImplementationOnce(authDir => guardedLaunch(authDir, async () => {
+      launched.resolve();
+      await ready.promise;
+      return fakeContext(close);
+    }, {}, fakeGuard));
+    vi.useFakeTimers();
+    try {
+      const login = runtime.loginSession(ctx, "https://" + domain);
+      const failure = expect(login).rejects.toThrow("启动超时");
+      await launched.promise;
+      await vi.advanceTimersByTimeAsync(DEFAULT_LAUNCH_TIMEOUT_MS + 1);
+      await failure;
+      await expect(runtime.removeSession(ctx, domain)).rejects.toThrow("移除网站登录失败");
+      expect(ports.removeState).not.toHaveBeenCalled();
+      expect(await exists(dir)).toBe(true);
+      ready.resolve();
+      await closing.promise;
+      await vi.advanceTimersByTimeAsync(0);
+      expect(close).toHaveBeenCalledOnce();
+      await expect(runtime.removeSession(ctx, domain)).resolves.toEqual({removed:true});
+      expect(close).toHaveBeenCalledTimes(2);
+      expect(ports.removeState).toHaveBeenCalledOnce();
+      expect(await exists(dir)).toBe(false);
+    } finally {
+      ready.resolve();
+      vi.useRealTimers();
+    }
+  });
+
+  it("旧域仍被正常页面使用时不替它关窗，也不部分删除主域", async () => {
+    const main = nodePath.join(base, "douyin.com"), alias = nodePath.join(base, "v.douyin.com");
+    for (const dir of [main,alias]) await mkdir(dir, {recursive:true});
+    const close = vi.fn(async () => {});
+    const borrowed = await guardedLaunch(alias, async () => ({close}), {}, fakeGuard);
+    try {
+      await expect(runtime.removeSession(ctx,"douyin.com")).rejects.toThrow("移除网站登录失败");
+      expect(ports.removeState).not.toHaveBeenCalled();
+      expect(close).not.toHaveBeenCalled();
+      expect(await Promise.all([exists(main),exists(alias)])).toEqual([true,true]);
+    } finally {
+      await borrowed.close();
+    }
+    await expect(runtime.removeSession(ctx,"douyin.com")).resolves.toEqual({removed:true});
   });
 });
 
