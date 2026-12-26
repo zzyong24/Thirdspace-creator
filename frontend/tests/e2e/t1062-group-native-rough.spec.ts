@@ -2,7 +2,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync, realpathSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
-import { basename, join, relative } from 'node:path';
+import { basename, isAbsolute, join, relative } from 'node:path';
+import { assertIsolatedMedia } from '../helpers/isolated-media';
 import type { Locator, Page, Request, TestInfo } from '@playwright/test';
 import { ENDPOINTS, listEnvelope, articleManualVersionBody, productionReferencePlan, projectProductionRoughPlan } from '@creatoros/contract';
 import { expect, test } from '../helpers/test-environment';
@@ -330,7 +331,8 @@ function assertPrivateRuntime() {
   const root = process.env.CREATOROS_PLAYWRIGHT_DATA_ROOT;
   if (!root) throw Error('须使用原playwright.config的fresh隔离数据根');
   const realRoot = realpathSync(root), realTmp = realpathSync(tmpdir());
-  if (relative(realTmp, realRoot).startsWith('..') || !basename(realRoot).startsWith('creatoros-playwright-')) throw Error('禁止真实数据根');
+  const within = relative(realTmp, realRoot);
+  if (!within || isAbsolute(within) || within.startsWith('..') || !basename(realRoot).startsWith('creatoros-playwright-')) throw Error('禁止真实数据根');
   // runner交付offline ASR/network约束后才可运行音频case；本文件不下载/安装模型。
   const admission = process.env.CREATOROS_T1062_E2E_LOCAL_ASR_ADMISSION;
   if (!admission) return;
@@ -356,7 +358,8 @@ test.describe('T1062 账号组真实原生粗剪', () => {
   test.beforeEach(async ({ page, baseURL }) => {
     expect(new URL(baseURL!).hostname).toBe('127.0.0.1'); assertPrivateRuntime(); assertFixture();
     const dataRoot = process.env.CREATOROS_PLAYWRIGHT_DATA_ROOT!;
-    await dispatch(page, 'settings.storage.put', body({ backend: 'local', rootPath: join(dataRoot, 't1062-neutral-media') }));
+    const storage = ENDPOINTS.getStorage.response.parse(await dispatch(page, 'settings.storage.get', {}));
+    assertIsolatedMedia(dataRoot, storage);
   });
 
   test('纯组无平台账号仍可通过真实创建弹层创建项目、保存画布和打开原生剪辑', async ({ page, baseURL }, testInfo) => {

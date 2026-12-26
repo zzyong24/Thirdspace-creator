@@ -526,33 +526,29 @@ describe("settings.service", () => {
 
   // item B — storage config.
   it("getStorage defaults rootPath to ~/CreatorOS/media + sums usage by type", async () => {
-    const originalMediaRoot = process.env.CREATOROS_MEDIA_ROOT;
-    try {
-      delete process.env.CREATOROS_MEDIA_ROOT;
-    const repo = makeFakeRepo({
-      usage: [
-        { assetType: "image", bytes: 1000 },
-        { assetType: "video", bytes: 2500 },
-      ],
+    await withTestHome(async home => {
+      vi.stubEnv("CREATOROS_MEDIA_ROOT", undefined);
+      const repo = makeFakeRepo({
+        usage: [
+          { assetType: "image", bytes: 1000 },
+          { assetType: "video", bytes: 2500 },
+        ],
+      });
+      const svc = createSettingsService(() => repo, accountReader, accountWriter);
+      const s = await svc.getStorage(ctx);
+      // No stored config → default backend 'local' + default media root.
+      expect(s.backend).toBe("local");
+      expect(s.rootPath).toBe(path.join(home, "CreatorOS", "media"));
+      // usedBytes is the SUM across types; breakdown carries every known type
+      // (missing ones filled with 0).
+      expect(s.usedBytes).toBe(3500);
+      const image = s.breakdown.find((b) => b.assetType === "image");
+      const audio = s.breakdown.find((b) => b.assetType === "audio");
+      expect(image?.bytes).toBe(1000);
+      expect(audio?.bytes).toBe(0);
+      process.env.CREATOROS_MEDIA_ROOT = path.join(home, "t1246-storage-path-only");
+      expect((await svc.getStorage(ctx)).rootPath).toBe(path.join(home, "t1246-storage-path-only"));
     });
-    const svc = createSettingsService(() => repo, accountReader, accountWriter);
-    const s = await svc.getStorage(ctx);
-    // No stored config → default backend 'local' + default media root.
-    expect(s.backend).toBe("local");
-    expect(s.rootPath).toBe(path.join(os.homedir(), "CreatorOS", "media"));
-    // usedBytes is the SUM across types; breakdown carries every known type
-    // (missing ones filled with 0).
-    expect(s.usedBytes).toBe(3500);
-    const image = s.breakdown.find((b) => b.assetType === "image");
-    const audio = s.breakdown.find((b) => b.assetType === "audio");
-    expect(image?.bytes).toBe(1000);
-    expect(audio?.bytes).toBe(0);
-    process.env.CREATOROS_MEDIA_ROOT = path.join(os.tmpdir(), "t1246-storage-path-only");
-    expect((await svc.getStorage(ctx)).rootPath).toBe(path.join(os.tmpdir(), "t1246-storage-path-only"));
-    } finally {
-      if (originalMediaRoot === undefined) delete process.env.CREATOROS_MEDIA_ROOT;
-      else process.env.CREATOROS_MEDIA_ROOT = originalMediaRoot;
-    }
   });
 
   it("updateStorage expands a `~`-prefixed rootPath via os.homedir()", async () => {
