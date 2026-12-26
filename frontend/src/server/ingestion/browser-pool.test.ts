@@ -169,6 +169,83 @@ describe("征用擦除(SPEC §2.4 双保险之二)", () => {
 });
 
 describe("池满 FIFO 排队 + 并发上限", () => {
+  it("征用擦除失败后，等待同域的调用方仍按顺序收到空出的成员", async () => {
+    let fail!: () => void;
+    const wipe = vi.fn(() => new Promise<void>((_, reject) => {
+      fail = () => reject(new Error("locked"));
+    }));
+    const { pool, launched } = makePool({ size: 1, wipe });
+    const first = await pool.checkout("a.com", emptySession);
+    await first.release();
+    const denied = expect(pool.checkout("b.com", emptySession)).rejects.toThrow(/擦除失败/);
+    const controller = new AbortController();
+    const next = [1, 2].map(() => pool.checkout("a.com", emptySession, {signal: controller.signal}));
+    void Promise.allSettled(next);
+    try {
+      expect(pool.stats().queued).toBe(2);
+      fail();
+      await denied;
+      expect(pool.stats()).toMatchObject({busy:1, queued:1});
+      await (await next[0]!).release();
+      await (await next[1]!).release();
+      expect(wipe).toHaveBeenCalledOnce();
+      expect(launched).toHaveLength(3);
+      expect(pool.stats()).toEqual({size:1, busy:0, queued:0});
+    } finally {
+      controller.abort();
+    }
+  });
+
+  it("并发归还等到同一次关闭完成，只回写一次", async () => {
+    const { pool } = makePool({ size:1, stateOnReturn:{ cookies:[{name:"test"}], origins:[] } });
+    const saveState = vi.fn(emptySession.saveState);
+    const h = await pool.checkout("a.com", {...emptySession,saveState});
+    let finish!: () => void;
+    const closing = new Promise<void>(resolve => { finish = resolve; });
+    h.context.close = vi.fn(() => closing);
+    const first = h.release(), second = h.release();
+    finish();
+    await Promise.all([first,second]);
+    expect(first).toBe(second);
+    expect(saveState).toHaveBeenCalledOnce();
+    expect(h.context.close).toHaveBeenCalledOnce();
+  });
+
+  it("关闭失败的成员在确认退出前不擦除、不重启，下次重试成功后才恢复使用", async () => {
+    const wipe = vi.fn(async () => {});
+    const { pool, launched } = makePool({ size:1, wipe });
+    const h = await pool.checkout("a.com", emptySession);
+    const close = vi.fn().mockRejectedValueOnce(Error("still live"))
+      .mockRejectedValueOnce(Error("still live")).mockResolvedValue(undefined);
+    h.context.close = close;
+    await h.release();
+    await expect(pool.checkout("b.com", emptySession)).rejects.toMatchObject({code:"BROWSER_PROFILE_BUSY"});
+    expect(launched).toHaveLength(1);
+    expect(wipe).not.toHaveBeenCalled();
+    const second = await pool.checkout("b.com", emptySession);
+    expect(close).toHaveBeenCalledTimes(3);
+    expect(wipe).toHaveBeenCalledOnce();
+    await second.release();
+    expect(pool.stats()).toMatchObject({busy:0, queued:0});
+  });
+
+  it("取消注入且物理关闭失败时，也不能把原目录当作新目录", async () => {
+    const controller = new AbortController();
+    const ctx = makeFakeCtx();
+    const close = vi.fn().mockRejectedValueOnce(Error("still live")).mockResolvedValue(undefined);
+    ctx.close = close;
+    const launch = vi.fn(async () => makeFakeCtx()).mockResolvedValueOnce(ctx);
+    const wipe = vi.fn(async () => {});
+    const pool = createBrowserPool({poolDir:"/tmp/pool", size:1, launch, wipeMemberStorage:wipe});
+    const session = {...emptySession, getState:async () => {controller.abort();return null;}};
+    await expect(pool.checkout("a.com", session, {signal:controller.signal})).rejects.toMatchObject({name:"AbortError"});
+    const other = await pool.checkout("b.com", emptySession);
+    expect(close).toHaveBeenCalledTimes(2);
+    expect(wipe).toHaveBeenCalledOnce();
+    expect(wipe.mock.invocationCallOrder[0]).toBeGreaterThan(close.mock.invocationCallOrder[1]!);
+    await other.release();
+  });
+
   it("全 busy → 排队;release 后按 FIFO 唤醒", async () => {
     const { pool } = makePool({ size: 1 });
     const h1 = await pool.checkout("a.com", emptySession);

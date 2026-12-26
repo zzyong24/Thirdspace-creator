@@ -188,11 +188,43 @@ it('取消期间迟到newPage被关闭，不影响其他借用方', async () => 
   });
   controller.abort();
   const page = new FakePage();
+  const close = vi.spyOn(page, 'close');
   pending.resolve(page as unknown as Page);
   await rejected;
   await vi.waitFor(() => expect(page.closed).toBe(true));
+  await a.close();
+  expect(close).toHaveBeenCalledOnce();
+  expect(page.listenerCount('popup')).toBe(0);
   expect(pb.isClosed()).toBe(false);
   await b.close();
+});
+it('最后一个借用者取消时即使开页依赖关闭才能退出，也会放行已排队的独占登录', async () => {
+  const f = fixture(), ctrl = new AbortController();
+  const reader = await f.pool.checkoutRead('a', ctrl.signal);
+  const ctx = f.instances[0]!;
+  const closed = deferred<void>();
+  vi.mocked(ctx.raw.newPage).mockImplementationOnce(async () => {
+    await closed.promise;
+    throw Error('context closed');
+  });
+  ctx.close.mockImplementationOnce(async () => { closed.resolve(); ctx.emitClosed(); });
+  const page = reader.newPage().catch(error => error);
+  const login = f.pool.checkoutExclusive('a');
+  await new Promise(resolve => setImmediate(resolve));
+  expect(f.launch).toHaveBeenCalledOnce();
+  ctrl.abort();
+  await new Promise(resolve => setImmediate(resolve));
+  const closeCount = ctx.close.mock.calls.length;
+  // 即使旧实现互等，测试仍然可以独立回收，不依赖长超时。
+  closed.resolve();
+  await page;
+  await reader.close();
+  const exclusive = await login;
+  await exclusive.close();
+  expect(closeCount).toBe(1);
+  expect(f.launch.mock.calls[1]![1]).toBe(false);
+  await (await f.pool.checkoutRead('a')).close();
+  expect(f.launch).toHaveBeenCalledTimes(3);
 });
 it('取消排队登录解除公平屏障，后续读请求可复用当前ctx', async () => {
   const f = fixture(), first = await f.pool.checkoutRead('a'), controller = new AbortController();
