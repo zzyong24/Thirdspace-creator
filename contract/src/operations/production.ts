@@ -180,7 +180,8 @@ export const productionOperations = {
     path: "/exports/:exportId/complete",
     params: exportParams,
     body: z.object({ resultAssetId: id }),
-    response: exportRecordResource,
+    // 首次确认关联成功时无需额外读取。回执重复或派生写失败时核对当前主成片。
+    response: exportRecordResource.extend({ primaryLinkNeedsCheck: z.literal(true).optional() }),
     fr: ["FR-PRODUCTION-EXPORT-COMPLETE"],
   }),
 } as const;

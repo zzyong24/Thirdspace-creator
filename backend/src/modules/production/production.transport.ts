@@ -227,7 +227,11 @@ export function createProductionTransport(
         case "exports.complete": {
           const b = (body ?? {}) as { resultAssetId: string };
           const row = await service.completeExport(ctx, p.exportId ?? "", b);
-          return { data: toExportResource(row), meta: { requestId } };
+          const data = toExportResource(row);
+          return {
+            data: row.primaryLinkNeedsCheck ? { ...data, primaryLinkNeedsCheck: true } : data,
+            meta: { requestId },
+          };
         }
         default:
           throw new UnsupportedOperationError(endpoint.id);

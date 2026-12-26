@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { createDb, type Db, projects, contentOutputs } from "@creatoros/backend";
 import {
+  ENDPOINTS,
   successEnvelope,
   type Endpoint,
   type RequestContext,
@@ -245,5 +246,11 @@ describe("production.transport — contract conformance", () => {
     expect(parsed.data.status).toBe("ready");
     expect(parsed.data.resultAssetId).toBe("asset-result-1");
     expect(parsed.data.completedAt).not.toBeNull();
+    // 这个夹具没有接入写主成片的端口。保留导出记录，并告诉调用方核对关联。
+    const read=successEnvelope(ENDPOINTS.completeExport.response);
+    expect(read.parse(res).data).toMatchObject({primaryLinkNeedsCheck:true});
+    const replay=await call("exports.complete",{params:{exportId},body:{resultAssetId:"asset-result-2"}});
+    expect(read.parse(replay).data).toMatchObject({primaryLinkNeedsCheck:true,resultAssetId:"asset-result-1"});
+    expect(read.parse({ data:parsed.data, meta:parsed.meta }).data).toEqual(parsed.data);
   });
 });
