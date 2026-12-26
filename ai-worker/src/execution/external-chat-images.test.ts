@@ -9,6 +9,27 @@ afterEach(async()=>{for(const dir of dirs.splice(0))await rm(dir,{recursive:true
 const receipt=(toolCallId:string,imageIndex:number)=>({toolCallId,imageIndex,assetId:'asset',fileId:'file',assetType:'image',name:'图',checksum:'a'.repeat(64),byteLength:png.length,committedAt:'2026-10-04T00:00:00Z'});
 const notification=(toolCallId:string,content:unknown[],savedPath?:string)=>({sessionId:'session',update:{sessionUpdate:'tool_call_update',toolCallId,status:'completed',content,rawOutput:{savedPath}}}) as never;
 const inline=()=>({type:'content',content:{type:'image',data:png.toString('base64'),mimeType:'image/png'}});
+it('Codex 初始化与内联图片不加载文件读取模块，首次读取任务路径才加载并复用',async()=>{
+ const loaded=vi.fn();
+ vi.resetModules();
+ vi.doMock(import('@openclaw/fs-safe/root'),async importOriginal=>{loaded();return importOriginal();});
+ try{
+  const {runExternalChatInWorker}=await import('./external-chat-worker-run');
+  const {imageMime,readTaskImage:read}=await import('./external-chat-images');
+  expect(runExternalChatInWorker).toBeTypeOf('function');
+  expect(imageMime(png)).toBe('image/png');
+  await expect(read(tmpdir(),'relative.png')).rejects.toThrow('CODEX_IMAGE_PATH_UNSAFE');
+  expect(loaded).not.toHaveBeenCalled();
+  const dir=await mkdtemp(join(tmpdir(),'t1507-image-'));dirs.push(dir);
+  const file=join(dir,'image.png');await writeFile(file,png);
+  expect(Buffer.from(await read(dir,file))).toEqual(png);
+  expect(Buffer.from(await read(dir,file))).toEqual(png);
+  expect(loaded).toHaveBeenCalledOnce();
+ }finally{
+  vi.doUnmock('@openclaw/fs-safe/root');
+  vi.resetModules();
+ }
+});
 it('原 fs-safe 拒绝路径图的硬链接与目录外文件，保留普通文件读取',async()=>{
  const dir=await mkdtemp(join(tmpdir(),'t1060-image-'));dirs.push(dir);const file=join(dir,'image.png');await writeFile(file,png);
  expect(Buffer.from(await readTaskImage(dir,file))).toEqual(png);
