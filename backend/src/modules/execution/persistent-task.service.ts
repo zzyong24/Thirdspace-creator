@@ -2,7 +2,8 @@ import {assertPreparationSource,isPreparationParent,readPreparationParentProof,p
 import {inheritExecutionRoute,frozenExecutionRoute,type ExecutionRoute} from '@creatoros/contract/execution-worker';
 import {userPreferences,intelligenceSyncRuns,itemSourceObservations} from '@creatoros/backend';
 import {createExecutionRoute} from '@creatoros/contract/execution-worker';
-import {isCodexTurnStopCode} from "@creatoros/contract/provider-error-detail";
+import {mayNeedPiRetryCheck,piChatRetryPause} from "./pi-chat-retry";
+import {CHAT_MODEL_RETRY_PAUSED,CHAT_RETRY_RESUME_PREFIX,chatRetryResumeKey,isCodexTurnStopCode} from "@creatoros/contract/provider-error-detail";
 import {PRIVATE_COLLECTION_SOURCE_KINDS,assertPrivateCollectorJob,assertExecutionTaskWorkspaceAdmission} from '../scheduling';
 import {requireWorkspace,workspaceFilter,assertWritableWorkspace} from "../../workspace-scope";
 import {lockWorkspaceMembership,assertFrozenWorkspaceMembership} from "../platform-account/membership-lock.service";
@@ -13,7 +14,7 @@ import {uncommittedChatTaskCalls} from "./chat-task-submission-recovery";
 import {recoverableChatNodeParents} from "./chat-generation-recovery";
 import {recoverableWorkbenchPlanCalls} from "./workbench-plan-recovery";
 import {recoverableBrowserObservationFailures} from "./workbench-browser-observation-recovery";
-import {generationReadRecovery,generationReadRecoveryHasFinalResult,recoverableCodexModelCalls,unconfirmedModelCalls,resumableChatModelCalls,recoverableChatModelRetryAnchor,isChatReplayRecoveryError} from "./model-call-recovery";
+import {provenChatModelRetryTail,generationReadRecovery,generationReadRecoveryHasFinalResult,recoverableCodexModelCalls,unconfirmedModelCalls,resumableChatModelCalls,recoverableChatModelRetryAnchor,isChatReplayRecoveryError} from "./model-call-recovery";
 import {codexReadDeadlineAvailable} from './codex-read-recovery';
 import {recoverableCodexProposalParents} from './chat-generation-recovery';
 import {createDailyTopicRunService} from "../scheduling";
@@ -174,6 +175,8 @@ export interface PersistentTaskService {
       taskIds: string[];
       command: PersistentTaskCommand;
       idempotencyKey: string;
+      /** 聊天回放不能替代任务控制中的手动继续。此标志只能收紧权限。 */
+      fromChatReplay?: true;
       /** 仅版本端点内部设置；不是客户端授权事实。 */
       receiptProtocol?: "transcribe-command-v1";
     },
@@ -325,6 +328,43 @@ function recoveryDueAt(stamp: string, includeSafeUnknownResults=false) {
   return sql`(${includeSafeUnknownResults?sql`(${due} OR ${executionTasks.status} = 'unknown_result')`:due}) AND ${executionTasks.kind} <> 'radar_project_upgrade' AND ${executionTasks.lastErrorCode} IS DISTINCT FROM 'SYSTEM_UPGRADED'`;
 }
 
+// 同一许可仅认可最后一条真实失败。领取后尚未发出请求即退出，不消耗它。
+function outstandingPiPause(row:TaskRow,calls:(typeof executionCalls.$inferSelect)[],pause=piChatRetryPause(row,calls)){
+  if(!pause || asPayload(row.payload).piChatRetryAcknowledgedCallId===pause.retryOfCallId)return null;
+  // 收紧已有重试权限。失租前刚结算、来不及写任务的调用仍须证明完整重放链。
+  if(row.retryOfCallId!==pause.retryOfCallId && provenChatModelRetryTail(row,calls,"pause")?.id!==pause.retryOfCallId){
+    return {status:"unknown_result",lastErrorCode:"CALL_RESULT_UNKNOWN",lastErrorMessage:"原调用记录不完整，请保留进度并核对原任务"} as const;
+  }
+  return pause;
+}
+
+/** 升级前的排队任务也受三轮限制。先检查工作区，再锁任务，普通首次执行不查账本。 */
+async function holdQueuedPiRetry(tx:WorkspaceWriteTx,candidate:TaskRow,stamp:string){
+  if(!mayNeedPiRetryCheck(candidate))return false;
+  const [locked]=await tx.select({
+    retryOfCallId:executionTasks.retryOfCallId,
+    acknowledged:sql<string|null>`${executionTasks.payload}->>'piChatRetryAcknowledgedCallId'`,
+  }).from(executionTasks).where(and(eq(executionTasks.id,candidate.id),eq(executionTasks.attempt,candidate.attempt),
+    eq(executionTasks.updatedAt,candidate.updatedAt),claimableAt(stamp))).for("update");
+  if(!locked)return true;
+  // 已核准的一次继续不再加载历史模型正文、图片和工具回执。
+  if(locked.retryOfCallId && locked.acknowledged===locked.retryOfCallId)return false;
+  const t=executionCalls;
+  const owned=eq(t.executionTaskId,candidate.id);
+  const calls=await tx.select({
+    id:t.id,executionTaskId:t.executionTaskId,sequence:t.sequence,kind:t.kind,operationKey:t.operationKey,
+    parentCallId:t.parentCallId,startedAttempt:t.startedAttempt,status:t.status,rejectionCode:t.rejectionCode,providerJob:t.providerJob,
+  }).from(t).where(owned);
+  const pause=piChatRetryPause(candidate,calls);
+  if(!pause || pause.retryOfCallId===locked.acknowledged)return false;
+  // 仅老版本的异常丢锚任务需要读完整回执，证明原来的重试权限。
+  const patch=locked.retryOfCallId===pause.retryOfCallId ? pause :
+    outstandingPiPause({...candidate,retryOfCallId:locked.retryOfCallId},await tx.select().from(t).where(owned),pause);
+  if(!patch)return true;
+  await tx.update(executionTasks).set({...patch,updatedAt:stamp}).where(eq(executionTasks.id,candidate.id));
+  return true;
+}
+
 function commandTarget(
   status: string,
   command: PersistentTaskCommand,
@@ -421,7 +461,7 @@ export function createPersistentTaskService(
         );
       }
       if (input.kind === "ai_task" && isTranscribeCommandInput(input.payload) && Object.hasOwn(input.payload, TRANSCRIBE_COMMAND_RECEIPTS)) throw new ExecutionValidationError("转写控制回执只能由宿主受理写入");
-      if (Object.hasOwn(input.payload,"preparationControl") || Object.hasOwn(input.payload,"generationReadRecovery") || Object.hasOwn(input.payload,"preparationParentProof") || Object.hasOwn(input.payload, "filePredispatchRecoveries") || Object.hasOwn(input.payload, "modelIdentity") || Object.hasOwn(input.payload, "__scheduledChild") || Object.hasOwn(input.payload, "parentExecutionTaskId") || Object.hasOwn(input.payload, "researchBlockedAcknowledgedThroughSequence") || Object.hasOwn(input.payload, "researchBlockedAcknowledgedCallIds")) {
+      if (Object.hasOwn(input.payload,"piChatRetryAcknowledgedCallId") || Object.hasOwn(input.payload,"preparationControl") || Object.hasOwn(input.payload,"generationReadRecovery") || Object.hasOwn(input.payload,"preparationParentProof") || Object.hasOwn(input.payload, "filePredispatchRecoveries") || Object.hasOwn(input.payload, "modelIdentity") || Object.hasOwn(input.payload, "__scheduledChild") || Object.hasOwn(input.payload, "parentExecutionTaskId") || Object.hasOwn(input.payload, "researchBlockedAcknowledgedThroughSequence") || Object.hasOwn(input.payload, "researchBlockedAcknowledgedCallIds")) {
         throw new ExecutionValidationError("宿主运行字段不能由入队请求指定");
       }
       const maxAttempts = input.maxAttempts ?? 3;
@@ -440,6 +480,7 @@ export function createPersistentTaskService(
         // 宿主补的默认冻结值不改变原入队请求；显式父路由仍逐字核验。
         if(input.payload.executionRoute===undefined)delete existingRequestPayload.executionRoute;
         delete existingRequestPayload.filePredispatchRecoveries;
+        delete existingRequestPayload.piChatRetryAcknowledgedCallId;
         delete existingRequestPayload.researchBlockedAcknowledgedThroughSequence;
         delete existingRequestPayload.researchBlockedAcknowledgedCallIds;
         delete existingRequestPayload.__scheduledChild;
@@ -765,6 +806,11 @@ export function createPersistentTaskService(
           const target = targetById.get(taskId);
           if (!target) throw new OwnershipError("Execution task not found");
           const previous = rows.find(row => row.id === taskId)!;
+          if(input.idempotencyKey.startsWith(CHAT_RETRY_RESUME_PREFIX) &&
+            (input.command!=="resume" || previous.status!=="waiting_user" || previous.lastErrorCode!==CHAT_MODEL_RETRY_PAUSED ||
+            input.idempotencyKey!==chatRetryResumeKey(taskId,previous.attempt))){
+            throw new ConflictError("暂停的任务或轮次已变化，请刷新后核对");
+          }
           const recoveredModels=resumeModels.get(taskId);
           // 不结算未知费用；保留原调用、预留预算及摘要，新租约通过 retryOfCallId 沿原操作键重试。
           if(recoveredModels){
@@ -776,8 +822,18 @@ export function createPersistentTaskService(
             // 与状态变更持有同一execution行锁；仅用户此次明确恢复认可已经发生的阻断。
             const calls = await tx.select().from(executionCalls)
               .where(eq(executionCalls.executionTaskId, taskId)).orderBy(asc(executionCalls.sequence));
-            acknowledgedPayload = {...asPayload(previous.payload), researchBlockedAcknowledgedThroughSequence: calls.at(-1)?.sequence ?? 0,
-              researchBlockedAcknowledgedCallIds: calls.filter(isAcknowledgableResearchBlock).map(call => call.id)};
+            if(previous.lastErrorCode===CHAT_MODEL_RETRY_PAUSED){
+              if(input.fromChatReplay)throw new ConflictError("本轮已暂停，请手动继续原任务");
+              const pause=piChatRetryPause(previous,calls);
+              const seen=routeRows.find(row=>row.id===taskId);
+              if(!pause || pause.retryOfCallId!==previous.retryOfCallId || seen?.status!==previous.status ||
+                seen.lastErrorCode!==previous.lastErrorCode || seen.retryOfCallId!==previous.retryOfCallId)
+                throw new ConflictError("原任务重试记录已变化，请重新核对");
+              acknowledgedPayload={...asPayload(previous.payload),piChatRetryAcknowledgedCallId:pause.retryOfCallId};
+            }else{
+              acknowledgedPayload = {...asPayload(previous.payload), researchBlockedAcknowledgedThroughSequence: calls.at(-1)?.sequence ?? 0,
+                researchBlockedAcknowledgedCallIds: calls.filter(isAcknowledgableResearchBlock).map(call => call.id)};
+            }
           }
           if(isPreparationParent(previous)&&['resume','retry'].includes(input.command))acknowledgedPayload={...(acknowledgedPayload??asPayload(previous.payload)),preparationControl:{id:input.idempotencyKey,command:input.command,at:stamp}};
           if(taskId===receiptTaskId){
@@ -866,6 +922,7 @@ export function createPersistentTaskService(
           .limit(1);
         for (const candidate of candidates) {
           try{await assertExecutionTaskWorkspaceAdmission(tx,candidate);}catch(error){await tx.update(executionTasks).set({status:"blocked",lastErrorCode:"STALE_WORKSPACE_MEMBERSHIP",lastErrorMessage:error instanceof Error?error.message:"任务归属已失效",updatedAt:stamp}).where(eq(executionTasks.id,candidate.id));continue;}
+          if(await holdQueuedPiRetry(tx,candidate,stamp))continue;
           const [claimed] = await tx
             .update(executionTasks)
             .set({
@@ -880,6 +937,7 @@ export function createPersistentTaskService(
             .where(
               and(
                 eq(executionTasks.id, candidate.id),
+                eq(executionTasks.attempt, candidate.attempt),
                 claimableAt(stamp),
               ),
             )
@@ -912,6 +970,7 @@ export function createPersistentTaskService(
       const [snapshot]=await tx.select().from(executionTasks).where(and(eq(executionTasks.id,input.taskId),claimableAt(stamp)));
       if(!snapshot)return null;
       try{await assertExecutionTaskWorkspaceAdmission(tx,snapshot);}catch(error){await tx.update(executionTasks).set({status:"blocked",lastErrorCode:"STALE_WORKSPACE_MEMBERSHIP",lastErrorMessage:error instanceof Error?error.message:"任务归属已失效",updatedAt:stamp}).where(eq(executionTasks.id,snapshot.id));return null;}
+      if(await holdQueuedPiRetry(tx,snapshot,stamp))return null;
       const [claimed] = await tx
         .update(executionTasks)
         .set({
@@ -926,6 +985,7 @@ export function createPersistentTaskService(
         .where(
           and(
             eq(executionTasks.id, input.taskId),
+            eq(executionTasks.attempt, snapshot.attempt),
             claimableAt(stamp),
           ),
         )
@@ -1128,7 +1188,7 @@ export function createPersistentTaskService(
         for (const row of expired) {
           // 绑定取消须由专属恢复端口确认 owned staging 窗口停止及清理，不能按租约期限假报已取消。
           if(row.kind === "account_binding")continue;
-          let target: PersistentTaskStatus | "unknown_result";
+          let target: PersistentTaskStatus | "unknown_result" | "waiting_user";
           const calls = ["ai_task","topic_preview","script_candidate","project_preparation"].includes(row.kind) ? await tx.select().from(executionCalls).where(eq(executionCalls.executionTaskId,row.id)) : [];
           // 已收到原生聊天的正式停止回执。自动扫描不能拿临时线程的读失败覆盖原诊断。
           // 核对操作仍可用显式 resume；没有绑定原回合的故障沿用原有处理。
@@ -1225,10 +1285,14 @@ export function createPersistentTaskService(
           } else {
             target = "failed";
           }
+          const piPause=target==="queued"?outstandingPiPause(row,calls):null;
+          if(piPause?.status==="unknown_result" && row.status==="unknown_result")continue;
+          if(piPause)target=piPause.status;
           const updated = await tx
             .update(executionTasks)
             .set({
               status: target,
+              ...piPause,
               leaseOwner: null,
               leaseExpiresAt: null,
               heartbeatAt: null,
@@ -1254,7 +1318,7 @@ export function createPersistentTaskService(
           if (updated.length) {
             recoveredChanges.push({taskId:row.id,userId:row.userId,attempt:row.attempt,kind:row.kind,status:target,occurredAt:stamp});
             if (target === "queued") report.requeued++;
-            else if (target === "paused") report.paused++;
+            else if (target === "paused" || target === "waiting_user") report.paused++;
             else if (target === "cancelled") report.cancelled++;
             else if (target === "unknown_result") report.unknownResult++;
             else report.failed++;

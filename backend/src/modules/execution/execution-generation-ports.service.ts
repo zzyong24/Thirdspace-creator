@@ -1,6 +1,6 @@
-import {chatFallbackParent} from "./execution-chat-fallback.service";
+import {chatFallbackParent,isChatModelOperation} from "./execution-chat-fallback.service";
 import { createHash } from "node:crypto";
-import { eq,executionTasks,type Db } from "@creatoros/backend";
+import { eq,executionTasks,type executionCalls,type Db } from "@creatoros/backend";
 import { assetProcessingInputSchema,materialExtractionSchema,chatWorkerInputSchema,workerStructuredResultSchema,workerPortInputSchemas,structuredGenerationInputSchema,type ExecutionRef } from "@creatoros/contract/execution-worker";
 import { createExecutionLeaseService } from "./execution-lease.service";
 import { createExecutionCallLedgerService } from "./execution-call-ledger.service";
@@ -26,6 +26,24 @@ function inputReservation(request:Record<string,unknown>):number {
   }):request.prompt;
   return Buffer.byteLength(JSON.stringify({...request,...(prompt===undefined?{}:{prompt})}))+images*65536;
 }
+
+/** 手动继续只能重试已确认的步骤。复用预留时锁内的账本，历史回放仍须通过原摘要校验。 */
+function assertPiRetryStep(calls:readonly (typeof executionCalls.$inferSelect)[],marker:unknown,root:string,requestedStep:string){
+  const anchor=calls.find(call=>call.id===marker);
+  if(!anchor || anchor.kind!=="model" || anchor.parentCallId!==null)throw new ConflictError("无法核对原模型步骤");
+  const step=chatFallbackParent(root,anchor.operationKey)??anchor.operationKey;
+  if(!isChatModelOperation(root,step))throw new ConflictError("无法核对原模型步骤");
+  if(step===requestedStep)return;
+  // SEMANTIC_BOUNDARY_ALLOW: 只核对主备共用的操作键和真实成功回执，不读取候选内容。
+  for(const call of calls){
+    if(call.kind!=="model" || call.parentCallId!==null || call.status!=="settled" || !call.providerResult)continue;
+    const completed=chatFallbackParent(root,call.operationKey)??call.operationKey;
+    if(call.sequence<anchor.sequence && completed===requestedStep)return;
+    if(call.sequence>anchor.sequence && completed===step)return;
+  }
+  throw new ConflictError("原模型步骤尚未完成，不能提前开始其他步骤");
+}
+
 /** 结构化节点的逐次供应商调用端口；后端拥有总预算和不可变请求摘要。 */
 export function createExecutionGenerationPorts(db:Db,deps:Parameters<typeof createExecutionCallLedgerService>[1]){
   const leases=createExecutionLeaseService(db,deps);
@@ -58,7 +76,10 @@ export function createExecutionGenerationPorts(db:Db,deps:Parameters<typeof crea
       if(scope.input.kind!=="chat.run" && !(scope.input.kind==="model.structured"&&scope.input.skillId==="asset.classify") && encoded.length>4_000_000)throw new ConflictError("结构化请求超出原输入范围");
       const previous=(await ledger.inspect(ref)).calls.filter(call=>call.operationKey===request.operationKey).at(-1);
       const retryOfCallId=scope.retryOfCallId && (previous?.id===scope.retryOfCallId || previous?.retryOfCallId===scope.retryOfCallId) ? scope.retryOfCallId : undefined;
-      const call=await ledger.reserve(ref,{operationKey:request.operationKey,kind:"model",inputDigest:`sha256:${createHash("sha256").update(encoded).digest("hex")}`,reservedTokens:inputReservation(request.request)+1024+scope.input.maxOutputTokens,...(retryOfCallId ? {retryOfCallId} : {})},calls=>{
+      const call=await ledger.reserve(ref,{operationKey:request.operationKey,kind:"model",inputDigest:`sha256:${createHash("sha256").update(encoded).digest("hex")}`,reservedTokens:inputReservation(request.request)+1024+scope.input.maxOutputTokens,...(retryOfCallId ? {retryOfCallId} : {})},(calls,task)=>{
+        const marker=(task.payload as Record<string,unknown>).piChatRetryAcknowledgedCallId;
+        if(scope.input.kind==="chat.run" && marker!==undefined)
+          assertPiRetryStep(calls,marker,scope.input.operationKey,fallbackParent??request.operationKey);
         if(!fallbackParent)return;
         const parent=calls.filter(call=>call.operationKey===fallbackParent).at(-1);
         if(!scope.hasFallback || !parent || parent.kind!=="model" || parent.parentCallId || parent.status!=="rejected" || parent.rejectionCode!=="CHAT_MODEL_RETRYABLE_REJECTION")throw new ConflictError("备用模型缺少原调用拒绝事实或冻结身份");

@@ -18,6 +18,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import userEvent from "@testing-library/user-event";
 import {loadAssistantEngine,loadModelRouting,writeAssistantEngine} from "./assistant-engine";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CHAT_MODEL_RETRY_PAUSED, CHAT_MODEL_RETRY_PAUSED_MESSAGE } from "@creatoros/contract/provider-error-detail";
 import * as messageText from "./copilot-message-text";
 
 const listTasks = vi.fn();
@@ -63,6 +64,9 @@ vi.mock("@/lib/contract-client", () => ({
   client: {
     // GAP-COP-feed: the 最近任务 / 继续任务 feeds load from the real op on mount.
     commandExecutionTasks: (...args: unknown[]) => commandExecutionTasks(...args),
+    getExecutionTask: async ({params}:{params:{taskId:string}}) => ({
+      id:params.taskId,kind:"ai_task",ownerType:"ai_task",runtimeStatus:"waiting_user",attempt:3,errorCode:CHAT_MODEL_RETRY_PAUSED,
+    }),
     listAITasks: (...args: unknown[]) => listTasks(...args),
     getTask: (...args: unknown[]) => getTask(...args),
     // T-004: in-chat candidate adoption goes through the candidates.create confirm gate.
@@ -90,7 +94,7 @@ const setMessages = vi.fn();
 let mockMessages: Array<{
   id: string;
   role: "user" | "assistant";
-  metadata?: {execution:{executionTaskId:string;status:string}};
+  metadata?: {execution:{executionTaskId:string;status:string;attempt?:number}};
   parts: Array<Record<string, unknown>>;
 }> = [];
 let mockStatus = "ready";
@@ -189,6 +193,7 @@ beforeEach(async () => {
   listTasks.mockReset();
   getTask.mockReset();
   observeHistory.mockReset().mockReturnValue(true);
+  commandExecutionTasks.mockReset().mockResolvedValue({});
   listTasks.mockResolvedValue([]);
   createCandidate.mockReset();
   createCandidate.mockResolvedValue({ id: "cand-1" });
@@ -1719,6 +1724,97 @@ describe("AI Copilot composer behavior (useChat-driven, T-004)", () => {
       inputData:{kind:"chat.run",sourceMessageId:"original",conversationId:"conversation-one"},
     };
   }
+  it.each(["resumable","stale",null])("[T-1508] 实时暂停拒绝自动恢复，只允许匹配回执继续 %s",async(id)=>{
+    mockCurrentTaskId="resumable";
+    mockError=new Error(CHAT_MODEL_RETRY_PAUSED_MESSAGE);
+    mockMessages=[{id:"u",role:"user",parts:[{type:"text",text:"这轮已暂停"}]}];
+    if(id) mockMessages.push({id:"a",role:"assistant",parts:[],metadata:{execution:{executionTaskId:id,status:"waiting_user",attempt:3}}});
+    const view=render(<AICopilotContent viewModel={VM}/>);
+    const alert=view.container.querySelector('[data-slot="copilot-error"]');
+    expect(alert).toHaveTextContent("本轮生成已暂停");
+    expect(alert).toHaveTextContent(CHAT_MODEL_RETRY_PAUSED_MESSAGE);
+    expect(alert?.querySelector('[data-slot="copilot-error-settings-link"],[data-slot="copilot-error-retry"]')).toBeNull();
+    expect(commandExecutionTasks).not.toHaveBeenCalled();
+    expect(regenerate).not.toHaveBeenCalled();
+    if(id==="resumable"){
+      fireEvent.click(screen.getByRole("button",{name:"继续原任务"}));
+      await waitFor(()=>expect(regenerate).toHaveBeenCalledOnce());
+      expect(commandExecutionTasks).toHaveBeenCalledWith(expect.objectContaining({body:{
+        command:"resume",taskIds:["resumable"],idempotencyKey:"pi-resume:v1:3:resumable",
+      }}));
+    }else expect(screen.queryByRole("button",{name:"继续原任务"})).toBeNull();
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
+
+  async function openPausedTurn(mode:string) {
+    const paused={...pendingChat(),runtimeStatus:"waiting_user",errorCode:CHAT_MODEL_RETRY_PAUSED};
+    if(mode==="off-list")getTask.mockResolvedValue(paused);
+    else listTasks.mockResolvedValue([mode==="wrong-task"?{...paused,id:"wrong"}:paused]);
+    const view=render(<AICopilotContent viewModel={VM}/>);
+    await waitFor(()=>expect(setMessages).toHaveBeenCalled());
+    mockMessages=setMessages.mock.calls.at(-1)![0];
+    view.rerender(<AICopilotContent viewModel={VM}/>);
+    return view;
+  }
+  it.each(["recent","off-list","refresh","cancel","switch"])("[T-1508] 暂停历史保持原任务，明确操作才订阅，迟到回执不串会话 %s",async(mode)=>{
+    const view=await openPausedTurn(mode);
+    const alert=view.container.querySelector('[data-slot="copilot-error"]');
+    expect(alert).toHaveTextContent(CHAT_MODEL_RETRY_PAUSED_MESSAGE);
+    expect(view.container.querySelector('[data-slot="copilot-error-retry"]')).toBeNull();
+    const resume=screen.getByRole("button",{name:"继续原任务"});
+    await waitFor(()=>expect(resume).toBeEnabled());
+    expect(commandExecutionTasks).not.toHaveBeenCalled();
+    expect(observeHistory).not.toHaveBeenCalled();
+    expect(regenerate).not.toHaveBeenCalled();
+    if(mode==="refresh"){
+      fireEvent.click(screen.getByRole("button",{name:"刷新状态"}));
+      expect(commandExecutionTasks).not.toHaveBeenCalled();
+    }else{
+      let finish!:()=>void;
+      commandExecutionTasks.mockReturnValueOnce(new Promise<void>(resolve=>{finish=resolve;}));
+      const button=mode==="cancel"?screen.getByRole("button",{name:"取消任务"}):resume;
+      fireEvent.click(button);
+      expect(button).toBeDisabled();
+      fireEvent.click(button);
+      expect(commandExecutionTasks).toHaveBeenCalledOnce();
+      expect(commandExecutionTasks).toHaveBeenCalledWith(expect.objectContaining({body:{
+        taskIds:["saved-execution"],command:mode==="cancel"?"cancel":"resume",idempotencyKey:expect.any(String),
+      }}));
+      expect(observeHistory).not.toHaveBeenCalled();
+      if(mode==="switch")fireEvent.click(view.container.querySelector('[data-slot="ai-copilot-new"]')!);
+      await act(async()=>{finish();});
+    }
+    if(mode==="switch"){
+      expect(observeHistory).not.toHaveBeenCalled();
+      expect(regenerate).not.toHaveBeenCalled();
+    }else{
+      expect(observeHistory).toHaveBeenCalledWith({
+        executionTaskId:"saved-execution",sourceMessageId:"original",conversationId:"conversation-one",
+      });
+      expect(regenerate).toHaveBeenCalledOnce();
+      expect(regenerate).toHaveBeenCalledWith({messageId:"original"});
+    }
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
+  it("[T-1508] 最近任务与历史消息保存的任务 ID 不符时不得接管",async()=>{
+    const view=await openPausedTurn("wrong-task");
+    expect(view.container.querySelector('[data-slot="copilot-error"]')).toBeNull();
+    expect(screen.queryByRole("button",{name:"继续原任务"})).toBeNull();
+    expect(observeHistory).not.toHaveBeenCalled();
+    expect(regenerate).not.toHaveBeenCalled();
+  });
+  it("[T-1508] 关闭面板后重开，列表外的原任务仍可继续，未重新发送问题",async()=>{
+    const view=await openPausedTurn("off-list");
+    view.unmount();
+    render(<AICopilotContent viewModel={VM}/>);
+    expect(await screen.findByRole("button",{name:"继续原任务"})).toBeVisible();
+    expect(commandExecutionTasks).not.toHaveBeenCalled();
+    expect(listMessages).toHaveBeenCalledOnce();
+    expect(observeHistory).not.toHaveBeenCalled();
+    expect(regenerate).not.toHaveBeenCalled();
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
+
   it.each(["running","succeeded"])("刷新后只订阅原回合，复用任务列表且不提交新消息 %s",async(runtimeStatus)=>{
     const row=pendingChat();
     listTasks.mockResolvedValue([{...row,runtimeStatus}]);

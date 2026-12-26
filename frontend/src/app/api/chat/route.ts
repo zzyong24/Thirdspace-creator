@@ -7,6 +7,7 @@ import { randomUUID } from "node:crypto";
 import type { UIMessage } from "ai";
 import {chatExecutionResponse} from "@/server/chat-execution-stream";
 import {recoverChatExecution} from "@/server/chat-execution-recovery";
+import {CHAT_MODEL_RETRY_PAUSED} from "@creatoros/contract/provider-error-detail";
 import type { RequestContext } from "@creatoros/contract";
 import {workEditorTarget,workCreationTarget} from "@creatoros/contract";
 import { OwnershipError } from "@creatoros/backend/modules/identity";
@@ -605,7 +606,8 @@ export async function POST(req: Request): Promise<Response> {
     // 授权按钮只续接执行；真实权限仍由宿主 approve 重新检查。
     if(messages.some(message=>message.parts.some(part=>typeof part==='object' && part!==null && 'state' in part && part.state==='approval-responded'))){
       const task=await runtime.durable.get(ctx,submitted.executionTaskId);
-      if((task.runtimeStatus??task.status)==='waiting_user')await runtime.durable.command(ctx,submitted.executionTaskId,'resume');
+      if((task.runtimeStatus??task.status)==='waiting_user' && task.errorCode!==CHAT_MODEL_RETRY_PAUSED)
+        await runtime.durable.command(ctx,submitted.executionTaskId,'resume');
     }
     const response=chatExecutionResponse(runtime.durable,ctx,{...submitted,conversationId},req.signal);
     response.headers.set("x-source-message-id",submitted.sourceMessageId);

@@ -13,7 +13,7 @@
 // 原则:只翻译**能识别的**错误(规则不命中返回 null,调用方回落原始 message —— 诚实,
 // 不把未知错误包装成似是而非的人话)。规则表可扩展,其他 AI 链路直接复用。
 
-import {CODEX_TOOL_SCHEMA_EXHAUSTED_MESSAGE,CODEX_TURN_STOP_MESSAGES,STRUCTURED_OUTPUT_INVALID_MESSAGE,CHANNEL_MODEL_PAYMENT_REQUIRED_MESSAGE,redactProviderErrorDetail} from "@creatoros/contract/provider-error-detail";
+import {CHAT_MODEL_RETRY_PAUSED,CHAT_MODEL_RETRY_PAUSED_MESSAGE,CODEX_TOOL_SCHEMA_EXHAUSTED_MESSAGE,CODEX_TURN_STOP_MESSAGES,STRUCTURED_OUTPUT_INVALID_MESSAGE,CHANNEL_MODEL_PAYMENT_REQUIRED_MESSAGE,redactProviderErrorDetail} from "@creatoros/contract/provider-error-detail";
 import type { ArtifactType } from "@/types/domain";
 
 /** 稳定错误分类：渲染层可依赖 code 决定动作，不必反向解析人话文案。 */
@@ -22,6 +22,7 @@ export type AiErrorCode =
   | "result_unconfirmed"
   | "structured_output_invalid"
   | "model_response_interrupted"
+  | "model_retry_paused"
   | "model_not_configured"
   | "positioning_required"
   | "model_not_found"
@@ -73,6 +74,9 @@ function codexStopHint(value: string): HumanAiError | null {
 }
 
 export function chatExecutionHint(value:string):HumanAiError|null {
+  if (value === CHAT_MODEL_RETRY_PAUSED || value === CHAT_MODEL_RETRY_PAUSED_MESSAGE) {
+    return {code:"model_retry_paused",message:CHAT_MODEL_RETRY_PAUSED_MESSAGE,suggestSwitchModel:false};
+  }
   const stop = codexStopHint(value);
   if (stop) return stop;
   if(value==="CODEX_WORKSPACE_UNSAFE" || value===workspaceUnavailable){
@@ -253,7 +257,8 @@ export const AI_ERROR_HUMAN_RULES: readonly AiErrorRule[] = [
  */
 export function humanizeAiErrorMessage(raw: string): HumanAiError | null {
   if (!raw) return null;
-  if (raw === STRUCTURED_OUTPUT_INVALID_MESSAGE) return chatExecutionHint(raw);
+  if (raw === STRUCTURED_OUTPUT_INVALID_MESSAGE || raw === CHAT_MODEL_RETRY_PAUSED ||
+      raw === CHAT_MODEL_RETRY_PAUSED_MESSAGE) return chatExecutionHint(raw);
   raw = raw.replace(/(?:\s*\|\s*(?:Error|AI_APICallError))+$/g, "").trim();
   const stop = codexStopHint(raw);
   if (stop) return stop;

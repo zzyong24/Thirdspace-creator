@@ -391,6 +391,17 @@ describe("POST /api/chat — 装配 + 持久化", () => {
     expect(durableCommand).toHaveBeenCalledWith({ userId: "u-1" }, "execution-1", "resume");
   });
 
+  it("旧的授权答复遇到连续失败暂停，只观察原任务", async () => {
+    listMessages.mockResolvedValue([{ id: "m-original", role: "user", content: "执行前需要授权", attachments: [], createdAt: "2026-09-20T00:00:00.000Z" }]);
+    durableGet.mockResolvedValue({ status: "blocked", runtimeStatus: "waiting_user", errorCode: "CHAT_MODEL_RETRY_PAUSED" });
+    const approval = { id: "approval-1", role: "assistant", parts: [{ type: "tool-approval-response", state: "approval-responded", approved: true }] };
+    const res = await POST(chatReq({
+      messages: [userMessage("执行前需要授权"), approval], conversationId: "conv-existing",
+    }, "creatoros_session=tok"));
+    expect(res.status).toBe(200);
+    expect(durableCommand).not.toHaveBeenCalled();
+  });
+
   it("授权答复遇到非 waiting_user 任务不盲目 resume", async () => {
     listMessages.mockResolvedValue([{ id: "m-original", role: "user", content: "执行前需要授权", attachments: [], createdAt: "2026-09-20T00:00:00.000Z" }]);
     durableGet.mockResolvedValue({ status: "succeeded" });

@@ -18,6 +18,73 @@
     ]
   },
   "modules": {
+    "T-1508": {
+      "task_id": "T-1508",
+      "archetype": [
+        "user-authored"
+      ],
+      "tasks": [
+        "implementation"
+      ],
+      "depends_on": [],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t1508-pi-retry-stop.md",
+        "docs/features/t1507-response-time.md",
+        "docs/features/t1022-nonblocking-agent-recovery.md",
+        "ai-worker/package.json",
+        "backend/package.json",
+        "frontend/package.json",
+        "pnpm-lock.yaml"
+      ],
+      "write_set": [
+        "frontend/src/app/api/chat/route.ts",
+        "frontend/src/app/api/chat/route.test.ts",
+        "backend/src/modules/ai-runtime/chat-production-runtime.ts",
+        "backend/src/modules/execution/pi-chat-retry.ts",
+        "backend/src/modules/execution/pi-chat-retry.test.ts",
+        "backend/src/modules/execution/pi-chat-retry.integration.test.ts",
+        "backend/src/modules/execution/execution-worker-outcome.service.ts",
+        "backend/src/modules/execution/execution-worker-outcome.service.test.ts",
+        "backend/src/modules/execution/persistent-task.service.ts",
+        "backend/src/modules/execution/execution-generation-ports.service.ts",
+        "backend/src/modules/execution/execution-generation-ports.service.test.ts",
+        "backend/src/modules/execution/execution-chat-fallback.service.ts",
+        "backend/src/modules/execution/model-call-recovery.ts",
+        "backend/src/modules/execution/chat-model-retry-anchor.test.ts",
+        "backend/src/modules/execution/chat-worker-dispatcher.test.ts",
+        "ai-worker/src/execution/durable-stream-model.ts",
+        "ai-worker/src/execution/durable-stream-model.test.ts",
+        "ai-worker/src/execution/chat-generation-worker.test.ts",
+        "contract/src/provider-error-detail.ts",
+        "frontend/src/lib/ai-error-humanize.ts",
+        "frontend/src/lib/ai-error-humanize.test.ts",
+        "frontend/src/server/chat-execution-stream.ts",
+        "frontend/src/server/chat-execution-stream.test.ts",
+        "frontend/src/server/chat-execution-recovery.ts",
+        "frontend/src/server/chat-observation-recovery.integration.test.ts",
+        "frontend/src/features/copilot/ai-copilot-content.tsx",
+        "frontend/src/components/ai/task-runtime-actions.tsx",
+        "frontend/src/components/ai/task-runtime-actions.test.tsx",
+        "frontend/src/features/copilot/ai-copilot-interactions.test.tsx",
+        "frontend/src/features/copilot/chat-task-control.ts",
+        "frontend/src/features/copilot/chat-task-control.test.ts",
+        "docs/verification/t1502/verify-journey.mjs",
+        "docs/verification/t1502/workflow-journey.mjs",
+        "docs/verification/t1507/retry-probe.mts",
+        "docs/features/t1508-pi-retry-stop.md",
+        "docs/verification/t1508/**",
+        "orchestrator/process/reconcile.config.json",
+        "orchestrator/DECISION_LOG.md",
+        "orchestrator/COMPLEXITY_LEDGER.json"
+      ],
+      "verify_commands": {
+        "implementation": [
+          "git diff --check",
+          "cd backend && node ./node_modules/vitest/vitest.mjs run src/modules/execution/pi-chat-retry.test.ts src/modules/execution/pi-chat-retry.integration.test.ts --maxWorkers=1 --retry=0 --no-cache"
+        ]
+      }
+    },
     "T-1506": {
       "task_id": "T-1506",
       "archetype": [
@@ -244,6 +311,8 @@
         "ai-worker/src/execution/codex-status-probe.test.ts",
         "contract/src/provider-error-detail.ts",
         "backend/src/modules/execution/execution-worker-outcome.service.test.ts",
+        "backend/src/modules/execution/persistent-task.service.ts",
+        "backend/src/modules/execution/codex-chat-stop-recovery.test.ts",
         "frontend/src/features/copilot/ai-copilot-interactions.test.tsx",
         "backend/src/modules/execution/execution-stream.service.ts",
         "backend/src/modules/execution/execution-stream.service.test.ts",

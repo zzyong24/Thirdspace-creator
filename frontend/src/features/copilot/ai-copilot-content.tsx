@@ -210,7 +210,7 @@ import {
   humanizeAiErrorMessage,
   describeUserError,
 } from "@/lib/ai-error-humanize";
-import { isCodexTurnStopCode } from "@creatoros/contract/provider-error-detail";
+import { CHAT_MODEL_RETRY_PAUSED, isCodexTurnStopCode } from "@creatoros/contract/provider-error-detail";
 import { openAiCreditCenter } from "@/lib/open-ai-credit-center";
 import { client } from "@/lib/contract-client";
 import {useDraftChatRequest,type PreparedEditorTurn} from "@/features/draft-workbench/draft-chat-request";
@@ -429,7 +429,8 @@ function chatTurnReceipts(rows: readonly WireTask[]) {
     if (seen.has(data.sourceMessageId)) continue;
     seen.add(data.sourceMessageId);
     if (!row.executionTaskId) continue;
-    const stopped = (row.runtimeStatus === "unknown_result" && isCodexTurnStopCode(row.errorCode)) ||
+    const stopped = (row.runtimeStatus === "waiting_user" && row.errorCode === CHAT_MODEL_RETRY_PAUSED) ||
+      (row.runtimeStatus === "unknown_result" && isCodexTurnStopCode(row.errorCode)) ||
       (row.runtimeStatus === "failed" && row.errorCode === "STRUCTURED_OUTPUT_INVALID");
     receipts.push({
       conversationId:data.conversationId, sourceId:data.sourceMessageId,
@@ -438,6 +439,12 @@ function chatTurnReceipts(rows: readonly WireTask[]) {
     });
   }
   return receipts;
+}
+
+function savedChatTaskId(source: UIMessage | undefined) {
+  if (source?.role !== "user") return;
+  const id = (source.metadata as {chatTaskId?:unknown} | undefined)?.chatTaskId;
+  return typeof id === "string" && id ? id : undefined;
 }
 
 // ai_conversations 的一行(契约 aiConversationResource 的子集)—— 历史记录面板只需
@@ -1628,10 +1635,15 @@ export function AICopilotContent({
   const latestTurn = !streaming && !error && !composerLifecycleError && latest?.role === "user"
     ? turnIndex.recent.find(matchesLatest) ?? (turnIndex.checked && matchesLatest(turnIndex.checked) ? turnIndex.checked : undefined)
     : undefined;
-  const restoredStop = !currentTaskId || latestTurn?.taskId === currentTaskId ? latestTurn?.code : undefined;
+  // 手动继续涉及执行授权。除会话、末条消息，还要核对该消息保存的原任务身份。
+  const restoredPause = latestTurn?.code === CHAT_MODEL_RETRY_PAUSED && !currentTaskId &&
+    latestTurn.businessId && latestTurn.businessId === savedChatTaskId(latest)
+      ? latestTurn : undefined;
+  const restoredStop = latestTurn?.code === CHAT_MODEL_RETRY_PAUSED ? restoredPause?.code :
+    !currentTaskId || latestTurn?.taskId === currentTaskId ? latestTurn?.code : undefined;
   const chatError = React.useMemo<{
     title:string;message:string;suggestSwitchModel:boolean;suggestOpenCredits:boolean;suggestOpenPositioning:boolean;
-    resumableTask?:{executionTaskId:string;status:"waiting_user"|"paused";epoch:number};
+    resumableTask?:{executionTaskId:string;status:"waiting_user"|"paused";epoch:number;history?:TurnReceipt;errorCode?:string;attempt?:number};
     suggestOpenEngine?:boolean;suggestOpenWorkspace?:boolean;suggestInspectTasks?:boolean;suggestNewPositioningConversation?:boolean;canRetry:boolean;autoRecover:boolean;retryLabel?:string;retryDisabled?:boolean;canRetryWithoutMessages?:boolean;
   }|null>(() => {
     const waitingStopped=stoppedObservation?.session===liveSession&&stoppedObservation.epoch===liveSession.epoch&&liveSession.control.stopOutcome==="waiting_stopped";
@@ -1715,9 +1727,23 @@ export function AICopilotContent({
     };
     // 只有最后一条助手消息与当前响应头回执匹配，才可停止断线重连。
     const last = messages.at(-1);
-    const execution = (last?.metadata as {execution?:{executionTaskId?:unknown;status?:unknown}}|undefined)?.execution;
+    const execution = (last?.metadata as {execution?:{executionTaskId?:unknown;status?:unknown;attempt?:unknown}}|undefined)?.execution;
     const state = currentTaskId && last?.role==="assistant" && execution?.executionTaskId===currentTaskId
       ? execution.status : undefined;
+    if (human?.code === "model_retry_paused") {
+      const taskId = restoredPause?.taskId ??
+        (state === "waiting_user" && liveSession.control.originalTask?.executionTaskId === currentTaskId
+          ? currentTaskId : undefined);
+      return {
+        title:"本轮生成已暂停",message:human.message,suggestSwitchModel:false,suggestOpenCredits:false,
+        suggestOpenPositioning:false,suggestInspectTasks:!taskId,canRetry:false,autoRecover:false,
+        resumableTask:taskId ? {
+          executionTaskId:taskId,status:"waiting_user",epoch:liveSession.epoch,history:restoredPause,
+          errorCode:CHAT_MODEL_RETRY_PAUSED,
+          attempt:!restoredPause && typeof execution?.attempt==="number" ? execution.attempt : undefined,
+        } : undefined,
+      };
+    }
     if(state==="failed" || state==="waiting_user" || state==="paused" || state==="blocked"){
       const hint = chatExecutionHint(raw) ?? human;
       const titles = {failed:"本轮生成失败",waiting_user:"本轮需要你处理",paused:"本轮生成已暂停",blocked:"本轮生成受阻"};
@@ -1801,7 +1827,7 @@ export function AICopilotContent({
       autoRecover,
     };
   }, [
-    stoppedObservation,liveSession,restoredStop,
+    stoppedObservation,liveSession,restoredStop,restoredPause,
     composerLifecycleError,
     historyTransitionError,
     currentSubmissionAttempt,
@@ -2339,15 +2365,29 @@ export function AICopilotContent({
     outputTokens: number;
   }>({ inputTokens: 0, outputTokens: 0 });
 
+  // 恢复运行中的回合、用户更新暂停任务后共用此入口。只订阅原任务，不能代替继续命令。
+  const observeSavedTurn = React.useCallback(async (turn:TurnReceipt) => {
+    const source = liveSession.chat.messages.at(-1);
+    if (liveSession.conversationId !== turn.conversationId || source?.id !== turn.sourceId ||
+        savedChatTaskId(source) !== turn.businessId) return;
+    if (liveSession.control.observeHistory({
+      executionTaskId:turn.taskId, sourceMessageId:turn.sourceId, conversationId:turn.conversationId,
+    })) {
+      await liveSession.chat.regenerate({messageId:turn.sourceId});
+    }
+  }, [liveSession]);
+
   // 首次读历史与最近任务可先后到达。只共享轻量身份，任务被截出列表时再定点核对。
   const recentChatTurns = React.useRef<Promise<ReturnType<typeof chatTurnReceipts>> | null>(null);
   const reconnectHistory = React.useCallback(async (
-    conversation: string, source: WireAIMessage, read: HistoryRead,
+    conversation: string, source: UIMessage, read: HistoryRead,
   ) => {
-    const businessId = source.modelMetadata?.chatTaskId;
-    if (source.role !== "user" || typeof businessId !== "string" || !businessId) return;
+    const businessId = savedChatTaskId(source);
+    if (!businessId) return;
     const owns = () => ownsHistoryRead(read) && liveSession.conversationId === conversation &&
       liveSession.chat.messages.at(-1)?.id === source.id;
+    // 重开已有消息的面板时，等本轮挂载的任务列表请求建立后再复用。
+    if (!recentChatTurns.current) await Promise.resolve();
     const receipts = await recentChatTurns.current;
     if (!owns()) return;
     let turn = receipts?.find(item =>
@@ -2364,14 +2404,15 @@ export function AICopilotContent({
       setTurnIndex(prev => prev.recent.some(row => row.sourceId === source.id) ? prev : {...prev,checked});
       return;
     }
-    if (!turn.observe) return;
-    if (liveSession.control.observeHistory({
-      executionTaskId:turn.taskId, sourceMessageId:source.id, conversationId:conversation,
-    })) {
-      // SDK 沿用原消息的流状态与停止按钮。control 只允许向服务端发送原任务的 observe。
-      await liveSession.chat.regenerate({messageId:source.id});
-    }
-  }, [liveSession, ownsHistoryRead]);
+    if (turn.observe) await observeSavedTurn(turn);
+  }, [liveSession, ownsHistoryRead, observeSavedTurn]);
+  const checkSavedTurn = React.useCallback((read: HistoryRead) => {
+    const source = liveSession.chat.messages.at(-1);
+    if (source?.role !== "user" || !liveSession.conversationId || liveSession.control.originalTask || !ownsHistoryRead(read)) return;
+    void reconnectHistory(liveSession.conversationId,source,read).catch(() => {
+      if (ownsHistoryRead(read)) setComposerLifecycleError("暂时无法核对原任务，请稍后查看历史记录或任务中心。");
+    });
+  }, [liveSession, ownsHistoryRead, reconnectHistory]);
 
   // 切到某个会话:拉它的历史消息 → 映射成 UIMessage → 喂 setMessages(读回);同时把
   // conversationId 设为它 + 按 surface 持久化(后续发言续接这个会话)。读回失败(会话被删/
@@ -2393,10 +2434,17 @@ export function AICopilotContent({
         if (liveSession.chat.messages !== messagesBeforeRead) return true;
         if (liveSession.chat.status === "streaming" || liveSession.chat.status === "submitted") return true;
         const mapped = toUIMessages(rows ?? []);
+        const last = rows?.at(-1);
+        const source = mapped.at(-1);
+        const chatTaskId = last?.modelMetadata?.chatTaskId;
+        // 只保留末条用户消息的任务身份，关闭再打开面板也能核对，避免带入模型的其他私有字段。
+        if (last?.role === "user" && source?.id === last.id && typeof chatTaskId === "string") {
+          source.metadata = {chatTaskId};
+        }
         clearError?.();setComposerLifecycleError(null);resetRecoveryBudget();
         setTurnIndex(prev => prev.checked ? {recent:prev.recent} : prev);
         // [T-239e] 会话成本角标的历史底数:落库行 token 列累计(老行/无 usage 行 null 跳过)。
-        // 读回的 UIMessage 不带 metadata → 与下方流式增量(sumStreamedUsage)天然不重复计。
+        // 读回的 UIMessage 不带 metadata.usage → 与下方流式增量(sumStreamedUsage)天然不重复计。
         setHistoryUsage(sumUsageTokens(rows ?? []));
         setMessages(mapped);
         // SDK同步替换messages引用；只接纳本次归属提交，后续外部消息推进仍使原读失效。
@@ -2407,19 +2455,14 @@ export function AICopilotContent({
         setConversationId(id);
         if (!ownsHistoryRead(read)) return false;
         writeStoredConversationId(read.context.scope, id, read.context.owner);
-        const last = rows?.at(-1);
-        if (last?.role === "user") {
-          void reconnectHistory(id,last,read).catch(() => {
-            if (ownsHistoryRead(read)) setComposerLifecycleError("暂时无法核对原任务，请稍后查看历史记录或任务中心。");
-          });
-        }
+        checkSavedTurn(read);
         return true;
       } catch (err) {
         if (ownsHistoryRead(read)) console.error("[copilot] load conversation failed:", err);
         return false;
       }
     },
-    [setMessages, scope, liveSession,sessionOwner, ownsHistoryRead,clearError,resetRecoveryBudget,reconnectHistory],
+    [setMessages, scope, liveSession,sessionOwner, ownsHistoryRead,clearError,resetRecoveryBudget,checkSavedTurn],
   );
 
   // 历史记录面板状态(声明提前:下方 scope 恢复 effect 在 scope 切换时要重置它)。
@@ -2445,6 +2488,7 @@ export function AICopilotContent({
       conversationIdRef.current = liveSession.conversationId;
       setConversationId(liveSession.conversationId);
       prefilledRef.current = true;
+      checkSavedTurn(read);
       return dispose;
     }
     const stored = readStoredConversationId(scope,sessionOwner);
@@ -3865,9 +3909,13 @@ export function AICopilotContent({
                         onUpdated={async () => {
                           const task = chatError.resumableTask;
                           if (!task || !recoveryMounted.current || liveSessionRef.current!==liveSession ||
-                              liveSession.epoch!==task.epoch || liveSession.control.originalTask?.executionTaskId!==task.executionTaskId ||
+                              liveSession.epoch!==task.epoch || conversationStorageOwner()!==sessionOwner ||
+                              preparationPending.current.has(liveSession) ||
                               liveSession.chat.status==="submitted" || liveSession.chat.status==="streaming") return;
-                          await retryLastTurn("observe");
+                          if (task.history) await observeSavedTurn(task.history);
+                          else if (liveSession.control.originalTask?.executionTaskId===task.executionTaskId) {
+                            await retryLastTurn("observe");
+                          }
                         }}
                       />
                     ) : null}

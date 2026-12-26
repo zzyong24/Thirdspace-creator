@@ -8,6 +8,7 @@ import { createExecutionLeaseService } from "./execution-lease.service";
 import { observeCommittedTaskSettlement } from "./persistent-task.service";
 import { ConflictError } from "./execution.errors";
 import {provenChatModelRetryTail} from "./model-call-recovery";
+import {piChatRetryPause} from "./pi-chat-retry";
 import {preparationGenerationAttemptsExhausted} from './execution-preparation-parent';
 import {modelEngineUnavailableMessage} from './model-engine-error';
 
@@ -46,6 +47,8 @@ export function createExecutionWorkerOutcomeService(db: Db, deps: {now?:()=>stri
             retryAt=new Date(next).toISOString();retryOfCallId=last.id;
           }
         }
+        const piPause=status==="retry_wait"?piChatRetryPause(task,calls):null;
+        if(piPause)status=piPause.status;
         if(input.outcome==="unknown_result" && input.errorCode==="ASSET_RECONCILE_RETRYABLE" && last?.providerJob && calls.every(call=>call.id===last.id || call.status==="rejected")){
           const stamp=now(),recoverable=await recoverableAssetCalls({tx,task,context},calls,stamp);
           const next=Date.parse(stamp)+Math.max(input.retryAfterMs??0,computeBackoffMs(task.attempt,deps.random));
@@ -81,9 +84,10 @@ export function createExecutionWorkerOutcomeService(db: Db, deps: {now?:()=>stri
             return redactProviderErrorDetail(`${input.errorCode}: ${input.errorMessage ?? (last?.status==="rejected" ? last.resultText : null) ?? "模型服务拒绝了请求"}`);
           return "执行停止，等待恢复或诊断";
         };
+        const lastErrorCode=generationExhausted?'GENERATION_RECOVERY_EXHAUSTED':status === "failed" && input.outcome === "retry_wait" ? "RETRY_BUDGET_EXHAUSTED" : input.errorCode;
         const [updated]=await tx.update(executionTasks).set({status,retryAt,retryOfCallId,
-          leaseOwner:null,leaseExpiresAt:null,heartbeatAt:null,lastErrorCode: generationExhausted?'GENERATION_RECOVERY_EXHAUSTED':status === "failed" && input.outcome === "retry_wait" ? "RETRY_BUDGET_EXHAUSTED" : input.errorCode,
-          lastErrorMessage:lastErrorMessage(),
+          leaseOwner:null,leaseExpiresAt:null,heartbeatAt:null,
+          lastErrorCode:piPause?.lastErrorCode??lastErrorCode,lastErrorMessage:piPause?.lastErrorMessage??lastErrorMessage(),
           updatedAt:now(),
         }).where(and(eq(executionTasks.id,task.id),eq(executionTasks.fenceToken,ref.fenceToken))).returning();
         return {result:{status:updated!.status,retryAt:updated!.retryAt},event:{taskId:updated!.id,userId:updated!.userId,attempt:updated!.attempt,kind:updated!.kind,status:updated!.status,occurredAt:updated!.updatedAt}};

@@ -8,7 +8,7 @@ import { createDurableStreamModel, selectChatReplayRequest } from "./durable-str
 import {createHash} from 'node:crypto';
 import {createServer} from 'node:http';
 import {modelFor,toChannelManagedError} from '../runtime/provider-factory';
-import {generationFailure} from './generation-error';
+import { GenerationFailure, generationFailure } from "./generation-error";
 const usage = {
     inputTokens: { total: 2, noCache: 2, cacheRead: 0, cacheWrite: 0 },
     outputTokens: { total: 3, text: 3, reasoning: 0 },
@@ -197,6 +197,117 @@ it("供应商429或网络断开都废弃本次模型候选并由原任务重试"
     expect(f.provider.doStream).toHaveBeenCalledTimes(1);
   }
 });
+it.each([
+  { path: "开流拒绝", delay: 9_000, expected: 122_000 },
+  { path: "开流拒绝", delay: 180_000, expected: 180_000 },
+  { path: "流内错误", delay: 9_000, expected: 122_000 },
+  { path: "流内错误", delay: 180_000, expected: 180_000 },
+  { path: "读取中断", delay: 9_000, expected: 122_000 },
+  { path: "读取中断", delay: 180_000, expected: 180_000 },
+])("主路 429，备路$path等待 $delay 毫秒，取两路剩余冷却较长者", async ({ path, delay, expected }) => {
+  let now = Date.parse("2026-12-26T01:00:00Z");
+  const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
+  try {
+    const main = fixture([]);
+    vi.mocked(main.provider.doStream).mockRejectedValueOnce({
+      statusCode: 429, responseHeaders: { "retry-after": "125" },
+    });
+    const error = { statusCode: 503, retryAfterMs: delay };
+    const backup = fixture([...textParts.slice(0, 3), { type: "error", error }]);
+    if (path === "开流拒绝") vi.mocked(backup.provider.doStream).mockRejectedValueOnce(error);
+    if (path === "读取中断") {
+      const parts = textParts.slice(0, 3);
+      vi.mocked(backup.provider.doStream).mockResolvedValueOnce({
+        stream: new ReadableStream<LanguageModelV4StreamPart>({
+          pull(controller) {
+            const part = parts.shift();
+            if (part) controller.enqueue(part);
+            else controller.error(error);
+          },
+        }),
+      });
+    }
+    const model = createDurableStreamModel({
+      model: main.provider, ports: main.ports, operationKey: "chat",
+      fallbackModel: async () => { now += 3_000; return backup.provider; },
+    });
+    const errors: unknown[] = [];
+    await streamText({ model, prompt: "问题", maxRetries: 0, onError: e => { errors.push(e.error); } }).consumeStream();
+    expect(main.states).toEqual(["start", "rejected", "start", "superseded"]);
+    expect(main.provider.doStream).toHaveBeenCalledTimes(1);
+    expect(backup.provider.doStream).toHaveBeenCalledTimes(1);
+    expect(errors).toMatchObject([{ outcome: "retry_wait", retryAfterMs: expected }]);
+  } finally {
+    clock.mockRestore();
+  }
+});
+
+it("流中 429 的 Retry-After 传给原任务，不切换备用模型", async () => {
+  const error = { statusCode: 429, responseHeaders: { "retry-after": "126" } };
+  const f = fixture([...textParts.slice(0, 3), { type: "error", error }]);
+  const fallbackModel = vi.fn(async () => null);
+  const model = createDurableStreamModel({ model: f.provider, ports: f.ports, operationKey: "chat", fallbackModel });
+  const errors: unknown[] = [];
+  await streamText({ model, prompt: "问题", maxRetries: 0, onError: e => { errors.push(e.error); } }).consumeStream();
+  expect(errors).toMatchObject([{ outcome: "retry_wait", retryAfterMs: 126_000 }]);
+  expect(f.states).toEqual(["start", "superseded"]);
+  expect(fallbackModel).not.toHaveBeenCalled();
+});
+
+it.each([
+  new GenerationFailure("unknown_result", "MODEL_RESULT_UNKNOWN"),
+  new GenerationFailure("waiting_user", "AI_CREDIT_EXHAUSTED"),
+  new GenerationFailure("failed", "MODEL_REQUEST_BUILD_FAILED"),
+])("主路限流不覆盖备路流内的 $outcome 回执", async error => {
+  const main = fixture([]), backup = fixture([{ type: "error", error }]);
+  vi.mocked(main.provider.doStream).mockRejectedValueOnce({ statusCode: 429, retryAfterMs: 100_000 });
+  const model = createDurableStreamModel({
+    model: main.provider, ports: main.ports, operationKey: "chat", fallbackModel: async () => backup.provider,
+  });
+  const reader = (await model.doStream({ prompt: [] })).stream.getReader();
+  expect((await reader.read()).value).toEqual({ type: "error", error });
+  expect(main.states).toEqual(["start", "rejected", "start", "unknown"]);
+});
+
+it.each([
+  { code: "AI_CREDIT_EXHAUSTED" },
+  { code: "CHANNEL_MODEL_PAYMENT_REQUIRED" },
+  { statusCode: 401 },
+  { name: "AbortError" },
+])("流中已有部分正文，%j 不可当作网络重试", async error => {
+  const f = fixture([...textParts.slice(0, 3), { type: "error", error }]);
+  const errors: unknown[] = [];
+  await streamText({ model: f.model(), prompt: "问题", maxRetries: 0, onError: e => { errors.push(e.error); } }).consumeStream();
+  expect(errors).toMatchObject([{ outcome: "unknown_result", errorCode: "MODEL_RESULT_UNKNOWN" }]);
+  expect(f.states).toEqual(["start", "unknown"]);
+});
+
+it("主路限流后取消备路流，不受冷却影响，不再请求", async () => {
+  const main = fixture([]), backup = fixture(textParts);
+  vi.mocked(main.provider.doStream).mockRejectedValueOnce({ statusCode: 429, retryAfterMs: 100_000 });
+  const model = createDurableStreamModel({
+    model: main.provider, ports: main.ports, operationKey: "chat", fallbackModel: async () => backup.provider,
+  });
+  const reader = (await model.doStream({ prompt: [] })).stream.getReader();
+  expect((await reader.read()).value?.type).toBe("stream-start");
+  await reader.cancel();
+  expect(main.states).toEqual(["start", "rejected", "start", "unknown"]);
+  expect(main.provider.doStream).toHaveBeenCalledTimes(1);
+  expect(backup.provider.doStream).toHaveBeenCalledTimes(1);
+});
+
+it("外层明确拒绝不能被嵌套的旧限流错误改成试用备路", async () => {
+  const f = fixture([]);
+  vi.mocked(f.provider.doStream).mockRejectedValueOnce({
+    statusCode: 401, cause: new GenerationFailure("retry_wait", "http_429", 57_000),
+  });
+  const fallbackModel = vi.fn(async () => null);
+  const model = createDurableStreamModel({ model: f.provider, ports: f.ports, operationKey: "chat", fallbackModel });
+  await expect(model.doStream({ prompt: [] })).rejects.toMatchObject({ outcome: "waiting_user", errorCode: "auth_401" });
+  expect(fallbackModel).not.toHaveBeenCalled();
+  expect(f.states).toEqual(["start", "rejected"]);
+});
+
 it("直接取消流只把已开始调用记未知，不发布工具调用或完成", async () => {
   const f = fixture(textParts),
     result = await f

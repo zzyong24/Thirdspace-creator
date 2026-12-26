@@ -3,6 +3,15 @@ export const CHANNEL_MODEL_PAYMENT_REQUIRED_MESSAGE =
   "官方模型服务返回支付或权益核验拒绝（HTTP 402）。请在设置查看 AI 额度与消耗，核对后继续原任务。";
 export const MANAGED_AI_CREDIT_EXHAUSTED_MESSAGE = "AI 额度不足，请充值后再试。";
 
+export const CHAT_MODEL_RETRY_PAUSED = "CHAT_MODEL_RETRY_PAUSED";
+// 两个页面看到同一次暂停须发出同一条控制命令。后端仍按账号、原任务和当前轮次核验。
+export const CHAT_RETRY_RESUME_PREFIX = "pi-resume:v1:";
+export function chatRetryResumeKey(id:string,attempt:number) {
+  return `${CHAT_RETRY_RESUME_PREFIX}${attempt}:${id}`;
+}
+export const CHAT_MODEL_RETRY_PAUSED_MESSAGE =
+  "同一步连续 3 轮未能完成，已暂停自动重试。进度已保留。点“继续”可再试一轮，如服务仍要求等待，会在等待结束后再试。";
+
 /** 固定的停止原因。已确认格式错误与未取得最终回执不能共用恢复动作。 */
 export const CODEX_TOOL_SCHEMA_EXHAUSTED_MESSAGE =
   "模型连续三次返回无效的工具参数或结果，已停止自动调用。已完成内容已保留，请在任务中心核对原任务，避免重复执行。";

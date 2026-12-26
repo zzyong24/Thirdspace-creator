@@ -1,17 +1,32 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import {
+  chatExecutionHint,
   humanizeAiError,
   humanizeAiErrorMessage,
   describeUserError,
   humanizeArtifactType,
   ARTIFACT_TYPE_LABELS,
 } from "./ai-error-humanize";
+import { CHAT_MODEL_RETRY_PAUSED, CHAT_MODEL_RETRY_PAUSED_MESSAGE } from "@creatoros/contract/provider-error-detail";
 import type { ArtifactType } from "@/types/domain";
 
 // [T-094] AI 错误人话化映射单测 —— 锚定实录错误串与规则表语义:
 // 命中 → 人话 + suggestSwitchModel;不命中 → null(调用方回落原串,不装懂)。
 
 describe("humanizeAiErrorMessage — 错误码 → 人话", () => {
+  it("[T-1508] 原任务暂停提示在历史与聊天流中一致，不误报权限或切换模型", () => {
+    for (const text of [CHAT_MODEL_RETRY_PAUSED, CHAT_MODEL_RETRY_PAUSED_MESSAGE]) {
+      for (const parse of [chatExecutionHint, humanizeAiErrorMessage]) {
+        expect(parse(text)).toEqual({
+          code: "model_retry_paused",
+          message: CHAT_MODEL_RETRY_PAUSED_MESSAGE,
+          suggestSwitchModel: false,
+        });
+      }
+    }
+    expect(humanizeAiErrorMessage("上游详情 " + CHAT_MODEL_RETRY_PAUSED)?.code).not.toBe("model_retry_paused");
+  });
+
   it("模型尚未配置 → 归入可恢复的 AI 设置状态，不透出凭据术语", () => {
     for (const raw of [
       "LlmCredentialError: 无可用 LLM 凭据",

@@ -1,4 +1,4 @@
-import {CODEX_TURN_STOP_MESSAGES,isCodexTurnStopCode} from '@creatoros/contract/provider-error-detail';
+import {CHAT_MODEL_RETRY_PAUSED,CODEX_TURN_STOP_MESSAGES,isCodexTurnStopCode} from '@creatoros/contract/provider-error-detail';
 import {chatExecutionHint,humanizeAiError} from '@/lib/ai-error-humanize';
 import type {RequestContext} from '@creatoros/contract';
 import type {ChatRuntime} from './persistence-client';
@@ -8,7 +8,7 @@ const diagnosticCodes = new Set([
  'CODEX_WORKSPACE_UNSAFE','CODEX_SESSION_PRECHECK_REJECTED','CODEX_LOGIN_REQUIRED','CODEX_RUNTIME_UNAVAILABLE',
  'MODEL_AUTHORITY_CHANGED','MODEL_ROUTE_IDENTITY_CHANGED','MODEL_CREDENTIAL_UNAVAILABLE',
  'AI_CREDIT_EXHAUSTED','CHANNEL_MODEL_PAYMENT_REQUIRED','MODEL_REQUEST_BUILD_FAILED',
- ...Object.keys(CODEX_TURN_STOP_MESSAGES),'STRUCTURED_OUTPUT_INVALID',
+ ...Object.keys(CODEX_TURN_STOP_MESSAGES),'STRUCTURED_OUTPUT_INVALID',CHAT_MODEL_RETRY_PAUSED,
  'MODEL_RESULT_UNKNOWN','RETRY_BUDGET_EXHAUSTED','GENERATION_RECOVERY_EXHAUSTED',
  'CHAT_WORKER_INPUT_UNAVAILABLE','MODEL_WORKER_RUN_INTERRUPTED','EXECUTION_DEADLINE',
  'CODEX_HOST_FAILED','CODEX_TURN_RESULT_UNKNOWN','CODEX_PRECHECK_RESULT_UNKNOWN',
@@ -22,8 +22,9 @@ function reportChatIssue(status:'waiting_user'|'failed'|'paused'|'blocked'|'unkn
 export function chatExecutionResponse(runtime:ChatRuntime['durable'],ctx:RequestContext,
  input:{executionTaskId:string;sourceMessageId:string;conversationId:string},requestSignal:AbortSignal){
  const subscription=new AbortController(),encoder=new TextEncoder();
- let ended=false,approvalPending=false,controller:ReadableStreamDefaultController<Uint8Array>;
+ let ended=false,controller:ReadableStreamDefaultController<Uint8Array>;
  async function* chunks(){
+  const pendingApprovals=new Set<string>();
   try{
    if(subscription.signal.aborted)return;
    yield {type:'start',messageId:`chat:${input.sourceMessageId}`};
@@ -31,14 +32,19 @@ export function chatExecutionResponse(runtime:ChatRuntime['durable'],ctx:Request
    for await(const page of runtime.subscribe(ctx,input.executionTaskId,subscription.signal)){
     for(const event of page.events){
      if(subscription.signal.aborted)return;
-     if((event.chunk as {type?:string}).type==='tool-approval-request')approvalPending=true;
+     // 同一轮可以先审批工具，再等待用户继续模型。审批请求与回执可能分属不同页。
+     const chunk=event.chunk as {type?:string;approvalId?:string};
+     if(chunk.approvalId){
+      if(chunk.type==='tool-approval-request')pendingApprovals.add(chunk.approvalId);
+      if(chunk.type==='tool-approval-response')pendingApprovals.delete(chunk.approvalId);
+     }
      yield event.chunk;
     }
     if(page.hasMore)continue;
     // SDK 原有 metadata 通道传递持久状态；错误文案不能表达资源的释放归属。
     yield {type:'message-metadata',messageMetadata:{execution:{executionTaskId:input.executionTaskId,status:page.status}}};
     const status=page.status;
-    if(status==='waiting_user' && approvalPending)break;
+    if(status==='waiting_user' && pendingApprovals.size)break;
     if(status==='paused'||status==='blocked'){
      reportChatIssue(status);
      yield {type:'error',errorText:'本次对话已停止，已完成内容已保留。'};
@@ -47,6 +53,11 @@ export function chatExecutionResponse(runtime:ChatRuntime['durable'],ctx:Request
     if(status==='waiting_user'||status==='failed'||status==='unknown_result'){
      const task=await runtime.get(ctx,input.executionTaskId);
      if(subscription.signal.aborted)return;
+     if(status==="waiting_user" && task.errorCode===CHAT_MODEL_RETRY_PAUSED && Number.isSafeInteger(task.attempt)){
+      yield {type:'message-metadata',messageMetadata:{execution:{
+       executionTaskId:input.executionTaskId,status,attempt:task.attempt,
+      }}};
+     }
      reportChatIssue(status,task?.errorCode);
      if(status==='unknown_result'){
       const errorText=task?.errorCode==='MODEL_RESULT_UNKNOWN'?'CHAT_MODEL_RESPONSE_INTERRUPTED'

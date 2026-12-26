@@ -25,7 +25,8 @@ export function createChatProductionRuntime(db:Db,deps:ChatWorkerDispatcherDeps 
   subscribe(ctx:RequestContext,id:string,signal:AbortSignal){return subscribeExecutionStream(events,ctx,id,{signal});},
   get:(ctx:RequestContext,id:string)=>tasks.get(ctx,id),
   async command(ctx:RequestContext,id:string,command:'cancel'|'resume'|'retry'){
-   const result=await tasks.command(ctx,{taskIds:[id],command,idempotencyKey:`chat:${id}:${command}:${randomUUID()}`});
+   // 聊天请求可续接工具审批或核对原回执，不能代替任务控制中的手动继续。
+   const result=await tasks.command(ctx,{taskIds:[id],command,fromChatReplay:true,idempotencyKey:`chat:${id}:${command}:${randomUUID()}`});
    if(command!=='cancel' && !stopped)worker.wake();return result;
   },
   start:()=>{if(!stopped)worker.start();},stop:()=>{stopped=true;return worker.stop();},

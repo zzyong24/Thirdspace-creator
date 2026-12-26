@@ -6,6 +6,7 @@ import {createServer} from 'node:http';
 import {once} from 'node:events';
 import {createDb,eq,executionTasks} from '@creatoros/backend';
 import {ENDPOINTS} from '@creatoros/contract';
+import {CHAT_MODEL_RETRY_PAUSED,CHAT_MODEL_RETRY_PAUSED_MESSAGE} from '@creatoros/contract/provider-error-detail';
 import {getLiveChatSession as getLiveChatSessionWithFactory,acquireLiveChatSession} from '../features/copilot/live-chat-session';
 import {Chat} from '@ai-sdk/react';
 import {createPersistentTaskService} from '../../../backend/src/modules/execution/persistent-task.service';
@@ -82,6 +83,24 @@ it.each(['waiting_user','paused','blocked','failed','cancelled'] as const)('保�
 it('等待审批保留审批卡，不额外产生配置错误',async()=>{
  const runtime={subscribe:async function*(){yield {events:[{chunk:{type:'tool-approval-request',approvalId:'approval',toolCallId:'call'}}],hasMore:false,status:'waiting_user'};},get:vi.fn()} as unknown as Parameters<typeof chatExecutionResponse>[0];
  const body=await chatExecutionResponse(runtime,context,input,new AbortController().signal).text();expect(body).toContain('tool-approval-request');expect(body).not.toContain('"type":"error"');expect(runtime.get).not.toHaveBeenCalled();
+});
+
+it.each([true,false])('[T-1508] 分页审批按原 ID 结算，已处理的审批不遮挡后续暂停（仍有待审批 %s）',async(pending)=>{
+ const get=vi.fn(async()=>({errorCode:CHAT_MODEL_RETRY_PAUSED,errorMessage:'private upstream'}));
+ const runtime={subscribe:async function*(){
+  yield {events:[{chunk:{type:'tool-approval-request',approvalId:'first',toolCallId:'first-call'}}],hasMore:true,status:'waiting_user'};
+  yield {events:[{chunk:{type:'tool-approval-response',approvalId:pending?'other':'first',approved:true}}],hasMore:false,status:'waiting_user'};
+ },get} as unknown as Parameters<typeof chatExecutionResponse>[0];
+ const body=await chatExecutionResponse(runtime,context,input,new AbortController().signal).text();
+ expect(body).toContain('tool-approval-response');
+ expect(body).not.toContain('private upstream');
+ if(pending){
+  expect(body).not.toContain('"type":"error"');
+  expect(get).not.toHaveBeenCalled();
+ }else{
+  expect(body).toContain(CHAT_MODEL_RETRY_PAUSED_MESSAGE);
+  expect(get).toHaveBeenCalledWith(context,input.executionTaskId);
+ }
 });
 
 it('实际聊天SDK传输与消息消费仍还原同一assistant正文',async()=>{
@@ -326,14 +345,18 @@ it('合成 DeepSeek 400 经真实 worker 流包装、调用结算、任务落库
  }finally{vi.unstubAllGlobals();await connection.client.close();}
 });
 
-it.each(['MODEL_ROUTE_IDENTITY_CHANGED','CODEX_WORKSPACE_UNSAFE','private-token'])('[T-1495] 无正文的失败轮次保留真实 SDK 状态，诊断只写白名单字段 %s',async(errorCode)=>{
- const runtime={subscribe:async function*(){yield {events:[],hasMore:false,status:'waiting_user'};},get:async()=>({errorCode,errorMessage:'private message'})} as unknown as Parameters<typeof chatExecutionResponse>[0];
+it.each(['MODEL_ROUTE_IDENTITY_CHANGED','CODEX_WORKSPACE_UNSAFE','private-token',CHAT_MODEL_RETRY_PAUSED])('[T-1495] 无正文的失败轮次保留真实 SDK 状态，诊断只写白名单字段 %s',async(errorCode)=>{
+ const runtime={subscribe:async function*(){yield {events:[],hasMore:false,status:'waiting_user'};},get:async()=>({errorCode,attempt:3,errorMessage:'private message'})} as unknown as Parameters<typeof chatExecutionResponse>[0];
  const warn=vi.spyOn(console,'warn').mockImplementation(()=>{});
  try{
   const chat=new Chat<UIMessage>({transport:new DefaultChatTransport({fetch:async()=>chatExecutionResponse(runtime,context,input,new AbortController().signal)})});
   await chat.sendMessage({text:'private prompt'});
   expect(chat.status).toBe('error');
   expect(chat.messages.at(-1)?.metadata).toMatchObject({execution:{executionTaskId:'original',status:'waiting_user'}});
+  if(errorCode===CHAT_MODEL_RETRY_PAUSED){
+   expect(chat.error?.message).toBe(CHAT_MODEL_RETRY_PAUSED_MESSAGE);
+   expect(chat.messages.at(-1)?.metadata).toMatchObject({execution:{attempt:3}});
+  }
   if(errorCode==='MODEL_ROUTE_IDENTITY_CHANGED')expect(chat.error?.message).toContain('模型授权或配置已变化');
   if(errorCode==='CODEX_WORKSPACE_UNSAFE')expect(chat.error?.message).toContain('无法创建独立工作目录');
   expect(warn.mock.calls).toEqual([['[chat-execution]',JSON.stringify({status:'waiting_user',errorCode:errorCode==='private-token'?'other':errorCode})]]);

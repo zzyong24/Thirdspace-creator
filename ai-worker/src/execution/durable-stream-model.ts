@@ -7,7 +7,8 @@ import {
   type ChatModelReplayFingerprint,
 } from "@creatoros/contract/execution-worker";
 import type { DurableGenerationPorts } from "./durable-generation-model";
-import { GenerationFailure, generationFailure } from "./generation-error";
+import { classifyLlmError, getRetryAfterMs } from "../runtime/retry-policy";
+import { GenerationFailure, findGenerationFailure, generationFailure } from "./generation-error";
 
 export interface ToolResultProjectionText {current:string;legacy:string}
 const requestDigest=(value:unknown)=>`sha256:${createHash("sha256").update(JSON.stringify(value)).digest("hex")}`;
@@ -69,8 +70,33 @@ function decode(raw: unknown): LanguageModelV4StreamPart {
     } as LanguageModelV4StreamPart;
   return part as LanguageModelV4StreamPart;
 }
-/** 已确认完整模型流可回放；工具调用和finish只有在模型回执落库后才交给上层。 */
-export function createDurableStreamModel(input: {
+function streamFailure(error: unknown, hasOutput: boolean, primaryRetryAt?: number, errorPart = false) {
+  const known = findGenerationFailure(error);
+  // 嵌套回执可以阻止重试，但不能凭内层的旧错误替外层拒绝开通备路。
+  if (known && known.outcome !== "retry_wait") return known;
+  let failure = generationFailure(error, hasOutput, { allowUnconfirmedModelRetry: true });
+  // SDK 也会用无分类的 error 片段表示流中断。已知拒绝、取消及未知回执不能降为自动重试。
+  if (
+    errorPart && !known && failure.errorCode === "MODEL_RESULT_UNKNOWN" &&
+    classifyLlmError(error).reason === "unknown" &&
+    // 已经出流时，额度等明确拒绝按原策略留待核对，不能当成无分类中断。
+    (!hasOutput || generationFailure(error, false).outcome === "unknown_result")
+  ) {
+    failure = new GenerationFailure("retry_wait", "MODEL_STREAM_INTERRUPTED", getRetryAfterMs(error, Date.now, Infinity) ?? undefined);
+  }
+  if (failure.outcome !== "retry_wait") return failure;
+  // 受管线路会将响应头投影成毫秒值，部分正文之后断流时同样有效。
+  const hint = error && typeof error === "object" && "retryAfterMs" in error ? error.retryAfterMs : undefined;
+  const delay = Math.max(
+    primaryRetryAt === undefined ? 0 : primaryRetryAt - Date.now(),
+    typeof hint === "number" && Number.isFinite(hint) ? hint : 0,
+  );
+  return delay > (failure.retryAfterMs ?? 0)
+    ? new GenerationFailure(failure.outcome, failure.errorCode, delay, failure.errorMessage)
+    : failure;
+}
+
+type DurableStreamInput = {
   model: LanguageModel;
   operationKey: string;
   /** 仅明确拒绝且尚未出流时使用已配置备用模型；仍走同一任务账本。 */
@@ -81,7 +107,14 @@ export function createDurableStreamModel(input: {
   legacyPrompt?():Promise<unknown>;
   /** 仅新的已开始调用创建展示流；历史回放不再次写入。close必须在回执结算前完成。 */
   streamEvents?(callId:string):{push(part:LanguageModelV4StreamPart):Promise<void>;close():Promise<void>};
-}):LanguageModelV4 {
+};
+
+/** 已确认完整模型流可回放；工具调用和finish只有在模型回执落库后才交给上层。 */
+export function createDurableStreamModel(input: DurableStreamInput): LanguageModelV4 {
+  return durableStreamModel(input);
+}
+
+function durableStreamModel(input: DurableStreamInput, primaryRetryAt?: number): LanguageModelV4 {
   if (typeof input.model === "string")
     throw Error("DURABLE_MODEL_REQUIRES_RESOLVED_PROVIDER");
   let sequence = 0;
@@ -106,11 +139,11 @@ export function createDurableStreamModel(input: {
         params.abortSignal?.throwIfAborted();
         const { abortSignal: _signal, headers: _headers, ...request } = params;
         const operationKey=`${input.operationKey}/model/${++sequence}`;
-        const fallback=async()=>{
+        const fallback=async(retryAt?: number)=>{
           const model=await input.fallbackModel?.(operationKey);
           if(!model)return undefined;
           params.abortSignal?.throwIfAborted();
-          return createDurableStreamModel({...input,model,operationKey:`${operationKey}/fallback`,fallbackModel:undefined}).doStream(params);
+          return durableStreamModel({...input,model,operationKey:`${operationKey}/fallback`,fallbackModel:undefined}, retryAt).doStream(params);
         };
         const fingerprint=fingerprints.get(operationKey);
         const currentRequest=JSON.parse(JSON.stringify(requestJson({...request,modelId:model.modelId,provider:model.provider})));
@@ -163,8 +196,10 @@ export function createDurableStreamModel(input: {
           params.abortSignal?.throwIfAborted();
           result = await doStream();
         } catch (error) {
-          const failure = generationFailure(error, false, {allowUnconfirmedModelRetry:true});
+          const failure = streamFailure(error, false, primaryRetryAt);
           const fallbackEligible=failure.outcome==="retry_wait" && Boolean(input.fallbackModel);
+          // 只在本轮主备之间传递截止时间，切换线路和读取流已消耗的等待不重复计算。
+          const retryAt = fallbackEligible && failure.retryAfterMs ? Date.now() + failure.retryAfterMs : undefined;
           try {
             await input.ports.settle(
               reservation.callId,
@@ -180,7 +215,7 @@ export function createDurableStreamModel(input: {
               "MODEL_SETTLEMENT_RECEIPT_UNKNOWN",
             );
           }
-          if(fallbackEligible){const recovered=await fallback();if(recovered)return recovered;}
+          if(fallbackEligible){const recovered=await fallback(retryAt);if(recovered)return recovered;}
           throw failure;
         }
         const events=input.streamEvents?.(reservation.callId);
@@ -206,11 +241,6 @@ export function createDurableStreamModel(input: {
             .catch(() => {});
         };
         const accept = (part: LanguageModelV4StreamPart) => {
-          if (part.type === "error")
-            throw new GenerationFailure(
-              "retry_wait",
-              "MODEL_STREAM_INTERRUPTED",
-            );
           if (part.type === "raw") return;
           const encoded = encode(part);
           parts.push(encoded);
@@ -268,6 +298,7 @@ export function createDurableStreamModel(input: {
           ...result,
           stream: new ReadableStream<LanguageModelV4StreamPart>({
             async pull(controller) {
+              let errorPart = false;
               try {
                 while (true) {
                   params.abortSignal?.throwIfAborted();
@@ -323,6 +354,10 @@ export function createDurableStreamModel(input: {
                     return;
                   }
                   const part = next.value;
+                  if (part.type === "error") {
+                    errorPart = true;
+                    throw part.error;
+                  }
                   accept(part);
                   await events?.push(part);
                   if (
@@ -341,7 +376,7 @@ export function createDurableStreamModel(input: {
                 }
               } catch (error) {
                 const aborted=params.abortSignal?.aborted || cancelled;
-                const failure=error instanceof GenerationFailure ? error : generationFailure(error,parts.length>0,{allowUnconfirmedModelRetry:true});
+                const failure = streamFailure(error, parts.length > 0, primaryRetryAt, errorPart);
                 await stop(!aborted && failure.outcome==="retry_wait" ? "superseded" : "unknown");
                 await reader.cancel().catch(() => {});
                 if (!cancelled) {

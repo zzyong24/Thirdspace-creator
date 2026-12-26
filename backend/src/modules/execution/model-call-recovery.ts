@@ -33,7 +33,7 @@ export const isChatReplayRecoveryError=(code:string|null)=>code==="CHAT_MODEL_RE
 /** 纯事实证明：只返回完整已确认前缀后的末个废弃根模型，不读取数据库或改变费用。
  * 调用方必须持有任务行锁；恢复许可与实际同摘要reserve/预算校验分别执行。
  */
-export function provenChatModelRetryTail(task:Task,rawCalls:readonly Call[]):Call|null{
+export function provenChatModelRetryTail(task:Task,rawCalls:readonly Call[],purpose:"recover"|"pause"="recover"):Call|null{
  const payload=task.payload as Record<string,unknown>|null,input=chatWorkerInputSchema.safeParse(payload?.modelInput);
  if(task.kind!=="ai_task"||task.ownerType!=="ai_task"||!input.success||input.data.executionEngine!=="pi"||
   input.data.userId!==task.userId||input.data.accountId!==task.accountId||payload?.aiTaskId!==task.ownerId)return null;
@@ -41,10 +41,14 @@ export function provenChatModelRetryTail(task:Task,rawCalls:readonly Call[]):Cal
  if(!tail||new Set(calls.map(c=>c.id)).size!==calls.length||calls.some((c,i)=>c.sequence!==i+1||c.executionTaskId!==task.id||
   !["settled","superseded","rejected"].includes(c.status)||(c.status==="settled"&&(c.totalTokens===null||c.usage===null||
   (c.kind==="model"&&!workerProviderReceiptSchema.safeParse(c.providerResult).success)))))return null;
- if(tail.kind!=="model"||tail.status!=="superseded"||tail.parentCallId!==null||tail.accountingBasis!=="tokens"||
+ // 第三次已结算、还未交回任务即退出。仅用于暂停并等待手动继续，原自动恢复不扩大范围。
+ const retryableRejection=purpose==="pause"&&tail.status==="rejected"&&tail.rejectionCode==="CHAT_MODEL_RETRYABLE_REJECTION";
+ const primary=purpose==="pause"?chatFallbackParent(input.data.operationKey,tail.operationKey):null;
+ if(tail.kind!=="model"||tail.parentCallId!==null||tail.accountingBasis!=="tokens"||
   tail.startedAttempt===null||tail.startedAttempt<1||tail.startedAttempt>task.attempt||tail.toolExecutionClaimId!==null||
-  tail.providerJob!==null||tail.providerResult!==null||tail.resultRef!==null||tail.resultText!==null||tail.usage!==null||
-  tail.totalTokens!==null||tail.rejectionCode!==null||!isChatModelOperation(input.data.operationKey,tail.operationKey))return null;
+  tail.providerJob!==null||tail.providerResult!==null||tail.resultRef!==null||tail.usage!==null||tail.totalTokens!==null||
+  (!retryableRejection&&(tail.status!=="superseded"||tail.rejectionCode!==null||tail.resultText!==null))||
+  !isChatModelOperation(input.data.operationKey,primary??tail.operationKey))return null;
  try{
   const {roots}=partitionExecutionCalls(calls),groups=new Map<string,Call>();let nextModel=1;
   for(const call of roots.filter(c=>c.kind==="model")){
@@ -62,7 +66,8 @@ export function provenChatModelRetryTail(task:Task,rawCalls:readonly Call[]):Cal
    groups.set(call.operationKey,call);
   }
   const latestKey=`${input.data.operationKey}/model/${nextModel-1}`;
-  if(tail.operationKey!==latestKey||groups.has(`${latestKey}/fallback/model/1`))return null;
+  if((primary??tail.operationKey)!==latestKey||(!primary&&groups.has(`${latestKey}/fallback/model/1`)))return null;
+  if(primary&&groups.get(primary)?.rejectionCode!=="CHAT_MODEL_RETRYABLE_REJECTION")return null;
   // 更早的每个逻辑模型槽必须已有成功回放事实；旧superseded不因后续槽存在而被跳过。
   for(let n=1;n<nextModel-1;n++){
    const key=`${input.data.operationKey}/model/${n}`,model=groups.get(key)!,fallback=groups.get(`${key}/fallback/model/1`);

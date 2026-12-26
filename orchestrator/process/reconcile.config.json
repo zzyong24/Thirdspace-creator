@@ -489,7 +489,8 @@
     "t1504-workflow:e2e": "node docs/verification/t1502/verify-journey.mjs --task T-1504 --reuse",
     "t1505-workflow:e2e": "node docs/verification/t1502/verify-journey.mjs --task T-1505 --reuse",
     "t1506-workflow:e2e": "node docs/verification/t1502/verify-journey.mjs --task T-1506 --reuse",
-    "t1507-workflow:e2e": "node docs/verification/t1502/verify-journey.mjs --task T-1507 --reuse"
+    "t1507-workflow:e2e": "node docs/verification/t1502/verify-journey.mjs --task T-1507 --reuse",
+    "t1508-workflow:e2e": "node docs/verification/t1502/verify-journey.mjs --task T-1508 --reuse"
   },
   "research_verify_commands": {
     "t987-baseline-timing": "node docs/research/t987/verify-baseline.mjs timing",
