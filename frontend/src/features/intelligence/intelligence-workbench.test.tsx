@@ -292,11 +292,16 @@ describe("万有引擎内容雷达", () => {
     vi.mocked(stub.getItem).mockRejectedValueOnce(new Error("fixture offline")).mockResolvedValue({
       ...imported, transcript: { ...imported.transcript, status: "done", text: "万有引擎来源的 ASR 逐字稿" },
     });
-    render(<IntelligenceWorkbench accountId="account-1" workspace={workspace}
-      items={[{ item: imported.item, latestMetric: null, sourceCount: 1 }]} initialDetail={imported} api={stub} />);
+    const snapshot = () => <IntelligenceWorkbench accountId="account-1" workspace={workspace}
+      items={[{ item: imported.item, latestMetric: null, sourceCount: 1 }]} initialDetail={{ ...imported }} api={stub} />;
+    const current = render(snapshot());
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "转写" })); });
     expect(screen.getByText("排队中")).toBeInTheDocument();
+    current.rerender(snapshot());
+    expect(screen.getByText("排队中")).toBeInTheDocument();
     await act(async () => { await vi.advanceTimersByTimeAsync(4100); });
+    expect(screen.getByText("万有引擎来源的 ASR 逐字稿")).toBeInTheDocument();
+    current.rerender(snapshot());
     expect(screen.getByText("万有引擎来源的 ASR 逐字稿")).toBeInTheDocument();
     expect(stub.getItem).toHaveBeenCalledTimes(2);
     expect(refresh).not.toHaveBeenCalled();
@@ -349,6 +354,139 @@ describe("T-1504 雷达最新意图", () => {
     await userEvent.click(screen.getByRole("menuitem", {name:"移除 待移除来源"}));
     await userEvent.click(screen.getByRole("button", {name:"删除信源与内容"}));
   }
+
+  it("同组刷新已带回转写终态，迟到的进行中响应不能回退并重启轮询", async () => {
+    vi.useFakeTimers();
+    const stub = api();
+    const pending = Promise.withResolvers<RadarItemDetail>();
+    vi.mocked(stub.getItem).mockReturnValue(pending.promise);
+    const props = { groupId: "current", api: stub, workspace };
+    const running = { ...detail, transcript: { ...detail.transcript, status: "running" as const } };
+    const current = render(<IntelligenceWorkbench {...props}
+      items={[{ ...row, transcriptState: "processing" }]} initialDetail={running} />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(2100); });
+    expect(stub.getItem).toHaveBeenCalledOnce();
+    current.rerender(<IntelligenceWorkbench {...props} items={[{ ...row, transcriptState: "extracted" }]}
+      initialDetail={{ ...detail, transcript: { ...detail.transcript, status: "done", text: "服务端已转写" } }} />);
+    expect(screen.getByText("服务端已转写")).toBeVisible();
+    await act(async () => { pending.resolve(running); });
+    expect(screen.getByText("服务端已转写")).toBeVisible();
+    await act(async () => { await vi.advanceTimersByTimeAsync(4100); });
+    expect(stub.getItem).toHaveBeenCalledOnce();
+  });
+
+  it("同组刷新复用默认页和详情，新增不抢当前选择，等量替换及清空不留旧内容", () => {
+    const stub = api();
+    const current = mount(stub);
+    const refreshPage = (items: typeof page.items, initialDetail: RadarItemDetail | null) =>
+      current.rerender(<IntelligenceWorkbench groupId="current" workspace={workspace}
+        items={items} initialTotal={items.length} initialDetail={initialDetail} api={stub} />);
+    refreshPage([other, row], secondDetail);
+    expect(screen.getByText("2 条真实内容")).toBeVisible();
+    expect(screen.getByRole("button", {name:/全部内容/})).toHaveTextContent("2");
+    expect(screen.getAllByText("真实作品")).toHaveLength(2);
+    expect(screen.getByText("第二条作品")).toBeVisible();
+    refreshPage([other], secondDetail);
+    expect(screen.queryByText("真实作品")).toBeNull();
+    expect(screen.getAllByText("第二条作品")).toHaveLength(2);
+    refreshPage([survivor], { ...detail, item: survivor.item });
+    expect(screen.queryByText("第二条作品")).toBeNull();
+    expect(screen.getAllByText("保留作品")).toHaveLength(2);
+    refreshPage([], null);
+    expect(screen.queryByText("保留作品")).toBeNull();
+    expect(screen.getByText("0 条真实内容")).toBeVisible();
+    refreshPage([row], detail);
+    expect(screen.getAllByText("真实作品")).toHaveLength(2);
+    expect(stub.listItems).not.toHaveBeenCalled();
+    expect(stub.getItem).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])("同组刷新时手动点选的详情仍存在为 %s，按新列表核对迟到响应", async keep => {
+    const stub = api();
+    const pending = Promise.withResolvers<RadarItemDetail>();
+    vi.mocked(stub.getItem).mockReturnValueOnce(pending.promise);
+    const props = { groupId: "current", api: stub, workspace };
+    const current = render(<IntelligenceWorkbench {...props} items={[row, other]} initialDetail={detail} />);
+    fireEvent.click(screen.getByText("第二条作品"));
+    current.rerender(<IntelligenceWorkbench {...props} items={keep ? [survivor, other] : [survivor]}
+      initialDetail={{ ...detail, item: survivor.item }} />);
+    await act(async () => pending.resolve(secondDetail));
+    expect(screen.queryByText("真实作品")).toBeNull();
+    if (keep) expect(screen.getAllByText("第二条作品")).toHaveLength(2);
+    else expect(screen.queryByText("第二条作品")).toBeNull();
+    expect(screen.getAllByText("保留作品")).toHaveLength(keep ? 1 : 2);
+    expect(stub.getItem).toHaveBeenCalledExactlyOnceWith("second");
+    expect(stub.listItems).not.toHaveBeenCalled();
+  });
+
+  it("同组刷新保留列表外指定的详情，不用默认首条冒充选中项", () => {
+    const stub = api();
+    const props = { groupId: "current", api: stub, workspace };
+    const current = render(<IntelligenceWorkbench {...props} items={[]} initialDetail={secondDetail} />);
+    current.rerender(<IntelligenceWorkbench {...props} items={[row]} initialDetail={detail} />);
+    expect(screen.getByText("第二条作品")).toBeVisible();
+    expect(screen.getByText("真实作品")).toBeVisible();
+    expect(stub.getItem).not.toHaveBeenCalled();
+  });
+
+  it("同组刷新不会覆盖正在等待或已经生效的新排序", async () => {
+    const stub = api();
+    const sorted = Promise.withResolvers<Awaited<ReturnType<RadarApi["listItems"]>>>();
+    vi.mocked(stub.listItems).mockReturnValueOnce(sorted.promise);
+    const current = mount(stub);
+    const refreshDefault = () => current.rerender(<IntelligenceWorkbench groupId="current" api={stub}
+      workspace={workspace} items={[other]} initialDetail={secondDetail} />);
+    change("like_desc");
+    refreshDefault();
+    expect(screen.queryByText("第二条作品")).toBeNull();
+    await act(async () => sorted.resolve({ ...page, items: [row], total: 1 }));
+    refreshDefault();
+    expect(order()).toHaveValue("like_desc");
+    expect(screen.getAllByText("真实作品")).toHaveLength(2);
+    expect(screen.queryByText("第二条作品")).toBeNull();
+    expect(stub.listItems).toHaveBeenCalledOnce();
+    expect(stub.getItem).not.toHaveBeenCalled();
+  });
+
+  it("同组刷新不折叠已读后页，首页顺序改变时拒绝追加迟到的旧页", async () => {
+    const stub = api();
+    const later = Promise.withResolvers<Awaited<ReturnType<RadarApi["listItems"]>>>();
+    vi.mocked(stub.listItems).mockResolvedValueOnce({ ...page, items: [other], total: 3, page: 2, hasMore: true })
+      .mockReturnValueOnce(later.promise);
+    vi.mocked(stub.getItem).mockResolvedValue(secondDetail);
+    const props = { groupId: "current", api: stub, workspace, initialTotal: 3, initialDetail: detail };
+    const current = render(<IntelligenceWorkbench {...props} items={[row]} />);
+    const more = () => fireEvent.click(screen.getByRole("button", { name: /继续加载/ }));
+    more();
+    fireEvent.click(await screen.findByText("第二条作品"));
+    await waitFor(() => expect(screen.getAllByText("第二条作品")).toHaveLength(2));
+    current.rerender(<IntelligenceWorkbench {...props} items={[{ ...row }]} />);
+    expect(screen.getAllByText("第二条作品")).toHaveLength(2);
+    more();
+    const replacement = { ...row, item: { ...row.item, id: "fresh", title: "新鲜作品" } };
+    current.rerender(<IntelligenceWorkbench {...props} items={[replacement]}
+      initialDetail={{ ...detail, item: replacement.item }} />);
+    await act(async () => later.resolve({ ...page, items: [survivor], total: 3, page: 3 }));
+    expect(screen.queryByText("保留作品")).toBeNull();
+    expect(screen.getAllByText("第二条作品")).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "重新加载列表" })).toBeEnabled();
+    expect(stub.listItems).toHaveBeenCalledTimes(2);
+    expect(stub.listItems).toHaveBeenLastCalledWith(expect.objectContaining({ page: 3 }));
+  });
+
+  it("同组刷新重复送达移除前的快照，不能复活已核对移除的作品", async () => {
+    const stub = api();
+    const oldPage = () => <IntelligenceWorkbench groupId="current" workspace={removalWorkspace}
+      items={[row]} initialDetail={detail} api={stub} />;
+    const current = render(oldPage());
+    await removeSource();
+    expect(screen.queryByText("真实作品")).toBeNull();
+    current.rerender(oldPage());
+    expect(screen.queryByText("真实作品")).toBeNull();
+    expect(screen.getByText("0 条真实内容")).toBeVisible();
+    expect(stub.listItems).toHaveBeenCalledOnce();
+    expect(stub.getItem).not.toHaveBeenCalled();
+  });
 
   it("全部内容直接移除来源时丢弃独占作品和过期详情，复核共享作品仍选中", async () => {
     const stub = api();
