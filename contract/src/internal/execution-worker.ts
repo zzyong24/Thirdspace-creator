@@ -1,5 +1,8 @@
 import {codexModelSpecSchema} from './execution-engine';
 export * from './execution-engine';
+// Worker 直接使用原权限函数和选题校验，避免启动时经公共目录初始化全部端点。
+export {isAssistantEngineToolAllowed} from '../assistant-engine-tool-policy';
+export {topicRecommendationContext} from '../resources/audience-task';
 import {assetAsrInput} from './asset-asr';
 import {assetAsrPortInputs} from './asset-asr-ports';
 export * from './asset-asr';

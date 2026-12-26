@@ -4,6 +4,8 @@ import type {AssembleChatDeps} from "./chat-assembly-types";
 import {detectCopilotMediaRoute,isScratchPositioningConversation} from "./chat-assembly-context";
 import { parseSemanticVerbatimSelection } from "./chat-script-import-authorization";
 import { prepareChatTurn, prepareDurableChatTurn } from "./chat-turn-preparation";
+import * as toolParameters from "./chat-tool-parameters";
+import { prepareChatToolDefinitions } from "./chat-tool-definitions";
 import { resolveChatMaxSteps, buildForcedToolInstruction } from "@creatoros/ai-worker/chat";
 import { describe, it, expect, vi, beforeAll } from "vitest";
 import {
@@ -1753,6 +1755,49 @@ it("真实聊天冻结可选计划工具，旧快照不被静默改写",async()=
  expect(old.toolDefinitions.some(tool=>tool.name==="plan.update")).toBe(false);
  const current=await prepareDurableChatTurn(owner,input,deps,snapshot,{workbenchPlans:true});
  expect(current.toolDefinitions.find(tool=>tool.name==="plan.update")).toMatchObject({effect:"committed",parameters:{type:"object"}});
+});
+
+it.each(["pi", "codex"] as const)("T1507 %s 提交时只编译一次业务参数，按引擎筛选后仍与完整重建一致", async executionEngine => {
+ const {deps}=makeDeps();
+ deps.assistantSystem={features:async()=>({}),read:async()=>({kind:"system.read"}),propose:async()=>({kind:"system.action.proposal"}),createCanvas:async()=>({kind:"canvas.create.proposal"})};
+ const input:Parameters<typeof prepareChatTurn>[1]={messages:[{id:"source",role:"user",parts:[{type:"text",text:"你好"}]}],chatContext:{surface:"topics"},executionEngine};
+ const file:WorkbenchCapability={name:"files.read",schemaVersion:1,description:"读取文件",inputSchema:{type:"object",properties:{path:{type:"string"}},required:["path"]},resultSchema:{type:"object"},effects:["read"],requiredCapabilities:["task.files"],platforms:["macos"]};
+ const options={workerResearch:true,workerWebRead:true,workerScriptDraft:true,workbenchCapabilities:[file,chatWorkbenchPlanCapability]};
+ const compile=vi.spyOn(toolParameters,"prepareChatToolParameters");
+ try {
+  const {assembly,toolDefinitions,toolParameters:parameters}=await prepareChatTurn(ctx,input,deps,options);
+  const names=Object.keys(assembly.tools);
+  const systemReadCalls=()=>compile.mock.calls.filter(([schema])=>schema===assembly.tools["system.read"]!.inputSchema);
+  expect(systemReadCalls()).toHaveLength(1);
+  expect(names.slice(-2)).toEqual(["plan.update","files.read"]);
+  expect(toolDefinitions.map(tool=>tool.name)).toEqual(names);
+  expect(Object.keys(parameters)).toEqual(names);
+  const standalone=await prepareChatAssembly(ctx,input.chatContext,deps,null,{executionEngine,toolDefinitionOptions:{...options,workbenchCapabilities:[]}});
+  expect(Object.keys(assembly)).toEqual(Object.keys(standalone));
+  expect(names.slice(0,-2)).toEqual(Object.keys(standalone.tools));
+  const rebuilt=await prepareChatToolDefinitions(assembly.tools,options);
+  expect(toolDefinitions).toEqual(rebuilt.definitions);
+  for(const name of names)expect(parameters[name]!.schema).toEqual(rebuilt.parameters[name]!.schema);
+  expect(parameters["files.read"]!.parameters.safeParse({path:1}).success).toBe(false);
+  expect(parameters["system.read"]!.parameters.safeParse({unexpected:true}).success).toBe(false);
+  // 三次独立准备分别编译一次，提交内部不得重复，全局也不得跳过后续校验。
+  expect(systemReadCalls()).toHaveLength(3);
+ } finally {compile.mockRestore();}
+});
+
+it("T1507 Workbench 仍拒绝重名和覆盖被过滤的业务工具",async()=>{
+ const {deps}=makeDeps();
+ const input:Parameters<typeof prepareChatTurn>[1]={messages:[],chatContext:{surface:"topics"}};
+ await expect(prepareChatTurn(ctx,input,deps,{workbenchCapabilities:[chatWorkbenchPlanCapability,chatWorkbenchPlanCapability]})).rejects.toThrow("Workbench 工具名重复或覆盖正式工具");
+ await expect(prepareChatTurn(ctx,input,deps,{workbenchCapabilities:[{...chatWorkbenchPlanCapability,name:"work.editor.read"}]})).rejects.toThrow("Workbench 工具不能覆盖正式聊天工具");
+});
+
+it("T1507 装配期间替换 Workbench 清单仍核对已冻结的计划声明",async()=>{
+ const {deps}=makeDeps();
+ const options={workbenchCapabilities:[chatWorkbenchPlanCapability]};
+ const pending=prepareChatTurn(ctx,{messages:[],chatContext:{surface:"topics"}},deps,options);
+ options.workbenchCapabilities=[];
+ await expect(pending.then(()=>undefined)).rejects.toThrow("Workbench 能力未装配执行入口：plan.update");
 });
 
 it.each(["pi", "codex"] as const)("T1084 %s 持久聊天先装配计划及 Workbench，再冻结完整工具目录", async (executionEngine) => {

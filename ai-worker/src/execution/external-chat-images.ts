@@ -1,5 +1,4 @@
 import {realpath} from 'node:fs/promises';
-import {root} from '@openclaw/fs-safe/root';
 import {isAbsolute,relative} from 'node:path';
 import type {SessionNotification} from '@agentclientprotocol/sdk';
 import {externalChatImageReceiptSchema,type WorkerPort} from '@creatoros/contract/execution-worker';
@@ -19,7 +18,8 @@ export async function readTaskImage(cwd:string,path:string){
  if(!isAbsolute(path))throw Error('CODEX_IMAGE_PATH_UNSAFE');
  const directory=await realpath(cwd),local=relative(cwd,path);
  if(!local||local==='..'||local.startsWith('../')||local.startsWith('..\\')||isAbsolute(local))throw Error('CODEX_IMAGE_PATH_UNSAFE');
- // 复用客户端同源 fs-safe 根能力：限制字节、拒绝符号链接与硬链接，核验已打开文件归属。
+ // 纯文本和内联图片无需初始化文件读取模块。路径图片仍由 fs-safe 核验归属、链接与大小。
+ const {root}=await import('@openclaw/fs-safe/root');
  const workspace=await root(directory,{maxBytes:MAX,symlinks:'reject',hardlinks:'reject'});
  const bytes=await workspace.readBytes(local);imageMime(bytes);return bytes;
 }

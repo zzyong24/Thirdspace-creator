@@ -47,6 +47,7 @@ export type ChatAssemblyPreparation = ChatAssembly & {
     structuredContext?: ChatStructuredContext;
     scriptHooksContext?: ScriptHooksContext;
 };
+type PreparedTools = Awaited<ReturnType<typeof prepareChatToolDefinitions>>;
 /** 准备上下文与真实工具，不取得主模型凭据；工具执行迁移仍由各真实端口承担。 */
 export async function prepareChatAssembly(ctx: RequestContext, chatContext: ChatContext, deps: AssembleChatDeps, mediaRoute: CopilotMediaRoute | null = null, options: {
     resolvedWritingContext?:import("@creatoros/contract").ResolvedWritingContext;
@@ -55,6 +56,8 @@ export async function prepareChatAssembly(ctx: RequestContext, chatContext: Chat
     latestUserInstruction?: string;
     executionEngine?: "pi" | "codex";
     toolDefinitionOptions?:NonNullable<Parameters<typeof prepareChatToolDefinitions>[1]>;
+    /** 仅供本轮提交复用已入选的定义和校验器，不把它们挂到公开的 assembly。 */
+    onSelectedTool?: (definition: PreparedTools["definitions"][number], parameters: PreparedTools["parameters"][string]) => void;
 } = {}): Promise<ChatAssemblyPreparation> {
     ctx=structuredClone(ctx);
     chatContext=structuredClone(chatContext);
@@ -294,8 +297,13 @@ export async function prepareChatAssembly(ctx: RequestContext, chatContext: Chat
     const prototypes=buildChatTools(toolWhitelist,{...toolDeps,workCreationMetadataOwned:options.toolDefinitionOptions.workCreationMetadataOwned,workEditorOwner:options.toolDefinitionOptions.workEditorOwner,skillLibrary,assistantSystem:deps.assistantSystem,
       ...(resolved?{readWorkEditor:async(input:any)=>({...await toolDeps.readWorkEditor!(input),resolvedWritingContext:structuredClone(resolved)}),readWorkCreation:async(input:any)=>({...await toolDeps.readWorkCreation!(input),resolvedWritingContext:structuredClone(resolved)})}:{}),
     });
-    const actualDefinitions=(await prepareChatToolDefinitions(prototypes,options.toolDefinitionOptions)).definitions;
-    const tools=selectAssistantTools(options.executionEngine??"pi",prototypes,actualDefinitions);
+    const prepared=await prepareChatToolDefinitions(prototypes,options.toolDefinitionOptions);
+    const tools=selectAssistantTools(options.executionEngine??"pi",prototypes,prepared.definitions);
+    if (options.onSelectedTool) {
+        for (const definition of prepared.definitions) {
+            if (Object.hasOwn(tools, definition.name)) options.onSelectedTool(definition, prepared.parameters[definition.name]!);
+        }
+    }
     toolWhitelist=Object.keys(tools);
     // 数据层 + 选中态层(T-027):先拼 CreativeContext facets,再接上"本次对话针对的选中内容"块 ——
     // 让模型一进来就知道用户"这条"指哪条,不再瞎答/反复索要标题。

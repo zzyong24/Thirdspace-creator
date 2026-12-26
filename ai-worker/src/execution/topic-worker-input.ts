@@ -1,4 +1,4 @@
-import { topicRecommendationContext } from "@creatoros/contract";
+import { topicRecommendationContext } from "@creatoros/contract/execution-worker";
 import { z } from "zod";
 const optionalText = z.string().optional();
 const count = z.number().int().nonnegative();

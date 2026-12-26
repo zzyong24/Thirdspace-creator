@@ -14,24 +14,34 @@ export async function prepareChatTurn(ctx:RequestContext,input:ChatTurnInput,dep
  const writingSelection=input.chatContext.editorTarget?.owner==='wechat_article'?input.chatContext.editorTarget.writingContext:input.chatContext.creationTarget?.writingContext;
  const frozenOptions={...options,workCreationMetadataOwned:options.workCreationMetadataOwned??Boolean(input.chatContext.creationTarget),workWritingContext:Boolean(writingSelection),...(input.chatContext.editorTarget?{workEditorOwner:input.chatContext.editorTarget.owner}:{})};
  const context=structuredClone(ctx),frozenInput={...input,messages:structuredClone(input.messages),chatContext:structuredClone(input.chatContext),trustedScriptSources:structuredClone(input.trustedScriptSources??[])};
+ const preparedTools:Awaited<ReturnType<typeof prepareChatToolDefinitions>>={definitions:[],parameters:{}};
  const assembly=await prepareChatAssembly(context,frozenInput.chatContext,deps,detectCopilotMediaRoute(frozenInput.messages),{
   resolvedWritingContext:structuredClone((input as ChatTurnInput&{resolvedWritingContext?:ChatHostContext["resolvedWritingContext"]}).resolvedWritingContext),
   positioningScratch:isScratchPositioningConversation(frozenInput.messages),
   verbatimSources:frozenInput.trustedScriptSources,
   latestUserInstruction:latestUserText(frozenInput.messages),
   executionEngine:frozenInput.executionEngine??"pi",
-  // 内层只建立已有业务工具；Workbench 原型在下方注入后再用完整目录严格校验。
+  // 只收集当前引擎允许的业务工具。执行时仍按原租约重新核对目录和参数。
   toolDefinitionOptions:{...frozenOptions,workbenchCapabilities:[]},
+  onSelectedTool(definition,parameters){
+   preparedTools.definitions.push(definition);
+   preparedTools.parameters[definition.name]=parameters;
+  },
  });
+ const workbench:typeof assembly.tools={};
  if(options.workbenchCapabilities?.some(capability=>capability.name===chatWorkbenchPlanCapability.name)){
-  assembly.tools[chatWorkbenchPlanCapability.name]=defineWorkbenchChatTool(chatWorkbenchPlanCapability,async()=>{throw new Error("PLAN_EXECUTION_REQUIRES_ORIGINAL_TASK_LEASE");});
+  workbench[chatWorkbenchPlanCapability.name]=defineWorkbenchChatTool(chatWorkbenchPlanCapability,async()=>{throw new Error("PLAN_EXECUTION_REQUIRES_ORIGINAL_TASK_LEASE");});
  }
  for (const capability of options.workbenchCapabilities ?? []) {
   if (capability.name === chatWorkbenchPlanCapability.name) continue;
-  if (Object.hasOwn(assembly.tools, capability.name)) throw new Error(`Workbench 能力覆盖正式工具：${capability.name}`);
-  assembly.tools[capability.name] = defineWorkbenchChatTool(capability, async () => { throw new Error("WORKBENCH_EXECUTION_REQUIRES_ORIGINAL_TASK_LEASE"); });
+  if (Object.hasOwn(assembly.tools, capability.name) || Object.hasOwn(workbench, capability.name)) throw new Error(`Workbench 能力覆盖正式工具：${capability.name}`);
+  workbench[capability.name] = defineWorkbenchChatTool(capability, async () => { throw new Error("WORKBENCH_EXECUTION_REQUIRES_ORIGINAL_TASK_LEASE"); });
  }
- const preparedTools=await prepareChatToolDefinitions(assembly.tools,frozenOptions);
+ // 即使入口为空也必须核对冻结声明，防止装配期间清单被替换而漏验。
+ const extra=await prepareChatToolDefinitions(workbench,frozenOptions);
+ Object.assign(assembly.tools,workbench);
+ preparedTools.definitions.push(...extra.definitions);
+ Object.assign(preparedTools.parameters,extra.parameters);
  return {assembly,toolParameters:preparedTools.parameters,toolDefinitions:preparedTools.definitions,modelMessages:await prepareChatModelMessages(frozenInput.messages,assembly)};
 }
 

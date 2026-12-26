@@ -146,7 +146,9 @@ export async function runChatInWorker(rawInput:z.infer<typeof chatWorkerInputSch
       if(result.status==="settled")await bind(callId,result.providerResult);
     },
   }});
-  const research=input.tools.some(tool=>tool.execution==="worker.research")?await createChatResearchResources(signal,ports.call,input.capability):undefined;
+  // 仅在宿主复核通过且确有查询时加载浏览器。同一轮共享初始化和搜索结果。
+  const loadResearch=()=>createChatResearchResources(signal,ports.call,input.capability).catch(()=>undefined);
+  let research:ReturnType<typeof loadResearch>|undefined;
   const workbenchCatalog=input.workbenchCapabilities??[];
   const workbenchGateway=workbenchCatalog.length?createWorkbenchGateway(workbenchCatalog,{
     platform:input.workbenchPlatform!,capabilities:[...new Set(workbenchCatalog.flatMap(item=>item.requiredCapabilities))],
@@ -179,7 +181,17 @@ export async function runChatInWorker(rawInput:z.infer<typeof chatWorkerInputSch
           if(definition.execution==="worker.web-read"){if(!webRead)throw Error("网页读取尚未装配");return webRead.run(reservedCallId,signal);}
           if(definition.execution==="worker.everyinfra")return runChatEveryInfraInWorker(reservedCallId,signal,ports.call);
           if(definition.execution==="worker.redfox")return runChatRedfoxInWorker(reservedCallId,signal,ports.call);
-          if(definition.execution==="worker.research"){if(!research)throw Error("浏览器搜索尚未装配");return runChatResearchInWorker(reservedCallId,signal,ports.call,research);}
+          if(definition.execution==="worker.research")return runChatResearchInWorker(reservedCallId,signal,ports.call,{
+            async execute(name,query,scope){
+              const resources=await (research??=loadResearch());
+              signal.throwIfAborted();
+              // 初始化失败时还没有发出查询。沿用浏览器修复回执，执行后的错误仍由原账本处理。
+              if(!resources)return {status:"blocked",summary:"浏览器搜索组件加载失败",evidence:[],
+                data:{recoveryState:"browser_runtime_unavailable"},error:{code:"permission",retryable:false,recovery:"修复随包浏览器后恢复"},
+                continuation:null,sideEffect:"none"};
+              return resources.execute(name,query,scope);
+            },
+          });
           if(definition.execution==="worker.structured-node")return runChatGenerationInWorker(reservedCallId,signal,ports.call);
           if(definition.execution==="worker.script-draft")return runTextNode(reservedCallId,"script-draft",signal);
           if(definition.execution==="worker.script-hooks")return runTextNode(reservedCallId,"hooks",signal);
@@ -288,5 +300,5 @@ export async function runChatInWorker(rawInput:z.infer<typeof chatWorkerInputSch
     if(result.terminalToolFailureCallIds?.length && terminalToolFailureCallIds?.some(callId=>!callId))throw new GenerationFailure("unknown_result","CHAT_TERMINAL_TOOL_FAILURE_RECEIPT_MISSING");
     if(!result.awaitingApproval && !result.terminalPlanFailureStepIds?.length && !terminalToolFailureCallIds?.length && !result.message.parts.some(part=>(part.type==="text" && part.text.trim()) || part.type==="file" || ("state" in part && part.state==="output-available")))throw new GenerationFailure("failed","CHAT_OUTPUT_EMPTY");
     return {...result,...(terminalToolFailureCallIds?.length?{terminalToolFailureCallIds:terminalToolFailureCallIds as string[]}:{}),lastModelCallId,toolCallIds:[...toolCallIds],outcome:result.awaitingApproval?"awaiting_confirmation" as const:result.terminalPlanFailureStepIds?.length || terminalToolFailureCallIds?.length || result.finishReason!=="stop"?"partial" as const:"completed" as const};
-  }finally{await Promise.all([research?.close(),webRead?.close()]);}
+  }finally{await Promise.all([research?.then(resources=>resources?.close()),webRead?.close()]);}
 }
