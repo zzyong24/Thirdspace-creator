@@ -283,11 +283,13 @@ export async function readAssetsPageData(
       }
     }
   }
+  // 旧版每页 200 条、最多 1000 页。按公开接口限制改读每页 100 条，保留原总量边界。
+  const legacyAssetPagination = {pageSize: 100, maxPages: 2_000};
   // --- Gallery summaries (REAL assets.list) -------------------------------
   let summaries: ReadonlyArray<AssetSummary>;
   try {
     const rows = await collectAllPages<AssetListRow>({
-      pageSize: 100,
+      ...legacyAssetPagination,
       getKey: (row) => row.id,
       fetchPage: async (page, pageSize) =>
         (await client.listAssets({
@@ -306,7 +308,7 @@ export async function readAssetsPageData(
   let trashedAssets: ReadonlyArray<AssetSummary>;
   try {
     const trashedRows = await collectAllPages<AssetListRow>({
-      pageSize: 100,
+      ...legacyAssetPagination,
       getKey: (row) => row.id,
       fetchPage: async (page, pageSize) =>
         (await client.listAssets({

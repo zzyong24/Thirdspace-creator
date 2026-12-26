@@ -134,6 +134,37 @@ it("旧版分页严格服从每次100条的上限，保留第101条",async()=>{
   expect((await buildAssetsViewModelReal(client,{})).viewModel.assets).toHaveLength(101);
 });
 
+it.each([
+  {view: "all", fullPages: 1000, tail: 0},
+  {view: "trash", fullPages: 1999, tail: 1},
+  {view: "all", fullPages: 2000, tail: 0},
+])("旧素材读取 $view 在 $fullPages 个满页之后保留原容量和终止保护", async ({view, fullPages, tail}) => {
+  const client = fakeClient({});
+  // 模拟重叠页，每页只增加一条，走真实去重和终止判断，不在测试进程常驻二十万份正文。
+  const common = Array.from({length: 99}, (_, i) => ({...firstAsset, id: "common-" + i}));
+  let calls = 0;
+  client.listAssets = async ({query}) => {
+    if ((query.status === "deleted") !== (view === "trash")) return [];
+    calls++;
+    if (query.pageSize !== 100) throw new Error("旧接口每页最多 100 条");
+    const row = {...firstAsset, id: "page-" + query.page};
+    return query.page <= fullPages ? [...common, row] : tail ? [row] : [];
+  };
+  const result = await buildAssetsViewModelReal(client, {view, pageSize: "201"});
+  if (fullPages === 2000) {
+    expect(calls).toBe(2000);
+    expect(result.state).toBe("error");
+    expect(result.viewModel.assets).toEqual([]);
+    return;
+  }
+  expect(result.state).toBe("ready");
+  expect(calls).toBe(fullPages + 1);
+  const rows = view === "trash" ? result.viewModel.trashedAssets : result.viewModel.assets;
+  expect(rows).toHaveLength(common.length + fullPages + tail);
+  expect(rows?.[0]?.id).toBe("common-0");
+  expect(rows?.at(-1)?.id).toBe("page-" + (fullPages + tail));
+});
+
 function fakeClient(data: FakeData): AssetsDataClient {
   return {
     async listAssets({ query }) {
