@@ -302,7 +302,13 @@
         "frontend/src/components/shell/primary-navigation-boundary.test.tsx",
         "frontend/src/components/shell/app-shell.tsx",
         "frontend/src/components/shell/sidebar.tsx",
-        "frontend/src/components/shell/zero-account-route-guard.tsx"
+        "frontend/src/components/shell/zero-account-route-guard.tsx",
+        "frontend/src/features/projects/quick-create-work.tsx",
+        "frontend/src/features/projects/quick-create-work.test.tsx",
+        "frontend/src/features/topics/topics-interactive-region.tsx",
+        "frontend/src/features/topics/topics-interactions.test.tsx",
+        "frontend/src/features/projects/project-output-home.tsx",
+        "frontend/src/features/projects/project-output-home.test.tsx"
       ],
       "verify_commands": {
         "implementation": [
