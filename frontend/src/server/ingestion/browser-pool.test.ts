@@ -1,14 +1,18 @@
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it, expect, vi } from "vitest";
 
 import {
   createBrowserPool,
   resolvePoolSize,
+  wipeProfileStorage,
   type PoolCapableContext,
   type PoolSessionPorts,
 } from "./browser-pool";
 
-// [T-370b] browser-pool 单测(deps 全注入:fake launch/wipe/session 端口,不起真浏览器、
-// 不碰真文件系统)。覆盖:域亲和 sticky / 征用触发擦除 / 擦除失败拒用 / 池满 FIFO 排队 /
+// [T-370b] browser-pool 单测(注入 launch/wipe/session 端口，不起真浏览器，
+// 仅目录擦除测试使用独立临时目录)。覆盖:域亲和 sticky / 征用触发擦除 / 擦除失败拒用 / 池满 FIFO 排队 /
 // return 回写+清 cookie+唤醒 / 并发 checkout 不超上限 / 注入回灌。
 
 interface FakeCtx extends PoolCapableContext {
@@ -102,6 +106,17 @@ describe("域亲和 sticky(SPEC §2.4 主保险)", () => {
 });
 
 describe("征用擦除(SPEC §2.4 双保险之二)", () => {
+  it("只跳过缺失的布局，不能将无法读取的 Default 目录当成空目录", async () => {
+    const root = await mkdtemp(join(tmpdir(), "creatoros-pool-"));
+    try {
+      await wipeProfileStorage(root);
+      await writeFile(join(root, "Default"), "invalid");
+      await expect(wipeProfileStorage(root)).rejects.toThrow();
+    } finally {
+      await rm(root, {recursive:true, force:true});
+    }
+  });
+
   it("域数超上限须征用他域成员 → 先目录级擦除再注入", async () => {
     const wipe = vi.fn(async () => {});
     const { pool } = makePool({ size: 2, wipe });

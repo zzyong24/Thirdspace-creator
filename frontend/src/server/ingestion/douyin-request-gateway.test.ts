@@ -3,6 +3,7 @@ import {
   DouyinRequestGateway,
   DouyinCooldownActiveError,
   classifyDouyinOutcome,
+  withDouyinChannel,
   type ThrottleStatePort,
   type ThrottleStateRecord,
   type DouyinChannel,
@@ -190,6 +191,115 @@ describe("classifyDouyinOutcome (SPEC §4.2)", () => {
 
 // ── Gateway 行为单测 ①–⑧ ───────────────────────────────────────────────────────
 describe("DouyinRequestGateway (SPEC §5)", () => {
+  it("[T-1506] 较早发出的请求迟到成功，不得清除新请求触发的冷却", async () => {
+    const h = makeClock(0), port = makeFakePort(), gw = makeGateway(h, port);
+    let finish!: () => void;
+    const old = withDouyinChannel(gw, CC, () => new Promise<void>(resolve => { finish = resolve; }));
+    await h.advance(0);
+    const newer = withDouyinChannel(gw, CC, async () => { throw Error("429"); }, () => ({kind:"http-429"}));
+    const denied = expect(newer).rejects.toThrow("429");
+    await h.advance(0);
+    await h.advance(4000);
+    await denied;
+    const status = gw.getChannelStatus(CC);
+    finish();
+    await old;
+    expect(gw.getChannelStatus(CC)).toEqual(status);
+    expect(port.saveCount).toBe(1);
+  });
+
+  it("[T-1506] 等待中又收到限流时，剩余冷却与已等待时长共享原预算", async () => {
+    const h = makeClock(0), gw = makeGateway(h, makeFakePort(), {maxAcquireWaitMs:250000});
+    await gw.readyPromise;
+    await gw.report(CC, "throttled");
+    const result = gw.acquire(CC).then(()=>"allowed", error=>error);
+    await h.advance(0);
+    await h.advance(60000);
+    await gw.report(CC, "throttled");
+    await h.advance(60000);
+    // 第一个 120 秒已用尽，剩余冷却 180 秒，合计超出上限。
+    await h.advance(180000);
+    expect(await result).toBeInstanceOf(DouyinCooldownActiveError);
+    expect(gw.getChannelStatus(CC).lastRequestAt).toBeNull();
+  });
+
+  it("[T-1506] 间隔内和队列中取消都不消耗下一次许可", async () => {
+    const h = makeClock(0);
+    const port = makeFakePort();
+    const gw = makeGateway(h, port);
+    const sent: number[] = [];
+    const send = (signal?: AbortSignal) =>
+      withDouyinChannel(gw, CC, async () => sent.push(h.now()), undefined, signal);
+    await send();
+    const controller = new AbortController();
+    const abandoned = [send(controller.signal), send(controller.signal)];
+    const next = send();
+    await h.flush();
+    expect(h.pendingCount()).toBe(1);
+    controller.abort();
+    for (const task of abandoned) await expect(task).rejects.toMatchObject({ name: "AbortError" });
+    await h.advance(3999);
+    expect(sent).toEqual([0]);
+    expect(port.saveCount).toBe(1);
+    await h.advance(1);
+    // 对比旧实现的两个空档。记录真正放行的时刻，推进时钟本身不会改变记录。
+    await h.advance(4000);
+    await h.advance(4000);
+    expect(sent).toEqual([0, 4000]);
+    await next;
+    expect(port.saveCount).toBe(2);
+    expect(h.pendingCount()).toBe(0);
+  });
+
+  it("[T-1506] 恢复持久状态前取消，迟到的恢复不会消耗首个许可", async () => {
+    const h = makeClock();
+    const port = makeFakePort();
+    let finish!: () => void;
+    const restoring = new Promise<void>((resolve) => { finish = resolve; });
+    port.load = async () => { await restoring; return null; };
+    const gw = makeGateway(h, port);
+    const controller = new AbortController();
+    const sent: string[] = [];
+    const aborted = withDouyinChannel(gw, CC, async () => sent.push("cancelled"), undefined, controller.signal);
+    await h.flush();
+    controller.abort();
+    await expect(aborted).rejects.toMatchObject({ name: "AbortError" });
+    const next = withDouyinChannel(gw, CC, async () => sent.push("next"));
+    await h.flush();
+    expect(sent).toEqual([]);
+    finish();
+    await h.flush();
+    expect(sent).toEqual(["next"]);
+    await next;
+    expect(port.saveCount).toBe(1);
+    expect(h.pendingCount()).toBe(0);
+  });
+
+  it("[T-1506] 间隔等待中上一请求返回 429，冷却到期前不能放行后继", async () => {
+    const h = makeClock(0);
+    const gw = makeGateway(h, makeFakePort());
+    let fail!: (error: Error) => void;
+    const first = withDouyinChannel(gw, CC,
+      () => new Promise<never>((_, reject) => { fail = reject; }),
+      () => ({ kind: "http-429" }));
+    const sent: number[] = [];
+    const next = withDouyinChannel(gw, CC, async () => sent.push(h.now()));
+    await h.advance(0);
+    expect(h.pendingCount()).toBe(1);
+    await h.advance(1000);
+    fail(new Error("429"));
+    await expect(first).rejects.toThrow("429");
+    await h.advance(3000);
+    expect(sent).toEqual([]);
+    expect(gw.getChannelStatus(CC).cooldownActive).toBe(true);
+    await h.advance(CONFIG[CC].backoff.baseCooldownMs - 3001);
+    expect(sent).toEqual([]);
+    await h.advance(1);
+    expect(sent).toEqual([1000 + CONFIG[CC].backoff.baseCooldownMs]);
+    await next;
+    expect(h.pendingCount()).toBe(0);
+  });
+
   it("① 串行:同 channel 并发 acquire 按序放行(第二个要等第一个的 min-interval)", async () => {
     const h = makeClock();
     const port = makeFakePort();

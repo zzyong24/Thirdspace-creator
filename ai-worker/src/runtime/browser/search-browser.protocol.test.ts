@@ -1,7 +1,87 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { assertSearchQueryIdentity, buildSearchUrl, createBrowserScrapeAdapter, parseBaiduResults } from "./search-browser";
 import type { SearchSpec } from "../search-factory";
 const spec = (baseUrl: string | null): SearchSpec => ({ provider: "browser", baseUrl, model: "", token: "" });
+
+const baidu = "https://www.baidu.com/s?wd={q}";
+const result = (url: string, title = "资料") =>
+  `<div class="result c-container" mu="${url}"><h3><a>${title}</a></h3></div>`;
+
+function searchPage(html: string, baseUrl: string | null = baidu, finalUrl?: string) {
+  let requested = "";
+  const screenshot = vi.fn(async () => new Uint8Array([1]));
+  const saveScreenshot = vi.fn(async () => {});
+  const close = vi.fn(async () => {});
+  const adapter = createBrowserScrapeAdapter({
+    openContext: async () => ({
+      newPage: async () => ({
+        goto: async target => { requested = target; return null; },
+        url: () => finalUrl ?? requested, title: async () => "", content: async () => html, screenshot,
+      }),
+      close,
+    }),
+    saveScreenshot,
+  });
+  return { run: () => adapter.search(spec(baseUrl), "资料", {count: 10, timeoutMs: 120_000}), close, screenshot, saveScreenshot };
+}
+
+describe("[T-1506] 检索结果、验证页和实际存证", () => {
+  it.each([
+    {name: "百度", baseUrl: baidu, html: result("https://example.org/a", "关于<em>验证码</em>的文章")},
+    {name: "DuckDuckGo", baseUrl: null, html: '<div class="result"><a class="result__a" href="https://example.org/a">文章</a><a class="result__snippet">扫码登录教程</a></div>'},
+  ])("$name 正常结果的标题或摘要包含验证字样时仍保留结果和显式存证", async ({baseUrl, html}) => {
+    const page = searchPage(html, baseUrl);
+    await expect(page.run()).resolves.toMatchObject([{url: "https://example.org/a"}]);
+    expect(page.screenshot).toHaveBeenCalledTimes(1);
+    expect(page.saveScreenshot).toHaveBeenCalledTimes(1);
+    expect(page.close).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    {name: "整页验证", html: "<main>人机验证</main>"},
+    {name: "有效结果外另有验证提示", html: result("https://example.org/a", "验证码") + "<p>请先登录</p>"},
+    {name: "标题内嵌验证控件", html: result("https://example.org/a", '验证码<input name="captcha">')},
+    {name: "结果块还含验证表单", html: result("https://example.org/a", "验证码").replace("</div>", "<form><input></form></div>")},
+    {name: "来源重定向至登录页", html: result("https://example.org/a", "验证码"), url: "https://www.baidu.com/login?wd=资料"},
+    {name: "结构未知", html: "<main>资料 验证码</main>"},
+  ])("$name 时仍按验证页处理", async ({html, url}) => {
+    const page = searchPage(html, baidu, url);
+    await expect(page.run()).rejects.toThrow("登录墙");
+    expect(page.screenshot).not.toHaveBeenCalled();
+    expect(page.close).toHaveBeenCalledTimes(1);
+  });
+
+  it("明确无结果时仍可诚实返回空数组", async () => {
+    await expect(searchPage("<p>无结果</p>").run()).resolves.toEqual([]);
+  });
+
+  it("取消挂起的导航只关闭一次自有上下文，且不开始内容读取", async () => {
+    const controller = new AbortController();
+    const content = vi.fn(async () => "");
+    const close = vi.fn(async () => {});
+    const adapter = createBrowserScrapeAdapter({
+      openContext: async () => ({
+        newPage: async () => ({
+          goto: async () => { controller.abort(); return null; },
+          url: () => "", title: async () => "", content, screenshot: async () => new Uint8Array(),
+        }),
+        close,
+      }),
+    });
+    await expect(adapter.search(spec(baidu), "资料", {count: 10, timeoutMs: 120_000, signal: controller.signal}))
+      .rejects.toMatchObject({ name: "AbortError" });
+    expect(content).not.toHaveBeenCalled();
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["https://bad host.org/", "https://u@example.org/", "https://127.0.0.1/page", "javascript:void(0)"])(
+    "不能把仅含不可用链接的页面结算为成功或回传原始地址（%#）", async url => {
+      const page = searchPage(result(url));
+      await expect(page.run()).rejects.toThrow("链接");
+      expect(page.close).toHaveBeenCalledTimes(1);
+    },
+  );
+});
 
 describe("搜索回执传输身份（无网络）", () => {
   it("中文多词及特殊字符完整保留，正常跟踪参数和地区子域不改查询", () => {

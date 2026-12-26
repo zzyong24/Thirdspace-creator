@@ -63,6 +63,7 @@ describe("[T-567/T-571] 抖音重新登录以页面内服务端会话为准", ()
       close: 0,
     };
     let hasCookie = true;
+    let session = "original";
     let scannedAfterClear = false;
     const page = {
       async goto(url: string) {
@@ -78,7 +79,8 @@ describe("[T-567/T-571] 抖音重新登录以页面内服务端会话为准", ()
           ? { statusCode: 0, statusMessage: "" }
           : result === "expired"
             ? { statusCode: 8, statusMessage: "登录已失效" }
-            : null;
+            // 成功解析但服务端未确认会话。网络或 JSON 异常由页面探针返回 null。
+            : { statusCode: null, statusMessage: "" };
       },
       async waitForTimeout() {
         calls.ticks += 1;
@@ -96,7 +98,7 @@ describe("[T-567/T-571] 抖音重新登录以页面内服务端会话为准", ()
       },
       async cookies(url: string) {
         calls.cookieUrls.push(url);
-        return hasCookie ? [{ name: "sessionid" }] : [];
+        return hasCookie ? [{ name: "sessionid", value: session }] : [];
       },
       async clearCookies() {
         calls.clearCookies += 1;
@@ -124,8 +126,109 @@ describe("[T-567/T-571] 抖音重新登录以页面内服务端会话为准", ()
       calls.authDirs.push(authDir);
       return context as unknown as ExclusiveBrowserSession;
     };
-    return { calls, openContext };
+    return { calls, openContext, context, page, scan: () => { session = "scanned"; } };
   }
+
+  it("[T-1506] 首次导航失败先恢复页面，不在失败页探测或清除旧会话", async () => {
+    const { calls, openContext, page } = makeLoginContext(["active"]);
+    const navigate = vi.spyOn(page, "goto").mockRejectedValueOnce(new Error("net::ERR_TIMED_OUT"));
+
+    await expect(loginDouyin({ authDir: "/fake/.auth" }, { openContext })).resolves.toBe(true);
+    expect(navigate).toHaveBeenCalledTimes(2);
+    expect(calls).toMatchObject({ probe: 1, clearCookies: 0, close: 1 });
+  });
+
+  it("[T-1506] 初始导航用尽原有等待预算后不重置预算或继续重试", async () => {
+    const { calls, openContext, page } = makeLoginContext(["active"]);
+    const clock = vi.spyOn(Date, "now").mockReturnValue(0);
+    const navigate = vi.spyOn(page, "goto").mockImplementationOnce(async () => {
+      clock.mockReturnValue(120_000);
+      throw new Error("导航超时");
+    });
+    try {
+      await expect(loginDouyin({ authDir: "/fake/.auth" }, { openContext })).rejects.toThrow("导航超时");
+      expect(navigate).toHaveBeenCalledTimes(1);
+      expect(calls).toMatchObject({ ticks: 0, probe: 0, clearCookies: 0, close: 1 });
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it("[T-1506] 临时异常恢复后仍可为未确认的旧会话重新出码", async () => {
+    const { calls, openContext, page } = makeLoginContext(["unknown", "active"]);
+    vi.spyOn(page, "evaluate").mockRejectedValueOnce(new Error("暂时不可用"));
+
+    await expect(loginDouyin({ authDir: "/fake/.auth" }, { openContext })).resolves.toBe(true);
+    expect(calls).toMatchObject({ goto: 2, clearCookies: 1, probeTicks: [3, 4], close: 1 });
+  });
+
+  it("[T-1506] 探针执行异常后按原间隔恢复，不清 Cookie 或重开二维码", async () => {
+    const { calls, openContext, page } = makeLoginContext(["active"]);
+    vi.spyOn(page, "evaluate").mockRejectedValueOnce(new Error("context unavailable"));
+
+    await expect(loginDouyin({ authDir: "/fake/.auth" }, { openContext })).resolves.toBe(true);
+    expect(calls).toMatchObject({ goto: 1, clearCookies: 0, probeTicks: [3], close: 1 });
+  });
+
+  it.each([
+    [200, "<html>no response body</html>"],
+    [429, '{"status_code":8}'],
+  ] as const)("[T-1506] 探针收到 %i 异常响应时保留会话", async (status, body) => {
+    const { calls, openContext, page } = makeLoginContext(["active"]);
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(body, { status }));
+    try {
+      vi.spyOn(page, "evaluate").mockImplementationOnce(async (fn, url) => {
+        const probe = fn as (url: string) => ReturnType<typeof page.evaluate>;
+        return probe(url);
+      });
+      await expect(loginDouyin({ authDir: "/fake/.auth" }, { openContext })).resolves.toBe(true);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(calls).toMatchObject({ goto: 1, clearCookies: 0, probeTicks: [3], close: 1 });
+    } finally {
+      fetchMock.mockRestore();
+    }
+  });
+
+  it("[T-1506] 导航期间已换扫码会话，首次未确认也不清理新会话", async () => {
+    const { calls, openContext, page, scan } = makeLoginContext(["unknown", "active"]);
+    vi.spyOn(page, "goto").mockImplementationOnce(async () => scan());
+    await expect(loginDouyin({ authDir: "/fake/.auth" }, { openContext })).resolves.toBe(true);
+    expect(calls).toMatchObject({ clearCookies: 0, probeTicks: [0, 3], close: 1 });
+  });
+
+  it.each(["expired", "active"] as const)("[T-1506] 探测中换了扫码会话，丢弃旧 %s 结果", async (old) => {
+    const { calls, openContext, page, scan } = makeLoginContext(["active"]);
+    vi.spyOn(page, "evaluate").mockImplementationOnce(async () => {
+      scan();
+      return { statusCode: old === "expired" ? 8 : 0, statusMessage: "" };
+    });
+
+    await expect(loginDouyin({ authDir: "/fake/.auth" }, { openContext })).resolves.toBe(true);
+    expect(calls).toMatchObject({ goto: 1, clearCookies: 0, probeTicks: [1], close: 1 });
+  });
+
+  it("[T-1506] 旧会话失效结果返回时已经取消，不清 Cookie 或重新导航", async () => {
+    const { calls, openContext, page } = makeLoginContext(["active"]);
+    const controller = new AbortController();
+    vi.spyOn(page, "evaluate").mockImplementationOnce(async () => {
+      controller.abort();
+      return { statusCode: 8, statusMessage: "" };
+    });
+
+    await expect(loginDouyin({ authDir: "/fake/.auth", signal: controller.signal }, { openContext }))
+      .rejects.toMatchObject({ name: "AbortError" });
+    expect(calls).toMatchObject({ goto: 1, clearCookies: 0, ticks: 0, close: 1 });
+  });
+
+  it("[T-1506] 清理明确失效的 Cookie 期间取消，不再导航或等待扫码", async () => {
+    const { calls, openContext, context } = makeLoginContext(["expired"]);
+    const controller = new AbortController();
+    vi.spyOn(context, "clearCookies").mockImplementationOnce(async () => controller.abort());
+
+    await expect(loginDouyin({ authDir: "/fake/.auth", signal: controller.signal }, { openContext }))
+      .rejects.toMatchObject({ name: "AbortError" });
+    expect(calls).toMatchObject({ goto: 1, ticks: 0, close: 1 });
+  });
 
   it("已有 Cookie 但服务端拒绝时清掉旧会话，扫码后的新会话被接受才关窗", async () => {
     const { calls, openContext } = makeLoginContext(["expired", "active"]);
@@ -141,10 +244,8 @@ describe("[T-567/T-571] 抖音重新登录以页面内服务端会话为准", ()
       "https://creator.douyin.com/creator-micro/home",
       "https://creator.douyin.com/creator-micro/home",
     ]);
-    expect(calls.cookieUrls).toEqual([
-      "https://creator.douyin.com/creator-micro/home",
-      "https://creator.douyin.com/creator-micro/home",
-    ]);
+    // 导航前读一次，两个会话在服务端探测前后各核对一次。
+    expect(calls.cookieUrls).toEqual(Array(5).fill("https://creator.douyin.com/creator-micro/home"));
     expect(calls.probeUrls).toEqual([
       "https://creator.douyin.com/aweme/v1/creator/user/info/",
       "https://creator.douyin.com/aweme/v1/creator/user/info/",
@@ -202,7 +303,8 @@ describe("[T-567/T-571] 抖音重新登录以页面内服务端会话为准", ()
     ).resolves.toBe(false);
     // 本机 Cookie 每秒读一次；向抖音确认：第 0 秒确认旧会话并清理，第 1 秒确认扫码后的新会话，
     // 之后同一会话按 3、6、12 秒退避，最长 15 秒一次。旧实现每秒确认，这里会是 120 次。
-    expect(calls.cookieUrls).toHaveLength(120);
+    // 另有导航前和清理前两次本机读取，不额外访问网络。
+    expect(calls.cookieUrls).toHaveLength(122);
     expect(calls.probeTicks).toEqual([0, 1, 4, 10, 22, 37, 52, 67, 82, 97, 112]);
     expect(calls.clearCookies).toBe(1);
   });

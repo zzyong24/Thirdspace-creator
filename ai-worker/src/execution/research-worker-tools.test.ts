@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { createResearchWorkerTools } from "./research-worker-tools";
+import { runChatResearchInWorker } from "./chat-research-worker";
 import type { Browser, BrowserServer, BrowserContext } from "@playwright/test";
 import { WebReaderLoginRequiredError } from "../runtime/browser/web-reader";
 import { createServer } from "node:http";
@@ -149,6 +150,95 @@ it("排队原始读取被取消后不创建新的 context，读取身份在排�
     scope.callId="changed";scope.signal=f.controller.signal;controller.abort();release();
     await first;await rejected;expect(f.read).toHaveBeenCalledTimes(1);expect(f.browser.newContext).toHaveBeenCalledTimes(1);
   }finally{release();await f.tools.close();}
+});
+
+const baiduRow = (url: string, title = "资料") =>
+  `<div class="result c-container" mu="${url}"><h3><a>${title}</a></h3></div>`;
+const alternativeRow = '<div class="result"><a class="result__a" href="https://example.org/b">备用结果</a></div>';
+
+function searchFixture() {
+  const f = fixture();
+  let url = "";
+  const goto = vi.fn(async (target: string) => { url = target; return null; });
+  const content = vi.fn(async () => url.includes("baidu.com") ? baiduRow("https://example.org/a") : alternativeRow);
+  const screenshot = vi.fn(async () => new Uint8Array([1]));
+  f.ctx.newPage.mockResolvedValue({ goto, content, screenshot, url: () => url });
+  const scope = { callId: "search", signal: f.controller.signal };
+  const search = () => f.tools.execute("web.search", {query: "测试"}, scope);
+  return { ...f, goto, content, screenshot, scope, search };
+}
+
+it("[T-1506] 对话搜集素材仅丢弃坏链接，合法结果进入真实观察校验且不截图", async () => {
+  const f = searchFixture();
+  f.content.mockResolvedValueOnce(baiduRow("https://bad link.example/") + baiduRow("https://example.org/good"));
+  const call = vi.fn(async (port: string, input: unknown) => {
+    if (port === "prepareChatResearch") return {available: true, query: "测试", count: 10};
+    expect(port).toBe("settleChatResearch");
+    expect(input).toMatchObject({observation: {status: "ok", results: [{url: "https://example.org/good"}]}});
+    return outcome;
+  });
+  try {
+    await runChatResearchInWorker(f.scope.callId, f.scope.signal, call, f.tools);
+    expect(call).toHaveBeenCalledTimes(2);
+    expect(f.goto).toHaveBeenCalledTimes(1);
+    expect(f.screenshot).not.toHaveBeenCalled();
+    expect(f.ctx.close).toHaveBeenCalledTimes(1);
+  } finally { await f.tools.close(); }
+});
+
+it("[T-1506] 原始搜索与对话检索均不等待无接收方的截图", async () => {
+  const f = searchFixture();
+  try {
+    await expect(f.tools.searchBrowser({baseUrl: "https://www.baidu.com/s?wd={q}", query: "测试"}, f.scope))
+      .resolves.toMatchObject([{url: "https://example.org/a"}]);
+    await expect(f.search()).resolves.toMatchObject({status: "ok"});
+    expect(f.screenshot).not.toHaveBeenCalled();
+    expect(f.ctx.close).toHaveBeenCalledTimes(2);
+  } finally { await f.tools.close(); }
+});
+
+it.each(["导航", "内容", "坏链接", "验证页"])("[T-1506] 首选来源%s异常后仅切换一次，保留备用来源有效结果", async (reason) => {
+  const f = searchFixture();
+  if (reason === "导航") f.goto.mockRejectedValueOnce(new Error("导航中断"));
+  if (reason === "内容") f.content.mockRejectedValueOnce(new Error("页面已关闭"));
+  if (reason === "坏链接") f.content.mockResolvedValueOnce(baiduRow("https://bad link.example/"));
+  if (reason === "验证页") f.content.mockResolvedValueOnce("<p>请完成人机验证</p>");
+  try {
+    await expect(f.search()).resolves.toMatchObject({status: "ok", evidence: [{sourceUrl: "https://example.org/b"}]});
+    expect(f.goto).toHaveBeenCalledTimes(2);
+    expect(f.ctx.close).toHaveBeenCalledTimes(2);
+    expect(f.screenshot).not.toHaveBeenCalled();
+  } finally { await f.tools.close(); }
+});
+
+it("[T-1506] 两个来源都无法读取 DOM 时如实失败，不把失败缓存为空成功", async () => {
+  const f = searchFixture();
+  f.content.mockRejectedValue(new Error("页面已关闭"));
+  try {
+    await expect(f.search()).resolves.toMatchObject({status: "error", error: {code: "transient"}});
+    expect(f.goto).toHaveBeenCalledTimes(2);
+    expect(f.ctx.close).toHaveBeenCalledTimes(2);
+    expect(f.screenshot).not.toHaveBeenCalled();
+  } finally { await f.tools.close(); }
+});
+
+it("[T-1506] 读取 DOM 挂起期间取消，不截图或改走备用来源", async () => {
+  const f = searchFixture();
+  let release!: () => void;
+  const held = new Promise<string>((resolve) => { release = () => resolve(baiduRow("https://example.org/a")); });
+  f.content.mockImplementationOnce(() => held);
+  f.ctx.close.mockImplementation(async () => release());
+  const cancelled = new AbortController();
+  try {
+    const pending = f.tools.execute("web.search", {query: "测试"}, {...f.scope, signal: cancelled.signal});
+    const rejected = expect(pending).rejects.toMatchObject({name: "AbortError"});
+    await vi.waitFor(() => expect(f.content).toHaveBeenCalledTimes(1));
+    cancelled.abort();
+    await rejected;
+    expect(f.goto).toHaveBeenCalledTimes(1);
+    expect(f.screenshot).not.toHaveBeenCalled();
+    expect(f.ctx.close).toHaveBeenCalledTimes(1);
+  } finally { release(); await f.tools.close(); }
 });
 
 it("原始搜索只访问指定引擎，保留结果且不触发宿主结算或会话", async () => {
