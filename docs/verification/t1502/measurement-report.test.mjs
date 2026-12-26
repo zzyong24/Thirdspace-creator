@@ -217,3 +217,25 @@ test("错序、缺少用量记录或进程冒名不能参与正式报告", () =>
   assert.equal(unverified.coverage.windows[0].status,"unverified");
   assert.throws(()=>f.check(unverified),/摘要/);
 });
+
+test("按最终范围汇总时保留五组双端样本，素材与其他流程各用自己的提交", () => {
+  const a = "a".repeat(40), b = "b".repeat(40);
+  const plan = report.workflowModules("w", a, b);
+  assert.deepEqual(plan, [
+    ["wf-a20-first", 1, a],
+    ["wn10-project", 7, b],
+    ["wn10-author", 4, b],
+    ["wn10-discover", 15, b],
+    ["wn10-deliver", 5, b],
+  ]);
+  assert.equal(report.workflowModules("m", a, b).length, 5);
+  assert.throws(() => report.workflowModules("x", a, b));
+  assert.throws(() => report.workflowModules("m", a, ""));
+});
+
+test("缺文件时报错，完整矩阵和本轮五组不会互相回退", () => {
+  const a = "a".repeat(40), b = "b".repeat(40);
+  const absent = new URL("./does-not-exist/", import.meta.url).pathname;
+  assert.throws(() => report.workflowReport(absent, a, b), /mf-a20-first-stat/);
+  assert.throws(() => report.reports(absent, b), /mf-a20-first-stat/);
+});

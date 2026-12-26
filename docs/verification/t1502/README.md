@@ -1,5 +1,43 @@
 # CreatorOS 四组工作流的复测方法
 
+[本轮交互图表](results.html) · [助手数据表](assistant.csv) · [其他工作流数据表](comparison.csv) · [回归与例外](regression.md) · [浏览器稳定性](../t1506/README.md) · [模型与点击](../t1507/README.md) · [三轮暂停](../t1508/README.md)
+
+## 本轮实际范围
+
+用户把重点转向浏览器自动化和模型响应，素材专项保留已跑完的两万条首屏与计数。不足整批的完整读取、不同机器上不同规模的页面试测不参与双端结论。以下完整矩阵仍可用于单独复测。`performance.html` 是空模板，实际交付的是 `results.html`。
+
+四组其他流程在相同的基准 `03efbc8b3` 与候选 `cf16f8077` 上对照。Mac、Windows 均用 Git 归档和运行目录各算一次 SHA-256。依次取 `ai-worker/src`、`backend/src`、`contract/src`、`frontend/src` 的文件，排除文件名含 `.spec.`、`.test.` 的项，统一为 LF，按路径字节顺序拼接各项的相对路径、空格与内容摘要，以换行分隔。基准 2,123 个文件，摘要 `61f99fa5c734aa89a2598c40a6192c1508455b435042d3832547825bda3a8e8b`。候选 2,140 个文件，摘要 `18936c526b0f52afc9117e147413e3d1d89437978038c3fd34a25788a663c293`。前端点击和真模型另测，不能从业务模块的耗时推算。
+
+复跑时在两台机器分别准备基准与对应的候选源码，使用同一锁文件。先按下文的模块命令加 `--from a20-first --until a20-first`，两侧前缀取 `mf`、`wf`。然后切换到四组工作流的候选。在 Mac 使用以下命令，Windows 将 `mn10` 改为 `wn10`。把两边的日志与原始样本按文件名放入同一结果目录，保留原始字节，逐个运行 `summarize-pairs.mjs`，最后指定空产出目录。
+
+```sh
+D=docs/verification/t1502
+node "$D/benchmark-matrix.mjs" --base "$R/prod-a" --candidate "$R/prod-b" \
+  --out "$R/results" --prefix mn10 --from author --until deliver \
+  --baseline 03efbc8b396e5f9d75fbb2d772277c91f84095b7 \
+  --revision cf16f8077a3030d3decaad057210aafd29e24f5a
+for input in "$R/results"/{mf,wf}-a20-first.jsonl "$R/results"/{mn10,wn10}-{author,project,discover,deliver}.jsonl
+do
+  node "$D/summarize-pairs.mjs" --format module --in "$input" --out "${input%.jsonl}-stat.json"
+done
+mkdir "$R/verified"
+node "$D/focused-report.mjs" "$R/results" "$R/verified"
+```
+
+汇总程序核对提交、平台、冷热分组、每组样本数、顺序、输入摘要、输出等价和进程结束标记。它只读本轮确定的五个批次，任一缺失就停止。完整矩阵入口仍需全部样本。复跑浏览器与模型前，先看各自说明，不能用未隔离的用户目录运行测试。
+
+也可直接复算本轮图表。创作工作区内保留 `research/creatoros-1502-20261226/inputs.tar.gz`，含 30 份工作流计数、计时和执行回执，压缩后 790,542 字节，SHA-256 为 `e8804671680d5490b9bbd17036b56f89446c985731eaf18d723f29e24e282fda`。逐文件摘要见 [sources.json](sources.json) 的 `inputs`，助手及浏览器样本在本仓库。先核对压缩包，再解到独立空目录。以下步骤不会启动模型或浏览器。
+
+```sh
+mkdir "$R/inputs" "$R/recomputed"
+tar -xzf "$R/inputs.tar.gz" -C "$R/inputs"
+node docs/verification/t1502/focused-report.mjs "$R/inputs" "$R/recomputed"
+for file in sources.json results.html assistant.csv comparison.csv
+do
+  cmp "docs/verification/t1502/$file" "$R/recomputed/$file" || exit 1
+done
+```
+
 覆盖 T-1502 至 T-1505。前期实测和目标见 [T-1501](../../research/t1501-interaction-performance.md)。所有命令从仓根执行。下面的变量只指向专用实验目录。准备两个已安装同一锁文件依赖的源码副本，分别放在 `$R/prod-a` 和 `$R/prod-b`，禁止使用客户的运行目录、账号、素材或远程模型。每次换版本都要使用新的结果文件名。
 
 ## 比什么

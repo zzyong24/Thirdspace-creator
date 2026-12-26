@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>CreatorOS · Mac 与 Windows 工作流实测</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: light-dark(#f8f9fb, #121419);
+    --surface: light-dark(#fff, #1b1d24);
+    --ink: light-dark(#161921, #eef0f6);
+    --muted: light-dark(#535b70, #b5bed3);
+    --line: light-dark(#dce1ed, #3d4351);
+    --brand: light-dark(#6043b1, #bba5ff);
+    --up: light-dark(#007258, #69d5b7);
+    --down: light-dark(#ad3428, #ff9c89);
+    font: 100%/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+  }
+  * { box-sizing: border-box }
+  body, h1, h2, p { margin: 0 }
+  main { max-width: 80rem; margin: auto; padding: clamp(1rem,4vw,3rem) }
+  header { padding-bottom: 1.5rem }
+  .brand { color: var(--brand); font-size: .9rem; font-weight: 650; letter-spacing: .04em }
+  h1 { font-size: clamp(1.55rem,3.3vw,2.15rem); margin: .35rem 0; line-height: 1.35 }
+  .sub, footer, .meta { color: var(--muted); font-size: .92rem }
+  form, label, .values, .keys, .author { display: flex; gap: .65rem; align-items: center; flex-wrap: wrap }
+  form { gap: 1rem; padding: 1rem 0; border-block: 1px solid var(--line) }
+  label { gap: .4rem; font-weight: 500; font-size: .92rem }
+  select {
+    max-width: 100%; padding: .5rem; min-height: 2.75rem; font: inherit; font-size: 1rem;
+    color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: .5rem;
+  }
+  select:focus-visible, summary:focus-visible { outline: 2px solid var(--brand); outline-offset: 3px }
+  .keys { margin: 1.4rem 0 .4rem; justify-content: space-between; gap: .35rem }
+  .keys h2 { font-size: 1.1rem }
+  .keys p, .legend { font-size: .86rem; color: var(--muted) }
+  .legend { margin-bottom: 1.3rem }
+  .list { font-variant-numeric: tabular-nums }
+  article { padding: 1rem 0; border-top: 1px solid var(--line) }
+  .topic { font-weight: 600; display: flex; gap: .55rem; flex-wrap: wrap; align-items: baseline }
+  .tag { color: var(--up); font-size: .82rem; font-weight: 500 }
+  #automation { border-block: 1px solid var(--line); padding: 1rem 0; margin-top: 1.25rem }
+  #automation h2 { font-size: 1.15rem; margin-bottom: .4rem }
+  #automation h2:not(:first-child) { margin-top: 1.35rem }
+  #automation p { margin: .4rem 0 }
+  #automation strong { font-variant-numeric: tabular-nums }
+  .row { display: grid; grid-template-columns: 6.2rem minmax(13rem,1.15fr) minmax(7rem,.6fr) minmax(15rem,1.5fr) minmax(10rem,.85fr); gap: 1rem; align-items: center; padding: .3rem 0 }
+  .columns { color: var(--muted); font-size: .855rem; padding-bottom: .65rem }
+  .os { font-size: .925rem; font-weight: 500 }
+  .values { gap: .4rem; font-size: .93rem }
+  .values b { font-weight: 600 }
+  .values span, .ci, .missing { color: var(--muted) }
+  .ci { font-size: .85rem }
+  .ratio { font-weight: 650; color: var(--tone); text-align: right; font-size: 1rem; overflow-wrap: anywhere }
+  .chart, .ruler { position: relative; height: 1.5rem; margin-inline: .8rem }
+  .chart > i, .ruler span { position: absolute }
+  .tick { background: var(--line); top: 12%; bottom: 12%; width: 1px }
+  .tick.ref { background: var(--muted) }
+  .tick.goal { background: var(--brand); opacity: .62 }
+  .ruler span { transform: translateX(-50%); white-space: nowrap; font-size: .78rem; top: .2rem }
+  .ruler .goal { color: var(--brand); font-weight: 600 }
+  .chart .baseline { top: 50%; height: 1px; width: 100%; background: var(--line) }
+  .interval { top: calc(50% - 2px); height: 4px; background: var(--tone); opacity: .65; border-radius: 1rem }
+  .point { width: .7rem; height: .7rem; left: 0; top: 50%; transform: translate(-50%,-50%); border-radius: 50%; background: var(--tone) }
+  .row { --tone: var(--muted) }
+  .up { --tone: var(--up) }
+  .down { --tone: var(--down) }
+  .down .point { border-radius: 0; transform: translate(-50%,-50%) rotate(45deg) }
+  .row .missing { grid-column: 2 / -1; font-size: .88rem }
+  footer { padding: 1.6rem 0; border-top: 1px solid var(--line) }
+  details { margin-top: .8rem }
+  summary { color: var(--brand); font-weight: 550; width: fit-content }
+  details p { margin: .6rem 0 }
+  code { overflow-wrap: anywhere; font-size: .92em }
+  [hidden] { display: none !important }
+  @media (max-width: 65rem) {
+    .row { grid-template-columns: 5.3rem minmax(10rem,1.1fr) minmax(6rem,.55fr) minmax(13rem,1fr); column-gap: .7rem; row-gap: .1rem }
+    .columns .last { display: none }
+    .ci { grid-column: 4; text-align: center; font-size: .79rem }
+  }
+  @media (max-width: 44rem) {
+    main { padding: 1.1rem .9rem }
+    form { display: grid; grid-template-columns: 1fr 1fr; gap: .65rem }
+    label { display: grid; grid-template-columns: minmax(0,1fr); min-width: 0; font-size: .83rem; color: var(--muted) }
+    form label:first-child { grid-column: 1 / -1 }
+    select { width: 100%; min-width: 0; padding-inline: .25rem }
+    .row { grid-template-columns: 1fr auto; row-gap: .28rem; padding: .65rem 0 }
+    .columns { display: none }
+    .topic { font-size: 1rem }
+    .os { font-size: .9rem; font-weight: 600 }
+    .ratio { grid-row: 1; grid-column: 2 }
+    .values, .chart, .ci, .row .missing { grid-column: 1 / -1 }
+    .chart { margin: 0 1rem .9rem }
+    .chart::before, .chart::after { position: absolute; color: var(--muted); font-size: .72rem; top: 90%; transform: translateX(-50%) }
+    .chart::before { content: "1×"; left: var(--ref) }
+    .chart::after { content: "100×"; left: var(--goal); color: var(--brand) }
+    .ci { text-align: left }
+  }
+  @media print { form { display: none } article { break-inside: avoid } :root { color-scheme: light; print-color-adjust: exact } }
+</style>
+<main>
+  <header>
+    <div class="brand">CreatorOS　/　性能验收</div>
+    <h1>Mac 与 Windows 工作流实测</h1>
+    <p class="sub" id="intro">同机交替测试旧版与新版。页面均由 Mac 上的 Ego Lite 操作，Windows 页面时间含中继和 Mac 绘制。两端的本机服务和模块各自在当地计时。</p>
+  </header>
+  <form id="controls">
+    <label>工作环节<select id="section"></select></label>
+    <label>运行状态<select id="phase"><option value="hot">连续操作</option><option value="cold">重启首轮</option></select></label>
+    <label>统计量<select id="stat"><option value="p50">中位数 P50</option><option value="p95">较慢值 P95</option><option value="max">最大值</option></select></label>
+  </form>
+  <div class="keys">
+    <h2 id="summary" aria-live="polite"></h2>
+    <p id="coverage"></p>
+  </div>
+  <p id="note" class="sub"></p>
+  <p id="legend" class="legend"></p>
+  <div class="list" id="list"></div>
+  <section id="automation" hidden></section>
+  <noscript>请开启浏览器的 JavaScript 后查看。表格数据见同目录的 assistant.csv 和 comparison.csv。</noscript>
+  <footer>
+    <p id="builds"></p>
+    <details id="methods">
+      <summary>比较方式及适用范围</summary>
+      <p>2 万条的原版服务重启返回 503。该规模的页面和服务对照仅给旧版加上分批建索引的修复，保留旧查询与界面。26 条页面与全部独立模块使用原版。两侧启动、读取和采样都使用隔离数据。</p>
+      <p>按同一统计量计算旧值 ÷ 新值。1× 表示持平。P95 取排序后第 95 百分位。连续操作每端 100 对，分 3 次独立启动，每次先预热 2 对。重启首轮每端 20 对，指进程重启后的第一轮，未清空系统缓存。一次完整菜单路线内只有第一个操作从路线起点开始。</p>
+      <p>每次对同一对的新旧观测共同重抽，连续操作按启动批次分层，重复 10,000 次。线段显示 95% 区间。区间跨 1 时变化方向仍不确定。最大值只描述本次观测。结果未配齐、缺少采样或分母为 0 时不计算倍数。</p>
+      <p>标有“双端达到百倍”的操作需要 Mac 和 Windows 在所选运行状态下的 P50、P95 倍数及两项 95% 区间下限全都达到 100。不同操作、服务端和最终画面分别判定。请求数、峰值、CPU 和帧间隔不计入百倍操作。</p>
+      <p>两种系统的进程 I/O 计数口径不同，限同机比较。服务树采样峰值可能遗漏短峰，且包含同时存活进程的共享页。CPU 包括进程所有线程。系统并非独占，置信区间仅反映本次样本波动。</p>
+    </details>
+  </footer>
+</main>
+<script id="measurements" type="application/json">{"rows":[]}</script>
+<script>
+  "use strict";
+  const el = id => document.getElementById(id);
+  const data = JSON.parse(el("measurements").textContent);
+  const group = el("section"), phase = el("phase"), stat = el("stat");
+  const notes = {
+    ...data.notes,
+    "页面操作":"从点击或提交搜索到目标卡可点、选中且详情标题正确后的下一帧。另有独立实点验证。",
+    "菜单切换":"从侧栏点击到目标页可见、正文和交互地标核对通过后的下一帧。固定路线依次点击 11 项。",
+    "本机服务":"匹配每次点击对应的本机请求，计到响应结束。对不上完整请求的项目留空。",
+    "素材读取":"同一授权范围、排序和样本。首屏核对前 24 条和精确分类总数，完整读取核对全部内容。这里不含界面。",
+    "项目":"100 个项目。比较真实业务查询的可比部分，失效链接另验调用上限，原有不收敛路径不折算为无限倍。",
+    "稿件":"基于 500 个已有版本，分别核对版本号、正文、目录和保存结果。时间为业务模块内耗时。",
+    "检索与雷达":"雷达 5,000 条，检索 2,000 条，知识库 10,000 份。目录计数与筛选在同一输入上对照。",
+    "发布与交付":"对比归档校验、组包、成片关联、任务读取和工作区查询。组包时间不含用户下载。",
+    "模块 CPU":"各进程完成同一业务操作消耗的 CPU 毫秒，多个线程的时间会累加。减少 CPU 不等同于等比例提速。",
+    "最大帧间隔":"每次操作内相邻动画帧的最大间隔，再按所选统计量汇总。两列画面均在 Mac 上绘制。",
+    "启动与资源":"每个冷启动组含 20 对。资源覆盖整轮服务，26 条组还依次访问 11 个菜单。两种规模分开看。",
+  };
+  const append = (parent, tag, cls, txt) => {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (txt !== undefined) node.textContent = txt;
+    parent.append(node);
+    return node;
+  };
+  for (const name of Object.keys(notes)) {
+    if (data.rows.some(r => r.section === name)) group.add(new Option(name,name));
+  }
+  const number = v => {
+    if (!Number.isFinite(v)) return "未测";
+    if (v > 0 && v < .001) return "<0.001";
+    return v.toLocaleString("zh-CN",{maximumFractionDigits: v < 1 ? 3 : v < 100 ? 2 : 1});
+  };
+  const mult = v => {
+    if (!Number.isFinite(v)) return "—";
+    const fmt = number(v);
+    if (v < 100 && fmt === "100") return "<100×";
+    if (v < 1 && fmt === "1") return "<1×";
+    return fmt+"×";
+  };
+  const format = (v,unit) => {
+    if (unit === "ms" && v >= 1000) return number(v/1000)+" 秒";
+    if (unit === "KiB" && v >= 1024) return number(v/1024)+" MiB";
+    return number(v)+" "+(unit==="ms" ? "毫秒" : unit);
+  };
+  const positive = value => Number.isFinite(value) && value > 0;
+  const axis = (rows,q) => {
+    const points = rows.flatMap(r => [r.m,r.w]).flatMap(s => [s?.ratio?.[q], ...s?.ci95?.[q] ?? []]).filter(positive);
+    const min = Math.min(-1,Math.floor(Math.log10(Math.min(1,...points))));
+    const max = Math.max(2,Math.ceil(Math.log10(Math.max(1,...points))));
+    return { min, max, place:v => (Math.log10(v)-min)/(max-min)*100+"%" };
+  };
+  function track(parent,axis,mark,ci,titles) {
+    const target = append(parent,"div",titles?"ruler":"chart");
+    target.setAttribute("aria-hidden","true");
+    const {min,max,place} = axis;
+    target.style.setProperty("--ref",place(1));
+    target.style.setProperty("--goal",place(100));
+    if (!titles) append(target,"i","baseline");
+    for (let i=min;i<=max;i++) {
+      const x = 10**i;
+      if (titles && max-min > 5 && ![-1,0,2].includes(i)) continue;
+      const node = append(target,titles ? "span":"i",i===0?"tick ref":i===2?"tick goal":"tick",titles?mult(x):"");
+      if (titles) node.classList.remove("tick");
+      node.style.left = place(x);
+    }
+    if (ci?.every(positive)) {
+      const line = append(target,"i","interval");
+      line.style.left = place(ci[0]);
+      line.style.width = "calc("+place(ci[1])+" - "+place(ci[0])+")";
+    }
+    if (positive(mark)) append(target,"i","point").style.left = place(mark);
+  }
+  function render() {
+    const name = group.value, q = stat.value;
+    const choices = data.rows.filter(row => row.section === name);
+    const all = choices.some(row => row.phase === "all"), early = name === "执行资源" || name === "固定上游";
+    phase.options[0].value = all ? "all" : "hot";
+    phase.options[1].value = early ? "early" : "cold";
+    for (const opt of phase.options) opt.disabled = !choices.some(row => row.phase === opt.value);
+    if (!choices.some(row => row.phase === phase.value)) {
+      phase.value = choices[0]?.phase ?? "";
+    }
+    const rows = choices.filter(row => row.phase === phase.value);
+    const list = el("list");
+    list.replaceChildren();
+    if (!rows.length) { el("summary").textContent="等待完整样本"; return }
+    const measure = stat.selectedOptions[0].text;
+    el("summary").textContent = name+" · "+measure;
+    const paired = !data.notes?.[name];
+    const sizes = [...new Set(rows.map(row => row.n))];
+    el("coverage").textContent = rows.length+" 项，每项每端每版 "+sizes.join(" 或 ")+" 次";
+    phase.options[0].text = all ? "整批（含首发）" : "连续操作";
+    phase.options[1].text = early ? "每批前两次" : "重启首轮";
+    el("note").textContent = notes[name];
+    el("legend").textContent = "横轴按 10 倍等距。旧值 ÷ 新值大于 1 表示新值更小。"+
+      (!paired ? "本组只作描述统计，样本少于 20 次时 P95 等于最大值。" :
+        q==="max" ? "最大值保留极端观测。" : "横线为倍数的 95% 区间。菱形表示区间整体低于 1。");
+    const scale = axis(rows,q);
+    const heading = append(list,"div","row columns");
+    append(heading,"span","","服务运行端");
+    append(heading,"span","","旧版 → 新版");
+    const caption = append(heading,"span","","旧值 ÷ 新值");
+    caption.style.textAlign = "right";
+    track(heading,scale,null,null,true);
+    append(heading,"span","last",!paired ? "相对旧版" : q==="max" ? "" : "95% 区间");
+    for (const item of rows) {
+      const article = append(list,"article");
+      const title = append(article,"div","topic",item.caption);
+      if (item.hundred) append(title,"span","tag","双端达到百倍");
+      for (const [key,label] of [["m","Mac"],["w","Windows"]]) {
+        const s = item[key], ratio = s?.ratio?.[q], ci = s?.ci95?.[q];
+        const tone = ci?.[0] > 1 ? " up" : ci?.[1] < 1 ? " down" : "";
+        const line = append(article,"div","row"+tone);
+        append(line,"div","os",label);
+        if (!s || s.n !== item.n || !Number.isFinite(s.A?.[q]) || !Number.isFinite(s.B?.[q])) {
+          append(line,"div","missing","没有完整配对，不计算倍数");
+          continue;
+        }
+        const pair = append(line,"div","values");
+        append(pair,"span","",format(s.A[q],item.unit));
+        append(pair,"span","","→");
+        append(pair,"b","",format(s.B[q],item.unit));
+        append(line,"div","ratio",mult(ratio));
+        if (positive(ratio)) track(line,scale,ratio,ci,false);
+        else append(line,"div","ci",ratio===0 ? "旧值为 0" : "分母为 0 或不可用");
+        if (!paired) {
+          const delta = (s.B[q]/s.A[q]-1)*100;
+          append(line,"div","ci",Number.isFinite(delta) ? (delta>0?"+":"")+delta.toFixed(1)+"%" : "无基准");
+        } else if (q!=="max") append(line,"div","ci",ci?.every(Number.isFinite) ? mult(ci[0])+" – "+mult(ci[1]) : "区间不可用");
+      }
+    }
+  }
+  if (data.automation) {
+    el("intro").textContent = data.intro;
+    el("builds").textContent = data.builds;
+    el("methods").replaceChildren();
+    append(el("methods"),"summary","","比较方式及适用范围");
+    for (const line of data.methods) append(el("methods"),"p","",line);
+    const block = el("automation");
+    block.hidden = false;
+    if (data.retries) {
+      const r = data.retries;
+      append(block,"h2","","Pi 助手 · 同一步失败三轮后暂停");
+      append(block,"p","","旧版同一步发到第 "+r.previous+" 次还在排队，测试器手动停止。新版在第 "+r.hold+" 轮后暂停。");
+      append(block,"p","","两端共 "+r.journeys+" 次单线路连续限流，另有 "+r.mixed+" 次依次遇到限流、响应前掉线和服务端错误。每次刷新后仍是 "+r.reload+" 次请求，点继续且等完冷却后才发出第 "+r.resume+" 次，均在原对话收到答案。");
+      append(block,"p","sub","用本机测试端点模拟 429、掉线和 503。一轮可能包含已配置的主备线路。故障等待时间单独核对，未计入上面的速度对照。");
+    }
+    append(block,"h2","","浏览器自动化 · 受控故障");
+    for (const [os, title] of [["mac","Mac"],["windows","Windows"]]) {
+      const {before:a, after:b} = data.automation[os];
+      const line = append(block,"p");
+      append(line,"strong","",title+"　"+a.passed+"/"+a.scenarios+" → "+b.passed+"/"+b.scenarios+" 通过");
+      if (b.occupancy) append(line,"span","","　窗口仍占用时，第二个请求完成 "+a.occupancy.served+"/"+a.occupancy.total+" → "+b.occupancy.served+"/"+b.occupancy.total+"。");
+      append(line,"span","","　另测 "+b.identities+" 轮身份隔离。读到旧状态 "+a.staleShown+" → "+b.staleShown+" 次，写回旧状态 "+a.staleSaved+" → "+b.staleSaved+" 次。");
+    }
+    append(block,"p","sub","故障为定向构造，未据此估算网站成功率。账号切换与异常恢复增加了清理操作。两端使用同一脚本，不涉及客户网站登录。");
+  } else if (data.rows.length) {
+    el("builds").textContent = "基准 "+data.baseline.slice(0,10)+"　大库重启修复 "+data.control.slice(0,10)+"　模块候选 "+data.moduleRevision.slice(0,10)+"　页面候选 "+data.revision.slice(0,10);
+  }
+  el("controls").addEventListener("change",render);
+  render();
+</script>
+</html>

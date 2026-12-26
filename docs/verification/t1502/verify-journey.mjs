@@ -17,6 +17,9 @@ const features = {
   "T-1503": "authoring",
   "T-1504": "discovery",
   "T-1505": "delivery",
+  "T-1506": "browser-reliability",
+  "T-1507": "response-time",
+  "T-1508": "pi-retry-stop",
 };
 assert(Object.hasOwn(features, id));
 const root = resolve(import.meta.dirname, "../../..");
@@ -45,7 +48,13 @@ const options = {
   viewports: contract.viewports,
   trace: true,
 };
-const result = await runJourney(journey, options, undefined, space);
+// 只在本轮服务专用目录创建空的旧版档案，页面使用正式登录管理接口，不打开登录窗口。
+const prepare = id === "T-1506" ? async (home) => {
+  for (const {width} of options.viewports) {
+    mkdirSync(join(home, "..", "auth", "web", `demo${width}.example.org`), {recursive:true});
+  }
+} : undefined;
+const result = await runJourney(journey, options, prepare, space);
 assert.equal(head, commit());
 const { captures } = result;
 for (const { width, height } of contract.viewports)
@@ -77,6 +86,7 @@ if (record) {
         observed_at: new Date().toISOString(),
         runtime: result.runtime,
         group: sha(result.group).slice(0, 12),
+        ...(result.retry ? { retry: result.retry } : {}),
         artifact_sha256: sha(content),
       },
       null,

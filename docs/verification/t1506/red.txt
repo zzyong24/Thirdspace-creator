@@ -1,0 +1,138 @@
+T-1506 真实运行留下的早期失败与复核节选
+同一用例可能经过多次修订，不将各轮计数相加。base-red67b 是两个任务的共同基线，下面仅选本任务相关的失败。文件指纹为原输出的 SHA-256。集合回归和平台差异见 README.md。
+
+base-red67b.log  6e3dc3ba0c495310e983849ad0fa1298b9ae64494a374cde6dd61ac8fc2c721d
+本任务选出 40 条失败记录
+× src/server/ingestion/douyin-cdp.test.ts > [T-567/T-571] 抖音重新登录以页面内服务端会话为准 > [T-1506] 首次导航失败先恢复页面，不在失败页探测或清除旧会话 10ms
+× src/server/ingestion/douyin-request-gateway.test.ts > DouyinRequestGateway (SPEC §5) > [T-1506] 较早发出的请求迟到成功，不得清除新请求触发的冷却 6ms
+× src/server/ingestion/browser-pool.test.ts > 征用擦除(SPEC §2.4 双保险之二) > 只跳过缺失的布局，不能将无法读取的 Default 目录当成空目录 5ms
+× src/execution/research-worker-tools.test.ts > [T-1506] 对话搜集素材仅丢弃坏链接，合法结果进入真实观察校验且不截图 7ms
+× src/runtime/browser/shared-read-browser-session.test.ts > 取消期间迟到newPage被关闭，不影响其他借用方 2ms
+× src/runtime/browser/search-browser.protocol.test.ts > [T-1506] 检索结果、验证页和实际存证 > '百度' 正常结果的标题或摘要包含验证字样时仍保留结果和显式存证 5ms
+
+pool-red.log  0405f017f20ff481e35c1beca5a613b35c966480212c5d74ffb4b3f14e382733
+Tests  2 failed | 11 passed (13)
+Tests  4 failed | 15 passed (19)
+× src/runtime/browser/shared-read-browser-session.test.ts > 取消期间迟到newPage被关闭，不影响其他借用方 2ms
+× src/server/ingestion/browser-pool.test.ts > 池满 FIFO 排队 + 并发上限 > 征用擦除失败后，等待同域的调用方仍按顺序收到空出的成员 5ms
+
+pool-fs-red.log  eb0b0f38d690977e84678c301e29ee3b81f1ceddb10eba66e6d7f41bb8157e03
+Tests  5 failed | 15 passed (20)
+× src/server/ingestion/browser-pool.test.ts > 征用擦除(SPEC §2.4 双保险之二) > 只跳过缺失的布局，不能将无法读取的 Default 目录当成空目录 6ms
+
+gw-red.log  ae1e832a790c7b30179fce9a0ba74c862b8e48cad73fb6fea9ef79670a2a287e
+Tests  2 failed | 28 passed (30)
+× src/server/ingestion/douyin-request-gateway.test.ts > DouyinRequestGateway (SPEC §5) > [T-1506] 较早发出的请求迟到成功，不得清除新请求触发的冷却 6ms
+
+dom-red.log  ab6a7834ffc7692b8d64c22aefe574f92a1d820607062f5f828b66d31909f7c1
+Tests  17 failed | 1 passed (18)
+× src/runtime/browser/baidu-search-page.test.ts > T-1506 百度公开搜索页单次 DOM 读取 > 区分标题、查询框、结果字段和真正的验证控件，不读整页、不截图 5ms
+
+dom-green.log  48c0cb7a12795de92d96bdcee23096f4b3eda4858c1d62ae18ffd251bff286c7
+Tests  1 failed | 39 passed (40)
+Tests  172 passed (172)
+× src/runtime/browser/baidu-search-page.test.ts > T-1506 百度公开搜索页单次 DOM 读取 > 隔离畸形、带凭据、过长及本地地址，补齐后面的有效候选 19ms
+
+ddgred.log  0f48cd6168068c7f0ef650c793003ef517ee2e62fdaec6ea64b2d17b80d0fc7c
+Tests  2 failed | 48 passed | 1 skipped (51)
+× src/execution/research-worker-tools.test.ts > [T-1506] 两个搜索页都返回验证时如实结算，后续请求不重复打开验证页 10ms
+× src/runtime/browser/search-browser.protocol.test.ts > [T-1506] 检索结果、验证页和实际存证 > DuckDuckGo 的人工验证表单不是空结果，文档里的示例不触发验证 7ms
+
+aliases6red.log  78811adc02d480a68b1cb354c14c23f8c0a065e0f919074e8a60b718b4c2a549
+Tests  1 failed | 12 skipped (13)
+× src/modules/browser-sessions/browser-sessions.service.test.ts > browser-sessions service(加密存取,迁移 0047 建表) > 从保管库移除主域后，历史短链不能复活登录或被旧页面写回，保留其他站点与用户 4716ms
+
+maintred.log  f57bcac3c9b72df3f5016b82d7a8ea2b749e1032926f5f12a9a4ccafae1041ea
+Tests  2 failed (2)
+× src/server/ingestion/web-session-maintenance.test.ts > 迟到的短链迁移不得复活已经移除的会话，其他域仍可以维护 16ms
+
+reg6mac.log  b410188bd105d3ee4d56d03305b3186ce732398176447b397c0c63d6deed29b8
+Tests  114 passed | 1 skipped (115)
+Tests  329 passed (329)
+Tests  21 passed (21)
+
+补充故障回归
+网站登录归属与操作顺序的首次 10 项失败和 25 项通过只有当时终端回执，未留原始日志，不能复原摘要。另见 web-session-close-red.log 和 web-session-close-green.log 的关窗故障与复验输出。
+
+vaultred.log  259346d1755209c236fe22f2c66c902817d5b0e75b63aa70df26dee36b500b03
+× src/features/settings/web-session-vault-card.test.tsx > WebSessionVaultCard 状态缓存 > 移除回执为 false，只在明确成功时清除显示和缓存 1131ms
+× src/features/settings/web-session-vault-card.test.tsx > WebSessionVaultCard 状态缓存 > 移除回执为 undefined，只在明确成功时清除显示和缓存 1023ms
+Tests  2 failed | 4 passed (6)
+
+vaultgreen.log  7ca3c784895b847d71a0676e4d3c7f7f50c88bfe20d8a55e0a2b8b23759bcb05
+Tests  43 passed (43)
+
+late8red.log  d3120e61a1b22a6bb818fcbc20e66527387adcb5eaac688cd6f13dabfdd10d84
+× src/server/persistence-client.web-session.test.ts > [T-1506] 迟到的启动仍然占用登录目录 > 登录超时后拒绝移除，迟到窗口关窗失败只在下次显式操作时补关 30ms
+× src/server/persistence-client.web-session.test.ts > [T-1506] 迟到的启动仍然占用登录目录 > 旧域仍被正常页面使用时不替它关窗，也不部分删除主域 2ms
+AssertionError: promise resolved "{ removed: true }" instead of rejecting
+AssertionError: promise resolved "{ removed: true }" instead of rejecting
+Tests  2 failed | 43 skipped (45)
+
+late9red.log  72b56e5726e10c9ecad89b2c1b352cba62dfc6a9cd16a5c82cde44b2f050770f
+× src/runtime/browser/chromium-guard-lifecycle.test.ts > T-1506 迟到窗口补关无响应时结束等待，保留占用直到真正关闭 8ms
+Tests  1 failed | 18 passed (19)
+
+late9green.log  57d0b8513542d0631b0ac94ea7a5da0aea3ff0ae3739089cd7c52971fa382bce
+Tests  19 passed (19)
+Tests  97 passed (97)
+
+补充复现与回归 · 只保留原始输出摘要和 SHA-256
+先后批次可能重叠，增加用例后分母会变化。跳过项与未通过的中间修订保留，计数互不相加。
+
+启动取消、关窗未确认和读取池释放
+guard10-red    4 失败 | 18 通过 (22)    2a8c88ef44b652b3a7cb1e88f884dd9da5bdc85f0af0ef1be92ccf5063b59e64
+guard10-green    23 通过 (23)    a9172768d06bf1125fa3ae5fbc87e1d59b7b34cfcc3de00a6bf6bfc10075a16d
+pool-cleanup-red    8 失败 | 38 跳过 (46)    d21d8024bd9e478a9fbca1ab1b7af8cc2aae1a4f1ee5c27b2cf4672e1f2d047f
+pool-cleanup-full    46 通过 (46)    e540e174e5b97f66c31d20eabeca47c5841c5a2fb6c83f7e3242294baad307a5
+
+空闲成员让位、排队原截止时间和清理挂起
+swap11red    2 失败 | 25 通过 (27)    e095d02b62cab793ce77fa16276e4953eaaa9d084c90dc7232a04e0136cabdb4
+swap11green    27 通过 (27)    776bfc9b3501e171fa717d5b3fdd70405c1743bc61ce099fba3f278c11abcd39
+deadline12red2    3 失败 | 27 通过 (30) / 1 失败 | 46 通过 (47)    2f3f70a677ca85f6c9edf16ca990637c0c186c720e9b895b670ace49bf1a0047
+deadline12green    30 通过 (30) / 47 通过 (47)    d3aa29f10bf05fc3274c21e830c42b1faa61df8d1587810e118b48312f7ecf46
+stall13red    2 失败 | 28 通过 (30) / 5 失败 | 47 通过 (52)    ffead4d18ecbd0dc8e1c0cc05275ebd53d5920958c251aae513c6181862aeeee
+stall13green    30 通过 (30) / 52 通过 (52)    9ff94ab09e7d4ab2fca2e05b3d38cddf3ef5e924b5a8fcc5e3b5930512a37329
+
+登录列表、用户切换、旧请求与重载
+creatoros-t1506-vault-evidence/red-v2    7 失败 | 48 通过 (55)    f68a27b2ed1e9a0c08b4d87be59fc815b5b7894bfea349693e05d3c99d86f691
+creatoros-t1506-vault-evidence/green    55 通过 (55)    44f3725568c2fdfa2f5dff112e9866a5e047f7ebb282f946de3ba27ea4fd71ba
+scopered14    8 失败 | 2 通过 (10)    1b0d881864688fcf3e14d3eabd01dd2061efa759cdeeae93fd1b6a3b14f4c3fc
+new14green1    10 通过 (10)    720153c2a942648f65f7a1941bc8d3603e80733543594e8ce7ec6fb9aebcd648
+webdbred15    1 失败 | 55 跳过 (56)    95e4d77a2ab3e4e2ae9d06d0456a0aa57331cb5f4d6fc61fb905c048695f8b27
+webdbgreen15    66 通过 (66)    cff01a415f59c0dbab565942e5ef7818f9e25c02b62d78e5be317df9f75d4276
+vault-ui-race-red    2 失败 | 25 通过 (27)    c82a676facd02852d94899442801d21da3369193436641ec2c7246fcae297ae9
+vault-ui-scope-red    5 失败 | 25 通过 (30)    b5fc2669eba3da697539ff09634bf1a34cbf4608fd7058602d08def883a69481
+vault-ui-reload-1506-red    3 失败 | 30 跳过 (33)    562211d8ffcb6dba0bd0692b9dce1b05535f57e63c2b0848e4343d586fcc26c6
+vault-ui-reload-1506-red-409    1 失败 | 4 通过 | 30 跳过 (35)    44c1c7892f978a188049106be916e986fe1530976cf95e9f91fb965595dae932
+vault-ui-reload-1506-failed-queue    1 失败 | 34 通过 (35)    8da00eaad8ff6acb872c9afcc8baa3d4c0b1d1de0827901ee00634a8c88d763f
+vault-ui-reload-1506-verified    35 通过 (35)    fd56963c9e2343bb5b6681291505a9cead12bb8c52f68525a71e4aaf2fd861aa
+
+读取池占用摘要缺失或签出换行不同
+occ13reportred    通过 0 失败 1 跳过 0    48a4c0156db464f8de3618c558bb630d1ec5881032ab3035b9fd7b1edf1fd263
+occ13reportgreen    通过 3 失败 0 跳过 0    985df170cfb518aff2bb64ce7f2503ed061a2470bfbf0f2aa4da25f52ffbcc37
+occ15-newline-red    通过 1 失败 2 跳过 0    ec08a73f62e9f19de3ca264cc91441ecf11fec71e9377bf1ed7cba65e6a559da
+
+已撤回的等待脱离队列、关闭后计数回收
+t1508-pi-core-guard-red/guard-red    3 失败 | 30 跳过 (33)    2ed7dde6a6da752e0ff10290e49075db7871587294bc6595f99ca83fe2f26190
+t1506-guard-green-2/green-2    35 通过 (35)    194dc5c846a8939d2ccb6eacc28dda51d70dae22ccbe734ad9e262f5c6529b36
+
+登录状态、注入、首次关窗和补关永不返回，等待队列不可取消
+webwait16red    10 失败 | 110 跳过 (120)    907b526f172a2f4f94631fd9ec2fa80a89750e2af45e6463745058a4d2466d07
+webwait16green    148 通过 (148)    c928517e35a8db586242e7fff0df3786682e31360a5484d5b34bc252f651eeb2
+maint16red    4 失败 | 2 通过 (6)    71785e56caf97dd5561f9aff9b847bb84b339f9188a106cc877a769e05cad73b
+maint16green    152 通过 (152)    ac72f042eb8ac4763916049cdf812c55f9b46e532557ae554fdb26c26505776b
+
+同用户同一站点两个设置页同时登录 · 2026-12-27 北京时间
+使用真实维护队列、设置组件和路由，浏览器由可控上下文代替。
+Mac t1506-window-red    旧页面误关或误确认新窗口，10 失败 103 跳过    cead9b79b5ff0f8caa9b07d812c82a8073be48ae7e32168d0aa8dc29dc367498
+Mac t1506-window-green    假时钟干扰另一条归档用例，1 失败 112 通过    36f70088c74876e9c29df3ab9b894792bc86a85498afc494d19c7c2a9f2c33c9
+Mac t1506-window-green-2    仅捕获原生到期回调，含身份切换，3 个文件 114 通过    630646c426d2a7757bfe9c68f59e7cfc31a58c6d93cb2da9784cda231f181ad3
+Windows vault19winred.log    3 个文件 11 失败 103 通过    30a20fcf2e1f4e45fcc7541dfd502a43030f37a2c7ff8591cb4f5bfa1b013f84
+Windows vault19wingreen.log    3 个文件 114 通过    d8184dda04807a9df89c49e178da7c117acab8d26ca78b98ae786a93c76f3f2c
+
+直接关闭登录窗口，或读取登录态时关闭 · 真实启动守卫，模拟浏览器上下文
+Mac close-red.log    4 失败 4 通过 114 跳过    6e9c3779750c98b667bcd6bc8f229f8a4cd6f17c57c6dda67d46a0aa1090fbc9
+Mac close-green.log    3 个文件 122 通过    65f9510f6c66a425a7a56e99e7a53e0fd7e53aa029bb6715c0948db271e9c23d
+Windows external19winred.log    4 失败 118 通过    04d34d4dbbf1088364c1255532fd1a02baa5b06beb28e6b14b9172ecc4b31997
+Windows external19wingreen.log    3 个文件 122 通过    4996d28db2bae35370f69836fcaaf134d585cc8308b742f4755ffbdb6308f63c

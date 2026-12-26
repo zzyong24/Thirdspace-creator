@@ -75,3 +75,32 @@ Mac  draft27Green.log  SHA-256 d7e9a4a00cead18cc72ca4544564bf3f6c1f41ec1abcd0182
 Tests  1 failed | 34 passed (35)
 Mac  draft28Green.log  SHA-256 5146a3a9c6aea5b3e960ab2940a55e666437631e6459ab7001f67a3100b52245
 Tests  35 passed (35)
+
+补充故障回归
+设置服务的可写性探针和隔离目录回归。Windows 事件与平台差异见 regression.md。
+
+storagemred.log  08ccc355f17c04dc6d10e98239c9d49ad0af2088aab6e13ef328b93c55352bf0
+× src/modules/settings/settings.service.test.ts > settings.service > resolveStorageRoot / resolveStorageBackend reflect the stored config 5ms
+Tests  1 failed | 33 passed (34)
+
+storagemgreen.log  6c8662b91d4025d9ff4f10c438ff157fbe32328fa32891ff961c87d407a05e28
+Tests  34 passed (34)
+
+home27red.log  dd54284cae9adb447a1995e18688ea90d78c64e0b1ffaac9c0a8a21626b4e379
+✖ 粗剪测试只核对服务端实际媒体根，不通过更改用户设置来隔离测试 (1.788959ms)
+✖ 只接受本次临时库的媒体目录，拒绝旧库、目录链接和其他后端 (0.438166ms)
+ℹ pass 0
+ℹ fail 2
+✖ failing tests:
+✖ 粗剪测试只核对服务端实际媒体根，不通过更改用户设置来隔离测试 (1.788959ms)
+✖ 只接受本次临时库的媒体目录，拒绝旧库、目录链接和其他后端 (0.438166ms)
+
+home27green.log  12437550be3b4ba02628a1f79f422541ac452a07faff52f56cac319bcf68f7a7
+ℹ pass 2
+ℹ fail 0
+
+收尾复验 · 2026-12-26 UTC
+
+工作流报告新增助手表与暂停记录校验
+focused17red.log    新增验收入口尚未实现    79db1c08a72d51ed202d96c3308f04ebecaa8bb145f47eb651883376fe1be94a
+focused17green.log    2 通过    cd50e5e77b33a35afeabebc11f4fdf66a9097f2969134cdc6a390bc91b9e8173

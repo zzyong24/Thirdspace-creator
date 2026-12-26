@@ -1,0 +1,2814 @@
+{
+  "darwin": {
+    "pi": {
+      "before": {
+        "engine": "pi",
+        "os": "darwin",
+        "node": "v25.9.0",
+        "credentialReads": 6,
+        "requests": 6,
+        "rows": [
+          {
+            "attempt": 1,
+            "status": "retry_wait",
+            "reason": "http_429",
+            "requests": 1,
+            "ledger": 1,
+            "retryMs": 3000,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0
+          },
+          {
+            "attempt": 2,
+            "status": "retry_wait",
+            "reason": "http_429",
+            "requests": 2,
+            "ledger": 2,
+            "retryMs": 3000,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0
+          },
+          {
+            "attempt": 3,
+            "status": "retry_wait",
+            "reason": "http_429",
+            "requests": 3,
+            "ledger": 3,
+            "retryMs": 3000,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0
+          },
+          {
+            "attempt": 4,
+            "status": "retry_wait",
+            "reason": "http_429",
+            "requests": 4,
+            "ledger": 4,
+            "retryMs": 4387,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0
+          },
+          {
+            "attempt": 5,
+            "status": "retry_wait",
+            "reason": "http_429",
+            "requests": 5,
+            "ledger": 5,
+            "retryMs": 9702,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0
+          },
+          {
+            "attempt": 6,
+            "status": "retry_wait",
+            "reason": "http_429",
+            "requests": 6,
+            "ledger": 6,
+            "retryMs": 18854,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0
+          }
+        ],
+        "errors": 0,
+        "after": "cancelled"
+      },
+      "after": {
+        "engine": "pi",
+        "os": "darwin",
+        "node": "v25.9.0",
+        "credentialReads": 5,
+        "requests": 5,
+        "rows": [
+          {
+            "attempt": 1,
+            "status": "retry_wait",
+            "reason": "http_429",
+            "requests": 1,
+            "ledger": 1,
+            "retryMs": 3000,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0
+          },
+          {
+            "attempt": 2,
+            "status": "retry_wait",
+            "reason": "http_429",
+            "requests": 2,
+            "ledger": 2,
+            "retryMs": 3000,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0
+          },
+          {
+            "attempt": 3,
+            "status": "waiting_user",
+            "reason": "CHAT_MODEL_RETRY_PAUSED",
+            "requests": 3,
+            "ledger": 3,
+            "retryMs": 3000,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0,
+            "stream": "paused"
+          },
+          {
+            "attempt": 3,
+            "status": "waiting_user",
+            "reason": "CHAT_MODEL_RETRY_PAUSED",
+            "requests": 3,
+            "ledger": 3,
+            "retryMs": 3000,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0,
+            "stream": "paused",
+            "restart": 1
+          },
+          {
+            "attempt": 4,
+            "status": "waiting_user",
+            "reason": "CHAT_MODEL_RETRY_PAUSED",
+            "requests": 4,
+            "ledger": 4,
+            "retryMs": 4455,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0,
+            "stream": "paused"
+          },
+          {
+            "attempt": 4,
+            "status": "waiting_user",
+            "reason": "CHAT_MODEL_RETRY_PAUSED",
+            "requests": 4,
+            "ledger": 4,
+            "retryMs": -65000,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0,
+            "stream": "paused",
+            "restart": 2
+          },
+          {
+            "attempt": 5,
+            "status": "succeeded",
+            "reason": null,
+            "requests": 5,
+            "ledger": 5,
+            "retryMs": null,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0,
+            "stream": "answer"
+          }
+        ],
+        "errors": 0,
+        "after": "succeeded",
+        "mode": "fixed",
+        "checks": {
+          "restartScope": "chat-runtime",
+          "restarts": 2,
+          "earlyClaimsBlocked": 3,
+          "resumes": 2,
+          "observations": 5
+        },
+        "messages": 2
+      }
+    },
+    "codex": {
+      "before": {
+        "engine": "codex",
+        "os": "darwin",
+        "node": "v25.9.0",
+        "credentialReads": 1,
+        "requests": 1,
+        "rows": [
+          {
+            "attempt": 1,
+            "status": "unknown_result",
+            "reason": "CODEX_MODEL_RATE_LIMITED",
+            "requests": 1,
+            "ledger": 1,
+            "retryMs": null,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0,
+            "stream": "limited"
+          },
+          {
+            "attempt": 2,
+            "status": "unknown_result",
+            "reason": "CODEX_RPC_REJECTED",
+            "requests": 1,
+            "ledger": 1,
+            "retryMs": null,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0,
+            "stream": "unconfirmed"
+          },
+          {
+            "attempt": 3,
+            "status": "unknown_result",
+            "reason": "CODEX_RPC_REJECTED",
+            "requests": 1,
+            "ledger": 1,
+            "retryMs": null,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0,
+            "stream": "unconfirmed"
+          }
+        ],
+        "errors": 0,
+        "after": "cancelled"
+      },
+      "after": {
+        "engine": "codex",
+        "os": "darwin",
+        "node": "v25.9.0",
+        "credentialReads": 1,
+        "requests": 1,
+        "rows": [
+          {
+            "attempt": 1,
+            "status": "unknown_result",
+            "reason": "CODEX_MODEL_RATE_LIMITED",
+            "requests": 1,
+            "ledger": 1,
+            "retryMs": null,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0,
+            "stream": "limited"
+          },
+          {
+            "attempt": 1,
+            "status": "unknown_result",
+            "reason": "CODEX_MODEL_RATE_LIMITED",
+            "requests": 1,
+            "ledger": 1,
+            "retryMs": null,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0,
+            "stream": "limited",
+            "restart": 1
+          },
+          {
+            "attempt": 1,
+            "status": "unknown_result",
+            "reason": "CODEX_MODEL_RATE_LIMITED",
+            "requests": 1,
+            "ledger": 1,
+            "retryMs": null,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0,
+            "stream": "limited",
+            "restart": 2
+          },
+          {
+            "attempt": 1,
+            "status": "unknown_result",
+            "reason": "CODEX_MODEL_RATE_LIMITED",
+            "requests": 1,
+            "ledger": 1,
+            "retryMs": null,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0,
+            "stream": "limited",
+            "restart": 3
+          }
+        ],
+        "errors": 0,
+        "after": "cancelled",
+        "mode": "fixed",
+        "checks": {
+          "restartScope": "chat-runtime",
+          "restarts": 3,
+          "earlyClaimsBlocked": 0,
+          "resumes": 0,
+          "observations": 4
+        },
+        "messages": 1
+      }
+    },
+    "build": "ghZd1aptZ5RgeWhtdJWQb",
+    "piPage": {
+      "page": {
+        "retry": [
+          {
+            "viewport": {
+              "width": 1440,
+              "height": 900
+            },
+            "requests": {
+              "hold": 3,
+              "reload": 3,
+              "resume": 4
+            },
+            "intervalsMs": [
+              3764,
+              2038,
+              6086
+            ],
+            "pauseCooldownMs": 2402,
+            "remainingMs": -1690,
+            "retryNotice": "正在等待重试，到时会自动继续…",
+            "actions": [
+              "send",
+              "resume",
+              "observe"
+            ]
+          },
+          {
+            "viewport": {
+              "width": 800,
+              "height": 600
+            },
+            "requests": {
+              "hold": 3,
+              "reload": 3,
+              "resume": 4
+            },
+            "intervalsMs": [
+              4067,
+              2008,
+              6081
+            ],
+            "pauseCooldownMs": 2547,
+            "remainingMs": -1682,
+            "retryNotice": "正在等待重试，到时会自动继续…",
+            "actions": [
+              "send",
+              "resume",
+              "observe"
+            ]
+          },
+          {
+            "viewport": {
+              "width": 3440,
+              "height": 1370
+            },
+            "requests": {
+              "hold": 3,
+              "reload": 3,
+              "resume": 4
+            },
+            "intervalsMs": [
+              4045,
+              2037,
+              16240
+            ],
+            "pauseCooldownMs": 15060,
+            "remainingMs": 14198,
+            "retryNotice": "正在等待重试，到时会自动继续…",
+            "queuedNotice": "任务已排队，正在等待执行…",
+            "actions": [
+              "send",
+              "resume",
+              "observe"
+            ]
+          }
+        ],
+        "captures": [
+          {
+            "checkpoint": "同一步第三轮失败后暂停 1440",
+            "check_ids": [
+              "hold"
+            ],
+            "viewport": {
+              "width": 1440,
+              "height": 900
+            },
+            "zoom": 1,
+            "text": "把 48 条笔记平均分给 6 组，每组分到几条？\n本轮生成已暂停\n同一步连续 3 轮未能完成，已暂停自动重试。进度已保留。点“继续”可再试一轮，如服务仍要求等待，会在等待结束后再试。\n继续原任务\n取消任务\n刷新状态"
+          },
+          {
+            "checkpoint": "刷新仍保留暂停和原问题 1440",
+            "check_ids": [
+              "reload"
+            ],
+            "viewport": {
+              "width": 1440,
+              "height": 900
+            },
+            "zoom": 1,
+            "text": "把 48 条笔记平均分给 6 组，每组分到几条？\n本轮生成已暂停\n同一步连续 3 轮未能完成，已暂停自动重试。进度已保留。点“继续”可再试一轮，如服务仍要求等待，会在等待结束后再试。\n继续原任务\n取消任务\n刷新状态"
+          },
+          {
+            "checkpoint": "手动继续后原对话收到有效回答 1440",
+            "check_ids": [
+              "resume"
+            ],
+            "viewport": {
+              "width": 1440,
+              "height": 900
+            },
+            "zoom": 1,
+            "text": "把 48 条笔记平均分给 6 组，每组分到几条？\n每组分到 8 条笔记。"
+          },
+          {
+            "checkpoint": "同一步第三轮失败后暂停 800",
+            "check_ids": [
+              "hold"
+            ],
+            "viewport": {
+              "width": 800,
+              "height": 600
+            },
+            "zoom": 1,
+            "text": "把 54 条笔记平均分给 6 组，每组分到几条？\n本轮生成已暂停\n同一步连续 3 轮未能完成，已暂停自动重试。进度已保留。点“继续”可再试一轮，如服务仍要求等待，会在等待结束后再试。\n继续原任务\n取消任务\n刷新状态"
+          },
+          {
+            "checkpoint": "刷新仍保留暂停和原问题 800",
+            "check_ids": [
+              "reload"
+            ],
+            "viewport": {
+              "width": 800,
+              "height": 600
+            },
+            "zoom": 1,
+            "text": "把 54 条笔记平均分给 6 组，每组分到几条？\n本轮生成已暂停\n同一步连续 3 轮未能完成，已暂停自动重试。进度已保留。点“继续”可再试一轮，如服务仍要求等待，会在等待结束后再试。\n继续原任务\n取消任务\n刷新状态"
+          },
+          {
+            "checkpoint": "手动继续后原对话收到有效回答 800",
+            "check_ids": [
+              "resume"
+            ],
+            "viewport": {
+              "width": 800,
+              "height": 600
+            },
+            "zoom": 1,
+            "text": "把 54 条笔记平均分给 6 组，每组分到几条？\n每组分到 9 条笔记。"
+          },
+          {
+            "checkpoint": "同一步第三轮失败后暂停 3440",
+            "check_ids": [
+              "hold"
+            ],
+            "viewport": {
+              "width": 3440,
+              "height": 1370
+            },
+            "zoom": 1.5,
+            "text": "把 60 条笔记平均分给 6 组，每组分到几条？\n本轮生成已暂停\n同一步连续 3 轮未能完成，已暂停自动重试。进度已保留。点“继续”可再试一轮，如服务仍要求等待，会在等待结束后再试。\n继续原任务\n取消任务\n刷新状态"
+          },
+          {
+            "checkpoint": "刷新仍保留暂停和原问题 3440",
+            "check_ids": [
+              "reload"
+            ],
+            "viewport": {
+              "width": 3440,
+              "height": 1370
+            },
+            "zoom": 1.5,
+            "text": "把 60 条笔记平均分给 6 组，每组分到几条？\n本轮生成已暂停\n同一步连续 3 轮未能完成，已暂停自动重试。进度已保留。点“继续”可再试一轮，如服务仍要求等待，会在等待结束后再试。\n继续原任务\n取消任务\n刷新状态"
+          },
+          {
+            "checkpoint": "手动继续后原对话收到有效回答 3440",
+            "check_ids": [
+              "resume"
+            ],
+            "viewport": {
+              "width": 3440,
+              "height": 1370
+            },
+            "zoom": 1.5,
+            "text": "把 60 条笔记平均分给 6 组，每组分到几条？\n每组分到 10 条笔记。"
+          }
+        ]
+      },
+      "run": {
+        "mode": "chat",
+        "os": "darwin",
+        "build": "ghZd1aptZ5RgeWhtdJWQb",
+        "runs": [],
+        "codes": [
+          "CHAT_MODEL_RETRY_PAUSED"
+        ],
+        "memory": {
+          "samples": 154,
+          "peakKiB": 1563744,
+          "beforeModelKiB": null,
+          "lastRss": 1248067584,
+          "lastHeap": 561131584
+        }
+      }
+    },
+    "transport": {
+      "503": {
+        "engine": "pi",
+        "os": "darwin",
+        "node": "v25.9.0",
+        "credentialReads": 5,
+        "requests": 5,
+        "rows": [
+          {
+            "attempt": 1,
+            "status": "retry_wait",
+            "reason": "http_503",
+            "requests": 1,
+            "ledger": 1,
+            "retryMs": 3000,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0
+          },
+          {
+            "attempt": 2,
+            "status": "retry_wait",
+            "reason": "http_503",
+            "requests": 2,
+            "ledger": 2,
+            "retryMs": 3000,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0
+          },
+          {
+            "attempt": 3,
+            "status": "waiting_user",
+            "reason": "CHAT_MODEL_RETRY_PAUSED",
+            "requests": 3,
+            "ledger": 3,
+            "retryMs": 3000,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0,
+            "stream": "paused"
+          },
+          {
+            "attempt": 3,
+            "status": "waiting_user",
+            "reason": "CHAT_MODEL_RETRY_PAUSED",
+            "requests": 3,
+            "ledger": 3,
+            "retryMs": 3000,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0,
+            "stream": "paused",
+            "restart": 1
+          },
+          {
+            "attempt": 4,
+            "status": "waiting_user",
+            "reason": "CHAT_MODEL_RETRY_PAUSED",
+            "requests": 4,
+            "ledger": 4,
+            "retryMs": 4713,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0,
+            "stream": "paused"
+          },
+          {
+            "attempt": 4,
+            "status": "waiting_user",
+            "reason": "CHAT_MODEL_RETRY_PAUSED",
+            "requests": 4,
+            "ledger": 4,
+            "retryMs": -65000,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0,
+            "stream": "paused",
+            "restart": 2
+          },
+          {
+            "attempt": 5,
+            "status": "succeeded",
+            "reason": null,
+            "requests": 5,
+            "ledger": 5,
+            "retryMs": null,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0,
+            "stream": "answer"
+          }
+        ],
+        "errors": 0,
+        "after": "succeeded",
+        "fault": "503",
+        "mode": "fixed",
+        "checks": {
+          "restartScope": "chat-runtime",
+          "restarts": 2,
+          "earlyClaimsBlocked": 3,
+          "resumes": 2,
+          "observations": 5
+        },
+        "messages": 2
+      },
+      "reset": {
+        "engine": "pi",
+        "os": "darwin",
+        "node": "v25.9.0",
+        "credentialReads": 5,
+        "requests": 5,
+        "rows": [
+          {
+            "attempt": 1,
+            "status": "retry_wait",
+            "reason": "CHAT_MODEL_CONNECTION_INTERRUPTED",
+            "requests": 1,
+            "ledger": 1,
+            "retryMs": 520,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0
+          },
+          {
+            "attempt": 2,
+            "status": "retry_wait",
+            "reason": "CHAT_MODEL_CONNECTION_INTERRUPTED",
+            "requests": 2,
+            "ledger": 2,
+            "retryMs": 1230,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0
+          },
+          {
+            "attempt": 3,
+            "status": "waiting_user",
+            "reason": "CHAT_MODEL_RETRY_PAUSED",
+            "requests": 3,
+            "ledger": 3,
+            "retryMs": 2135,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0,
+            "stream": "paused"
+          },
+          {
+            "attempt": 3,
+            "status": "waiting_user",
+            "reason": "CHAT_MODEL_RETRY_PAUSED",
+            "requests": 3,
+            "ledger": 3,
+            "retryMs": 2135,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0,
+            "stream": "paused",
+            "restart": 1
+          },
+          {
+            "attempt": 4,
+            "status": "waiting_user",
+            "reason": "CHAT_MODEL_RETRY_PAUSED",
+            "requests": 4,
+            "ledger": 4,
+            "retryMs": 4917,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0,
+            "stream": "paused"
+          },
+          {
+            "attempt": 4,
+            "status": "waiting_user",
+            "reason": "CHAT_MODEL_RETRY_PAUSED",
+            "requests": 4,
+            "ledger": 4,
+            "retryMs": -65000,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0,
+            "stream": "paused",
+            "restart": 2
+          },
+          {
+            "attempt": 5,
+            "status": "succeeded",
+            "reason": null,
+            "requests": 5,
+            "ledger": 5,
+            "retryMs": null,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0,
+            "stream": "answer"
+          }
+        ],
+        "errors": 0,
+        "after": "succeeded",
+        "fault": "reset",
+        "mode": "fixed",
+        "checks": {
+          "restartScope": "chat-runtime",
+          "restarts": 2,
+          "earlyClaimsBlocked": 3,
+          "resumes": 2,
+          "observations": 5
+        },
+        "messages": 2
+      },
+      "mixed": {
+        "engine": "pi",
+        "os": "darwin",
+        "node": "v25.9.0",
+        "credentialReads": 5,
+        "requests": 5,
+        "rows": [
+          {
+            "attempt": 1,
+            "status": "retry_wait",
+            "reason": "http_429",
+            "requests": 1,
+            "ledger": 1,
+            "retryMs": 3000,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0
+          },
+          {
+            "attempt": 2,
+            "status": "retry_wait",
+            "reason": "CHAT_MODEL_CONNECTION_INTERRUPTED",
+            "requests": 2,
+            "ledger": 2,
+            "retryMs": 1069,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0
+          },
+          {
+            "attempt": 3,
+            "status": "waiting_user",
+            "reason": "CHAT_MODEL_RETRY_PAUSED",
+            "requests": 3,
+            "ledger": 3,
+            "retryMs": 3000,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0,
+            "stream": "paused"
+          },
+          {
+            "attempt": 3,
+            "status": "waiting_user",
+            "reason": "CHAT_MODEL_RETRY_PAUSED",
+            "requests": 3,
+            "ledger": 3,
+            "retryMs": 3000,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0,
+            "stream": "paused",
+            "restart": 1
+          },
+          {
+            "attempt": 4,
+            "status": "waiting_user",
+            "reason": "CHAT_MODEL_RETRY_PAUSED",
+            "requests": 4,
+            "ledger": 4,
+            "retryMs": 4996,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0,
+            "stream": "paused"
+          },
+          {
+            "attempt": 4,
+            "status": "waiting_user",
+            "reason": "CHAT_MODEL_RETRY_PAUSED",
+            "requests": 4,
+            "ledger": 4,
+            "retryMs": -65000,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0,
+            "stream": "paused",
+            "restart": 2
+          },
+          {
+            "attempt": 5,
+            "status": "succeeded",
+            "reason": null,
+            "requests": 5,
+            "ledger": 5,
+            "retryMs": null,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0,
+            "stream": "answer"
+          }
+        ],
+        "errors": 0,
+        "after": "succeeded",
+        "fault": "mixed",
+        "mode": "fixed",
+        "checks": {
+          "restartScope": "chat-runtime",
+          "restarts": 2,
+          "earlyClaimsBlocked": 3,
+          "resumes": 2,
+          "observations": 5
+        },
+        "messages": 2
+      }
+    },
+    "mixedPage": {
+      "page": {
+        "retry": [
+          {
+            "viewport": {
+              "width": 1440,
+              "height": 900
+            },
+            "requests": {
+              "hold": 3,
+              "reload": 3,
+              "resume": 4
+            },
+            "responses": [
+              "429",
+              "reset",
+              "503",
+              "answer"
+            ],
+            "intervalsMs": [
+              3758,
+              2033,
+              6071
+            ],
+            "pauseCooldownMs": 2132,
+            "remainingMs": -1680,
+            "retryNotice": "正在等待重试，到时会自动继续…",
+            "actions": [
+              "send",
+              "resume",
+              "observe"
+            ]
+          },
+          {
+            "viewport": {
+              "width": 800,
+              "height": 600
+            },
+            "requests": {
+              "hold": 3,
+              "reload": 3,
+              "resume": 4
+            },
+            "responses": [
+              "429",
+              "reset",
+              "503",
+              "answer"
+            ],
+            "intervalsMs": [
+              4064,
+              1966,
+              6091
+            ],
+            "pauseCooldownMs": 2089,
+            "remainingMs": -1678,
+            "retryNotice": "正在等待重试，到时会自动继续…",
+            "actions": [
+              "send",
+              "resume",
+              "observe"
+            ]
+          },
+          {
+            "viewport": {
+              "width": 3440,
+              "height": 1370
+            },
+            "requests": {
+              "hold": 3,
+              "reload": 3,
+              "resume": 4
+            },
+            "responses": [
+              "429",
+              "reset",
+              "503",
+              "answer"
+            ],
+            "intervalsMs": [
+              3984,
+              2032,
+              16432
+            ],
+            "pauseCooldownMs": 15059,
+            "remainingMs": 14206,
+            "retryNotice": "正在等待重试，到时会自动继续…",
+            "queuedNotice": "任务已排队，正在等待执行…",
+            "actions": [
+              "send",
+              "resume",
+              "observe"
+            ]
+          }
+        ],
+        "captures": [
+          {
+            "checkpoint": "同一步第三轮失败后暂停 1440",
+            "check_ids": [
+              "hold"
+            ],
+            "viewport": {
+              "width": 1440,
+              "height": 900
+            },
+            "zoom": 1,
+            "text": "把 48 条笔记平均分给 6 组，每组分到几条？\n本轮生成已暂停\n同一步连续 3 轮未能完成，已暂停自动重试。进度已保留。点“继续”可再试一轮，如服务仍要求等待，会在等待结束后再试。\n继续原任务\n取消任务\n刷新状态"
+          },
+          {
+            "checkpoint": "刷新仍保留暂停和原问题 1440",
+            "check_ids": [
+              "reload"
+            ],
+            "viewport": {
+              "width": 1440,
+              "height": 900
+            },
+            "zoom": 1,
+            "text": "把 48 条笔记平均分给 6 组，每组分到几条？\n本轮生成已暂停\n同一步连续 3 轮未能完成，已暂停自动重试。进度已保留。点“继续”可再试一轮，如服务仍要求等待，会在等待结束后再试。\n继续原任务\n取消任务\n刷新状态"
+          },
+          {
+            "checkpoint": "手动继续后原对话收到有效回答 1440",
+            "check_ids": [
+              "resume"
+            ],
+            "viewport": {
+              "width": 1440,
+              "height": 900
+            },
+            "zoom": 1,
+            "text": "把 48 条笔记平均分给 6 组，每组分到几条？\n每组分到 8 条笔记。"
+          },
+          {
+            "checkpoint": "同一步第三轮失败后暂停 800",
+            "check_ids": [
+              "hold"
+            ],
+            "viewport": {
+              "width": 800,
+              "height": 600
+            },
+            "zoom": 1,
+            "text": "把 54 条笔记平均分给 6 组，每组分到几条？\n本轮生成已暂停\n同一步连续 3 轮未能完成，已暂停自动重试。进度已保留。点“继续”可再试一轮，如服务仍要求等待，会在等待结束后再试。\n继续原任务\n取消任务\n刷新状态"
+          },
+          {
+            "checkpoint": "刷新仍保留暂停和原问题 800",
+            "check_ids": [
+              "reload"
+            ],
+            "viewport": {
+              "width": 800,
+              "height": 600
+            },
+            "zoom": 1,
+            "text": "把 54 条笔记平均分给 6 组，每组分到几条？\n本轮生成已暂停\n同一步连续 3 轮未能完成，已暂停自动重试。进度已保留。点“继续”可再试一轮，如服务仍要求等待，会在等待结束后再试。\n继续原任务\n取消任务\n刷新状态"
+          },
+          {
+            "checkpoint": "手动继续后原对话收到有效回答 800",
+            "check_ids": [
+              "resume"
+            ],
+            "viewport": {
+              "width": 800,
+              "height": 600
+            },
+            "zoom": 1,
+            "text": "把 54 条笔记平均分给 6 组，每组分到几条？\n每组分到 9 条笔记。"
+          },
+          {
+            "checkpoint": "同一步第三轮失败后暂停 3440",
+            "check_ids": [
+              "hold"
+            ],
+            "viewport": {
+              "width": 3440,
+              "height": 1370
+            },
+            "zoom": 1.5,
+            "text": "把 60 条笔记平均分给 6 组，每组分到几条？\n本轮生成已暂停\n同一步连续 3 轮未能完成，已暂停自动重试。进度已保留。点“继续”可再试一轮，如服务仍要求等待，会在等待结束后再试。\n继续原任务\n取消任务\n刷新状态"
+          },
+          {
+            "checkpoint": "刷新仍保留暂停和原问题 3440",
+            "check_ids": [
+              "reload"
+            ],
+            "viewport": {
+              "width": 3440,
+              "height": 1370
+            },
+            "zoom": 1.5,
+            "text": "把 60 条笔记平均分给 6 组，每组分到几条？\n本轮生成已暂停\n同一步连续 3 轮未能完成，已暂停自动重试。进度已保留。点“继续”可再试一轮，如服务仍要求等待，会在等待结束后再试。\n继续原任务\n取消任务\n刷新状态"
+          },
+          {
+            "checkpoint": "手动继续后原对话收到有效回答 3440",
+            "check_ids": [
+              "resume"
+            ],
+            "viewport": {
+              "width": 3440,
+              "height": 1370
+            },
+            "zoom": 1.5,
+            "text": "把 60 条笔记平均分给 6 组，每组分到几条？\n每组分到 10 条笔记。"
+          }
+        ]
+      },
+      "run": {
+        "mode": "chat",
+        "os": "darwin",
+        "build": "ghZd1aptZ5RgeWhtdJWQb",
+        "runs": [],
+        "codes": [
+          "CHAT_MODEL_RETRY_PAUSED"
+        ],
+        "memory": {
+          "samples": 154,
+          "peakKiB": 1683856,
+          "beforeModelKiB": null,
+          "lastRss": 841285632,
+          "lastHeap": 555171776
+        }
+      }
+    },
+    "rate-limit": {
+      "page": {
+        "setupResponses": [
+          200
+        ],
+        "trusted": true,
+        "stopped": {
+          "posts": 1,
+          "prompts": 1,
+          "retry": false,
+          "settings": true,
+          "automatic": false,
+          "hasAnswer": false,
+          "hasNotice": false,
+          "tasksLink": false,
+          "text": "本轮对话已停止\nCodex 模型请求受限（429），已停止自动请求。请先核对原任务，稍后再试。\n核对原任务\n检查编导引擎\n开新定位对话",
+          "task": true,
+          "stopped": true,
+          "inspection": {
+            "reads": 1,
+            "commands": 0,
+            "chats": 0,
+            "samePage": true,
+            "verified": true
+          }
+        },
+        "reloaded": {
+          "posts": 0,
+          "prompts": 1,
+          "retry": false,
+          "settings": true,
+          "automatic": false,
+          "hasAnswer": false,
+          "hasNotice": false,
+          "tasksLink": false,
+          "text": "本轮对话已停止\nCodex 模型请求受限（429），已停止自动请求。请先核对原任务，稍后再试。\n核对原任务\n检查编导引擎\n开新定位对话",
+          "task": true,
+          "stopped": true,
+          "inspection": {
+            "reads": 1,
+            "commands": 0,
+            "chats": 0,
+            "samePage": true,
+            "verified": true
+          }
+        }
+      },
+      "run": {
+        "mode": "rate-limit",
+        "os": "darwin",
+        "build": "ghZd1aptZ5RgeWhtdJWQb",
+        "runs": [
+          {
+            "start": 1798305757045,
+            "bytes": 110595,
+            "catalog": {
+              "positioning": true,
+              "publicSearch": true,
+              "paidQuery": false
+            },
+            "end": 1798305757046,
+            "status": 429
+          }
+        ],
+        "codes": [
+          "CODEX_MODEL_RATE_LIMITED"
+        ],
+        "memory": {
+          "samples": 128,
+          "peakKiB": 1549648,
+          "beforeModelKiB": 1549648,
+          "lastRss": 1138638848,
+          "lastHeap": 495257256
+        }
+      }
+    },
+    "invalid-tool": {
+      "page": {
+        "setupResponses": [
+          200
+        ],
+        "trusted": true,
+        "stopped": {
+          "posts": 1,
+          "prompts": 1,
+          "retry": false,
+          "hasNotice": true,
+          "tasksLink": false,
+          "text": "本轮对话已停止\n模型连续三次返回无效的工具参数或结果，已停止自动调用。已完成内容已保留，请核对原任务，避免重复执行。\n核对原任务",
+          "task": true,
+          "stopped": true,
+          "inspection": {
+            "reads": 1,
+            "commands": 0,
+            "chats": 0,
+            "samePage": true,
+            "verified": true
+          }
+        },
+        "reloaded": {
+          "posts": 0,
+          "prompts": 1,
+          "retry": false,
+          "hasNotice": true,
+          "tasksLink": false,
+          "text": "本轮对话已停止\n模型连续三次返回无效的工具参数或结果，已停止自动调用。已完成内容已保留，请核对原任务，避免重复执行。\n核对原任务",
+          "task": true,
+          "stopped": true,
+          "inspection": {
+            "reads": 1,
+            "commands": 0,
+            "chats": 0,
+            "samePage": true,
+            "verified": true
+          }
+        }
+      },
+      "run": {
+        "mode": "invalid-tool",
+        "os": "darwin",
+        "build": "ghZd1aptZ5RgeWhtdJWQb",
+        "runs": [
+          {
+            "start": 1798305782339,
+            "bytes": 134363,
+            "catalog": {
+              "positioning": true,
+              "publicSearch": true,
+              "paidQuery": true
+            },
+            "offered": true,
+            "invalid": 0,
+            "outputs": 0,
+            "end": 1798305782339,
+            "status": 200
+          },
+          {
+            "start": 1798305782468,
+            "bytes": 134872,
+            "catalog": {
+              "positioning": true,
+              "publicSearch": true,
+              "paidQuery": true
+            },
+            "offered": true,
+            "invalid": 1,
+            "outputs": 1,
+            "end": 1798305782469,
+            "status": 200
+          },
+          {
+            "start": 1798305782569,
+            "bytes": 135381,
+            "catalog": {
+              "positioning": true,
+              "publicSearch": true,
+              "paidQuery": true
+            },
+            "offered": true,
+            "invalid": 2,
+            "outputs": 2,
+            "end": 1798305782570,
+            "status": 200
+          },
+          {
+            "start": 1798305782680,
+            "bytes": 135890,
+            "catalog": {
+              "positioning": true,
+              "publicSearch": true,
+              "paidQuery": true
+            },
+            "offered": true,
+            "invalid": 3,
+            "outputs": 3,
+            "end": 1798305782680,
+            "status": 200
+          }
+        ],
+        "codes": [
+          "CODEX_TOOL_SCHEMA_EXHAUSTED"
+        ],
+        "memory": {
+          "samples": 122,
+          "peakKiB": 1597968,
+          "beforeModelKiB": 1536080,
+          "lastRss": 1308033024,
+          "lastHeap": 546307320
+        }
+      }
+    }
+  },
+  "win32": {
+    "pi": {
+      "before": {
+        "engine": "pi",
+        "os": "win32",
+        "node": "v25.9.0",
+        "credentialReads": 6,
+        "requests": 6,
+        "rows": [
+          {
+            "attempt": 1,
+            "status": "retry_wait",
+            "reason": "http_429",
+            "requests": 1,
+            "ledger": 1,
+            "retryMs": 3000,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0
+          },
+          {
+            "attempt": 2,
+            "status": "retry_wait",
+            "reason": "http_429",
+            "requests": 2,
+            "ledger": 2,
+            "retryMs": 3000,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0
+          },
+          {
+            "attempt": 3,
+            "status": "retry_wait",
+            "reason": "http_429",
+            "requests": 3,
+            "ledger": 3,
+            "retryMs": 3000,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0
+          },
+          {
+            "attempt": 4,
+            "status": "retry_wait",
+            "reason": "http_429",
+            "requests": 4,
+            "ledger": 4,
+            "retryMs": 4672,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0
+          },
+          {
+            "attempt": 5,
+            "status": "retry_wait",
+            "reason": "http_429",
+            "requests": 5,
+            "ledger": 5,
+            "retryMs": 8156,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0
+          },
+          {
+            "attempt": 6,
+            "status": "retry_wait",
+            "reason": "http_429",
+            "requests": 6,
+            "ledger": 6,
+            "retryMs": 18908,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0
+          }
+        ],
+        "errors": 0,
+        "after": "cancelled"
+      },
+      "after": {
+        "engine": "pi",
+        "os": "win32",
+        "node": "v25.9.0",
+        "credentialReads": 5,
+        "requests": 5,
+        "rows": [
+          {
+            "attempt": 1,
+            "status": "retry_wait",
+            "reason": "http_429",
+            "requests": 1,
+            "ledger": 1,
+            "retryMs": 3000,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0
+          },
+          {
+            "attempt": 2,
+            "status": "retry_wait",
+            "reason": "http_429",
+            "requests": 2,
+            "ledger": 2,
+            "retryMs": 3000,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0
+          },
+          {
+            "attempt": 3,
+            "status": "waiting_user",
+            "reason": "CHAT_MODEL_RETRY_PAUSED",
+            "requests": 3,
+            "ledger": 3,
+            "retryMs": 3000,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0,
+            "stream": "paused"
+          },
+          {
+            "attempt": 3,
+            "status": "waiting_user",
+            "reason": "CHAT_MODEL_RETRY_PAUSED",
+            "requests": 3,
+            "ledger": 3,
+            "retryMs": 3000,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0,
+            "stream": "paused",
+            "restart": 1
+          },
+          {
+            "attempt": 4,
+            "status": "waiting_user",
+            "reason": "CHAT_MODEL_RETRY_PAUSED",
+            "requests": 4,
+            "ledger": 4,
+            "retryMs": 4119,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0,
+            "stream": "paused"
+          },
+          {
+            "attempt": 4,
+            "status": "waiting_user",
+            "reason": "CHAT_MODEL_RETRY_PAUSED",
+            "requests": 4,
+            "ledger": 4,
+            "retryMs": -65000,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0,
+            "stream": "paused",
+            "restart": 2
+          },
+          {
+            "attempt": 5,
+            "status": "succeeded",
+            "reason": null,
+            "requests": 5,
+            "ledger": 5,
+            "retryMs": null,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0,
+            "stream": "answer"
+          }
+        ],
+        "errors": 0,
+        "after": "succeeded",
+        "mode": "fixed",
+        "checks": {
+          "restartScope": "chat-runtime",
+          "restarts": 2,
+          "earlyClaimsBlocked": 3,
+          "resumes": 2,
+          "observations": 5
+        },
+        "messages": 2
+      }
+    },
+    "codex": {
+      "before": {
+        "engine": "codex",
+        "os": "win32",
+        "node": "v25.9.0",
+        "credentialReads": 1,
+        "requests": 1,
+        "rows": [
+          {
+            "attempt": 1,
+            "status": "unknown_result",
+            "reason": "CODEX_MODEL_RATE_LIMITED",
+            "requests": 1,
+            "ledger": 1,
+            "retryMs": null,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0,
+            "stream": "limited"
+          },
+          {
+            "attempt": 2,
+            "status": "unknown_result",
+            "reason": "CODEX_RPC_REJECTED",
+            "requests": 1,
+            "ledger": 1,
+            "retryMs": null,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0,
+            "stream": "unconfirmed"
+          },
+          {
+            "attempt": 3,
+            "status": "unknown_result",
+            "reason": "CODEX_RPC_REJECTED",
+            "requests": 1,
+            "ledger": 1,
+            "retryMs": null,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0,
+            "stream": "unconfirmed"
+          }
+        ],
+        "errors": 0,
+        "after": "cancelled"
+      },
+      "after": {
+        "engine": "codex",
+        "os": "win32",
+        "node": "v25.9.0",
+        "credentialReads": 1,
+        "requests": 1,
+        "rows": [
+          {
+            "attempt": 1,
+            "status": "unknown_result",
+            "reason": "CODEX_MODEL_RATE_LIMITED",
+            "requests": 1,
+            "ledger": 1,
+            "retryMs": null,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0,
+            "stream": "limited"
+          },
+          {
+            "attempt": 1,
+            "status": "unknown_result",
+            "reason": "CODEX_MODEL_RATE_LIMITED",
+            "requests": 1,
+            "ledger": 1,
+            "retryMs": null,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0,
+            "stream": "limited",
+            "restart": 1
+          },
+          {
+            "attempt": 1,
+            "status": "unknown_result",
+            "reason": "CODEX_MODEL_RATE_LIMITED",
+            "requests": 1,
+            "ledger": 1,
+            "retryMs": null,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0,
+            "stream": "limited",
+            "restart": 2
+          },
+          {
+            "attempt": 1,
+            "status": "unknown_result",
+            "reason": "CODEX_MODEL_RATE_LIMITED",
+            "requests": 1,
+            "ledger": 1,
+            "retryMs": null,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0,
+            "stream": "limited",
+            "restart": 3
+          }
+        ],
+        "errors": 0,
+        "after": "cancelled",
+        "mode": "fixed",
+        "checks": {
+          "restartScope": "chat-runtime",
+          "restarts": 3,
+          "earlyClaimsBlocked": 0,
+          "resumes": 0,
+          "observations": 4
+        },
+        "messages": 1
+      }
+    },
+    "build": "7tHNOuIoz4iA3t1WCc9AA",
+    "piPage": {
+      "page": {
+        "retry": [
+          {
+            "viewport": {
+              "width": 1440,
+              "height": 900
+            },
+            "requests": {
+              "hold": 3,
+              "reload": 3,
+              "resume": 4
+            },
+            "intervalsMs": [
+              5558,
+              3068,
+              9150
+            ],
+            "pauseCooldownMs": 2306,
+            "remainingMs": -3768,
+            "retryNotice": "正在等待重试，到时会自动继续…",
+            "actions": [
+              "send",
+              "resume",
+              "observe"
+            ]
+          },
+          {
+            "viewport": {
+              "width": 800,
+              "height": 600
+            },
+            "requests": {
+              "hold": 3,
+              "reload": 3,
+              "resume": 4
+            },
+            "intervalsMs": [
+              5037,
+              3217,
+              9066
+            ],
+            "pauseCooldownMs": 2278,
+            "remainingMs": -3615,
+            "retryNotice": "正在等待重试，到时会自动继续…",
+            "actions": [
+              "send",
+              "resume",
+              "observe"
+            ]
+          },
+          {
+            "viewport": {
+              "width": 3440,
+              "height": 1370
+            },
+            "requests": {
+              "hold": 3,
+              "reload": 3,
+              "resume": 4
+            },
+            "intervalsMs": [
+              5045,
+              3205,
+              17106
+            ],
+            "pauseCooldownMs": 15156,
+            "remainingMs": 11179,
+            "retryNotice": "正在等待重试，到时会自动继续…",
+            "queuedNotice": "任务已排队，正在等待执行…",
+            "actions": [
+              "send",
+              "resume",
+              "observe"
+            ]
+          }
+        ],
+        "captures": [
+          {
+            "checkpoint": "同一步第三轮失败后暂停 1440",
+            "check_ids": [
+              "hold"
+            ],
+            "viewport": {
+              "width": 1440,
+              "height": 900
+            },
+            "zoom": 1,
+            "text": "把 48 条笔记平均分给 6 组，每组分到几条？\n本轮生成已暂停\n同一步连续 3 轮未能完成，已暂停自动重试。进度已保留。点“继续”可再试一轮，如服务仍要求等待，会在等待结束后再试。\n继续原任务\n取消任务\n刷新状态"
+          },
+          {
+            "checkpoint": "刷新仍保留暂停和原问题 1440",
+            "check_ids": [
+              "reload"
+            ],
+            "viewport": {
+              "width": 1440,
+              "height": 900
+            },
+            "zoom": 1,
+            "text": "把 48 条笔记平均分给 6 组，每组分到几条？\n本轮生成已暂停\n同一步连续 3 轮未能完成，已暂停自动重试。进度已保留。点“继续”可再试一轮，如服务仍要求等待，会在等待结束后再试。\n继续原任务\n取消任务\n刷新状态"
+          },
+          {
+            "checkpoint": "手动继续后原对话收到有效回答 1440",
+            "check_ids": [
+              "resume"
+            ],
+            "viewport": {
+              "width": 1440,
+              "height": 900
+            },
+            "zoom": 1,
+            "text": "把 48 条笔记平均分给 6 组，每组分到几条？\n每组分到 8 条笔记。"
+          },
+          {
+            "checkpoint": "同一步第三轮失败后暂停 800",
+            "check_ids": [
+              "hold"
+            ],
+            "viewport": {
+              "width": 800,
+              "height": 600
+            },
+            "zoom": 1,
+            "text": "把 54 条笔记平均分给 6 组，每组分到几条？\n本轮生成已暂停\n同一步连续 3 轮未能完成，已暂停自动重试。进度已保留。点“继续”可再试一轮，如服务仍要求等待，会在等待结束后再试。\n继续原任务\n取消任务\n刷新状态"
+          },
+          {
+            "checkpoint": "刷新仍保留暂停和原问题 800",
+            "check_ids": [
+              "reload"
+            ],
+            "viewport": {
+              "width": 800,
+              "height": 600
+            },
+            "zoom": 1,
+            "text": "把 54 条笔记平均分给 6 组，每组分到几条？\n本轮生成已暂停\n同一步连续 3 轮未能完成，已暂停自动重试。进度已保留。点“继续”可再试一轮，如服务仍要求等待，会在等待结束后再试。\n继续原任务\n取消任务\n刷新状态"
+          },
+          {
+            "checkpoint": "手动继续后原对话收到有效回答 800",
+            "check_ids": [
+              "resume"
+            ],
+            "viewport": {
+              "width": 800,
+              "height": 600
+            },
+            "zoom": 1,
+            "text": "把 54 条笔记平均分给 6 组，每组分到几条？\n每组分到 9 条笔记。"
+          },
+          {
+            "checkpoint": "同一步第三轮失败后暂停 3440",
+            "check_ids": [
+              "hold"
+            ],
+            "viewport": {
+              "width": 3440,
+              "height": 1370
+            },
+            "zoom": 1.5,
+            "text": "把 60 条笔记平均分给 6 组，每组分到几条？\n本轮生成已暂停\n同一步连续 3 轮未能完成，已暂停自动重试。进度已保留。点“继续”可再试一轮，如服务仍要求等待，会在等待结束后再试。\n继续原任务\n取消任务\n刷新状态"
+          },
+          {
+            "checkpoint": "刷新仍保留暂停和原问题 3440",
+            "check_ids": [
+              "reload"
+            ],
+            "viewport": {
+              "width": 3440,
+              "height": 1370
+            },
+            "zoom": 1.5,
+            "text": "把 60 条笔记平均分给 6 组，每组分到几条？\n本轮生成已暂停\n同一步连续 3 轮未能完成，已暂停自动重试。进度已保留。点“继续”可再试一轮，如服务仍要求等待，会在等待结束后再试。\n继续原任务\n取消任务\n刷新状态"
+          },
+          {
+            "checkpoint": "手动继续后原对话收到有效回答 3440",
+            "check_ids": [
+              "resume"
+            ],
+            "viewport": {
+              "width": 3440,
+              "height": 1370
+            },
+            "zoom": 1.5,
+            "text": "把 60 条笔记平均分给 6 组，每组分到几条？\n每组分到 10 条笔记。"
+          }
+        ]
+      },
+      "run": {
+        "mode": "chat",
+        "os": "win32",
+        "build": "7tHNOuIoz4iA3t1WCc9AA",
+        "runs": [],
+        "codes": [
+          "CHAT_MODEL_RETRY_PAUSED"
+        ],
+        "memory": {
+          "samples": 152,
+          "peakKiB": 1367384,
+          "beforeModelKiB": null,
+          "lastRss": 1303416832,
+          "lastHeap": 893636960
+        }
+      }
+    },
+    "transport": {
+      "503": {
+        "engine": "pi",
+        "os": "win32",
+        "node": "v25.9.0",
+        "credentialReads": 5,
+        "requests": 5,
+        "rows": [
+          {
+            "attempt": 1,
+            "status": "retry_wait",
+            "reason": "http_503",
+            "requests": 1,
+            "ledger": 1,
+            "retryMs": 3000,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0
+          },
+          {
+            "attempt": 2,
+            "status": "retry_wait",
+            "reason": "http_503",
+            "requests": 2,
+            "ledger": 2,
+            "retryMs": 3000,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0
+          },
+          {
+            "attempt": 3,
+            "status": "waiting_user",
+            "reason": "CHAT_MODEL_RETRY_PAUSED",
+            "requests": 3,
+            "ledger": 3,
+            "retryMs": 3000,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0,
+            "stream": "paused"
+          },
+          {
+            "attempt": 3,
+            "status": "waiting_user",
+            "reason": "CHAT_MODEL_RETRY_PAUSED",
+            "requests": 3,
+            "ledger": 3,
+            "retryMs": 3000,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0,
+            "stream": "paused",
+            "restart": 1
+          },
+          {
+            "attempt": 4,
+            "status": "waiting_user",
+            "reason": "CHAT_MODEL_RETRY_PAUSED",
+            "requests": 4,
+            "ledger": 4,
+            "retryMs": 4597,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0,
+            "stream": "paused"
+          },
+          {
+            "attempt": 4,
+            "status": "waiting_user",
+            "reason": "CHAT_MODEL_RETRY_PAUSED",
+            "requests": 4,
+            "ledger": 4,
+            "retryMs": -65000,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0,
+            "stream": "paused",
+            "restart": 2
+          },
+          {
+            "attempt": 5,
+            "status": "succeeded",
+            "reason": null,
+            "requests": 5,
+            "ledger": 5,
+            "retryMs": null,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0,
+            "stream": "answer"
+          }
+        ],
+        "errors": 0,
+        "after": "succeeded",
+        "fault": "503",
+        "mode": "fixed",
+        "checks": {
+          "restartScope": "chat-runtime",
+          "restarts": 2,
+          "earlyClaimsBlocked": 3,
+          "resumes": 2,
+          "observations": 5
+        },
+        "messages": 2
+      },
+      "reset": {
+        "engine": "pi",
+        "os": "win32",
+        "node": "v25.9.0",
+        "credentialReads": 5,
+        "requests": 5,
+        "rows": [
+          {
+            "attempt": 1,
+            "status": "retry_wait",
+            "reason": "CHAT_MODEL_CONNECTION_INTERRUPTED",
+            "requests": 1,
+            "ledger": 1,
+            "retryMs": 501,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0
+          },
+          {
+            "attempt": 2,
+            "status": "retry_wait",
+            "reason": "CHAT_MODEL_CONNECTION_INTERRUPTED",
+            "requests": 2,
+            "ledger": 2,
+            "retryMs": 1149,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0
+          },
+          {
+            "attempt": 3,
+            "status": "waiting_user",
+            "reason": "CHAT_MODEL_RETRY_PAUSED",
+            "requests": 3,
+            "ledger": 3,
+            "retryMs": 2269,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0,
+            "stream": "paused"
+          },
+          {
+            "attempt": 3,
+            "status": "waiting_user",
+            "reason": "CHAT_MODEL_RETRY_PAUSED",
+            "requests": 3,
+            "ledger": 3,
+            "retryMs": 2269,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0,
+            "stream": "paused",
+            "restart": 1
+          },
+          {
+            "attempt": 4,
+            "status": "waiting_user",
+            "reason": "CHAT_MODEL_RETRY_PAUSED",
+            "requests": 4,
+            "ledger": 4,
+            "retryMs": 4924,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0,
+            "stream": "paused"
+          },
+          {
+            "attempt": 4,
+            "status": "waiting_user",
+            "reason": "CHAT_MODEL_RETRY_PAUSED",
+            "requests": 4,
+            "ledger": 4,
+            "retryMs": -65000,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0,
+            "stream": "paused",
+            "restart": 2
+          },
+          {
+            "attempt": 5,
+            "status": "succeeded",
+            "reason": null,
+            "requests": 5,
+            "ledger": 5,
+            "retryMs": null,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0,
+            "stream": "answer"
+          }
+        ],
+        "errors": 0,
+        "after": "succeeded",
+        "fault": "reset",
+        "mode": "fixed",
+        "checks": {
+          "restartScope": "chat-runtime",
+          "restarts": 2,
+          "earlyClaimsBlocked": 3,
+          "resumes": 2,
+          "observations": 5
+        },
+        "messages": 2
+      },
+      "mixed": {
+        "engine": "pi",
+        "os": "win32",
+        "node": "v25.9.0",
+        "credentialReads": 5,
+        "requests": 5,
+        "rows": [
+          {
+            "attempt": 1,
+            "status": "retry_wait",
+            "reason": "http_429",
+            "requests": 1,
+            "ledger": 1,
+            "retryMs": 3000,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0
+          },
+          {
+            "attempt": 2,
+            "status": "retry_wait",
+            "reason": "CHAT_MODEL_CONNECTION_INTERRUPTED",
+            "requests": 2,
+            "ledger": 2,
+            "retryMs": 1243,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0
+          },
+          {
+            "attempt": 3,
+            "status": "waiting_user",
+            "reason": "CHAT_MODEL_RETRY_PAUSED",
+            "requests": 3,
+            "ledger": 3,
+            "retryMs": 3000,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0,
+            "stream": "paused"
+          },
+          {
+            "attempt": 3,
+            "status": "waiting_user",
+            "reason": "CHAT_MODEL_RETRY_PAUSED",
+            "requests": 3,
+            "ledger": 3,
+            "retryMs": 3000,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0,
+            "stream": "paused",
+            "restart": 1
+          },
+          {
+            "attempt": 4,
+            "status": "waiting_user",
+            "reason": "CHAT_MODEL_RETRY_PAUSED",
+            "requests": 4,
+            "ledger": 4,
+            "retryMs": 4389,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0,
+            "stream": "paused"
+          },
+          {
+            "attempt": 4,
+            "status": "waiting_user",
+            "reason": "CHAT_MODEL_RETRY_PAUSED",
+            "requests": 4,
+            "ledger": 4,
+            "retryMs": -65000,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0,
+            "stream": "paused",
+            "restart": 2
+          },
+          {
+            "attempt": 5,
+            "status": "succeeded",
+            "reason": null,
+            "requests": 5,
+            "ledger": 5,
+            "retryMs": null,
+            "budget": [
+              null,
+              null,
+              null
+            ],
+            "onlyModels": true,
+            "tools": 0,
+            "stream": "answer"
+          }
+        ],
+        "errors": 0,
+        "after": "succeeded",
+        "fault": "mixed",
+        "mode": "fixed",
+        "checks": {
+          "restartScope": "chat-runtime",
+          "restarts": 2,
+          "earlyClaimsBlocked": 3,
+          "resumes": 2,
+          "observations": 5
+        },
+        "messages": 2
+      }
+    },
+    "mixedPage": {
+      "page": {
+        "retry": [
+          {
+            "viewport": {
+              "width": 1440,
+              "height": 900
+            },
+            "requests": {
+              "hold": 3,
+              "reload": 3,
+              "resume": 4
+            },
+            "responses": [
+              "429",
+              "reset",
+              "503",
+              "answer"
+            ],
+            "intervalsMs": [
+              5530,
+              3016,
+              9340
+            ],
+            "pauseCooldownMs": 2439,
+            "remainingMs": -3917,
+            "retryNotice": "正在等待重试，到时会自动继续…",
+            "actions": [
+              "send",
+              "resume",
+              "observe"
+            ]
+          },
+          {
+            "viewport": {
+              "width": 800,
+              "height": 600
+            },
+            "requests": {
+              "hold": 3,
+              "reload": 3,
+              "resume": 4
+            },
+            "responses": [
+              "429",
+              "reset",
+              "503",
+              "answer"
+            ],
+            "intervalsMs": [
+              5003,
+              3202,
+              9060
+            ],
+            "pauseCooldownMs": 2482,
+            "remainingMs": -3410,
+            "retryNotice": "正在等待重试，到时会自动继续…",
+            "actions": [
+              "send",
+              "resume",
+              "observe"
+            ]
+          },
+          {
+            "viewport": {
+              "width": 3440,
+              "height": 1370
+            },
+            "requests": {
+              "hold": 3,
+              "reload": 3,
+              "resume": 4
+            },
+            "responses": [
+              "429",
+              "reset",
+              "503",
+              "answer"
+            ],
+            "intervalsMs": [
+              5035,
+              3050,
+              17380
+            ],
+            "pauseCooldownMs": 15154,
+            "remainingMs": 11462,
+            "retryNotice": "正在等待重试，到时会自动继续…",
+            "queuedNotice": "任务已排队，正在等待执行…",
+            "actions": [
+              "send",
+              "resume",
+              "observe"
+            ]
+          }
+        ],
+        "captures": [
+          {
+            "checkpoint": "同一步第三轮失败后暂停 1440",
+            "check_ids": [
+              "hold"
+            ],
+            "viewport": {
+              "width": 1440,
+              "height": 900
+            },
+            "zoom": 1,
+            "text": "把 48 条笔记平均分给 6 组，每组分到几条？\n本轮生成已暂停\n同一步连续 3 轮未能完成，已暂停自动重试。进度已保留。点“继续”可再试一轮，如服务仍要求等待，会在等待结束后再试。\n继续原任务\n取消任务\n刷新状态"
+          },
+          {
+            "checkpoint": "刷新仍保留暂停和原问题 1440",
+            "check_ids": [
+              "reload"
+            ],
+            "viewport": {
+              "width": 1440,
+              "height": 900
+            },
+            "zoom": 1,
+            "text": "把 48 条笔记平均分给 6 组，每组分到几条？\n本轮生成已暂停\n同一步连续 3 轮未能完成，已暂停自动重试。进度已保留。点“继续”可再试一轮，如服务仍要求等待，会在等待结束后再试。\n继续原任务\n取消任务\n刷新状态"
+          },
+          {
+            "checkpoint": "手动继续后原对话收到有效回答 1440",
+            "check_ids": [
+              "resume"
+            ],
+            "viewport": {
+              "width": 1440,
+              "height": 900
+            },
+            "zoom": 1,
+            "text": "把 48 条笔记平均分给 6 组，每组分到几条？\n每组分到 8 条笔记。"
+          },
+          {
+            "checkpoint": "同一步第三轮失败后暂停 800",
+            "check_ids": [
+              "hold"
+            ],
+            "viewport": {
+              "width": 800,
+              "height": 600
+            },
+            "zoom": 1,
+            "text": "把 54 条笔记平均分给 6 组，每组分到几条？\n本轮生成已暂停\n同一步连续 3 轮未能完成，已暂停自动重试。进度已保留。点“继续”可再试一轮，如服务仍要求等待，会在等待结束后再试。\n继续原任务\n取消任务\n刷新状态"
+          },
+          {
+            "checkpoint": "刷新仍保留暂停和原问题 800",
+            "check_ids": [
+              "reload"
+            ],
+            "viewport": {
+              "width": 800,
+              "height": 600
+            },
+            "zoom": 1,
+            "text": "把 54 条笔记平均分给 6 组，每组分到几条？\n本轮生成已暂停\n同一步连续 3 轮未能完成，已暂停自动重试。进度已保留。点“继续”可再试一轮，如服务仍要求等待，会在等待结束后再试。\n继续原任务\n取消任务\n刷新状态"
+          },
+          {
+            "checkpoint": "手动继续后原对话收到有效回答 800",
+            "check_ids": [
+              "resume"
+            ],
+            "viewport": {
+              "width": 800,
+              "height": 600
+            },
+            "zoom": 1,
+            "text": "把 54 条笔记平均分给 6 组，每组分到几条？\n每组分到 9 条笔记。"
+          },
+          {
+            "checkpoint": "同一步第三轮失败后暂停 3440",
+            "check_ids": [
+              "hold"
+            ],
+            "viewport": {
+              "width": 3440,
+              "height": 1370
+            },
+            "zoom": 1.5,
+            "text": "把 60 条笔记平均分给 6 组，每组分到几条？\n本轮生成已暂停\n同一步连续 3 轮未能完成，已暂停自动重试。进度已保留。点“继续”可再试一轮，如服务仍要求等待，会在等待结束后再试。\n继续原任务\n取消任务\n刷新状态"
+          },
+          {
+            "checkpoint": "刷新仍保留暂停和原问题 3440",
+            "check_ids": [
+              "reload"
+            ],
+            "viewport": {
+              "width": 3440,
+              "height": 1370
+            },
+            "zoom": 1.5,
+            "text": "把 60 条笔记平均分给 6 组，每组分到几条？\n本轮生成已暂停\n同一步连续 3 轮未能完成，已暂停自动重试。进度已保留。点“继续”可再试一轮，如服务仍要求等待，会在等待结束后再试。\n继续原任务\n取消任务\n刷新状态"
+          },
+          {
+            "checkpoint": "手动继续后原对话收到有效回答 3440",
+            "check_ids": [
+              "resume"
+            ],
+            "viewport": {
+              "width": 3440,
+              "height": 1370
+            },
+            "zoom": 1.5,
+            "text": "把 60 条笔记平均分给 6 组，每组分到几条？\n每组分到 10 条笔记。"
+          }
+        ]
+      },
+      "run": {
+        "mode": "chat",
+        "os": "win32",
+        "build": "7tHNOuIoz4iA3t1WCc9AA",
+        "runs": [],
+        "codes": [
+          "CHAT_MODEL_RETRY_PAUSED"
+        ],
+        "memory": {
+          "samples": 153,
+          "peakKiB": 1666472,
+          "beforeModelKiB": null,
+          "lastRss": 1051611136,
+          "lastHeap": 563660104
+        }
+      }
+    },
+    "rate-limit": {
+      "page": {
+        "setupResponses": [
+          200
+        ],
+        "trusted": true,
+        "stopped": {
+          "posts": 1,
+          "prompts": 1,
+          "retry": false,
+          "settings": true,
+          "automatic": false,
+          "hasAnswer": false,
+          "hasNotice": false,
+          "tasksLink": false,
+          "text": "本轮对话已停止\nCodex 模型请求受限（429），已停止自动请求。请先核对原任务，稍后再试。\n核对原任务\n检查编导引擎\n开新定位对话",
+          "task": true,
+          "stopped": true,
+          "inspection": {
+            "reads": 1,
+            "commands": 0,
+            "chats": 0,
+            "samePage": true,
+            "verified": true
+          }
+        },
+        "reloaded": {
+          "posts": 0,
+          "prompts": 1,
+          "retry": false,
+          "settings": true,
+          "automatic": false,
+          "hasAnswer": false,
+          "hasNotice": false,
+          "tasksLink": false,
+          "text": "本轮对话已停止\nCodex 模型请求受限（429），已停止自动请求。请先核对原任务，稍后再试。\n核对原任务\n检查编导引擎\n开新定位对话",
+          "task": true,
+          "stopped": true,
+          "inspection": {
+            "reads": 1,
+            "commands": 0,
+            "chats": 0,
+            "samePage": true,
+            "verified": true
+          }
+        }
+      },
+      "run": {
+        "mode": "rate-limit",
+        "os": "win32",
+        "build": "7tHNOuIoz4iA3t1WCc9AA",
+        "runs": [
+          {
+            "start": 1798306687432,
+            "bytes": 110549,
+            "catalog": {
+              "positioning": true,
+              "publicSearch": true,
+              "paidQuery": false
+            },
+            "end": 1798306687433,
+            "status": 429
+          }
+        ],
+        "codes": [
+          "CODEX_MODEL_RATE_LIMITED"
+        ],
+        "memory": {
+          "samples": 120,
+          "peakKiB": 1365264,
+          "beforeModelKiB": 1365264,
+          "lastRss": 1000239104,
+          "lastHeap": 553517664
+        }
+      }
+    },
+    "invalid-tool": {
+      "page": {
+        "setupResponses": [
+          200
+        ],
+        "trusted": true,
+        "stopped": {
+          "posts": 1,
+          "prompts": 1,
+          "retry": false,
+          "hasNotice": true,
+          "tasksLink": false,
+          "text": "本轮对话已停止\n模型连续三次返回无效的工具参数或结果，已停止自动调用。已完成内容已保留，请核对原任务，避免重复执行。\n核对原任务",
+          "task": true,
+          "stopped": true,
+          "inspection": {
+            "reads": 1,
+            "commands": 0,
+            "chats": 0,
+            "samePage": true,
+            "verified": true
+          }
+        },
+        "reloaded": {
+          "posts": 0,
+          "prompts": 1,
+          "retry": false,
+          "hasNotice": true,
+          "tasksLink": false,
+          "text": "本轮对话已停止\n模型连续三次返回无效的工具参数或结果，已停止自动调用。已完成内容已保留，请核对原任务，避免重复执行。\n核对原任务",
+          "task": true,
+          "stopped": true,
+          "inspection": {
+            "reads": 1,
+            "commands": 0,
+            "chats": 0,
+            "samePage": true,
+            "verified": true
+          }
+        }
+      },
+      "run": {
+        "mode": "invalid-tool",
+        "os": "win32",
+        "build": "7tHNOuIoz4iA3t1WCc9AA",
+        "runs": [
+          {
+            "start": 1798306736667,
+            "bytes": 134317,
+            "catalog": {
+              "positioning": true,
+              "publicSearch": true,
+              "paidQuery": true
+            },
+            "offered": true,
+            "invalid": 0,
+            "outputs": 0,
+            "end": 1798306736668,
+            "status": 200
+          },
+          {
+            "start": 1798306736987,
+            "bytes": 134826,
+            "catalog": {
+              "positioning": true,
+              "publicSearch": true,
+              "paidQuery": true
+            },
+            "offered": true,
+            "invalid": 1,
+            "outputs": 1,
+            "end": 1798306736987,
+            "status": 200
+          },
+          {
+            "start": 1798306737223,
+            "bytes": 135335,
+            "catalog": {
+              "positioning": true,
+              "publicSearch": true,
+              "paidQuery": true
+            },
+            "offered": true,
+            "invalid": 2,
+            "outputs": 2,
+            "end": 1798306737224,
+            "status": 200
+          },
+          {
+            "start": 1798306737475,
+            "bytes": 135844,
+            "catalog": {
+              "positioning": true,
+              "publicSearch": true,
+              "paidQuery": true
+            },
+            "offered": true,
+            "invalid": 3,
+            "outputs": 3,
+            "end": 1798306737476,
+            "status": 200
+          }
+        ],
+        "codes": [
+          "CODEX_TOOL_SCHEMA_EXHAUSTED"
+        ],
+        "memory": {
+          "samples": 106,
+          "peakKiB": 1414764,
+          "beforeModelKiB": 1391796,
+          "lastRss": 1445888000,
+          "lastHeap": 614602536
+        }
+      }
+    }
+  }
+}

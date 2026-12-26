@@ -1,0 +1,93 @@
+T-1508 同一步三轮失败暂停的测试记录
+
+补充复现与回归 · 只保留原始输出摘要和 SHA-256
+先后批次可能重叠，增加用例后分母会变化。跳过项与未通过的中间修订保留，计数互不相加。
+
+原执行的主备计数、一次继续只能恢复原步骤
+t1508-pi-core-red/red    2 失败 | 19 通过 (21)    77bbef0ffb70add204108fc5a17b7db55e6cbddc2b59b6936659ba25e72ca2d4
+t1508-pi-core-green/green    47 通过 (47)    3abd58270cd0c1e29d80d6d8eb5ecadbdeae5b4b066d1df80652c87729fd17b7
+t1508-pi-core-reserve-red/reserve-red    3 失败 | 3 通过 (6)    6fa90fc6eeddce96df66a0b51b5b1201028f107a87b270d83e8379edc394d6b2
+t1508-pi-core-reserve-green/reserve-green    6 通过 (6)    bf5463cec03ed1b11c064add884dbc3df09fc462db3cdf74db8495cfbd96e705
+
+工作进程传输失败、主备、额度和权限
+t1508-worker/baseline    26 通过 (26)    11fcd183026b12d8b98610854e1267b41e56eaedd1599d12ff27b6ed13abfdfa
+t1508-worker/red    9 失败 | 27 通过 (36)    f3870bf5621a1b347964ae6fd581e055cf5e01523f921f91bd9b8ad2d7d76121
+t1508-worker/green    36 通过 (36)    ca82c1cacae95f97090e93d8f6dae4d3dcdd3445502e6d6c8e50eee6409d5ed5
+t1508-worker/red-credit    2 失败 | 39 通过 (41)    062e9c7cf0c8c93fbe16b8e2394c0486d56a76f8344267ca4f21c13d3e446218
+t1508-worker/green-final    41 通过 (41)    077bd9170115d756262b8193a4a817e073dd38b7982e963944c15166c38aa245
+t1508-worker/red-auth    1 失败 | 41 通过 (42)    a2a767665c4626eb5683bccb20b4122b62a2f40ce9c6ed0af71771e0d72d2e16
+t1508-worker/green-auth    42 通过 (42)    f7c1a14923b0283bc051c09d1feff02133376033861edbf8f7204929cc3d548f
+
+界面等待、暂停后重载、手动继续和失败状态
+pi-ui-1508-red    11 失败 | 2 通过 | 202 跳过 (215)    572d232f0ac4b8709a050d60ad2782793bccd548221b26bde83afd7401862f5a
+pi-ui-1508-green    216 通过 (216)    82b3d839cd62ca9dca84131f7326dbc44541f784d219a6cc9754fb41f303b37e
+holdred-backend    6 失败 | 4 通过 (10)    d84b0bb3b865034a409b75c7a120733fb634d0e76337e94f2317202b24470087
+holdgreen-backend    1 失败 | 52 通过 (53)    7538d9e9d425936955e4a70b8974397f5a10ca275299e24d9d298b8f81a001dc
+holdgreen2    10 通过 (10)    e59e3bf4b47b4b3e32a9aaf6542b7ed8e086ad0933ddf78de033809f5f53245c
+holdred-frontend    1 失败 | 70 通过 (71)    f0174867f78548df5e5dd763b3be1b57d22d94785e0fc7d68fc56afb20de6c2a
+holdgreen-frontend    71 通过 (71)    50b8dcabb8c28fe74a84fa9ea6c4ca54a4a70521c8b6e1201b27630f9f03ef56
+holdanchorred    3 失败 | 10 通过 (13)    bf03f62ad61cc522c38d8e80b6cef6c5868da2e3901fde12f2b842d975e1ab3f
+holdanchorgreen    41 通过 (41)    60ebe8837bca4767efda37e4383d10c0067907c6255797d431dee9c726a4be9a
+holdfull15    107 通过 (107)    e8fe5cfadfad8406e2046f144a8618eb7411e36c7ecbecfbf04079bd59cdbf9d
+
+继续请求按任务与轮次去重，历史记录缺失时只读核对
+keyred15-backend    1 失败 | 13 通过 (14)    6fb80d947a3fc30d66d2e6f748c221eb701ba548cfa942d059c4f2d3d02b5adb
+keygreen15-backend    20 通过 (20)    08393794c9c750d3f0d0a7362ce16f8e2f64cc97d0d5107797638f8bb6ceea3c
+keyred15-frontend    7 失败 | 42 通过 (49)    9daea5d7929fdb7d90233915dcbf1b75938614348bf8410e7ccf6fe1a12a0f85
+keygreen15-frontend    176 通过 (176)    0f8b6a66c15782892506944b8908cfc86f1664efbb3a0a7993ee940b0e653f0d
+ui-verify-1508-red    19 失败 | 2 通过 | 153 跳过 (174)    47312f0ac1d8271ab23ee6492c328b19bb59f707eca1668652b61a0a19e453b1
+ui-verify-1508-final    175 通过 (175)    bc6ad162e0450712cd766968dee7b2a7dc14c8a4e2a10bc9605fc87bd5165d12
+
+失败回执已入账、任务未提交时进程退出，冷却不得缩短
+t1508-settle/red-contract    1 失败 | 23 通过 (24)    553cb7c5b0cf70af517e4939693b6eb382ffa077e63cecf48dca241e0c89dfd0
+t1508-settle/green-contract    24 通过 (24)    73d2d36297427eca8a2bee3a73300eb491c886098f83db1084e6baaf9102b42d
+t1508-settle/red-worker    7 失败 | 6 通过 | 29 跳过 (42)    631759a1abcdacb9d7c3c52fbb44740837c883af31fd56a3454edf638eb391e4
+t1508-settle/green-worker    14 通过 | 29 跳过 (43)    b04ba023444e0fd008fd73f68010ed498ffe73663afba48787e43bdc7bbf6e0a
+t1508-settle/red-db    6 失败 | 11 跳过 (17)    8df19d6425c99ec0a0df2dce592da87854855b17350d27cede93510e116f7cb0
+t1508-settle/red-interrupted    2 失败 | 2 通过 | 17 跳过 (21)    e0a5dd8c7802462260b71ec769a6d189146e082779292f945aa56e3422285288
+t1508-settle/green-db    49 通过 (49)    645b4faf8a857f9b1dcdb3a213075620c9e3e8a0964256d066529b4482a5c422
+t1508-settle/red-ledger    1 失败 | 29 跳过 (30)    2d3e8c515b890af69078b711e9ef0950842173296d1d52269eae7c6196d65a6b
+t1508-settle/green-ledger    47 通过 (47)    adf3869965a3bea57917f8603c0508800e884683b608205002e4d157d785c66e
+
+拒绝缺少重启记录、冷却时间或核对结果的验收样本
+receipt16red    通过 0 失败 3 跳过 0    f1da450431d8f5f7c3c98cdbd353cbc8dc309fdba38cf3c0a4cee96ae11c537a
+receipt16green    通过 3 失败 0 跳过 0    157f036c5c78aebade6611e316f7062ec066ea21f9139bf08888edc4fdbbac8c
+
+收尾复验 · 2026-12-26 UTC
+
+显示当前任务的真实等待
+ui-stream-wait-1508-red.log    1 失败，5 通过    8811a14ddc74b6806c02f8b010acd2bd3b1733b602bf63bddb501fb98f79cf71
+ui-stream-wait-1508-green.log    29 通过    04de3243ae588c4d9979bedc9aeaf82804d74ef5adf69735337b565d911db330
+
+默认测试能发现内部执行回执
+contract17red.log    单跑报告没有匹配的测试文件    84b69bf8a8de64a9599fb4e7fd7b50050a69c4dcac97d7cbd7ba8e0990acfe57
+contract17green.log    3 个文件 44 通过    7c98c2cf58e1d9347724cbd3b1db9b02d86932538e2b1949fbdf646a72fe415a
+
+刷新与继续应接受全链路检查
+qr17red.log    收据核验入口未实现    26c77d4faa04665ee6af3a69f4fbfeada18bf4401421c5abcf8451ba45a80653
+qr17green.log    4 通过    4902e31fd564d3427b61e9bd2960404dc084ee58bed7ba1012bbf70d9fa44d54
+
+正式页面查验加载状态
+ego-tt-m-pi17.log    3440 刷新后捕获过早    8f738d9cef6cce096e3ce463cd1ee2ad019230f07e900aed1042ab0dc14356b8
+ego-tt-m-pi18.log    Mac 9 项通过    d970b31b62024ec61b9d64fa67ad385d091516bddff5a17677268dd3291623a9
+ego-tt-w-pi18.log    Windows 服务 9 项通过    d970b31b62024ec61b9d64fa67ad385d091516bddff5a17677268dd3291623a9
+
+
+单线路尚未收到任何响应头时掉线
+在 d2f9ef8ee 上直接关闭已读完请求的测试连接，两侧均得到 CHAT_MODEL_RESPONSE_INTERRUPTED。
+单独掉线在第 1 次停止，限流后掉线在第 2 次停止。日志经本机核对，只留散列。
+transport17-m-reset.err    Mac 首次掉线    5f5c4483020373229c0d8088e46bf258d7bc2a6598765e602f36d2c51da6c1ec
+transport17-m-mixed.err    Mac 第二次掉线    800d47692b60e8b6746c66b4c367d5c6e9d2e41d10ef2c8c2da292fdb5d68578
+transport17-w-reset.err    Windows 首次掉线    d9e509d94648dea5469b77083d0bb3b2aa6641da423a5a561f1c76676b70c62d
+transport17-w-mixed.err    Windows 第二次掉线    fbace551cd7304c82f9c6176b6715ae7f4fbd232bdbb25ad66d8b59e612e127b
+piTrans18red.log    三种协议各测自配和受管，6 失败，11 通过    bdff4aa09ffabc7294ccc7c497b149df3a204d521b0a8849c72057ef185941a6
+piTrans18green.log    5 个文件 107 通过    b980a0fa683164519e9790aed245a993011e1eed95e708fca1bd4a379b125940
+many18.log    含并发与备用线路，5 个文件 109 通过    7d03d263c4c8cd4f18fefaea8157a9772dd539ab0f018b9b9814e633934db4d3
+
+过期租约在失败回执后、任务状态提交前恢复 · 2026-12-27 北京时间
+lease19red.log    同一步已废弃的主备尾调用、预算及断链，7 失败，23 跳过    b11c740bdff7b37c4a06c5cf345731f86215ec0407df902c1a2a6ed234822491
+lease19green.log    含原校验用例，3 个文件 84 通过    94f616bff85b934f7fbfd3d3eed68db2df38fcbb0755b1be1272896609931ab0
+lease19more.log    加临近租约到期退避和明确拒绝的回放，3 个文件 86 通过    f8c0bb864e6772da813c087ac87f71da99256b38f3c3301423873d4dc3394178
+Windows 分别用相同的测试文件在实现前和实现后运行。前一轮 9 个失败中，8 个为掉线、退避、权限和预算场景。另一个是同库队列领取用例，前序断言中断后留下可领取任务，未计作独立根因。
+lease19winred.log    1 个文件 9 失败 23 通过    85702b8a934d27f3afdd49f5ac4a8d5d9f74195a0be979952a9e2feda6d56dde
+lease19wingreen.log    3 个文件 86 通过    99066f8e836efe80526eb5199781824113266a0561dca7e6f260e5c2dc6ffb85

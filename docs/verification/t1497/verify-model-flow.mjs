@@ -12,7 +12,7 @@ import { respond } from "./loopback.mts";
 async function exercise(
   name,
   origin,
-  { expected, turns, fault, interrupt, positioning, authFault, probeFrames },
+  { expected, turns, fault, interrupt, positioning, authFault, probeFrames, verifyTask, probeInput },
   destination,
 ) {
   const { writeFile } = await import("node:fs/promises");
@@ -307,18 +307,48 @@ async function exercise(
             text: document
               .querySelector("[data-slot=copilot-error]")
               ?.innerText?.slice(0, 250),
-            task:
-              document
-                .querySelector("[data-slot=copilot-error-task-center-link]")
-                ?.getAttribute("href") === "/automations",
+            task: document.querySelector(
+              "button[data-slot=copilot-error-task-center-link]:enabled",
+            )?.textContent.trim() === "核对原任务",
             stopped: !document.querySelector("[data-slot=prompt-stop]"),
           }),
           authFault,
         );
       const trusted = await p.evaluate(() => window.faultTrusted);
+      // 新版点击实验还要证明读取了原任务。只保留计数，不写出路径中的身份和请求正文。
+      const readAndInspect = async () => {
+        const state = await read();
+        if (!verifyTask || !state.task) return state;
+        const previous = await p.evaluate(() => location.href);
+        await p.cdp("Network.enable", { maxPostDataSize: 4096 });
+        await p.events();
+        await p.click("button[data-slot=copilot-error-task-center-link]");
+        await until(() => {
+          const text = document.querySelector("[data-slot=copilot-error]")?.innerText ?? "";
+          return /已核对原任务|原任务状态/.test(text) && !text.includes("正在核对原任务");
+        });
+        const inspection = {
+          reads:0, commands:0, chats:0,
+          samePage: (await p.evaluate(() => location.href)) === previous,
+          verified: await p.evaluate(() => {
+            const text = document.querySelector("[data-slot=copilot-error]")?.innerText ?? "";
+            return /已核对原任务|原任务状态/.test(text) && !/无法确认|无法核对/.test(text);
+          }),
+        };
+        for (const event of await p.events()) {
+          const request = event.params?.request;
+          if (event.method !== "Network.requestWillBeSent" || request?.method !== "POST") continue;
+          if (request.url === origin + "/api/chat") inspection.chats++;
+          if (request.url !== origin + "/api/v1/dispatch" || !request.postData) continue;
+          const { id } = JSON.parse(request.postData);
+          if (id === "ai.tasks.get") inspection.reads++;
+          if (id === "execution.tasks.command") inspection.commands++;
+        }
+        return {...state, inspection};
+      };
       // 超过首次自动恢复的 1s 与下一次 2s 间距。
       await new Promise((resolve) => setTimeout(resolve, 4000));
-      const stopped = await read();
+      const stopped = await readAndInspect();
       stage = "故障刷新回读";
       await p.reload({ timeout: 90000 });
       if (!(await p.evaluate(() => location.search.includes("copilot=open")))) {
@@ -335,7 +365,7 @@ async function exercise(
           setupResponses,
           trusted,
           stopped,
-          reloaded: await read(),
+          reloaded: await readAndInspect(),
         }),
       );
       return;
@@ -385,14 +415,33 @@ async function exercise(
         document.querySelector("[data-slot=submit-button]:enabled"),
       );
       await p.evaluate(
-        ({ expected, observeLongTasks, probeFrames }) => {
+        ({ expected, observeLongTasks, probeFrames, probeInput }) => {
           const state = (window.testTimes = {});
+          if (probeInput) {
+            // 单独记录跨过点击时点的长任务，保留原先只统计点击后启动的任务这一口径。
+            state.input = { visible: true, overlapMs: 0, handlerMs: null };
+            state.visibility = () => { state.input.visible &&= !document.hidden; };
+            document.addEventListener("visibilitychange", state.visibility);
+            if (PerformanceObserver.supportedEntryTypes.includes("event")) {
+              state.events = (entries) => {
+                for (const event of entries) {
+                  if (event.name === "click" && Math.abs(event.startTime - state.eventStart) < 1)
+                    state.input.handlerMs = +(event.processingEnd - event.processingStart).toFixed(2);
+                }
+              };
+              state.eventObserver = new PerformanceObserver((list) => state.events(list.getEntries()));
+              state.eventObserver.observe({ type: "event", durationThreshold: 16 });
+            }
+          }
           if (observeLongTasks) {
             state.longTasks = [];
             state.record = (entries) => {
-              for (const task of entries)
+              for (const task of entries) {
                 if (task.startTime >= state.sent)
                   state.longTasks.push(task.duration);
+                else if (state.input && task.startTime + task.duration > state.sent)
+                  state.input.overlapMs = Math.max(state.input.overlapMs, task.duration);
+              }
             };
             state.observer = new PerformanceObserver((list) =>
               state.record(list.getEntries()),
@@ -406,6 +455,10 @@ async function exercise(
               state.wall = Date.now();
               state.sent = performance.now();
               state.trusted = e.isTrusted;
+              if (probeInput) {
+                state.eventStart = e.timeStamp;
+                state.visibility();
+              }
               if (probeFrames) {
                 // 独立诊断组持续观察帧间隔。主实验不运行该采样循环。
                 state.gaps = [];
@@ -454,7 +507,7 @@ async function exercise(
             { capture: true, once: true },
           );
         },
-        { expected, observeLongTasks: positioning || probeFrames, probeFrames },
+        { expected, observeLongTasks: positioning || probeFrames, probeFrames, probeInput },
       );
       await p.cdp("Performance.enable");
       const startTask = await pageMetrics();
@@ -477,8 +530,18 @@ async function exercise(
           .getEntriesByType("resource")
           .filter((e) => e.name.endsWith("/api/chat") && e.startTime >= sent);
         const round = (x) => Math.round(x * 100) / 100;
+        const { input, visibility, events, eventObserver } = window.testTimes;
+        if (input) {
+          document.removeEventListener("visibilitychange", visibility);
+          if (eventObserver) {
+            events(eventObserver.takeRecords());
+            eventObserver.disconnect();
+          }
+          input.initiatedMs = round(resources[0].startTime - sent);
+        }
         return {
           trusted,
+          ...(input ? { input } : {}),
           ...(longTasks
             ? {
                 longCount: longTasks.length,

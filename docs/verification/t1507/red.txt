@@ -1,0 +1,97 @@
+T-1507 真实运行留下的早期失败与复核节选
+同一用例可能经过多次修订，不将各轮计数相加。base-red67b 是两个任务的共同基线，下面仅选本任务相关的失败。文件指纹为原输出的 SHA-256。集合回归和平台差异见 README.md。
+
+base-red67b.log  6e3dc3ba0c495310e983849ad0fa1298b9ae64494a374cde6dd61ac8fc2c721d
+本任务选出 15 条失败记录
+× src/execution/chat-worker-run.test.ts > Pi 目录包含搜索时，'普通回复' 不加载浏览器执行器 21ms
+× src/execution/external-chat-images.test.ts > Codex 初始化与内联图片不加载文件读取模块，首次读取任务路径才加载并复用 789ms
+× src/modules/execution/execution-chat-route.service.test.ts > 一次读取 pi 的原冻结引擎和业务运行数据，旧调用者仍只拿引擎 27ms
+× src/modules/execution/chat-worker-dispatcher.test.ts > 目录 dynamic 在执行前校验一次，未装配的工具不能进入 Worker 71ms
+× tests/worker-catalog.test.ts > Worker 直接复用工具权限和选题契约，只有加载公共目录才初始化全量端点 771ms
+
+red429.log  7e1ae372aec2935f0e4acbb149bee966ba2476dccf1f9cfa7c83035132b05487
+Tests  5 failed | 125 passed (130)
+Tests  1 failed | 16 passed (17)
+Tests  3 failed | 154 skipped (157)
+× src/execution/codex-native-turn.test.ts > 只识别本轮终态结构化拒绝 failed/429，不采信错误原文或临时事件 59ms
+× src/execution/codex-account-precheck.test.ts > T1294 原 factory 的 account/read 单次有限恢复（全 stub，无 CLI/网络） > MCP 全部显式关闭时只启动一次，仍保留线程级核验名单 4ms
+× src/modules/execution/execution-worker-outcome.service.test.ts > 持久重试调度 > 结构错误与授权拒绝 unknown_result 持久保存停止原因，不进入自动重试 27ms
+× src/features/copilot/ai-copilot-interactions.test.tsx > AI Copilot composer behavior (useChat-driven, T-004) > 格式错误与授权拒绝已经停止时即使末条元数据缺失也不进入自动恢复 CODEX_MODEL_RATE_LIMITED 43ms
+
+red429sse.log  0700867b9659748f06a5cdde608994b923c626658baf5086fb6ca36eeec3a8ea
+Tests  1 failed | 4 passed | 35 skipped (40)
+× src/server/chat-execution-stream.test.ts > 结构错误与授权拒绝 unknown_result 只读一次原任务并解释停止原因 4ms
+
+green429.log  9977262813068941d9ccf5ea5fbf9c07b81a8071e78d839bc334268ac1deff65
+Tests  1 failed | 129 passed (130)
+Tests  17 passed (17)
+Tests  8 passed | 149 skipped (157)
+× src/execution/codex-account-precheck.test.ts > T1507 只读状态复用同一次已验证的账号和模型读取 > 读账号之前的配置明确拒绝，仅在关闭后重开原受控文本配置，保持同 RPC 恢复预算 5ms
+
+stream7red.log  edcd2c465cca7e138be775e6cfe21b4c3b8c23f3a11677102353f25399d2bfb0
+Tests  2 failed | 17 skipped (19)
+× src/modules/execution/execution-stream.service.test.ts > 等待时每次只读一次一致快照，空流和读到末尾仍返回原任务，不占写入的行锁 32ms
+× src/modules/execution/execution-lease.service.test.ts > T-915 持久执行租约 > 控制状态只用一次查询，核对任务、尝试次数和凭证，不申请写锁 15ms
+
+preadred.log  89760f9c2922dde5f46dab1c61d5365f182eb436d825fff94d6be115dd2e8380
+Tests  5 failed | 4 passed (9)
+× src/modules/execution/chat-worker-dispatcher.test.ts > 目录 dynamic 在执行前校验一次，未装配的工具不能进入 Worker 81ms
+
+routemred.log  e27fb1242ad333aea3130e4e63c3e8fceed35816b2cc10bad8e1e8ceb974b3c6
+Tests  3 failed | 6 passed | 61 skipped (70)
+× src/app/api/chat/route.test.ts > [T-239f] POST /api/chat — user 消息去重 > 续聊只做一次去重读取，写稿来源仍取提交快照的最近十六条用户原文 16ms
+
+reg7aimac.log  09f08eeaa5f2f4d773fd6a4b1555a16b958058901e327252b7d694df3d4fd2aa
+Tests  217 passed (217)
+Tests  1 passed (1)
+Tests  202 passed (202)
+
+reg7bmac.log  f37f18cc81b87d62c74bfc52b12fa1cb2cb3b34a9fa226ebbefd29d7f76fb686
+Tests  255 passed (255)
+
+routemgreen2.log  9e603be50471981ca6a5b0844da19b24a6bdecea40fa434f95fc294f7a6a6083
+Tests  70 passed (70)
+
+补充故障回归
+关闭生图后仍存在 image_gen 命名空间时只允许只读探针补验纯文字配置。
+
+red.log  64a5bae84a9cf190af63e6005ceceb83dbb39e00048a64765784d8e40f44d8e5
+× 仅图片被关闭但仍保留 image_gen 时，关闭原进程后只用重验通过的纯文本进程读账号 5ms
+Tests  1 failed | 80 skipped (81)
+FAIL  src/execution/codex-account-precheck.test.ts > T1507 只读状态复用同一次已验证的账号和模型读取 > 仅图片被关闭但仍保留 image_gen 时，关闭原进程后只用重验通过的纯文本进程读账号
+
+final.log  6022077eb683d9472d97e980e648694ad8f8d730fa106b003869a029b4cab6a8
+Tests  106 passed (106)
+
+补充复现与回归 · 只保留原始输出摘要和 SHA-256
+先后批次可能重叠，增加用例后分母会变化。跳过项与未通过的中间修订保留，计数互不相加。
+
+随包程序重验和只读探测
+creatoros-t1507-version-red/result    3 失败 | 80 通过 (83)    fa6bbedfcfad49d560ed38b53f59e2d62499ba6c74a81c4bec156d5c7617ed80
+creatoros-t1507-version-green/result    83 通过 (83)    231cf0838c78a999308c493ce93615f0aff00c7fee4c6690c7dfb1928b140ec0
+red-module10    通过 11 失败 2 跳过 0    69d34aa45c1249d65785857f13ffb8e85b157979f2e3be6adba3b48558959b99
+green-module10    通过 13 失败 0 跳过 0    865577e8b6382938a8ead5826c38ccfb5e5137d8d514d0b4a70975b61f368871
+
+同轮停止、冲突与重启后只查回执
+new14finalred0    5 失败 | 63 通过 (68)    6f69015b2d8cfb3774561bbab9cf415c1c6710695d1975807d837e059ca63585
+new14green0    68 通过 (68)    1c438203f28329a43fc844294aa1b9fa359a47df5d840ba78318cd37c4fd6d58
+autorecoveryred    4 失败 | 1 通过 (5)    78dc133213a9f910d6cf59a30e43fd02c7da8c1a5fa7a04b961dad38bf739ef4
+autorecoverygreen    5 通过 (5)    cd050c42742bd21fcb5e2dfe8f20ff3cd23dddce4836429296e9cd4fd1bd4756
+
+测试目录和链接归属、宿主计数、页面只读核对
+creatoros-1507-round-tests/red-all    通过 0 失败 7 跳过 0    7f3f9d2031419505c76c1a1e23d2e78c1dabfd90c56f271e27c7e55cf029fe36
+creatoros-1507-round-tests/green-all    通过 9 失败 0 跳过 0    04dfdaf1abf69571ff201791fed446cf450b541c6bd5e6b016c0e0a1f9bcda9e
+prodmemred15    通过 9 失败 1 跳过 0    3a38a12fcf1da352470bf78b178106296335d45aa5d43be2e5c6d8f24df05a62
+prodmemgreen15    通过 13 失败 0 跳过 0    a59188480bb2ef6f0d75fa0a9015572235374afea58d5c971bbb19b583014357
+fault16red    通过 3 失败 1 跳过 0    6ad5b277c0f15cab1dc11c883ac3c3cf9fac024402944cc1926f106276734167
+fault16green    通过 4 失败 0 跳过 0    6eb59d258b25b7ef3cb5ff089c3c0d75ce7bdcffe0af3a67880fb24c48941831
+
+收尾复验 · 2026-12-26 UTC
+
+限制最后一批的来源和样本数
+confirm16red.log    缺少最终确认组时断言失败    4ac2c24d602c0427d2c248c9361c0733b4bd4d1799b9e5fec90d426897981c18
+confirm17green.log    3 通过    21fee9db016f2cf51596562371a780b2ac345ae80e80752ce1acd271602252bf
+
+核对 45 轮内存测量
+mem17red.log    指定新批次仍读到旧文件，0/8    efd469a958783b975b16184a48d9b00579950b103ffdfaadc1e2458d4dfc1738
+mem17green.log    3 通过    df5810894cba97aff9c2af722e2bf5b8cc11eee7956677cd355ddfb5f3f0f7d6

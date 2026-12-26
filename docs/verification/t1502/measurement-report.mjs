@@ -225,7 +225,20 @@ export function verifySurface(file, native, files, service, menu) {
   }
 }
 
+// 收束素材专项后，已完整配对的首屏与四组工作流各用实测版本。全矩阵入口仍要求全套样本。
+export function workflowModules(os, assetRevision, revision) {
+  assert(Object.hasOwn(platforms, os));
+  for (const rev of [assetRevision, revision]) assert.match(rev, /^[a-f0-9]{40}$/);
+  return matrix.filter(([job]) => ["a20-first","project","author","discover","deliver"].includes(job))
+    .map(([job,n]) => job === "a20-first" ? [os+"f-"+job,n,assetRevision] : [os+"n10-"+job,n,revision]);
+}
+export function workflowReport(root, assetRevision, revision) {
+  return collect(root,revision,Object.keys(platforms),assetRevision,true);
+}
 export function reports(root, revision, osList = Object.keys(platforms), moduleRevision = revision) {
+  return collect(root,revision,osList,moduleRevision,false);
+}
+function collect(root,revision,osList,moduleRevision,workflowsOnly) {
   assert.match(moduleRevision, /^[a-f0-9]{40}$/);
   assert.match(revision, /^[a-f0-9]{40}$/);
   const files = {}, source = {}, byCase = new Map();
@@ -255,11 +268,10 @@ export function reports(root, revision, osList = Object.keys(platforms), moduleR
       entry[os] = compact(stat);
       byCase.set(key,entry);
     };
-    const modPrefix = os+"f";
     const host = source[os] = { locks:[],modules:[],surfaces:[] };
-    const fromSamples = (name, format, count) => {
+    const fromSamples = (name, format, count, expectedRevision = revision) => {
       const raw = json(name+"-stat.json");
-      describeFile(raw,name,os,format,count,format === "module" ? moduleRevision : revision);
+      describeFile(raw,name,os,format,count,expectedRevision);
       const samples = get(name+".jsonl");
       assert.equal(sha256(samples),raw.inputSha256);
       const data = samples.toString("utf8").trim().split(/\r?\n/).map(line => JSON.parse(line));
@@ -292,14 +304,16 @@ export function reports(root, revision, osList = Object.keys(platforms), moduleR
         record(column.section,id,title,p.phase,p.n,metric,metricUnit(metric),p.metrics[metric],origin,p.byOrder,show);
       }
     };
-    for (const [job,count] of matrix) {
-      const name = modPrefix+"-"+job;
-      const stat = fromSamples(name,"module",count);
+    const jobs = workflowsOnly ? workflowModules(os,moduleRevision,revision) :
+      matrix.map(([job,count]) => [os+"f-"+job,count,moduleRevision]);
+    for (const [name,count,expectedRevision] of jobs) {
+      const stat = fromSamples(name,"module",count,expectedRevision);
       for (const p of stat.paths) {
         if (p.phase === "warm") continue;
         addPath(moduleSection(p.id),p.id,namedModule(p.id),p,"ms",name+".jsonl");
       }
     }
+    if (workflowsOnly) continue;
     for (const large of [true,false]) {
       const label = os+(large ? (os==="m" ? "g":"f") : "n");
       const name = label+"-page", size = large ? 20000 : 26;

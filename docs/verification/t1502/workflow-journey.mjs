@@ -5,12 +5,13 @@ import { prepareWorkflow } from "./seed-workflow.mjs";
 export async function checkWorkflow(
   p,
   origin,
-  { id, viewports, seed: existing, quietMs = 5800, trace = false },
+  { id, viewports, seed: existing, retryHost, mixed = false, quietMs = 5800, trace = false },
 ) {
   assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/);
-  const seed = existing ?? (await prepareWorkflow(origin, { createGroup: true }));
+  const groupOnly = ["T-1506","T-1507","T-1508"].includes(id);
+  const seed = existing ?? (await prepareWorkflow(origin, { createGroup: true, subset: groupOnly ? "group" : "all" }));
   assert.equal(seed.groupName, "流程验收甲组");
-  assert.equal(seed.assets, 26);
+  if (!groupOnly) assert.equal(seed.assets, 26);
   const captures = [];
   const until = (fn, arg, timeout = 25000) => p.waitForFunction(fn, arg, { timeout });
   const settle = () =>
@@ -61,7 +62,8 @@ export async function checkWorkflow(
       };
     });
     assert.deepEqual(row.viewport, size);
-    assert(!row.busy && row.width <= size.width + 1, checkpoint + " 尚未完成或横向溢出 " + row.width);
+    assert(!row.busy, checkpoint + " 路由仍在加载");
+    assert(row.width <= size.width + 1, checkpoint + " 横向溢出 " + row.width);
     assert(
       text.every((t) => typeof t === "string" && t.trim().length),
       checkpoint + " 没有读到可见文字",
@@ -530,14 +532,26 @@ export async function checkWorkflow(
     );
   }
   const checks = { "T-1502": library, "T-1503": authoring, "T-1504": discovery, "T-1505": delivery };
+  let probe;
+  if (id === "T-1508") {
+    const { startProbe, verify } = await import("../t1508/assistant-retry-journey.mjs");
+    probe = retryHost ?? await startProbe({ origin, group: seed.group, mixed });
+    checks[id] = () => verify({ p, origin, size, until, go, click, capture, settle, probe });
+  } else if (groupOnly) {
+    const { verify } = id === "T-1506"
+      ? await import("../t1506/vault-journey.mjs")
+      : await import("../t1507/assistant-journey.mjs");
+    checks[id] = () => verify({ p, origin, size, viewports, until, go, click, capture, settle });
+  }
   assert(checks[id]);
   try {
     for (size of viewports) {
       await configure(size);
       await checks[id]();
     }
-    return { captures, group: seed.group, runtime: await p.evaluate(() => navigator.userAgent) };
+    return { captures, group: seed.group, retry: probe?.results, runtime: await p.evaluate(() => navigator.userAgent) };
   } finally {
-    await p.cdp("Emulation.clearDeviceMetricsOverride");
+    try { await probe?.close(); }
+    finally { await p.cdp("Emulation.clearDeviceMetricsOverride"); }
   }
 }

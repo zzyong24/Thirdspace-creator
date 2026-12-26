@@ -1,0 +1,118 @@
+{
+  "node": "v25.9.0",
+  "revision": "a5d3d2132",
+  "scope": "两端候选版本与正式页面相同，按下列目录与文件分别执行。",
+  "command": "node node_modules/vitest/vitest.mjs run --maxWorkers=1 --retry=0 --no-cache --reporter=verbose",
+  "groups": {
+    "ai-worker": {
+      "modules": [
+        "src/execution/chat-generation-worker.test.ts",
+        "src/execution/chat-model-stream-events.test.ts",
+        "src/execution/chat-worker-run.test.ts",
+        "src/execution/codex-account-precheck.test.ts",
+        "src/execution/codex-agentic-worker-run.test.ts",
+        "src/execution/codex-app-server.test.ts",
+        "src/execution/codex-external-chat-native-run.test.ts",
+        "src/execution/codex-native-turn.test.ts",
+        "src/execution/codex-status-probe.test.ts",
+        "src/execution/durable-stream-model.test.ts",
+        "src/execution/external-chat-images.test.ts",
+        "src/runtime/browser/baidu-search-page.test.ts",
+        "src/runtime/browser/chromium-guard-close-order.test.ts",
+        "src/runtime/browser/chromium-guard-lifecycle.test.ts",
+        "src/runtime/browser/search-browser.protocol.test.ts",
+        "src/runtime/browser/search-duckduckgo.test.ts",
+        "src/runtime/browser/shared-read-browser-session.test.ts",
+        "src/execution/pi-chat-transport.test.ts",
+        "src/runtime/pi-provider-json-compat.test.ts",
+        "src/runtime/model-stream-observation.test.ts",
+        "src/runtime/provider-factory.test.ts"
+      ],
+      "mac": {
+        "passed": 452,
+        "skipped": 0
+      },
+      "windows": {
+        "passed": 451,
+        "skipped": 1
+      }
+    },
+    "backend": {
+      "modules": [
+        "src/modules/ai-runtime/chat-assembly.test.ts",
+        "src/modules/ai-runtime/local-codex-status-handoff.public.test.ts",
+        "src/modules/execution/chat-model-retry-anchor.test.ts",
+        "src/modules/execution/chat-worker-dispatcher.test.ts",
+        "src/modules/execution/codex-chat-stop-recovery.test.ts",
+        "src/modules/execution/execution-call-ledger.service.test.ts",
+        "src/modules/execution/execution-chat-route.service.test.ts",
+        "src/modules/execution/execution-generation-ports.service.test.ts",
+        "src/modules/execution/execution-lease.service.test.ts",
+        "src/modules/execution/execution-stream.service.test.ts",
+        "src/modules/execution/execution-worker-outcome.service.test.ts",
+        "src/modules/execution/model-worker-dispatcher.test.ts",
+        "src/modules/execution/pi-chat-retry.integration.test.ts",
+        "src/modules/execution/pi-chat-retry.test.ts",
+        "src/modules/settings/channel-model-credential.repository.test.ts",
+        "src/modules/settings/settings.service.test.ts"
+      ],
+      "mac": {
+        "passed": 353,
+        "skipped": 0
+      },
+      "windows": {
+        "passed": 353,
+        "skipped": 0
+      }
+    },
+    "contract": {
+      "modules": [
+        "src/internal/execution-worker.test.ts",
+        "tests/provider-error-detail.test.ts",
+        "tests/worker-catalog.test.ts"
+      ],
+      "mac": {
+        "passed": 44,
+        "skipped": 0
+      },
+      "windows": {
+        "passed": 44,
+        "skipped": 0
+      }
+    },
+    "frontend": {
+      "modules": [
+        "src/app/api/chat/route.test.ts",
+        "src/app/api/web-session/route.test.ts",
+        "src/components/ai/task-runtime-actions.test.tsx",
+        "src/features/copilot/ai-copilot-interactions.test.tsx",
+        "src/features/copilot/chat-task-control.test.ts",
+        "src/features/settings/web-session-vault-card.test.tsx",
+        "src/lib/ai-error-humanize.test.ts",
+        "src/server/ai-runtime/live-chat-session.consumer.test.tsx",
+        "src/server/ai/search/browser-search-fallback.test.ts",
+        "src/server/ai/search/search-browser.test.ts",
+        "src/server/chat-execution-stream.test.ts",
+        "src/server/ingestion/browser-pool.test.ts",
+        "src/server/ingestion/chromium-guard.test.ts",
+        "src/server/ingestion/douyin-cdp.test.ts",
+        "src/server/ingestion/douyin-request-gateway.test.ts",
+        "src/server/ingestion/url-guard.test.ts",
+        "src/server/ingestion/web-session-maintenance.test.ts",
+        "src/server/ingestion/web-session.test.ts",
+        "src/server/persistence-client.web-session.test.ts"
+      ],
+      "mac": {
+        "passed": 829,
+        "skipped": 0
+      },
+      "windows": {
+        "passed": 829,
+        "skipped": 0
+      }
+    }
+  },
+  "windowsSkip": "external-chat-images.test.ts 中单文件符号链接需要当前账号所没有的权限。",
+  "led047": "src/features/copilot/ai-copilot-interactions.test.tsx src/features/knowledge/knowledge-dump-zone.test.tsx src/features/topics/topics-interactions.test.tsx src/components/overlays/overlay-routing.test.tsx src/lib/copilot-navigation.test.ts src/features/copilot/chat-tool-trace.test.tsx src/features/automations/run-controls.test.tsx src/features/automations/cadence.test.ts --retry=0",
+  "led053": "node tools/timeout-policy/verify.mjs"
+}
