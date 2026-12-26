@@ -1,10 +1,100 @@
 import {afterEach,it,expect,vi} from 'vitest';
+import {createBrowserPool} from './browser-pool';
 import {assertBrowserProfileIdle,DEFAULT_LAUNCH_TIMEOUT_MS,ensureChromiumLaunchable,guardedLaunch,liveContextCount,retryBrowserProfileCleanup} from './chromium-guard';
 const execFile = vi.hoisted(() => vi.fn());
 vi.mock("node:child_process", () => ({ execFile }));
 const deps={listProfileProcesses:async()=>[],killPid:async()=>{},removeFile:async()=>{}};
 function deferred<T>(){let resolve!:(value:T)=>void;const promise=new Promise<T>(r=>{resolve=r;});return {promise,resolve};}
 afterEach(()=>vi.useRealTimers());
+it.each(["已拒绝", "未返回"])("T-1506 网页池重新借用时迟到窗口首次关闭%s，补关成功才复用同一成员", async firstClose => {
+  vi.useFakeTimers();
+  const poolDir = "/isolated/pool-" + firstClose, profile = poolDir + "/p1";
+  const controller = new AbortController(), ready = deferred<void>();
+  const close = vi.fn(async () => {}).mockRejectedValueOnce(Error("close not confirmed"));
+  const launch = vi.fn(async (_dir: string) => ({close: async () => {}}))
+    .mockImplementationOnce(async () => { await ready.promise; return {close}; });
+  const session = {
+    userId: "fixture",
+    getStateVersioned: async () => ({stateJson:null, revision:null}),
+    saveStateVersioned: async () => ({saved:false, revision:null}),
+  };
+  const pool = createBrowserPool({
+    poolDir, size: 2, launch, wipeMemberStorage: async () => {},
+    guardLaunch: (dir, start, {signal}) => guardedLaunch(dir, start, {signal}, deps),
+  });
+  const first = pool.checkout("example.org", session, {signal:controller.signal});
+  const cancelled = expect(first).rejects.toMatchObject({name:"AbortError"});
+  await vi.advanceTimersByTimeAsync(0);
+  expect(launch).toHaveBeenCalledExactlyOnceWith(profile);
+  controller.abort();
+  await cancelled;
+  if (firstClose === "已拒绝") {
+    ready.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(close).toHaveBeenCalledOnce();
+  }
+  const next = pool.checkout("example.org", session).then(async handle => {
+    await handle.release();
+    return handle.memberDir;
+  }, error => error.code);
+  await vi.advanceTimersByTimeAsync(0);
+  ready.resolve();
+  await vi.advanceTimersByTimeAsync(DEFAULT_LAUNCH_TIMEOUT_MS + 1);
+  expect(await next).toBe(profile);
+  expect(close).toHaveBeenCalledTimes(2);
+  expect(launch.mock.calls).toEqual([[profile], [profile]]);
+  expect(liveContextCount(profile)).toBe(0);
+  expect(pool.stats()).toEqual({size:2, busy:0, queued:0});
+});
+
+it("T-1506 并发启动只补关一次，取消和排队超时均不能释放仍在关闭的档案", async () => {
+  vi.useFakeTimers();
+  const profile = "/isolated/late-close-queue", closing = deferred<void>();
+  const close = vi.fn(() => closing.promise).mockRejectedValueOnce(Error("close failed"));
+  const late = deferred<{close: () => Promise<void>}>();
+  const failure = expect(guardedLaunch(profile, () => late.promise, {}, deps)).rejects.toThrow("启动超时");
+  await vi.advanceTimersByTimeAsync(DEFAULT_LAUNCH_TIMEOUT_MS + 1);
+  await failure;
+  late.resolve({close});
+  await vi.advanceTimersByTimeAsync(0);
+  const start = vi.fn(async () => ({close:async () => {}})), cancel = new AbortController();
+  const a = expect(guardedLaunch(profile, start, {signal:cancel.signal}, deps)).rejects.toMatchObject({name:"AbortError"});
+  const b = expect(guardedLaunch(profile, start, {}, deps)).rejects.toMatchObject({code:"CHROMIUM_PROFILE_LOCKED"});
+  await vi.advanceTimersByTimeAsync(0);
+  cancel.abort();
+  await a;
+  await vi.advanceTimersByTimeAsync(DEFAULT_LAUNCH_TIMEOUT_MS + 1);
+  await b;
+  const calls = close.mock.calls.length;
+  expect(liveContextCount(profile)).toBe(1);
+  expect(start).not.toHaveBeenCalled();
+  closing.resolve();
+  await vi.advanceTimersByTimeAsync(0);
+  await assertBrowserProfileIdle(profile);
+  expect(calls).toBe(2);
+  expect(liveContextCount(profile)).toBe(0);
+});
+it("T-1506 唯一排队者已取消时，迟到窗口首次关闭失败不自动重试", async () => {
+  vi.useFakeTimers();
+  const profile = "/isolated/late-close-no-waiter";
+  const late = deferred<{close: () => Promise<void>}>();
+  const close = vi.fn(async () => {}).mockRejectedValueOnce(Error("close failed"));
+  const failure = expect(guardedLaunch(profile, () => late.promise, {}, deps)).rejects.toThrow("启动超时");
+  await vi.advanceTimersByTimeAsync(DEFAULT_LAUNCH_TIMEOUT_MS + 1);
+  await failure;
+  const cancel = new AbortController(), start = vi.fn(async () => ({close: async () => {}}));
+  const waiting = expect(guardedLaunch(profile, start, {signal:cancel.signal}, deps)).rejects.toMatchObject({name:"AbortError"});
+  cancel.abort();
+  await waiting;
+  late.resolve({close});
+  await vi.advanceTimersByTimeAsync(0);
+  expect(start).not.toHaveBeenCalled();
+  expect(close).toHaveBeenCalledOnce();
+  expect(liveContextCount(profile)).toBe(1);
+  await assertBrowserProfileIdle(profile);
+  expect(close).toHaveBeenCalledTimes(2);
+  expect(liveContextCount(profile)).toBe(0);
+});
 it("T-1506 迟到窗口补关无响应时结束等待，保留占用直到真正关闭", async () => {
   vi.useFakeTimers();
   const profile = "/isolated/late-window-idle", closed = deferred<void>();
@@ -105,7 +195,7 @@ it('关闭失败不能释放活浏览器，后续成功关闭才放行',async()=
  vi.useFakeTimers();const profile='/isolated/guard-close-failed',close=vi.fn().mockRejectedValueOnce(Error('still alive')).mockResolvedValue(undefined);
  const first=await guardedLaunch(profile,async()=>({close}),{},deps),next=vi.fn(async()=>({close:async()=>{}}));
  await expect(first.close()).rejects.toThrow('still alive');const second=guardedLaunch(profile,next,{},deps);await vi.advanceTimersByTimeAsync(0);
- expect(liveContextCount(profile)).toBe(1);expect(next).not.toHaveBeenCalled();await first.close();const ctx=await second;await ctx.close();expect(liveContextCount(profile)).toBe(0);
+ expect(liveContextCount(profile)).toBe(1);expect(next).not.toHaveBeenCalled();expect(close).toHaveBeenCalledOnce();await first.close();const ctx=await second;await ctx.close();expect(liveContextCount(profile)).toBe(0);
 });
 it('排队取消不执行预检，也不释放前一浏览器的占用',async()=>{
  vi.useFakeTimers();const profile='/isolated/guard-queue-cancel',first=await guardedLaunch(profile,async()=>({close:async()=>{}}),{},deps),controller=new AbortController(),next=vi.fn(async()=>({close:async()=>{}}));
@@ -124,6 +214,7 @@ it('启动等待取消后，迟到 context 关闭失败仍保留占用直到 clo
  const pending=guardedLaunch(profile,()=>launch.promise,{signal:controller.signal},deps),failure=expect(pending).rejects.toMatchObject({name:'AbortError'});await vi.advanceTimersByTimeAsync(0);controller.abort();await failure;
  launch.resolve(late);await vi.advanceTimersByTimeAsync(0);expect(closing).toHaveBeenCalledTimes(1);expect(liveContextCount(profile)).toBe(1);
  const next=vi.fn(async()=>({close:async()=>{}})),second=guardedLaunch(profile,next,{},deps);await vi.advanceTimersByTimeAsync(0);expect(next).not.toHaveBeenCalled();
+ expect(closing).toHaveBeenCalledTimes(2);
  closed();const ctx=await second;await ctx.close();expect(liveContextCount(profile)).toBe(0);
 });
 it('同步启动异常释放占用，其他 profile 不受在途启动影响',async()=>{

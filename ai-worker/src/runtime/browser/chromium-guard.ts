@@ -185,8 +185,21 @@ type LaunchQueue = Promise<void> & {
   previous?: LaunchQueue;
   retryCleanup?: () => Promise<void>;
   retryLateClose?: () => Promise<void>;
+  waitingSignal?: AbortSignal;
 };
 const launchQueues = new Map<string, LaunchQueue>();
+/** 首次关窗失败和新请求入队的先后顺序不固定。只有仍在等候的后继才能触发补关。 */
+function retryLateCloseForWaiter(profileDir: string): void {
+  let waiting = false;
+  for (let lease = launchQueues.get(profileDir); lease; lease = lease.previous) {
+    if (waiting && lease.retryLateClose && !lease.retryCleanup) {
+      // 仅限从未交付的迟到窗口。并发请求共用守卫的 closing，失败仍等真实退出或原排队期限。
+      void lease.retryLateClose().catch(() => {});
+      return;
+    }
+    if (lease.waitingSignal && !lease.waitingSignal.aborted) waiting = true;
+  }
+}
 async function retryQueueCleanup(queue: LaunchQueue, removing = false): Promise<void> {
   if (queue.previous) await retryQueueCleanup(queue.previous, removing);
   if (queue.retryCleanup) await queue.retryCleanup();
@@ -386,8 +399,9 @@ async function runGuardedLaunch<T extends Closable>(profileDir:string|null,launc
         void launching.then(async ctx => {
           try { await ctx.close(); }
           catch {
-            if (ownLease && resourceUnresolved && !ownLease.retryCleanup) {
+            if (profileDir && ownLease && resourceUnresolved && !ownLease.retryCleanup) {
               ownLease.retryLateClose = () => ctx.close();
+              retryLateCloseForWaiter(profileDir);
             }
           }
         }, () => finishStopped()).catch(() => {});
@@ -437,12 +451,16 @@ async function runGuardedLaunch<T extends Closable>(profileDir:string|null,launc
   };
   let onAbort:(()=>void)|undefined;
   let queueTimer:ReturnType<typeof setTimeout>|undefined;
+  leaseTail.waitingSignal = signal;
   try{
+    retryLateCloseForWaiter(profileDir);
     await Promise.race([retryQueueCleanup(previousLease).then(()=>previousLease.catch(()=>{})),new Promise<never>((_,reject)=>{queueTimer=setTimeout(()=>reject(new BrowserLaunchError(`${label}的登录档案仍被占用，请等待相关浏览器退出后重试。`,CHROMIUM_PROFILE_LOCKED_CODE)),executionTimeoutMs(opts.queueTimeoutMs, timeoutMs));onAbort=()=>reject(signal!.reason);signal?.addEventListener('abort',onAbort,{once:true});if(signal?.aborted)onAbort();})]);
+    delete leaseTail.waitingSignal;
     if(queueTimer)clearTimeout(queueTimer);
     if(onAbort)signal?.removeEventListener('abort',onAbort);
     signal?.throwIfAborted();return await runGuarded();
   }catch(error){
+    delete leaseTail.waitingSignal;
     if(!resourceUnresolved)await finishStopped();throw error;
   }finally{if(queueTimer)clearTimeout(queueTimer);if(onAbort)signal?.removeEventListener('abort',onAbort);}
 }
