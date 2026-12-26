@@ -197,19 +197,31 @@ export function useRadarItems({
 
     // 列表外显式打开的详情并不必然位于默认页。只有曾位于列表中的作品才据此作废。
     const removed = (id: string) => scopedItems.some(row => row.item.id === id) && !rows.some(row => row.item.id === id);
-    if (pendingItemId.current && removed(pendingItemId.current)) {
+    const selected = activeDetailItemId.current;
+    const keepSelection = selected && !removed(selected) && selected !== initialDetail?.item.id;
+    const nextDetail = keepSelection ? null : refreshDetail(initialDetail, previous.initialDetail, detail);
+    // 仅新接纳的同一作品完成稿可以结清旧读取。重放原稿或仍在转写时，继续等待手动读取。
+    const pending = pendingItemId.current;
+    const completedSelection =
+      nextDetail &&
+      nextDetail.item.id === pending &&
+      nextDetail.transcript.status === "done" &&
+      (!detail ||
+        detail.item.id !== nextDetail.item.id ||
+        detail.transcript.status !== "done" ||
+        detail.transcript.text !== nextDetail.transcript.text);
+    if (pending && (removed(pending) || completedSelection)) {
       ++detailRead.current;
       pendingItemId.current = null;
       setSelecting(false);
     }
-    const selected = activeDetailItemId.current;
-    if (selected && !removed(selected) && selected !== initialDetail?.item.id) {
+    if (keepSelection) {
       const row = rows.find(row => row.item.id === selected);
       if (row && detail?.item.id === selected) setDetail({ ...detail, item: row.item });
       return;
     }
-    activeDetailItemId.current = initialDetail?.item.id ?? null;
-    setDetail(refreshDetail(initialDetail, previous.initialDetail, detail));
+    activeDetailItemId.current = nextDetail?.item.id ?? null;
+    setDetail(nextDetail);
   });
   React.useLayoutEffect(() => {
     acceptServerPage();
