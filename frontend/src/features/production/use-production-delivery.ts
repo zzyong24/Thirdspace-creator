@@ -4,6 +4,18 @@ import * as React from "react";
 import type { ENDPOINTS } from "@creatoros/contract";
 import {uploadProductionAsset,type WireProduction} from "./production-resource-operations";
 import type {ProductionStatus} from "./production-flow";
+
+/** 同一导出记录重复完成会返回最早的成片，只有与本次提交相符才可推进制作状态。 */
+export function assertCompletedExport(
+  receipt: typeof ENDPOINTS.completeExport.response["_output"],
+  expected: { exportId: string; productionId: string; resultAssetId: string },
+) {
+  if (receipt.status !== "ready" || receipt.id !== expected.exportId ||
+      receipt.productionId !== expected.productionId || receipt.resultAssetId !== expected.resultAssetId) {
+    throw new Error("未收到与本次成片一致的导出回执，请刷新核对。");
+  }
+}
+
 interface DeliveryInput {
  projectId:string;outputId:string|null;status:string|null;finalVideoAssetId:string|null;renderOrientation:"portrait"|"landscape";
  readVideoDuration(file:File):Promise<number|null>;ensureOutputId():Promise<string>;advanceStatus(target:ProductionStatus):Promise<string|null>;
@@ -14,7 +26,7 @@ interface DeliveryInput {
 /** 成品上传及素材包导出使用现有业务端口；发布覆盖门与逐步状态推进保持原语义。 */
 export function useProductionDelivery({projectId,outputId,status,finalVideoAssetId,renderOrientation,readVideoDuration,ensureOutputId,advanceStatus,setFinalVideoAssetId,renderDimensions,showMaterialEstimate=false}:DeliveryInput){
  const workspace=useCreationWorkspace(useCreationScope()),client=workspace.client;
- const lifetime=React.useRef(0),alive=React.useRef(false);React.useEffect(()=>{alive.current=true;lifetime.current++;return()=>{alive.current=false;lifetime.current++;};},[workspace,projectId,outputId]);
+  const alive = React.useRef(false);
 
   const [method, setMethod] = React.useState<"creatoros" | "upload">(
     "creatoros",
@@ -29,15 +41,43 @@ export function useProductionDelivery({projectId,outputId,status,finalVideoAsset
 
   // ── [T-366b] 素材包导出 ─────────────────────────────────────────────────────
   const scope = React.useMemo(() => ({ workspace, projectId }), [workspace, projectId]);
-  const exportOwner = React.useRef({ workspace, projectId, outputId, scope });
+  const deliveryOwner = React.useRef({ scope, outputId });
   React.useLayoutEffect(() => {
-    exportOwner.current = { workspace, projectId, outputId, scope };
-  }, [workspace, projectId, outputId, scope]);
+    alive.current = true;
+    deliveryOwner.current = { scope, outputId };
+    return () => { alive.current = false; };
+  }, [scope, outputId]);
+
+  // 首次上传和导出可能同时等待本会话创建产出。允许空 ID 与本次回填交错，
+  // 更换作品、产出或工作区后则停止旧操作，迟到回执不得写进新会话。
+  const captureDelivery = React.useCallback(() => {
+    const operation = workspace.capture();
+    let targetId = outputId;
+    function check() {
+      operation.assertCurrent();
+      const owner = deliveryOwner.current;
+      const filling = outputId === null && (owner.outputId === null || targetId === null);
+      if (!alive.current || owner.scope !== scope || (!filling && owner.outputId !== targetId)) {
+        throw new DOMException("作品已变化", "AbortError");
+      }
+    }
+    function current() {
+      try { check(); return true; } catch { return false; }
+    }
+    async function resolveOutput() {
+      check();
+      targetId = await ensureOutputId();
+      check();
+      return targetId;
+    }
+    check();
+    return { operation, check, current, resolveOutput };
+  }, [workspace, scope, outputId, ensureOutputId]);
 
   // 初始回读成片不改变用料。只有在关联写入成功后才使本项目的旧估算失效。
   const [materialRevision, bumpRevision] = React.useReducer((revision: number) => revision + 1, 0);
   const refreshEstimate = React.useCallback(() => {
-    if (showMaterialEstimate && alive.current && exportOwner.current.scope === scope) bumpRevision();
+    if (showMaterialEstimate && alive.current && deliveryOwner.current.scope === scope) bumpRevision();
   }, [scope, showMaterialEstimate]);
   const estimateScope = React.useMemo(() => ({ scope, materialRevision }), [scope, materialRevision]);
   const [delivery, setDelivery] = React.useState<{
@@ -79,11 +119,12 @@ export function useProductionDelivery({projectId,outputId,status,finalVideoAsset
     return () => {
       cancelled = true;
     };
-  }, [method, outputId, hasExistingFinal]);
+  }, [client, method, outputId, hasExistingFinal]);
 
   const onFinalFile = React.useCallback(
     async (file: File) => {
-      const operation=workspace.capture(),generation=lifetime.current;const check=()=>{operation.assertCurrent();if(!alive.current||generation!==lifetime.current)throw new DOMException("作品已变化","AbortError");};const current=()=>{try{check();return true;}catch{return false;}};check();const client=operation.client;
+      const { operation, check, current, resolveOutput } = captureDelivery();
+      const client = operation.client;
       setFinalError(null);
       setFinalNotice(null);
       // 基本校验(§5.1⑤):格式收窄 mp4/mov + 可读时长探针,坏文件诚实拒收不直登 ready。
@@ -119,6 +160,7 @@ export function useProductionDelivery({projectId,outputId,status,finalVideoAsset
               locked = null; // 探测不到 → 保守放行(登记事实在服务端仍不可变)
             }
           }
+          check();
           if (locked) {
             setPubLocked(true);
             setFinalError(
@@ -134,11 +176,14 @@ export function useProductionDelivery({projectId,outputId,status,finalVideoAsset
           "video",
           "final",operation,
         );
+        check();
         refreshEstimate();
         // 状态机跳转语义(SPEC §5 待决点 1,选「补记中间态」):后端 putProduction 只接受
         // 相邻 +1(跨步 → ConflictError),不为本路径开非相邻跳 —— 复用 statusStepsTo 依次
         // PUT recording→editing→rendering(advanceStatus 内部逐步),语义零改动。
-        check();const productionId=await advanceStatus("rendering");check();
+        await resolveOutput();
+        const productionId = await advanceStatus("rendering");
+        check();
         if (!productionId) {
           throw new Error("production 状态机推进失败,请重试");
         }
@@ -156,14 +201,22 @@ export function useProductionDelivery({projectId,outputId,status,finalVideoAsset
               renderDimensions ? `${renderDimensions.width}:${renderDimensions.height}` : renderOrientation === "portrait" ? "9:16" : "16:9",
           },
         })) as unknown as { id: string };
-        await client.completeExport({
+        check();
+        const receipt = await client.completeExport({
           params: { exportId: exp.id },
           query: undefined,
           body: { resultAssetId: assetId },
         });
-        await advanceStatus("ready");check();
+        check();
+        assertCompletedExport(receipt, { exportId: exp.id, productionId, resultAssetId: assetId });
+        const readyId = await advanceStatus("ready").catch(() => null);
+        check();
         setFinalVideoAssetId(assetId);
         setReplaceOk(false);
+        if (readyId !== productionId) {
+          setFinalError("已收到成品导出回执，尚未核实就绪状态，请刷新核对。");
+          return;
+        }
         setFinalNotice(
           `成品「${file.name}」已登记为本项目成片(export ready)。盲预测 / 发布物料 / 登记发布照常可用。`,
         );
@@ -183,7 +236,7 @@ export function useProductionDelivery({projectId,outputId,status,finalVideoAsset
       renderDimensions,
       hasExistingFinal,
       outputId,
-      pubLocked,workspace,refreshEstimate,
+      pubLocked, captureDelivery, refreshEstimate, setFinalVideoAssetId,
     ],
   );
 
@@ -205,28 +258,12 @@ export function useProductionDelivery({projectId,outputId,status,finalVideoAsset
     return () => { cancelled = true; };
   }, [client, projectId, estimateScope, showMaterialEstimate]);
 
-  // 首次导出允许空 ID 回填为本次真实 ID，切换作品仍拒绝迟到结果。
   const onExportMaterials = React.useCallback(async () => {
-    const operation = workspace.capture();
+    const { operation, check, current, resolveOutput } = captureDelivery();
     const client = operation.client;
-    let targetId = outputId;
-    function check() {
-      operation.assertCurrent();
-      const active = exportOwner.current;
-      if (!alive.current || active.workspace !== workspace || active.projectId !== projectId ||
-          (active.outputId !== targetId && (active.outputId !== null || outputId !== null))) {
-        throw new DOMException("作品已变化", "AbortError");
-      }
-    }
-    function current() {
-      try { check(); return true; } catch { return false; }
-    }
-    check();
     setDelivery({ scope, busy: true });
     try {
-      const oid = await ensureOutputId();
-      targetId = oid;
-      check();
+      const oid = await resolveOutput();
       const prod = (await client.getOutputProduction({
         params: { outputId: oid },
         query: undefined,
@@ -255,7 +292,7 @@ export function useProductionDelivery({projectId,outputId,status,finalVideoAsset
         error: err instanceof Error ? err.message : "素材包导出失败，请重试。",
       }));
     }
-  }, [ensureOutputId,workspace,outputId,projectId,scope]);
+  }, [captureDelivery, scope]);
 
   return {method,setMethod,finalBusy,finalError,finalNotice,setFinalNotice,replaceOk,setReplaceOk,pubLocked,exportBusy,exportError,exportDone,estimate,refreshEstimate,hasExistingFinal,onFinalFile,onExportMaterials};
 }

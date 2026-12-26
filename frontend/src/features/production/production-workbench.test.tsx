@@ -71,7 +71,9 @@ const mockClient = vi.hoisted(() => ({
   })),
   createProductionSegment: vi.fn(async () => ({ id: "seg-1" })),
   createProductionExport: vi.fn(async () => ({ id: "exp-1" })),
-  completeExport: vi.fn(async () => ({ id: "exp-1", status: "ready" })),
+  completeExport: vi.fn(async ({ params, body }: { params: { exportId: string }; body: { resultAssetId: string } }) => ({
+    id: params.exportId, status: "ready", productionId: "prod-1", resultAssetId: body.resultAssetId,
+  })),
   createAITask: vi.fn(async () => ({ id: "ai-task-1", status: "queued" })),
   getTask: vi.fn(async () => ({ id: "ai-task-1", status: "running" })),
   listAITasks: vi.fn(async (): Promise<unknown[]> => []),
@@ -1346,7 +1348,10 @@ describe("ProductionWorkbench", () => {
     expect(mockClient.patchOutput).not.toHaveBeenCalled();
   });
 
-  it("[T-548] 失败任务卡内重试后跟踪新 taskId，成片幂等关联项目、完成 export 并恢复内联预览", async () => {
+  it.each(["同一成片", "不同成片"])("[T-548] 失败任务卡内重试后跟踪新 taskId，成片幂等关联项目、完成 export 并恢复内联预览（%s）", async (receipt) => {
+    if (receipt === "不同成片") mockClient.completeExport.mockResolvedValueOnce({
+      id: "exp-1", status: "ready", productionId: "prod-1", resultAssetId: "prior-asset",
+    });
     let retryAdopted = false;
     mockClient.listAITasks.mockResolvedValueOnce([
       { id: "ai-9", status: "awaiting_confirmation" },
@@ -1550,6 +1555,13 @@ describe("ProductionWorkbench", () => {
         }),
       ),
     );
+    if (receipt === "不同成片") {
+      expect(state.prodStatus).not.toBe("ready");
+      expect(container.querySelector('[data-slot="production-final-video"]')).toBeNull();
+      expect(container.querySelector('[data-slot="render-finalize-error"]')).toHaveTextContent("核对");
+      expect(mockClient.completeExport).toHaveBeenCalledTimes(1);
+      return;
+    }
     await waitFor(() =>
       expect(
         container.querySelector('[data-slot="production-final-video"]'),
@@ -1646,6 +1658,134 @@ describe("ProductionWorkbench", () => {
     expect(
       container.querySelector('[data-slot="production-final-upload"]'),
     ).toBeNull();
+  });
+
+  function submitFinal(container: HTMLElement) {
+    fireEvent.click(container.querySelector('[data-slot="method-upload"]')!);
+    fireEvent.change(fileInput(container, "上传成品视频"), {
+      target: { files: [new File(["final"], "成品.mp4", { type: "video/mp4" })] },
+    });
+  }
+
+  it("T1505 首次上传懒建产出，状态推进慢于回填也能完成且不重复创建", async () => {
+    const progress = deferred<void>();
+    mockClient.putOutputProduction.mockImplementationOnce(async ({ body }) => {
+      await progress.promise;
+      state.prodStatus = body.status ?? state.prodStatus;
+      return { id: "prod-1", status: state.prodStatus };
+    });
+    const { container } = render(<ProductionWorkbench {...makeProps({ outputId: null })} />);
+    submitFinal(container);
+    await waitFor(() => expect(mockClient.putOutputProduction).toHaveBeenCalledTimes(1));
+    expect(mockClient.createOutput).toHaveBeenCalledTimes(1);
+    await act(async () => progress.resolve());
+    expect(mockClient.completeExport).toHaveBeenCalledTimes(1);
+    expect(mockClient.createOutput).toHaveBeenCalledTimes(1);
+    expect(state.prodStatus).toBe("ready");
+    expect(container.querySelector('[data-slot="final-notice"]')).toBeVisible();
+    expect(container.textContent).not.toContain("成品上传登记中");
+  });
+
+  it("T1505 首次上传和导出同时等待产出时复用同一请求，两个回执均保留", async () => {
+    const output = deferred<{ id: string }>();
+    mockClient.createOutput.mockReturnValueOnce(output.promise);
+    const { container } = render(<ProductionWorkbench {...makeProps({ outputId: null })} />);
+    submitFinal(container);
+    await act(async () => { fireEvent.click(container.querySelector('[data-slot="export-materials"]')!); });
+    expect(mockClient.createOutput).toHaveBeenCalledTimes(1);
+    await act(async () => output.resolve({ id: "shared-output" }));
+    expect(mockClient.createOutput).toHaveBeenCalledTimes(1);
+    expect(mockClient.completeExport).toHaveBeenCalledTimes(1);
+    expect(mockClient.exportProductionMaterials).toHaveBeenCalledTimes(1);
+    expect(container.querySelector('[data-slot="final-notice"]')).toBeVisible();
+    expect(container.querySelector('[data-slot="export-done"] a')).toBeVisible();
+  });
+
+  it("T1505 首次上传切到同项目另一产出，旧时长探针不能再发起上传", async () => {
+    const duration = deferred<number>();
+    const { container, rerender } = render(<ProductionWorkbench {...makeProps({
+      outputId: null, readVideoDuration: () => duration.promise,
+    })} />);
+    submitFinal(container);
+    rerender(<ProductionWorkbench {...makeProps({ outputId: "other-output" })} />);
+    await act(async () => duration.resolve(12));
+    expect(mockClient.createUpload).not.toHaveBeenCalled();
+    expect(mockClient.createOutput).not.toHaveBeenCalled();
+    expect(mockClient.createProductionExport).not.toHaveBeenCalled();
+    expect(container.textContent).not.toContain("成品上传登记中");
+  });
+
+  it.each(["状态读取失败", "回执仍在渲染"])("T1505 上传后%s，不能报告成功也不自动重复上传", async (reason) => {
+    mockClient.completeExport.mockImplementationOnce(async () => {
+      if (reason === "状态读取失败") mockClient.getOutputProduction.mockRejectedValueOnce(new Error(reason));
+      else mockClient.putOutputProduction.mockResolvedValueOnce({ id: "prod-1", status: "rendering" });
+      return { id: "exp-1", status: "ready", productionId: "prod-1", resultAssetId: "asset-video-1" };
+    });
+    const { container } = render(<ProductionWorkbench {...makeProps()} />);
+    submitFinal(container);
+    await waitFor(() => expect(mockClient.completeExport).toHaveBeenCalledTimes(1));
+    expect(mockClient.createUpload).toHaveBeenCalledTimes(1);
+    expect(container.querySelector('[data-slot="final-notice"]')).toBeNull();
+    expect(container.querySelector('[data-slot="final-error"]')).toHaveTextContent(/核对/);
+    expect(container.textContent).not.toContain("成品上传登记中");
+  });
+
+  it.each([{ resultAssetId: "existing-asset" }, { id: "previous-export" }, { productionId: "another-production" }, { status: "queued" }])(
+    "T1505 上传后收到其他导出结果或未就绪回执 %j，不据此推进状态",
+    async (mismatch) => {
+      mockClient.completeExport.mockResolvedValueOnce({
+        id: "exp-1", resultAssetId: "asset-video-1", productionId: "prod-1", status: "ready", ...mismatch,
+      });
+      const { container } = render(<ProductionWorkbench {...makeProps()} />);
+      submitFinal(container);
+      await waitFor(() => expect(mockClient.completeExport).toHaveBeenCalledTimes(1));
+      expect(state.prodStatus).toBe("rendering");
+      expect(container.querySelector('[data-slot="final-notice"]')).toBeNull();
+      expect(container.querySelector('[data-slot="final-error"]')).toHaveTextContent("核对");
+      expect(mockClient.createUpload).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("T1505 首次上传登记前更换产出，旧导出记录不再提交完成", async () => {
+    const exp = deferred<{ id: string }>();
+    mockClient.createProductionExport.mockReturnValueOnce(exp.promise);
+    const { container, rerender } = render(<ProductionWorkbench {...makeProps()} />);
+    submitFinal(container);
+    await waitFor(() => expect(mockClient.createProductionExport).toHaveBeenCalledTimes(1));
+    rerender(<ProductionWorkbench {...makeProps({ outputId: "other-output" })} />);
+    await act(async () => exp.resolve({ id: "exp-1" }));
+    expect(mockClient.completeExport).not.toHaveBeenCalled();
+    expect(container.querySelector('[data-slot="final-notice"]')).toBeNull();
+  });
+
+  it("T1505 上传后手动确认替换成片，新导出记录可登记不同素材", async () => {
+    state.prodStatus = "ready";
+    mockClient.createProductionExport.mockResolvedValueOnce({ id: "new-export" });
+    const { container } = render(<ProductionWorkbench {...makeProps({ initialStatus: "ready" })} />);
+    fireEvent.click(container.querySelector('[data-slot="method-upload"]')!);
+    const picker = container.querySelector('[data-slot="production-final-picker"]')!;
+    expect(picker).toBeDisabled();
+    fireEvent.click(container.querySelector('[data-slot="final-replace-confirm"] input')!);
+    expect(picker).toBeEnabled();
+    submitFinal(container);
+    await waitFor(() => expect(container.querySelector('[data-slot="final-notice"]')).toBeVisible());
+    expect(mockClient.completeExport).toHaveBeenCalledWith(expect.objectContaining({
+      params: { exportId: "new-export" }, body: { resultAssetId: "asset-video-1" },
+    }));
+    expect(mockClient.putOutputProduction).not.toHaveBeenCalled();
+  });
+
+  it("T1505 首次导出的产出创建失败，手动再试可重新创建", async () => {
+    mockClient.createOutput.mockRejectedValueOnce(new Error("创建暂不可用"));
+    const { container } = render(<ProductionWorkbench {...makeProps({ outputId: null })} />);
+    const exportButton = container.querySelector('[data-slot="export-materials"]')!;
+    fireEvent.click(exportButton);
+    await waitFor(() => expect(container.querySelector('[data-slot="export-error"]')).toHaveTextContent("创建暂不可用"));
+    expect(mockClient.createOutput).toHaveBeenCalledTimes(1);
+    fireEvent.click(exportButton);
+    await waitFor(() => expect(container.querySelector('[data-slot="export-done"] a')).toBeVisible());
+    expect(mockClient.createOutput).toHaveBeenCalledTimes(2);
+    expect(mockClient.exportProductionMaterials).toHaveBeenCalledTimes(1);
   });
 
   it("[T-366a] 上传成品:跳过四决策/渲染,export 建档+complete(resultAssetId=成品),状态机补记中间态到 ready", async () => {

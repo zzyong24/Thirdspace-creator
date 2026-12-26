@@ -42,7 +42,7 @@ import * as React from "react";
 import {TaskRuntimeActions} from "@/components/ai/task-runtime-actions";
 import {useVideoDecisionTask,readVideoDecisionCandidate,submitVideoDecisionTask,videoDecisionRuntimeLabel} from "./use-video-decision-task";
 import {BrollThumb,FinalVideoPreview} from "./production-media-previews";
-import {useProductionDelivery} from "./use-production-delivery";
+import {assertCompletedExport, useProductionDelivery} from "./use-production-delivery";
 import {useProductionMaterialInventory} from "./use-production-material-inventory";
 import { Check, Copy } from "lucide-react";
 
@@ -407,16 +407,26 @@ function ProductionWorkbenchSession({
     materialsReady && (!checksBlocked || override) && !decisionsTaskId && !decisionsBusy;
 
   // ── production 状态机(forward-only 相邻步进;output 懒建)────────────────────
+  // 同一制作会话中，上传、导出和状态补记可能都持有首次渲染时的空 ID。
+  // 共享已发出的创建，成功后保留真实 ID 供旧回调复用，失败才允许手动重试。
+  const outputCreation = React.useRef<Promise<string> | null>(null);
   const ensureOutputId = React.useCallback(async (): Promise<string> => {
     if (outputId) return outputId;
-    const created = (await client.createOutput({
-      params: { projectId },
-      query: undefined,
-      body: { title: projectTitle || "成片" },
-    })) as unknown as { id: string };
-    setOutputId(created.id);
-    return created.id;
-  }, [outputId, projectId, projectTitle]);
+    if (!outputCreation.current) {
+      outputCreation.current = client.createOutput({
+        params: { projectId },
+        query: undefined,
+        body: { title: projectTitle || "成片" },
+      }).then(created => {
+        setOutputId(created.id);
+        return created.id;
+      }).catch((error: unknown) => {
+        outputCreation.current = null;
+        throw error;
+      });
+    }
+    return outputCreation.current;
+  }, [client, outputId, projectId, projectTitle]);
 
   const advanceStatus = React.useCallback(
     async (target: ProductionStatus): Promise<string | null> => {
@@ -440,12 +450,13 @@ function ProductionWorkbenchSession({
           current = updated.status;
         }
         setStatus(current);
+        if (target === "ready" && current !== "ready") return null;
         return prod.id;
       } catch {
         return null; // 状态机是伴随记账,失败不阻断主流程(诚实保持原状态显示)
       }
     },
-    [ensureOutputId],
+    [client, ensureOutputId],
   );
 
   // ── 上传 handlers ────────────────────────────────────────────────────────────
@@ -1038,6 +1049,8 @@ function ProductionWorkbenchSession({
           },
         })) as unknown as WireExecTask;
         createdTask = true;
+        // 再生成会创建新导出；建档失败时不能沿用上一版已经完成的导出记录。
+        setExportId(null);
         setRenderTaskId(created.id);
         setRenderTaskStatus(created.status as RenderFlowStatus);
         // 再把本次 render task 关联回同一窄写 plan，刷新后仍能定位当前成片任务。
@@ -1274,11 +1287,12 @@ function ProductionWorkbenchSession({
         }
         if (abandoned) return;
         if (exportId) {
-          await client.completeExport({
+          const receipt = await client.completeExport({
             params: { exportId },
             query: undefined,
             body: { resultAssetId },
           });
+          assertCompletedExport(receipt, { exportId, productionId: latestProduction.id, resultAssetId });
         } else if (output && !output.primaryAssetId) {
           // 另一窗口可能已在用料核对期间登记新主成片。只有仍为空时才允许恢复。
           const body = { primaryAssetId: resultAssetId, expectedPrimaryAssetId: null };
@@ -2385,4 +2399,8 @@ function ProductionWorkbenchSession({
  * [T-294] B-roll 素材缩略:assetId → 签名 URL → 视频/图片缩略;取不到 URL 显类型占位。
  */
 
-export function ProductionWorkbench(props:Parameters<typeof ProductionWorkbenchSession>[0]){const selection=useCreationScope();return <ProductionWorkbenchSession key={creationScopeKey(selection)+":"+(props.projectId)} {...props}/>;}
+export function ProductionWorkbench(props: Parameters<typeof ProductionWorkbenchSession>[0]) {
+  const selection = useCreationScope();
+  const key = JSON.stringify([creationScopeKey(selection), props.projectId, props.outputId]);
+  return <ProductionWorkbenchSession key={key} {...props} />;
+}
