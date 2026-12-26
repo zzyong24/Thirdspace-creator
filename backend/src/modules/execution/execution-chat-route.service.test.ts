@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { aiTasks, createDb, eq, executionTasks, type Db } from "@creatoros/backend";
 import { createExecutionRoute } from "@creatoros/contract/execution-worker";
 import { freezeSelectedModelRoutes } from "../ai-runtime/capability-model-routing";
-import { createAiRepository } from "../ai/ai.repository";
+import { createAiService } from "../ai/ai.service";
 import { createChatTurnSubmissionService } from "../ai/chat-turn-submission.service";
 import { readFrozenChatExecutionEngine, readFrozenChatExecutionRuntime } from "./execution-chat-route.service";
 
@@ -18,11 +18,9 @@ afterAll(async () => close?.());
 
 async function fixture(executionEngine: "pi" | "codex" = "pi", chatModelMode?: "text" | "vision") {
   const ctx = { userId: "fixture", accountId: nextId("account"), requestId: "test", source: "user" as const };
-  const repo = createAiRepository(db, { now, nextId, userId: ctx.userId, accountId: ctx.accountId });
-  const conversation = await repo.createConversation({ title: "运行环境", projectId: null, scope: "global" });
-  const message = await repo.createMessage(conversation.id, {
-    role: "user", content: "你好", attachments: [], modelMetadata: {},
-  });
+  const ai = createAiService({ db, now, nextId });
+  const conversation = await ai.createConversation(ctx, { title: "运行环境", projectId: null, scope: "global" });
+  const message = await ai.createMessage(ctx, conversation.id, { content: "你好" });
   const executionRoute = chatModelMode && await freezeSelectedModelRoutes({
     choices: {text:"codex", vision:"codex", image:"self", video:"self", audio:"local", embed:"self"},
     revision: 1, main: {mode:chatModelMode, capability:"copilot.assist"},

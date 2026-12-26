@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { createDb, eq, executionTasks, OwnershipError, type Db } from "@creatoros/backend";
 import type { ExecutionRef } from "@creatoros/contract/execution-worker";
 import { z } from "zod";
-import { createAiRepository } from "../ai/ai.repository";
+import { createAiService } from "../ai/ai.service";
 import { createChatTurnSubmissionService, type ChatTurnAssembly } from "../ai/chat-turn-submission.service";
 import { createChatWorkerDispatcher } from "./model-worker-dispatcher";
 import { createExecutionCallLedgerService } from "./execution-call-ledger.service";
@@ -57,9 +57,9 @@ afterAll(async () => close?.());
 
 const ctx = {userId:"dispatcher-test",accountId:"dispatcher-test",requestId:"test",source:"user" as const};
 async function submit(tools: ChatTurnAssembly["tools"]) {
-  const repo = createAiRepository(db, {userId:ctx.userId,accountId:ctx.accountId,now:()=>new Date().toISOString(),nextId:p=>p+"-"+ ++seq});
-  const conversation = await repo.createConversation({title:"工具验证",scope:"global",projectId:null});
-  const source = await repo.createMessage(conversation.id,{role:"user",content:"检查",attachments:[],modelMetadata:{}});
+  const ai = createAiService({db, now:()=>new Date().toISOString(), nextId:p=>p+"-"+ ++seq});
+  const conversation = await ai.createConversation(ctx,{title:"工具验证",scope:"global",projectId:null});
+  const source = await ai.createMessage(ctx,conversation.id,{content:"检查"});
   return createChatTurnSubmissionService(db,{
     assemble:async()=>({capability:"copilot.assist",system:"目录",messages:[{role:"user",content:"检查"}],
       maxSteps:4,maxOutputTokens:128,tools}),
