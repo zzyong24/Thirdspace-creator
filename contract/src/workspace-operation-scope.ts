@@ -68,6 +68,7 @@ export const WORKSPACE_OPERATION_SCOPES = {
   "artifacts.relations.create": "project-derived",
   // assets
   "assets.previewDelete": "group",
+  "assets.gallery": "group",
   "assets.list": "group",
   "assets.search": "group",
   "assets.downloadUrl": "group",

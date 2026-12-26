@@ -33,6 +33,9 @@ import { PlatformIcon } from "@/components/publishing/platform-icon";
 import { type StatusTabsBarTab } from "@/features/projects/status-tabs-bar";
 import { ProjectsToolbar } from "@/features/projects/projects-toolbar";
 import { projectWorkspaceHref } from "@/features/projects/project-href";
+import {collectAllPages} from "@/lib/complete-pagination";
+import {getPlatformIcon} from "@/lib/platform-icons";
+import {sortProjects,withProjectMetrics,type ProjectMetricFact} from "./project-list-data";
 import { ProjectRowMenu } from "@/features/projects/project-row-menu";
 import {
   ProjectScheduleControl,
@@ -86,6 +89,7 @@ export interface ProjectsPageProps {
    * passes `createServerClient(session.ctx)`; defaults to the singleton seam.
    */
   readonly client?: ProjectsReadClient;
+  readonly resolveMetricFacts?: (ids:readonly string[]) => Promise<readonly ProjectMetricFact[]>;
   /** 当前页封面通过账号作用域的批量服务读取。 */
   readonly resolveCoverIds?: (projectIds: readonly string[]) => Promise<Record<string, string | null>>;
   /**
@@ -132,33 +136,19 @@ export async function ProjectsPage({
   client = defaultClient,
   scheduleContext,
   resolveCoverIds,
+  resolveMetricFacts,
   groupId,
 }: ProjectsPageProps = {}) {
-  // Reads flow page -> await client.* -> MockTransport -> store -> DTO. The
-  // `viewModel?` prop remains the test-override seam (fixture-driven, sync).
-  // Real read: pull the user's projects, drop the canonical demos, sort
-  // newest-published first, then page 10/screen.
-  const all =
-    viewModel === undefined
-      ? ((await client.listProjects({
-          params: undefined,
-          query: { page: 1, pageSize: 500 },
-          body: undefined,
-        })) as unknown as ReadonlyArray<Project>)
-      : [];
-  // 真机反馈 #1(时间倒序):按真实发布时刻倒序 —— 导入的已发布历史作品用
-  //   platformRef.publishedAt(真实发布时刻),缺失(站内新建项目)回退 createdAt。
-  //   原 createdAt 倒序对导入历史作品语义错(导入入库顺序 ≠ 实际发布顺序)。
-  const realProjects = all
-    .filter((project) => !DEMO_PROJECT_IDS.has(project.id))
-    .slice()
-    .sort((a, b) =>
-      projectSortKey(b).localeCompare(projectSortKey(a)),
-    );
-
-  // Build the VM from the FULL real set so the status-tab counts stay correct,
-  // then filter (status tab) + sort + slice the rows to the current page.
-  const vm = viewModel ?? buildProjectsViewModel(realProjects);
+  // 支持旧版授权全集和分页服务，保留第 501 项以后项目的排序及统计。
+  const all = viewModel ? [] : await collectAllPages<Project>({
+    pageSize:500, getKey:p => p.id,
+    fetchPage:async (page,pageSize) => {
+      const rows = await client.listProjects({params:undefined,query:{page,pageSize},body:undefined}) as unknown as readonly Project[];
+      return {rows,hasNext:rows.length === pageSize};
+    },
+  });
+  const realProjects = sortProjects(all.filter(p => !DEMO_PROJECT_IDS.has(p.id)),sort === "published");
+  const vm = viewModel ?? buildProjectsViewModel(realProjects,{persisted:true});
   // T-595：页面直接消费采集边界归一后的项目域，不再二次解释 hidden。
   const baseRows = vm.rows;
   const tabs = buildProjectStatusTabs(baseRows);
@@ -169,14 +159,19 @@ export async function ProjectsPage({
     status === "all"
       ? baseRows.filter((row) => mapProjectRowToTab(row) !== "archived")
       : baseRows.filter((row) => mapProjectRowToTab(row) === status);
-  // [T-153] 内容指标排序(播放/点赞/评论)才付「全量解析最新快照」的 N+1 成本:
-  //   对筛选后的行集全量解析 metric_snapshot(排序作用在分页前,故须全量);其余排序
-  //   (updated/progress/stage/title)与测试 seam 路径不解析 → metrics undefined。
-  const rowsForSort =
-    viewModel === undefined && isMetricSort(sort) && canResolveMetrics(client)
-      ? await resolveRowsMetrics(client, filteredRows)
-      : filteredRows;
-  // [T-051 2b] 排序真接线:updated(默认,保持真实发布时刻倒序的原序)之外按选项排。
+  let rowsForSort: readonly ProjectListRow[] = filteredRows;
+  let metricReadFailed = false;
+  if (!viewModel && isMetricSort(sort) && filteredRows.length) {
+    if (resolveMetricFacts) {
+      try {
+        rowsForSort = withProjectMetrics(filteredRows,await resolveMetricFacts(filteredRows.map(r=>r.id)));
+      } catch {
+        metricReadFailed = true;
+      }
+    } else if (canResolveMetrics(client)) {
+      rowsForSort = await resolveRowsMetrics(client, filteredRows);
+    }
+  }
   const sortedRows = sortProjectRows(rowsForSort, sort);
 
   // Pagination only applies to the real-read path; the test-override VM renders
@@ -240,6 +235,7 @@ export async function ProjectsPage({
         <Link href="/accounts/works" className="mt-1 self-start text-sm text-brand hover:underline">已采集作品</Link>
       </header>
 
+      {metricReadFailed && <p role="status">暂时无法读取指标，已按最近更新排列。</p>}
       <div data-slot="studio-projects-body">
       <section data-slot="studio-projects-index" aria-label="项目状态概览" className={styles.stageIndex}>
         <div className={styles.stageIndexHeading}><h2>按创作阶段查看</h2></div>
@@ -439,13 +435,13 @@ function ProjectListItem({
         {row.platforms.length === 0 ? (
           <span className="text-xs text-muted-foreground">未设置</span>
         ) : null}
-        {row.platforms.slice(0, 2).map((platform) => (
+        {row.platforms.slice(0, 2).map((platform) => getPlatformIcon(platform.id).id !== "unknown" ? (
           <PlatformIcon
             key={platform.id}
             platform={platform.id}
             size="sm"
           />
-        ))}
+        ) : <span className="truncate text-xs" key={platform.id}>{platform.label}</span>)}
         {row.platforms.length > 2 ? (
           <span className="inline-flex h-6 items-center rounded-md border border-border bg-surface px-1.5 text-[11px] font-medium text-muted-foreground">
             +{row.platforms.length - 2}
@@ -521,8 +517,7 @@ const PROJECT_TAB_ORDER = [
   { id: "archived", label: "已归档" },
 ] as const;
 
-// [T-051 2b] 排序真接线:updated 保持传入原序(真实发布时刻倒序,projectSortKey 已排),
-// 其余按选项排;未知 sort 值按 updated 处理。
+// 最近更新、发布时间已在完整项目上排序，其他排序继承稳定的同值次序。
 function sortProjectRows(
   rows: ReadonlyArray<ProjectListRow>,
   sort: string,
@@ -549,20 +544,10 @@ function sortProjectRows(
         );
     case "title":
       return rows.slice().sort((a, b) => a.title.localeCompare(b.title, "zh"));
-    // [T-153] 内容指标排序:按最新 metric_snapshot 快照倒序(高→低)。无 metrics 的行
-    //   (未解析 / 无采集数据)排最后(视为 0),不歪排序。
     case "plays":
-      return rows
-        .slice()
-        .sort((a, b) => (b.metrics?.plays ?? 0) - (a.metrics?.plays ?? 0));
     case "likes":
-      return rows
-        .slice()
-        .sort((a, b) => (b.metrics?.likes ?? 0) - (a.metrics?.likes ?? 0));
     case "comments":
-      return rows
-        .slice()
-        .sort((a, b) => (b.metrics?.comments ?? 0) - (a.metrics?.comments ?? 0));
+      return rows.slice().sort((a,b) => (b.metrics?.[sort] ?? -Infinity) - (a.metrics?.[sort] ?? -Infinity));
     default:
       return rows;
   }
@@ -619,13 +604,6 @@ const STAGE_CHIP_TONE: Record<ProjectStageName, { bg: string; fg: string }> = {
   publishing: { bg: "var(--creatoros-brand-soft)", fg: "var(--creatoros-brand)" },
   review: { bg: "var(--creatoros-surface-subtle)", fg: "var(--creatoros-text-muted)" },
 };
-
-// 真机反馈 #1(时间倒序)排序键:导入作品用真实发布时刻,缺失回退 createdAt。
-//   注:排序在 Project(raw DTO)层做,故取 platformRef.publishedAt(VM 的 publishedAt
-//   等价镜像)。空键('')排在最后(localeCompare 升序里最小),published 真值在前。
-function projectSortKey(project: Project): string {
-  return project.platformRef?.publishedAt ?? project.createdAt ?? "";
-}
 
 function stageLabel(row: ProjectListRow): string {
   return deriveProjectLifecycle(row).stageLabel;
@@ -822,13 +800,7 @@ function canResolveMetrics(
   );
 }
 
-/**
- * 给行集全量解析最新 metric_snapshot(project → outputs → publications →
- * analytics 最新快照;键名归一 views/plays、likes、comments,与 publishing-center /
- * backend analytics.repository 同口径)。一个项目聚合其所有 publication 的最新快照
- * (取各 publication 最新快照求和)。任一读失败 → 该行 metrics 缺省(排序视为 0),
- * 绝不把指标故障放大成列表故障。
- */
+/** 兼容仅提供逐项端口的旧客户端，复用正式批量路径的汇总口径。 */
 async function resolveRowsMetrics(
   client: ProjectsReadClient &
     Required<
@@ -839,70 +811,29 @@ async function resolveRowsMetrics(
     >,
   rows: ReadonlyArray<ProjectListRow>,
 ): Promise<ReadonlyArray<ProjectListRow>> {
-  return Promise.all(
-    rows.map(async (row) => {
-      const metrics = await resolveProjectMetrics(client, row.id);
-      return metrics ? { ...row, metrics } : row;
-    }),
-  );
-}
-
-async function resolveProjectMetrics(
-  client: ProjectsReadClient &
-    Required<
-      Pick<
-        typeof defaultClient,
-        "listOutputs" | "listPublications" | "getPublicationAnalytics"
-      >
-    >,
-  projectId: string,
-): Promise<ProjectListRow["metrics"] | null> {
-  try {
-    const outputs = (await client.listOutputs({
-      params: { projectId },
-      query: undefined,
-      body: undefined,
-    })) as unknown as ReadonlyArray<{ id: string }>;
-    let plays = 0;
-    let likes = 0;
-    let comments = 0;
-    let sawAny = false;
-    for (const output of outputs.slice(0, 3)) {
-      const pubs = (await client.listPublications({
-        params: { outputId: output.id },
-        query: { page: 1, pageSize: 10 },
-        body: undefined,
-      })) as unknown as ReadonlyArray<{ id: string }>;
-      for (const pub of pubs) {
-        const snapshots = (await client.getPublicationAnalytics({
-          params: { publicationId: pub.id },
-          query: { page: 1, pageSize: 20 },
-          body: undefined,
-        })) as unknown as ReadonlyArray<{
-          capturedAt: string;
-          rawMetrics?: Record<string, unknown>;
-        }>;
-        if (!snapshots || snapshots.length === 0) continue;
-        const latest = snapshots
-          .slice()
-          .sort((a, b) => b.capturedAt.localeCompare(a.capturedAt))[0]!;
-        const raw = latest.rawMetrics ?? {};
-        sawAny = true;
-        // 键名归一:真采集写 `views`,fixture 写 `plays`(与 analytics.repository 同口径)。
-        plays += numOfMetric(raw, "views") || numOfMetric(raw, "plays");
-        likes += numOfMetric(raw, "likes");
-        comments += numOfMetric(raw, "comments");
+  const facts: ProjectMetricFact[] = [];
+  for (const row of rows) {
+    const group:ProjectMetricFact[] = [];
+    try {
+      const outputs = await client.listOutputs({params:{projectId:row.id},query:undefined,body:undefined}) as unknown as readonly {id:string}[];
+      for (const output of outputs) {
+        const pubs = await collectAllPages<{id:string}>({
+          pageSize:100, getKey:p=>p.id, fetchPage:(page,pageSize) =>
+            client.listPublications({params:{outputId:output.id},query:{page,pageSize},body:undefined}) as unknown as Promise<{id:string}[]>,
+        });
+        for (const pub of pubs) {
+          const snapshots = await client.getPublicationAnalytics({
+            params:{publicationId:pub.id},query:{page:1,pageSize:20},body:undefined,
+          }) as unknown as {capturedAt:string;rawMetrics?: Record<string,unknown>}[];
+          const latest = snapshots.slice().sort((a,b)=>Date.parse(b.capturedAt)-Date.parse(a.capturedAt))[0];
+          const raw = latest?.rawMetrics;
+          if (raw) group.push({projectId:row.id,platform:raw._platform,views:raw.views,plays:raw.plays,likes:raw.likes,comments:raw.comments});
+        }
       }
-    }
-    return sawAny ? { plays, likes, comments } : null;
-  } catch {
-    return null;
+      facts.push(...group);
+    } catch { /* 单个项目读取失败，保留该项目且不呈现不完整的指标。 */ }
   }
-}
-
-function numOfMetric(raw: Record<string, unknown>, key: string): number {
-  const v = raw[key];
-  return typeof v === "number" && Number.isFinite(v) ? v : 0;
+  return withProjectMetrics(rows,facts);
 }
 
 function workspaceHrefForRow(row: ProjectListRow): string {

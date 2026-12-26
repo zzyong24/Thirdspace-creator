@@ -1,3 +1,4 @@
+import {galleryRequest,ASSET_TYPES,TYPE_LABEL,type GallerySearch,type GalleryRequest,type GalleryResponse,type PageInfo} from "./assets-gallery";
 import { formatLocalDay } from "@/lib/date-time";
 import "server-only";
 
@@ -17,51 +18,7 @@ import type {
 import type { ViewModelError } from "@/types/view-models";
 import { collectAllPages } from "@/lib/complete-pagination";
 
-/**
- * Assets Center READ-side data assembly ("素材中心读侧做真", GAP-AST-1).
- *
- * Assembles the REAL Assets Center ViewModel by:
- *   - `assets.list`         → the user's active asset library (already wired in
- *                              the page; centralized here). Drives the gallery
- *                              summaries + the type-filter sidebar counts.
- *   - `materialLinks.list`  → the REAL 用料历史 (usage history): per user
- *                              project, the 用料链 edges that reference an asset
- *                              (`entityType === "asset"`). This is the 「附到项目」
- *                              closing loop — an attach writes one materialLink,
- *                              and that link surfaces here as a usage row.
- *
- * What is REAL vs 规划中 (INTERACTION_SPEC GAP-AST-1 决策表):
- *   - 用料历史: REAL via materialLinks.list，按页批量读取当前用户关联，
- *                  仅映射当前账号画廊内素材；projects.list 解析项目标题。
- *   - 存储 (已用 + 容量): [T-115] REAL via settings.storage.get — 与设置页 /
- *                  sidebar 卡同一真实源。usedBytes = Σ asset_files.file_size,
- *                  totalBytes = rootPath 所在磁盘真实容量 (fs.statfs)。不再用前端自算 Σ、
- *                  不再用 fixture 50GB 假 cap;读失败诚实降级 (used 0 / 无分母)。
- *   - 上传字节 / 下载 / 复制链接 / 收藏: 规划中 (heavy: real object storage). The
- *                  metadata upload stays real; the byte transfer is out of scope.
- *                  Those affordances carry a 规划中 marker in the UI islands.
- *
- * Honest tri-state discipline (读侧做真, GAP-AST-tristate): the gallery read
- * (assets.list) is the page's core and drives the tri-state outcome —
- *   - read SUCCEEDS, rows present → real summaries,
- *   - read SUCCEEDS, no rows      → real EMPTY list → honest 空态 (NOT the
- *                                    fixture gallery; a fresh empty account must
- *                                    see its own emptiness, not user-zyongzhu's
- *                                    seed),
- *   - read FAILS                  → `state: "error"` so the route renders an
- *                                    error state. We DO NOT fall back to the
- *                                    whole fixture VM on a real read failure —
- *                                    dressing a failure as fake data is the bug
- *                                    this lane removes.
- * Secondary reads (projects, usage history, storage) stay independently
- * guarded: a failure there contributes no rows but never downgrades the gallery
- * to error. [T-115] 存储 used/total 均取 settings.storage.get 真值 (与设置页一致);
- * 该读失败仅降级存储块 (used 0 / 无分母),不影响画廊三态。
- *
- * The contract client is injected so this helper is unit-testable without the
- * real in-process backend (mirrors publishing-center-data.ts). The route
- * production path passes a session-scoped client so reads are ctx.userId-scoped.
- */
+/** 新版一次读取当前页、用料和同一快照的统计，存储容量独立降级。旧客户端继续用完整的列表接口。 */
 
 // Minimal structural DTOs — the contract client returns parsed resources; we
 // only read the fields we map, so a narrow shape keeps the helper decoupled.
@@ -81,6 +38,7 @@ interface MaterialLinkDto {
 }
 
 export interface AssetsDataClient {
+  getAssetGallery?(input:{params:undefined;query:GalleryRequest;body:undefined}):Promise<GalleryResponse>;
   listAssets(input: {
     params: undefined;
     // [T-248 批B] status 可选:缺省 active(画廊);"deleted" = 回收站视图读。
@@ -115,11 +73,13 @@ export interface AssetsDataClient {
 }
 
 export interface ProjectOptionDto {
+  readonly count?:number;
   readonly id: string;
   readonly title: string;
 }
 
 export interface AssetsRealData {
+  readonly pageInfo?: PageInfo;
   /**
    * Tri-state read outcome of the gallery read (assets.list):
    *   - "ready" → the read succeeded; `viewModel.assets` is the REAL list,
@@ -264,7 +224,38 @@ async function assembleStorage(client: AssetsDataClient): Promise<StorageUsage> 
  */
 export async function buildAssetsViewModelReal(
   client: AssetsDataClient = defaultClient as unknown as AssetsDataClient,
+  search?: GallerySearch,
 ): Promise<AssetsRealData> {
+  if (client.getAssetGallery && search) {
+    const query = galleryRequest(search);
+    // 老链接可以自定超过批量端口的页容量，仍能通过全量兼容路径读取。
+    if (query.pageSize <= 200) {
+      try {
+        const {items,projects,usage,...pageInfo} = await client.getAssetGallery({params:undefined,query,body:undefined});
+        const titles = new Map(projects.map(p=>[p.id,p.title]));
+        const summaries = buildAssetSummariesFromResources(items);
+        const usageHistory = usage.map(link=>({
+          id:link.id,assetId:link.entityId,projectId:link.projectId,
+          projectTitle:titles.get(link.projectId) ?? "未关联项目",
+          note:[link.role,link.stage].filter(Boolean).join(" · "),dateLabel:isoDay(link.createdAt),
+        }));
+        const viewModel:AssetsViewModel = {
+          assets:query.view === "trash" ? [] : summaries,
+          trashedAssets:query.view === "trash" ? summaries : [],
+          typeCounts:ASSET_TYPES.map(type=>({type,label:TYPE_LABEL[type],count:pageInfo.typeCounts[type],tone:"neutral"})),
+          usageHistory,storage:await assembleStorage(client),
+        };
+        return {state:"ready",viewModel,projects,pageInfo};
+      } catch (err) {
+        // 旧后端没有画廊端口时才走全量读取。授权失效和真实读取故障不能显示旧数据。
+        if (!(err instanceof Error && (err.name === "UnsupportedOperationError" ||
+            ("code" in err && err.code === "UnsupportedOperation")))) {
+          return {state:"error",projects:[],viewModel:emptyAssetsViewModel(),
+            error:{code:"assets_read_failed",message:describeUserError(err,"素材库读取失败，请稍后重试。")}};
+        }
+      }
+    }
+  }
   // --- Gallery summaries (REAL assets.list) -------------------------------
   let summaries: ReadonlyArray<AssetSummary>;
   try {

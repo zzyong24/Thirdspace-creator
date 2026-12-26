@@ -70,29 +70,15 @@ import { buildAssetsViewModelReal } from "./assets-data";
 // [T-381] 统一「按新旧」排序(独立模块,client 岛也用,勿并回本文件 —— server-only 链)。
 import { sortAssetsByNewest } from "./assets-sort";
 
-// The asset-type enum used by the filter sidebar. Mirrors contract
-// `primitives.assetType`; these are the ONLY values `?type=` accepts.
-const FILTERABLE_TYPES: ReadonlyArray<AssetType> = [
-  "image",
-  "video",
-  "audio",
-  "document",
-  "subtitle",
-];
-
-const TYPE_LABEL: Record<AssetType, string> = {
-  image: "图片",
-  video: "视频",
-  audio: "音频",
-  document: "文档",
-  subtitle: "字幕",
-};
+import {ASSET_TYPES,TYPE_LABEL,buildAssetsHref,galleryRequest,galleryScope,
+  type GalleryScope,type GallerySearch,type PageInfo} from "./assets-gallery";
 
 // ---------------------------------------------------------------------------
 // Public types
 // ---------------------------------------------------------------------------
 
-export interface AssetsPageProps {
+export interface AssetsPageProps extends GallerySearch {
+  readonly pageInfo?:PageInfo;
   /**
    * The REAL Assets Center ViewModel, produced by the route from a
    * session-scoped contract client (`buildAssetsViewModelReal`). Also the
@@ -194,15 +180,9 @@ export interface StorageUsage {
 // Derived gallery state (Plan D1)
 // ---------------------------------------------------------------------------
 //
-// `assets.list` only accepts `page`/`pageSize` (see contract/operations/
-// assets.ts — its query is the bare `paginationQuery`). There is NO server-side
-// `type` / `q` filter param. So the page reads the real paged list, then applies
-// the `?type=` / `?q=` filters as a substring pass over the read page. Paging is
-// REAL (the `?page=`/`?pageSize=` query re-reads `assets.list`); the
-// type/search filters are an honest client-over-page fallback. Type counts are
-// computed from the REAL read rows — no fabricated numbers.
-
 interface GalleryState {
+  readonly scope: GalleryScope;
+  readonly generalCount?: number;
   readonly assets: ReadonlyArray<AssetSummary>;
   readonly totalCount: number;
   readonly currentPage: number;
@@ -214,68 +194,53 @@ interface GalleryState {
   readonly projects: ReadonlyArray<ProjectOption>;
 }
 
-function coercePositiveInt(value: string | undefined, fallback: number): number {
-  const n = Number(value);
-  return Number.isFinite(n) && n >= 1 ? Math.floor(n) : fallback;
-}
-
-function normalizeType(value: string | undefined): AssetType | null {
-  return FILTERABLE_TYPES.includes(value as AssetType)
-    ? (value as AssetType)
-    : null;
-}
-
 function deriveGallery(
-  all: ReadonlyArray<AssetSummary>,
-  projects: ReadonlyArray<ProjectOption>,
-  opts: { type?: string; q?: string; page?: string; pageSize?: string },
+  vm: AssetsViewModel,projects: readonly ProjectOption[],params:GallerySearch,info?:PageInfo,
 ): GalleryState {
-  const activeType = normalizeType(opts.type);
-  const query = (opts.q ?? "").trim();
-  const needle = query.toLowerCase();
+  const request=galleryRequest(params);
+  const {type,q:query,pageSize}=request;
+  const activeType=type ?? null;
+  const scope=galleryScope(params);
+  const all=scope.view==="trash" ? vm.trashedAssets ?? [] : vm.assets;
+  if (info) {
+    return {assets:all,projects,query,activeType,scope,pageSize:info.pageSize,currentPage:info.page,
+      totalPages:Math.max(1,Math.ceil(info.total/info.pageSize)),totalCount:info.total,
+      typeCounts:vm.typeCounts,generalCount:info.generalCount};
+  }
 
-  // [T-381] 先统一按新旧排(createdAt desc),再过滤分页 —— 不依赖上游读序。
-  const sorted = sortAssetsByNewest(all);
-
-  const filtered = sorted.filter((asset) => {
-    if (activeType !== null && asset.type !== activeType) return false;
-    if (needle.length > 0) {
-      const haystack = [
-        asset.name,
-        asset.description,
-        ...asset.tags,
-      ]
-        .join(" ")
-        .toLowerCase();
-      if (!haystack.includes(needle)) return false;
+  // 无新接口的版本仍可读取全集。先按项目、类型、名称、描述和标签确定范围，再切页。
+  const needle=query.toLowerCase();
+  let filtered=sortAssetsByNewest(all).filter(a=>
+    (!type || type===a.type) && (!needle || [a.name,a.description,...a.tags].join(" ").toLowerCase().includes(needle)));
+  let options=projects;
+  let generalCount:number|undefined;
+  if (scope.view==="byProject") {
+    const ids=new Set(filtered.map(a=>a.id));
+    const groups=new Map(projects.map(p=>[p.id,{...p,ids:new Set<string>()}]));
+    const linked=new Set<string>();
+    for (const link of vm.usageHistory) {
+      if (!ids.has(link.assetId)) continue;
+      const group = groups.get(link.projectId) ?? {id:link.projectId,title:link.projectTitle,ids:new Set<string>()};
+      group.ids.add(link.assetId);
+      groups.set(group.id,group);
+      linked.add(link.assetId);
     }
-    return true;
-  });
-
-  const pageSize = coercePositiveInt(opts.pageSize, 24);
-  const totalCount = filtered.length;
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-  const currentPage = Math.min(coercePositiveInt(opts.page, 1), totalPages);
-  const start = (currentPage - 1) * pageSize;
-  const pageAssets = filtered.slice(start, start + pageSize);
-
-  // Real type counts over the full (unfiltered) read rows.
-  const typeCounts = FILTERABLE_TYPES.map((type) => ({
-    type,
-    label: TYPE_LABEL[type],
-    count: all.filter((asset) => asset.type === type).length,
-  }));
-
+    options=Array.from(groups.values(),({id,title,ids})=>({id,title,count:ids.size}));
+    generalCount=ids.size-linked.size;
+    if (scope.unfiled) filtered=filtered.filter(a=>!linked.has(a.id));
+    else if (scope.projectId) {
+      const selected=groups.get(scope.projectId);
+      filtered=filtered.filter(a=>selected?.ids.has(a.id));
+    }
+  }
+  const totalCount=filtered.length;
+  const totalPages=Math.max(1,Math.ceil(totalCount/pageSize));
+  const index=scope.itemId ? filtered.findIndex(a=>a.id===scope.itemId) : -1;
+  const currentPage=index>=0 ? Math.floor(index/pageSize)+1 : Math.min(request.page,totalPages);
+  const typeCounts=ASSET_TYPES.map(type=>({type,label:TYPE_LABEL[type],count:all.filter(a=>a.type===type).length}));
   return {
-    assets: pageAssets,
-    totalCount,
-    currentPage,
-    pageSize,
-    totalPages,
-    activeType,
-    query,
-    typeCounts,
-    projects,
+    assets:filtered.slice((currentPage-1)*pageSize,currentPage*pageSize),projects:options,scope,generalCount,
+    totalCount,totalPages,currentPage,pageSize,query,activeType,typeCounts,
   };
 }
 
@@ -288,10 +253,8 @@ export async function AssetsPage({
   projects: projectsProp,
   state = "ready",
   error,
-  type,
-  q,
-  page,
-  pageSize,
+  pageInfo,
+  ...params
 }: AssetsPageProps = {}) {
   // GAP-AST-tristate: the route (server component) resolves the session, builds
   // the REAL VM with a session-scoped client via `buildAssetsViewModelReal`, and
@@ -326,29 +289,25 @@ export async function AssetsPage({
         className={styles.page}
       >
         <header><h1 className="text-2xl font-semibold">素材中心</h1></header>
-      <AssetToolbar query={(q ?? "").trim()} activeType={normalizeType(type)} />
+      <AssetToolbar query={(params.q ?? "").trim()} activeType={galleryRequest(params).type ?? null} scope={galleryScope(params)} />
         <ErrorState error={resolvedError ?? null} />
       </main>
     );
   }
 
-  const gallery = deriveGallery(vm.assets, projects, {
-    type,
-    q,
-    page,
-    pageSize,
-  });
+  const gallery = deriveGallery(vm,projects,params,pageInfo);
+  const total = gallery.typeCounts.reduce((sum,row)=>sum+row.count,0);
 
   return (
     <main
       data-app="creatoros"
       data-page="assets"
       data-assets-id="assets-root"
-      data-page-state={vm.assets.length === 0 ? "empty" : "default"}
+      data-page-state={total === 0 ? "empty" : "default"}
       className={styles.page}
     >
       <header><h1 className="text-2xl font-semibold">素材中心</h1></header>
-      <AssetToolbar query={gallery.query} activeType={gallery.activeType} />
+      <AssetToolbar query={gallery.query} activeType={gallery.activeType} scope={gallery.scope} pageSize={params.pageSize ? gallery.pageSize : undefined} />
       <div
         data-slot="assets-page-body" data-studio-layout="library"
         className="grid grid-cols-1 gap-card-gap lg:grid-cols-[216px_minmax(0,1fr)]"
@@ -359,7 +318,9 @@ export async function AssetsPage({
         >
           <AssetTypeSidebar
             typeCounts={gallery.typeCounts}
-            totalCount={vm.assets.length}
+            totalCount={total}
+            scope={gallery.scope}
+            pageSize={params.pageSize ? gallery.pageSize : undefined}
             activeType={gallery.activeType}
             query={gallery.query}
           />
@@ -386,7 +347,11 @@ export async function AssetsPage({
 function AssetToolbar({
   query,
   activeType,
+  scope,
+  pageSize,
 }: {
+  readonly scope?:GalleryScope;
+  readonly pageSize?:number;
   readonly query: string;
   readonly activeType: AssetType | null;
 }) {
@@ -401,6 +366,8 @@ function AssetToolbar({
         className="flex flex-wrap items-center gap-2"
       >
         <AssetsToolbarSearch
+          scope={scope}
+          pageSize={pageSize}
           query={query}
           activeType={activeType}
         />
@@ -441,6 +408,8 @@ const TYPE_ICON: Record<AssetType, SidebarIcon> = {
 };
 
 interface AssetTypeSidebarProps {
+  readonly scope?:GalleryScope;
+  readonly pageSize?:number;
   readonly typeCounts: ReadonlyArray<{
     readonly type: AssetType;
     readonly label: string;
@@ -460,16 +429,10 @@ function AssetTypeSidebar({
   typeCounts,
   totalCount,
   activeType,
-  query,
+  query,scope,pageSize,
 }: AssetTypeSidebarProps) {
-  const q = query.trim();
-  const hrefFor = (type: AssetType | null): string => {
-    const params = new URLSearchParams();
-    if (type !== null) params.set("type", type);
-    if (q.length > 0) params.set("q", q);
-    const qs = params.toString();
-    return qs.length > 0 ? `/assets?${qs}` : "/assets";
-  };
+  const hrefFor = (type:AssetType|null) => buildAssetsHref({activeType:type,query,pageSize,
+    scope:scope ? {...scope,returnPage:1} : undefined});
   const entries: ReadonlyArray<{
     readonly id: string;
     readonly type: AssetType | null;

@@ -70,6 +70,43 @@ async function renderProjects(overrides: Partial<ProjectsPageProps> = {}) {
   return render(<AppShell pathname="/projects">{element}</AppShell>);
 }
 
+describe("项目列表读取", () => {
+  afterEach(cleanup);
+  const ids = (el:HTMLElement) => Array.from(el.querySelectorAll('[data-project-id]'),n=>n.getAttribute('data-project-id'));
+  async function renderReal(sort:string) {
+    const { ProjectsPage } = await import("./projects-page");
+    const { canonicalDataset } = await import("@/fixtures/canonical");
+    const base = canonicalDataset.projects[0]!;
+    const records = ["z","b","a"].map((id,i)=>({
+      ...base,id,title:id,
+      updatedAt:i===0?"2025-01-31T00:00:00Z":"2026-01-01T00:00:00Z",
+      briefDetail:{...base.briefDetail,targetPlatforms:["bilibili","bilibili"]},
+      platformRef:{platform:"douyin",publishedAt:"2025-02-0"+(3-i)+"T00:00:00Z"},
+    }));
+    const resolveMetricFacts = vi.fn().mockResolvedValue([
+      {projectId:"z",views:"0",plays:990},{projectId:"b",views:"4"},{projectId:"a",likes:999},
+    ]);
+    const listOutputs=vi.fn();
+    const {container}=render(await ProjectsPage({sort,client:{listProjects:vi.fn().mockResolvedValue(records),listOutputs},resolveMetricFacts}));
+    return {container,resolveMetricFacts,listOutputs};
+  }
+  it("最近更新按真实更新时间、稳定 ID 排序，平台来自目标且去重", async()=>{
+    const {container,resolveMetricFacts}=await renderReal("updated");
+    expect(ids(container)).toEqual(["a","b","z"]);
+    expect(container.querySelectorAll('[data-slot=platform-icon][data-platform=bilibili]')).toHaveLength(3);
+    expect(resolveMetricFacts).not.toHaveBeenCalled();
+  });
+  it("历史作品仍能选择按发布时间排序",async()=>{
+    expect(ids((await renderReal("published")).container)).toEqual(["z","b","a"]);
+  });
+  it("播放量按完整集合批量读取，views 为零优先于 plays，未采集排在零后",async()=>{
+    const {container,resolveMetricFacts,listOutputs}=await renderReal("plays");
+    expect(ids(container)).toEqual(["b","z","a"]);
+    expect(resolveMetricFacts).toHaveBeenCalledOnce();
+    expect(listOutputs).not.toHaveBeenCalled();
+  });
+});
+
 describe("项目封面批量读取", () => {
   afterEach(cleanup);
   it.each([false, true])("只读取当前页封面，失败也保留项目列表（失败=%s）", async (fail) => {

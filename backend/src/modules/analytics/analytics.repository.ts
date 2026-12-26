@@ -147,6 +147,7 @@ export interface AnalyticsRepository {
     accountId: FactScope,
     publicationIds: readonly string[] | undefined,
     days: number,
+    endDate?: string,
   ): Promise<DailyPlayPoint[]>;
 
   // 空集语义:当前号无快照 → all-zero rollup(snapshotCount 0),字段全 0,不产 NULL。
@@ -337,10 +338,16 @@ export function createAnalyticsRepository(
         .orderBy(asc(metricValues.metricKey));
     },
 
-    async getDailyPlayTrend(userId, accountId, publicationIds, days) {
+    async getDailyPlayTrend(userId, accountId, publicationIds, days, endDate) {
       if(publicationIds?.length===0)return [];
       // SEMANTIC_BOUNDARY_ALLOW: 只按真实ID、来源和日历相邻快照做确定性差分，不推断内容效果。
-      const scope=and(eq(metricSnapshots.userId,userId),factFilter(metricSnapshots,accountId),publicationIds?inArray(metricSnapshots.publicationId,[...publicationIds]):undefined);
+      const scope = and(
+        eq(metricSnapshots.userId, userId),
+        factFilter(metricSnapshots, accountId),
+        publicationIds ? inArray(metricSnapshots.publicationId, [...publicationIds]) : undefined,
+        // 在选采样日之前截断，保留首日的前一天供差分。与下方自然日使用同一时区。
+        endDate ? sql`${metricSnapshots.capturedAt}::timestamptz < ((${endDate}::date + 1)::timestamp AT TIME ZONE 'Asia/Shanghai')` : undefined,
+      );
       const dayKey=sql<string>`to_char(${metricSnapshots.capturedAt}::timestamptz AT TIME ZONE 'Asia/Shanghai','YYYY-MM-DD')`;
       const recentDays=db.selectDistinct({day:dayKey.as("day")}).from(metricSnapshots).where(scope).orderBy(desc(dayKey)).limit(Math.max(1,days)+1);
       // SQL的JSONB文本给结构相同的窗口同一身份；同一快照沿用views优先（含真实0）。

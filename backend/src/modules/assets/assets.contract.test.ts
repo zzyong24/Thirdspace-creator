@@ -114,6 +114,31 @@ describe("assets.transport — 7-op contract conformance", () => {
     expect(parsed.data[0]!.deletedAt).toBeNull();
   });
 
+  it("assets.list 只向驱动取本页，文件投影与懒回填不重复读", async () => {
+    const ids = await Promise.all(["A1", "A2", "A3"].map(name => uploadAsset(name)));
+    const query = vi.spyOn(t1341Client, "query");
+    try {
+      for (const page of [1, 2, 3]) {
+        query.mockClear();
+        const response = listEnvelope(assetResource).parse(
+          await call("assets.list", { query: { page, pageSize: 2 } }, true),
+        );
+        const expectedIds = [...ids].sort().slice((page - 1) * 2, page * 2);
+        expect(response.data.map(row => row.id)).toEqual(expectedIds);
+        expect(response.meta.total).toBe(expectedIds.length);
+        const main = query.mock.calls.flatMap(([q], i) =>
+          /from "assets"/i.test(String(q)) ? [query.mock.results[i]!.value] : [],
+        );
+        expect(main).toHaveLength(1);
+        expect.soft((await main[0]).rows).toHaveLength(expectedIds.length);
+        const files = query.mock.calls.filter(([q]) => /from "asset_files"/i.test(String(q)));
+        expect.soft(files).toHaveLength(expectedIds.length ? 1 : 0);
+      }
+    } finally {
+      query.mockRestore();
+    }
+  });
+
   it("assets.list 的 page>1 返回下一页，不重复第一页", async () => {
     await uploadAsset("A1");
     await uploadAsset("A2");

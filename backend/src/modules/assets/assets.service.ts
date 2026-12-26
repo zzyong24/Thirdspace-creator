@@ -1,3 +1,4 @@
+import type {GalleryQuery} from "./assets-gallery";
 import {workspaceKey,requireWorkspace,type WorkspaceKey} from "../../workspace-scope";
 import { searchAssetLibrary,type AssetSearchInput,type AssetSearchResult } from "./asset-search";
 import type { RequestContext } from "@creatoros/contract";
@@ -74,6 +75,12 @@ export interface AssetsService {
   //   临时会话 user 级,C-08 裁决),账号断言在确认落 assets 的 completeUpload。
   searchAssets(ctx:RequestContext,input:AssetSearchInput):Promise<AssetSearchResult>;
   listAssets(ctx: RequestContext, query: ListAssetsQuery): Promise<AssetRow[]>;
+  gallery(ctx:RequestContext,query:GalleryQuery):ReturnType<AssetRepository["gallery"]>;
+  listAssetMetadata(ctx:RequestContext,assetIds:readonly string[]):ReturnType<AssetRepository["listAssetMetadata"]>;
+  listAssetPage(ctx: RequestContext, query: ListAssetsQuery): Promise<{
+    rows: AssetRow[];
+    files: Map<string, AssetFileRow>;
+  }>;
   /** [T-061] Batch-read current files for the list/get 投影(ids 来自 user-scoped rows)。 */
   listFilesByIds(ctx: RequestContext, fileIds: string[]): Promise<AssetFileRow[]>;
   getAsset(ctx: RequestContext, assetId: string): Promise<AssetRow>;
@@ -249,20 +256,22 @@ export function createAssetsService(
     ctx: RequestContext,
     ownedAssets: AssetRow[],
     accountId: string|WorkspaceKey,
+    currentFiles?: ReadonlyMap<string, AssetFileRow>,
   ): Promise<void> {
-    const currentFileIds = ownedAssets
+    const videos = ownedAssets.filter(asset => asset.assetType === "video");
+    const currentFileIds = videos
       .map((asset) => asset.currentFileId)
       .filter((id): id is string => typeof id === "string");
     if (currentFileIds.length === 0) return;
-    const files = await repo.listFilesByIds(currentFileIds);
-    const fileById = new Map(files.map((file) => [file.id, file]));
-    const candidates = ownedAssets
-      .filter((asset) => asset.assetType === "video")
+    const fileById = currentFiles ?? new Map(
+      (await repo.listFilesByIds(currentFileIds)).map(file => [file.id, file]),
+    );
+    const candidates = videos
       .flatMap((asset) => {
         const file = asset.currentFileId
           ? fileById.get(asset.currentFileId)
           : undefined;
-        if (!file) return [];
+        if (!file || file.assetId !== asset.id) return [];
         const metadata =
           (file.mediaMetadata as Record<string, unknown> | null) ?? {};
         if (
@@ -354,6 +363,27 @@ export function createAssetsService(
     }
   }
 
+  // 只在本次有权读取内共享文件快照。媒体探测继续异步执行，下一次读重新取最新元数据。
+  function scheduleBackfill(ctx: RequestContext, rows: AssetRow[], files?: ReadonlyMap<string, AssetFileRow>) {
+    const accountId = workspaceKey(ctx);
+    void backfillLegacyMediaMetadata(ctx, rows, accountId, files).catch((error) => {
+      console.warn("[assets][T-298] legacy-media-backfill-failed", {
+        accountId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    });
+  }
+
+  async function projectFiles(ctx: RequestContext, rows: AssetRow[]) {
+    const ids = rows.flatMap(row => row.currentFileId ? [row.currentFileId] : []);
+    const files = new Map<string, AssetFileRow>();
+    if (ids.length) {
+      for (const file of await repo.listFilesByIds(ids)) files.set(file.id, file);
+    }
+    scheduleBackfill(ctx, rows, files);
+    return { rows, files };
+  }
+
   return {
     async commitPendingAsset(ctx, assetId, expectedSourceUrl) {
       const accountId = workspaceKey(ctx);
@@ -403,21 +433,27 @@ export function createAssetsService(
     searchAssets:(ctx,input)=>searchAssetLibrary(repo,ctx,input),
 
     async listAssets(ctx, query) {
-      const accountId = workspaceKey(ctx);
-      const rows = await repo.listAssets(
-        ctx.userId,
-        query,
-        accountId,
-      );
-      // 不阻塞素材库响应/应用启动。所有错误在这里收口成可观测日志；
-      // 后台方法内部仍只经 account-scoped repository + per-ctx storage port。
-      void backfillLegacyMediaMetadata(ctx, rows, accountId).catch((error) => {
-        console.warn("[assets][T-298] legacy-media-backfill-failed", {
-          accountId,
-          error: error instanceof Error ? error.message : String(error),
-        });
-      });
+      const rows = await repo.listAssets(ctx.userId, query, workspaceKey(ctx));
+      scheduleBackfill(ctx, rows);
       return rows;
+    },
+
+    async gallery(ctx,query) {
+      const page = await repo.gallery(ctx.userId,query,workspaceKey(ctx));
+      scheduleBackfill(ctx,page.rows,page.files);
+      return page;
+    },
+
+    async listAssetMetadata(ctx,assetIds) {
+      const scope = workspaceKey(ctx);
+      const ids = [...new Set(assetIds)];
+      const rows: Awaited<ReturnType<AssetRepository["listAssetMetadata"]>> = [];
+      for (let i=0;i<ids.length;i+=100) rows.push(...await repo.listAssetMetadata(ctx.userId,ids.slice(i,i+100),scope));
+      return rows;
+    },
+
+    async listAssetPage(ctx, query) {
+      return projectFiles(ctx, await repo.listAssets(ctx.userId, query, workspaceKey(ctx)));
     },
 
     async listFilesByIds(ctx, fileIds) {

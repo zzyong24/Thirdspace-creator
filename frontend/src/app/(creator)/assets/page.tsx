@@ -1,28 +1,4 @@
-/**
- * Assets Center route entrypoint.
- *
- * The (creator) layout supplies the shared AppShell (Sidebar + TopHeader)
- * and the global Header is configured for `/assets` with the approved
- * `storage` contextual-card variant in `shell-router.tsx` (D-003). The
- * page itself is a Server Component (page-specs §12) and just provides
- * the page slot.
- *
- * Plan D1: the gallery is a REAL library. The URL search params drive the
- * read:
- *   - `?page=` / `?pageSize=` → the real `assets.list` paging query.
- *   - `?type=` → asset-type filter (applied over the page; the list op has no
- *     server-side type param — see assets-page.tsx note).
- *   - `?q=` → name/description/tag substring filter (same client-over-page
- *     caveat).
- *
- * Tri-state (GAP-AST-tristate): the route resolves the request session and
- * builds the REAL VM with a session-SCOPED contract client, so a logged-in user
- * reads THEIR OWN `ctx.userId` assets — a fresh empty account reads empty (its
- * own 空态), NOT the canonical user-zyongzhu seed. A read FAILURE surfaces as an
- * error state (no fabricated fixture VM). The no-session branch keeps the
- * fixture seam (`<AssetsPage />` builds via the singleton) for SSR/tests; the
- * (creator) layout guard already redirects unauthenticated real requests.
- */
+/** 素材中心由当前会话读取。URL 决定视图、筛选、项目、定位和页码，旧客户仍使用全量兼容入口。 */
 import { AssetsPage } from "@/features/assets/assets-page";
 import type { AssetsDataClient } from "@/features/assets/assets-data";
 import { buildAssetsViewModelReal } from "@/features/assets/assets-data";
@@ -47,6 +23,11 @@ export default async function AssetsRoutePage({
 }: AssetsRoutePageProps) {
   const params = (await searchParams) ?? {};
   const search = {
+    view: firstParam(params.view),
+    project: firstParam(params.project),
+    item: firstParam(params.item),
+    unfiled: firstParam(params.unfiled),
+    returnPage: firstParam(params.returnPage),
     type: firstParam(params.type),
     q: firstParam(params.q),
     page: firstParam(params.page),
@@ -67,18 +48,17 @@ export default async function AssetsRoutePage({
     return <ZeroAccountGuidance />;
   }
 
-  // Bind the read to the request's session ctx so assets.list / projects.list /
-  // assets.usage.list stay user-scoped (ctx.userId). A read failure returns the
-  // error tri-state; a successful-but-empty read returns the honest 空态.
   const client = createServerClient(
     session.ctx,
   ) as unknown as AssetsDataClient;
-  const real = await buildAssetsViewModelReal(client);
+  const real = await buildAssetsViewModelReal(client,search);
   return (
     <AssetsPage
       {...search}
       viewModel={real.viewModel}
-      projects={real.projects.map((p) => ({ id: p.id, title: p.title }))}
+      key={JSON.stringify([session.ctx.userId,session.ctx.groupId,session.ctx.accountId,search])}
+      pageInfo={real.pageInfo}
+      projects={real.projects}
       state={real.state}
       error={real.error}
     />

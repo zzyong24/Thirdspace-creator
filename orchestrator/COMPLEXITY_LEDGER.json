@@ -21,7 +21,7 @@
       "files": [
         "frontend/src/server/persistence-client.ts"
       ],
-      "file_sha256": "f72b123dc4c95b51a529ace77087322425b46ab894adf3517f997ee46c2191f8",
+      "file_sha256": "85d0f8b0deca0979189f12e27828b4bab0b7accadcb45a9c46b04450c390459d",
       "categories": [
         "credential_store",
         "language_toolchain",

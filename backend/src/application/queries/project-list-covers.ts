@@ -1,3 +1,4 @@
+import {readListPublications} from "./project-list";
 import type { RequestContext } from "@creatoros/contract";
 
 type Projects = Pick<ReturnType<typeof import("../../modules/projects").createProjectsService>, "listOutputRefsByProjects">;
@@ -10,12 +11,7 @@ export async function readProjectListCoverIds(
   ports: { projects: Projects; publishing: Publishing },
 ): Promise<Record<string, string | null>> {
   const result: Record<string, string | null> = Object.fromEntries(projectIds.map(id => [id, null]));
-  if (!projectIds.length) return result;
-  const outputs = await ports.projects.listOutputRefsByProjects(ctx, projectIds);
-  const projectByOutput = new Map(outputs.filter(o => Object.hasOwn(result, o.projectId)).map(o => [o.outputId, o.projectId]));
-  if (!projectByOutput.size) return result;
-  const publications = await ports.publishing.listPublicationsByOutputIds(ctx, [...projectByOutput.keys()]);
-  const owned = publications.filter(p => projectByOutput.has(p.contentOutputId));
+  const {projectByOutput, owned} = await readListPublications(ctx, projectIds, ports);
   if (!owned.length) return result;
   const summaries = await ports.publishing.listCurrentRevisionSummariesByPublicationIds(ctx, owned.map(p => p.id));
   const currentByPublication = new Map(summaries.map(s => [s.publicationId, s]));

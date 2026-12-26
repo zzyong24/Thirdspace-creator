@@ -1,5 +1,5 @@
 import {VISUAL_TEMPLATE_OP_IDS} from "./visual-template.transport";
-import type { Endpoint, RequestContext, Transport } from "@creatoros/contract";
+import {ENDPOINTS,type Endpoint,type RequestContext,type Transport} from "@creatoros/contract";
 import {
   AuthenticationError,
   UnsupportedOperationError,
@@ -33,6 +33,7 @@ export const ASSET_OP_IDS = [
   "assets.downloadUrl",
   "assets.fileDownloadUrl",
   "assets.list",
+  "assets.gallery",
   "assets.search",
   "assets.uploads.create",
   "assets.uploads.complete",
@@ -178,26 +179,26 @@ export function createAssetsTransport(
           const files=new Map((await service.listFilesByIds(ctx,ids)).map(file=>[file.id,file]));
           return {data:{items:await withTags(result.rows,files),nextCursor:result.nextCursor},meta:{requestId:ctx.requestId}};
         }
+        case "assets.gallery": {
+          const {rows,files,labels,meta} = await service.gallery(ctx,ENDPOINTS.getAssetGallery.query.parse(query ?? {}));
+          const items = rows.map(row => {
+            const file = row.currentFileId ? files.get(row.currentFileId) : null;
+            return toAssetResource(row,file?.assetId === row.id ? file : null,labels.get(row.id) ?? []);
+          });
+          return {data:{...meta,items},meta:{requestId:ctx.requestId}};
+        }
         case "assets.list": {
           const page = q.page ?? 1;
           const pageSize = q.pageSize ?? 20;
-          const rows = await service.listAssets(ctx, {
+          const { rows, files } = await service.listAssetPage(ctx, {
             limit: pageSize,
             cursor: null,
             offset: (page - 1) * pageSize,
             // [T-248 批B] "deleted" = 回收站视图读回已回收素材(供还原)。
             status: q.status,
           });
-          const fileIds = rows
-            .map((r) => r.currentFileId)
-            .filter((v): v is string => Boolean(v));
-          const filesById = new Map(
-            (await service.listFilesByIds(ctx, fileIds)).map(
-              (f) => [f.id, f] as const,
-            ),
-          );
           return {
-            data: await withTags(rows,filesById),
+            data: await withTags(rows, files),
             meta: {
               requestId: ctx.requestId,
               page,

@@ -40,10 +40,12 @@ import { AssetCard } from "@/components/resources/asset-card";
 import { AssetDetailPanel } from "@/components/resources/asset-detail-panel";
 import type { AssetSummary, AssetsViewModel } from "./assets-page";
 // [T-381] 统一「按新旧」排序(独立模块;从 assets-page 直导会拖 server-only 链进 client)。
+import {buildAssetsHref,type GalleryScope} from "./assets-gallery";
 import { sortAssetsByNewest } from "./assets-sort";
 
 // A project the user can attach an asset to (用料链 consumption from the library).
 export interface ProjectOption {
+  readonly count?:number;
   readonly id: string;
   readonly title: string;
 }
@@ -51,6 +53,8 @@ export interface ProjectOption {
 // Plan D1: the derived gallery the page hands to the island — filtered + paged
 // REAL `assets.list` rows, real paging meta, and the projects picker source.
 export interface GalleryProps {
+  readonly scope?: GalleryScope;
+  readonly generalCount?: number;
   readonly assets: ReadonlyArray<AssetSummary>;
   readonly totalCount: number;
   readonly currentPage: number;
@@ -90,14 +94,21 @@ export function AssetsInteractiveRegion({
   // 没挂任何项目的进「通用素材」组(素材中心直传的那批)。
   // [T-248 批B] 新增「回收站」视图:assets.list?status=deleted 真读的已回收素材,
   // 每项带「还原」(assets.restore)—— 补上 trash 之后看得见、回得来的闭环。
-  const [view, setView] = React.useState<"all" | "byProject" | "trash">("all");
+  const [localView, setView] = React.useState<"all" | "byProject" | "trash">("all");
+  const scope=gallery?.scope;
+  const view=scope?.view ?? localView;
   // [T-381] 回收站同样按新旧排(统一排序纪律)。
   const trashedAssets = React.useMemo(
     () => sortAssetsByNewest(viewModel.trashedAssets ?? []),
     [viewModel.trashedAssets],
   );
-  const [openProjectId, setOpenProjectId] = React.useState<string | null>(null);
+  const [localProjectId, setOpenProjectId] = React.useState<string | null>(null);
+  const openProjectId = scope ? (scope.unfiled ? "__general__" : scope.projectId ?? null) : localProjectId;
   const projectGroups = React.useMemo(() => {
+    if (scope) return {
+      groups:(gallery?.projects ?? []).map(p=>({projectId:p.id,title:p.title,count:p.count ?? 0,assetIds:new Set<string>()})),
+      generalCount:gallery?.generalCount ?? 0,linked:new Set<string>(),
+    };
     const byProject = new Map<
       string,
       { title: string; assetIds: Set<string> }
@@ -123,22 +134,20 @@ export function AssetsInteractiveRegion({
       assetIds: g.assetIds,
     }));
     return { groups, generalCount: general.length, linked };
-  }, [viewModel.usageHistory, allAssets]);
+  }, [viewModel.usageHistory, allAssets,scope,gallery?.projects,gallery?.generalCount]);
   const galleryAssets = React.useMemo(() => {
-    if (view !== "byProject" || !openProjectId) return allAssets;
+    if (scope || view !== "byProject" || !openProjectId) return allAssets;
     if (openProjectId === "__general__") {
       return allAssets.filter((a) => !projectGroups.linked.has(a.id));
     }
     const g = projectGroups.groups.find((x) => x.projectId === openProjectId);
     return g ? allAssets.filter((a) => g.assetIds.has(a.id)) : allAssets;
-  }, [view, openProjectId, allAssets, projectGroups]);
+  }, [view, openProjectId, allAssets, projectGroups,scope]);
   const [selectedId, setSelectedId] = React.useState<string | null>(
-    galleryAssets[0]?.id ?? null,
+    scope?.itemId ?? galleryAssets[0]?.id ?? null,
   );
-  const selected =
-    galleryAssets.find((asset) => asset.id === selectedId) ??
-    galleryAssets[0] ??
-    null;
+  const missingItem = Boolean(scope?.itemId && selectedId === scope.itemId && !galleryAssets.some(a=>a.id===scope.itemId));
+  const selected = missingItem ? null : galleryAssets.find(a=>a.id===selectedId) ?? galleryAssets[0] ?? null;
 
   // Module 07 E3–E6 needs-backend detail-panel actions. Each calls its mapped
   // contract op over the typed client (→ /api/v1 dispatch → the same pglite
@@ -147,6 +156,19 @@ export function AssetsInteractiveRegion({
   // are minted server-side by the AssetsService + MockObjectStorage.
   const router = useRouter();
   const [pending, startTransition] = React.useTransition();
+
+  function navigateTo(view:GalleryScope["view"],projectId?:string,unfiled=false) {
+    if (!scope || !gallery) {
+      setView(view);
+      setOpenProjectId(unfiled ? "__general__" : projectId ?? null);
+      return;
+    }
+    const returnPage=scope.view==="all" ? gallery.currentPage : scope.returnPage;
+    router.push(buildAssetsHref({
+      activeType:gallery.activeType,query:gallery.query,pageSize:gallery.pageSize,
+      scope:{view,projectId,unfiled,returnPage},page:view==="all" ? returnPage : 1,
+    }));
+  }
   // GAP-AST-1: an honest aria-live status line for the wired actions.
   // [T-231③] 复制链接已改常驻 disabled + 「规划中」徽标(asset-detail-panel.tsx),
   // 不再经此状态行播报。
@@ -344,7 +366,7 @@ export function AssetsInteractiveRegion({
         <GalleryHeader
           title={view === "trash" ? "回收站" : view === "byProject" && !openProjectId ? "项目素材" : "素材库"}
           totalCount={
-            view === "trash"
+            view === "trash" && !scope
               ? trashedAssets.length
               : gallery?.totalCount ?? allAssets.length
           }
@@ -364,10 +386,7 @@ export function AssetsInteractiveRegion({
               data-slot={`assets-view-${v.key}`}
               data-active={view === v.key}
               aria-pressed={view === v.key}
-              onClick={() => {
-                setView(v.key);
-                setOpenProjectId(null);
-              }}
+              onClick={() => navigateTo(v.key)}
               className={
                 "h-7 rounded-control px-2.5 text-xs transition-colors " +
                 (view === v.key
@@ -382,18 +401,19 @@ export function AssetsInteractiveRegion({
             <button
               type="button"
               data-slot="assets-folder-back"
-              onClick={() => setOpenProjectId(null)}
+              onClick={() => navigateTo("byProject")}
               className="ml-1 text-xs text-brand underline underline-offset-2"
             >
               ← 全部项目
             </button>
           ) : null}
         </div>
+        {missingItem && <p role="status" className="text-sm text-muted-foreground">未找到该素材，请检查筛选条件或当前账号组。</p>}
         {selected && view !== "trash" && (view !== "byProject" || openProjectId) ? <a data-slot="asset-detail-jump" href="#asset-detail">查看所选素材 ↓</a> : null}
         {view === "trash" ? (
           // [T-248 批B] 回收站视图:已回收素材列表,每项带「还原」确认门。
           <TrashList
-            assets={trashedAssets}
+            assets={scope ? allAssets : trashedAssets}
             pending={pending}
             onRestore={handleRestore}
           />
@@ -408,7 +428,7 @@ export function AssetsInteractiveRegion({
                 type="button"
                 data-slot="assets-folder"
                 data-project-id={g.projectId}
-                onClick={() => setOpenProjectId(g.projectId)}
+                onClick={() => navigateTo("byProject",g.projectId)}
                 className="flex flex-col items-start gap-1 rounded-card border border-border bg-surface px-3 py-3 text-left transition-colors hover:border-brand/50"
               >
                 <Folder aria-hidden="true" className="size-5 text-brand" />
@@ -422,7 +442,7 @@ export function AssetsInteractiveRegion({
               type="button"
               data-slot="assets-folder"
               data-project-id="__general__"
-              onClick={() => setOpenProjectId("__general__")}
+              onClick={() => navigateTo("byProject",undefined,true)}
               className="flex flex-col items-start gap-1 rounded-card border border-dashed border-border bg-surface-subtle/50 px-3 py-3 text-left transition-colors hover:border-brand/50"
             >
               <FolderOpen aria-hidden="true" className="size-5 text-brand" />
@@ -439,8 +459,10 @@ export function AssetsInteractiveRegion({
             onSelect={setSelectedId}
           />
         )}
-        {gallery && view !== "trash" ? (
+        {gallery && (view !== "trash" || scope) && (view !== "byProject" || openProjectId) ? (
           <Pagination
+            key={gallery.currentPage}
+            scope={scope}
             currentPage={gallery.currentPage}
             totalPages={gallery.totalPages}
             pageSize={gallery.pageSize}
@@ -708,30 +730,17 @@ function AssetCardGrid({ assets, selectedId, onSelect }: AssetCardGridProps) {
 // list at the new page, and the gallery re-renders.
 // ---------------------------------------------------------------------------
 
-function buildAssetsHref(params: {
-  page: number;
-  pageSize: number;
-  activeType: string | null;
-  query: string;
-}): string {
-  const sp = new URLSearchParams();
-  if (params.activeType !== null) sp.set("type", params.activeType);
-  if (params.query.trim().length > 0) sp.set("q", params.query.trim());
-  if (params.page > 1) sp.set("page", String(params.page));
-  sp.set("pageSize", String(params.pageSize));
-  const qs = sp.toString();
-  return qs.length > 0 ? `/assets?${qs}` : "/assets";
-}
-
 const PAGE_SIZE_OPTIONS = [12, 24, 48, 60, 100] as const;
 
 function Pagination({
+  scope,
   currentPage,
   totalPages,
   pageSize,
   activeType,
   query,
 }: {
+  readonly scope?: GalleryScope;
   readonly currentPage: number;
   readonly totalPages: number;
   readonly pageSize: number;
@@ -744,6 +753,7 @@ function Pagination({
       const clamped = Math.min(Math.max(1, page), Math.max(1, totalPages));
       router.push(
         buildAssetsHref({
+          scope,
           page: clamped,
           pageSize: nextPageSize,
           activeType,
@@ -751,31 +761,33 @@ function Pagination({
         }),
       );
     },
-    [router, totalPages, activeType, query],
+    [router, totalPages, activeType, query, scope],
   );
 
   // Render the first 4 pages, an ellipsis, and the last page so the nav stays
   // compact even when `totalPages` is large.
   const visible: Array<number | "ellipsis"> = [];
-  const head = Math.min(4, totalPages);
-  for (let p = 1; p <= head; p += 1) visible.push(p);
-  if (totalPages > 6) {
-    visible.push("ellipsis");
-    visible.push(totalPages);
-  } else {
-    for (let p = 5; p <= totalPages; p += 1) visible.push(p);
-  }
+  const first = totalPages <= 7 ? 1 : Math.max(2,Math.min(totalPages-3,currentPage-1));
+  const last = totalPages <= 7 ? totalPages : Math.min(totalPages-1,first+2);
+  if (first>1) visible.push(1);
+  if (first>2) visible.push("ellipsis");
+  for (let n=first;n<=last;n++) visible.push(n);
+  if (last<totalPages-1) visible.push("ellipsis");
+  if (last<totalPages) visible.push(totalPages);
 
   return (
     <div
       data-slot="pagination-row"
-      className="flex items-center justify-between gap-2 pt-1 text-xs text-muted-foreground"
+      className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-muted-foreground"
     >
       <nav
         data-slot="pagination"
         aria-label="素材分页"
-        className="flex items-center justify-center gap-1 text-xs"
+        className="flex flex-wrap items-center justify-center gap-1 text-xs"
       >
+        <button type="button" aria-label="上一页" disabled={currentPage<=1}
+          onClick={()=>go(currentPage-1,pageSize)}
+          className="inline-flex h-7 min-w-7 items-center justify-center rounded-full border border-border hover:text-foreground disabled:opacity-40">‹</button>
         {visible.map((entry, idx) => {
           if (entry === "ellipsis") {
             return (
@@ -820,6 +832,20 @@ function Pagination({
           ›
         </button>
       </nav>
+      {totalPages>1 && (
+        <form className="flex items-center gap-1" onSubmit={event=>{
+          event.preventDefault();
+          const page=Number(new FormData(event.currentTarget).get("page"));
+          if (Number.isSafeInteger(page) && page>0 && page<=totalPages) go(page,pageSize);
+        }}>
+          <label className="flex items-center gap-1">跳至
+            <input type="number" name="page" aria-label="跳至页码" min={1} max={totalPages}
+              defaultValue={currentPage} required className="h-7 w-16 rounded-control border border-border bg-surface px-1 text-foreground" />
+            / {totalPages} 页
+          </label>
+          <button type="submit" className="h-7 rounded-control border border-border px-2 text-foreground">跳转</button>
+        </form>
+      )}
       <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
         <span>每页</span>
         <select
@@ -829,6 +855,7 @@ function Pagination({
           onChange={(e) => go(1, Number(e.target.value))}
           className="h-7 rounded-control border border-border bg-surface px-1.5 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
         >
+          {!PAGE_SIZE_OPTIONS.some(size=>size===pageSize) && <option value={pageSize}>{pageSize} 条/页</option>}
           {PAGE_SIZE_OPTIONS.map((size) => (
             <option key={size} value={size}>
               {size} 条/页

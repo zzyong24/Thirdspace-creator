@@ -1,4 +1,5 @@
-import {or} from "drizzle-orm";
+import {readAssetGallery,type GalleryQuery} from "./assets-gallery";
+import {lt, or} from "drizzle-orm";
 import {workspaceFilter,workspaceStamp,assertWritableWorkspace,type WorkspaceKey} from "../../workspace-scope";
 import { and, asc, eq, desc, inArray, sql, type Db } from "@creatoros/backend";
 import { materialLinks } from "@creatoros/backend";
@@ -87,6 +88,10 @@ export interface AssetRepository {
   // SPEC §4.1):service 层断言 requireAccountId 后传入,repo 不再有 undefined 退化全量
   // 的分支。repo 是单例、userId 随调用传,故 accountId 也随调用传(不能 baked 进 deps)。
   searchAssets(userId:string,accountId:string|WorkspaceKey,input:{query:string;limit:number;after?:{createdAt:string;id:string};assetTypes?:string[]}):Promise<AssetRow[]>;
+  gallery(userId:string, query:GalleryQuery, scope:WorkspaceKey):ReturnType<typeof readAssetGallery>;
+  listAssetMetadata(userId:string, assetIds:string[], scope:WorkspaceKey):Promise<{
+    assetId:string;name:string;fileSize:number;mimeType:string;
+  }[]>;
   listAssets(
     userId: string,
     query: ListAssetsQuery,
@@ -319,13 +324,25 @@ export function createAssetRepository(
       )).orderBy(desc(assets.createdAt),asc(assets.id)).limit(input.limit);
     },
 
+    gallery(userId,query,scope) {
+      return readAssetGallery(db,userId,scope,readableGate(scope),query);
+    },
+
+    async listAssetMetadata(userId,assetIds,scope) {
+      if (!assetIds.length) return [];
+      return db.select({assetId:assets.id,name:assets.name,fileSize:assetFiles.fileSize,mimeType:assetFiles.mimeType})
+        .from(assets)
+        .innerJoin(assetFiles,and(eq(assets.currentFileId,assetFiles.id),eq(assetFiles.assetId,assets.id)))
+        .where(and(eq(assets.userId,userId),readableGate(scope),eq(assets.status,"active"),inArray(assets.id,assetIds)));
+    },
+
     async listAssets(userId, query, accountId) {
       // Default gallery scope: active-only (trash/archived excluded). Ordered
       // newest-first; the cursor is the createdAt of the last seen row (simple
       // keyset pagination consistent with paginationQuery's intent).
       // [T-248 批B] query.status 可选覆盖:"deleted" = 回收站视图(读回已回收素材,
       // 供还原);缺省仍 active-only,既有调用行为不变。
-      const rows = await db
+      return db
         .select()
         .from(assets)
         .where(
@@ -333,14 +350,12 @@ export function createAssetRepository(
             eq(assets.userId, userId),
             eq(assets.status, query.status ?? "active"),
             readableGate(accountId),
+            query.cursor ? lt(assets.createdAt, query.cursor) : undefined,
           ),
         )
-        .orderBy(desc(assets.createdAt), asc(assets.id));
-      const sliced = query.cursor
-        ? rows.filter((r) => r.createdAt < query.cursor!)
-        : rows;
-      const offset = Math.max(0, query.offset ?? 0);
-      return sliced.slice(offset, offset + query.limit);
+        .orderBy(desc(assets.createdAt), asc(assets.id))
+        .limit(query.limit)
+        .offset(Math.max(0, query.offset ?? 0));
     },
 
     async listReadableAssetIds(userId,assetIds,scope) {

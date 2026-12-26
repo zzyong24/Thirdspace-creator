@@ -21,7 +21,8 @@ import { isOwnershipError } from "@/features/project-overview/project-overview-w
 import { CrossAccountEmptyState } from "@/components/state/page-state";
 import { resolveSession } from "@/lib/session.server";
 import { createServerClient } from "@/lib/contract-client.server";
-import {resolveProjectRoute} from "@/features/projects/project-route-data";
+import {ProjectTitleChoices} from "@/features/projects/project-title-choices";
+import {AmbiguousProjectTitle,resolveProjectRoute} from "@/features/projects/project-route-data";
 
 interface DraftWorkbenchRouteProps {
   readonly params: Promise<{ readonly projectId: string }>;
@@ -45,6 +46,7 @@ export default async function DraftWorkbenchRoute({
   let project: Awaited<ReturnType<typeof sessionClient.getProject>>;
   try {project=await resolveProjectRoute(projectId,sessionClient);}
   catch(error){
+    if (error instanceof AmbiguousProjectTitle) return <ProjectTitleChoices error={error} />;
     if(isOwnershipError(error))return <main data-page="project-cross-account-404" className="flex flex-col gap-card-gap"><CrossAccountEmptyState groupId={session.ctx.groupId} entityLabel="项目" backHref="/projects" backLabel="回项目列表"/></main>;
     notFound();
   }

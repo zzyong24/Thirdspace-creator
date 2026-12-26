@@ -71,6 +71,7 @@ export const REQUEST_OPERATION_IDS = [
   "assets.fileDownloadUrl",
   "assets.files.create",
   "assets.get",
+  "assets.gallery",
   "assets.list",
   "assets.previewDelete",
   "assets.restore",

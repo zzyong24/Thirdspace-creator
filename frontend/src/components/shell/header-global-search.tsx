@@ -59,6 +59,7 @@ function HeaderGlobalSearchInner({
       // 保留既有 ?type= 等参数,替换 ?q=。push(非 replace)让每次搜索进浏览器
       // 历史,server 端 pages.search.get 重查并记录 SearchHistory。
       const params = new URLSearchParams(searchParams?.toString() ?? "");
+      params.delete("page");
       if (trimmed) {
         params.set("q", trimmed);
       } else {

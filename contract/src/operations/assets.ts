@@ -26,6 +26,33 @@ export const assetsOperations = {
     response:z.object({items:z.array(assetResource),nextCursor:z.string().nullable()}),
     fr:["FR-ASSETS-SEARCH"],
   }),
+  getAssetGallery: defineEndpoint({
+    id: "assets.gallery", method: "GET", path: "/assets/gallery",
+    query: z.object({
+      view: z.enum(["all","byProject","trash"]).default("all"),
+      type: assetType.optional(),
+      q: z.string().trim().default(""),
+      page: z.coerce.number().int().positive().default(1),
+      pageSize: z.coerce.number().int().positive().max(200).default(24),
+      projectId: id.optional(),
+      unfiled: z.union([z.boolean(),z.enum(["true","false"])]).transform(v=>v===true || v==="true").optional(),
+      itemId: id.optional(),
+    }).strict(),
+    response: z.object({
+      items: z.array(assetResource),
+      total: z.number().int().nonnegative(),
+      page: z.number().int().positive(),
+      pageSize: z.number().int().positive(),
+      typeCounts: z.object({
+        image:z.number().int().nonnegative(),video:z.number().int().nonnegative(),
+        audio:z.number().int().nonnegative(),document:z.number().int().nonnegative(),subtitle:z.number().int().nonnegative(),
+      }),
+      projects: z.array(z.object({id,title:z.string(),count:z.number().int().nonnegative().optional()})),
+      generalCount: z.number().int().nonnegative().optional(),
+      usage: z.array(z.object({id,projectId:id,entityId:id,role:z.string(),stage:z.string(),createdAt:iso8601})),
+    }),
+    fr:["FR-ASSETS-LIST","FR-ASSETS-SEARCH"],
+  }),
   listAssets: defineEndpoint({
     id: "assets.list",
     method: "GET",

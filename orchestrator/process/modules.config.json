@@ -255,7 +255,24 @@
         "backend/src/index.ts",
         "frontend/src/app/(creator)/loading.tsx",
         "frontend/src/app/(creator)/page.tsx",
-        "frontend/src/lib/asset-gallery.ts"
+        "frontend/src/lib/asset-gallery.ts",
+        "frontend/src/app/(creator)/projects/[projectId]/page.tsx",
+        "frontend/src/app/(creator)/projects/[projectId]/review/page.tsx",
+        "frontend/src/features/projects/project-title-choices.tsx",
+        "frontend/src/features/projects/projects-toolbar.tsx",
+        "frontend/src/features/group-workspace/group-page-routing.test.tsx",
+        "backend/src/modules/analytics/analytics.service.ts",
+        "backend/src/modules/analytics/analytics.repository.ts",
+        "backend/src/modules/analytics/analytics.repository.integration.test.ts",
+        "contract/src/workspace-operation-scope.ts",
+        "contract/src/cli-policy.ts",
+        "contract/src/observability.ts",
+        "contract/src/observability-registry.json",
+        "frontend/src/components/shell/header-global-search.tsx",
+        "frontend/src/components/shell/header-global-search.test.tsx",
+        "frontend/src/types/view-models.ts",
+        "frontend/src/features/copilot/chat-script-draft-card.tsx",
+        "frontend/src/features/copilot/chat-script-draft-card.test.tsx"
       ],
       "verify_commands": {
         "implementation": [

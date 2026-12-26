@@ -19,6 +19,41 @@ describe('项目路由读取',()=>{
     const denied=Error('不属于当前账号组');
     const client={getProject:vi.fn().mockRejectedValue(denied),listProjects:vi.fn().mockResolvedValue([{id:'other',title:'Hidden'}])};
     await expect(resolveProjectRoute('hidden',client)).rejects.toBe(denied);
-    expect(client.getProject).toHaveBeenCalledTimes(2);
+    expect(client.listProjects).not.toHaveBeenCalled();
+  });
+
+  it.each([99,100,101])('旧全量接口返回 %i 项，失效链接有界结束',async count=>{
+    const missing=Object.assign(Error('Not found'),{code:'OwnershipError'});
+    const client={getProject:vi.fn().mockRejectedValue(missing),listProjects:vi.fn().mockResolvedValue(
+      Array.from({length:count},(_,n)=>({id:'p'+n,title:'其他'}))
+    )};
+    await expect(resolveProjectRoute('missing',client)).rejects.toBe(missing);
+    expect(client.listProjects).toHaveBeenCalledTimes(count===100?2:1);
+  });
+
+  it.each([
+    ['broken-link',Object.assign(Error('Not found'),{status:403})],
+    ['broken-link',Error('network')],
+    ['project-ab120001-8',Object.assign(Error('Not found'),{code:'OwnershipError'})],
+  ] as const)('权限、网络和正规 ID 的失败不能碰巧打开同名项目 %s',async(id,err)=>{
+    const client={getProject:vi.fn().mockRejectedValueOnce(err).mockResolvedValue({id:'p',title:id}),listProjects:vi.fn().mockResolvedValue([{id:'p',title:id}])};
+    await expect(resolveProjectRoute(id,client)).rejects.toBe(err);
+    expect(client.listProjects).not.toHaveBeenCalled();
+  });
+
+  it('跨页出现同名旧标题时要求选择，不能直接打开第一项',async()=>{
+    const client={getProject:vi.fn().mockRejectedValueOnce(Error('not found')).mockResolvedValue({id:'p1',title:'Same'}),
+      listProjects:vi.fn().mockResolvedValueOnce(Array.from({length:100},(_,i)=>({id:'p'+i,title:i===1?'Same 甲':'其他'})))
+        .mockResolvedValueOnce([{id:'p101',title:'Same 乙'}])};
+    await expect(resolveProjectRoute('same',client)).rejects.toMatchObject({
+      name:'AmbiguousProjectTitle', choices:[{id:'p1',title:'Same 甲'},{id:'p101',title:'Same 乙'}],
+    });
+    expect(client.getProject).toHaveBeenCalledOnce();
+  });
+
+  it('重新读取时若已切组或改名，不使用过期的列表身份',async()=>{
+    const client={getProject:vi.fn().mockRejectedValueOnce(Error('not found')).mockResolvedValue({id:'p1',title:'New'}),
+      listProjects:vi.fn().mockResolvedValueOnce([{id:'p1',title:'Old'}])};
+    await expect(resolveProjectRoute('old',client)).rejects.toThrow('not found');
   });
 });

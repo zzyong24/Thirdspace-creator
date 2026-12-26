@@ -18,7 +18,7 @@ import { ProjectsPage } from "@/features/projects/projects-page";
 import { createCachedPageClient } from "@/lib/contract-client.server";
 import { resolveSession } from "@/lib/session.server";
 import { ZeroAccountGuidance } from "@/components/shell/zero-account-guidance";
-import { getContentCalendarService, getProjectListCoverIds } from "@/server/persistence-client";
+import { getContentCalendarService, getProjectListCoverIds, getProjectListMetricFacts } from "@/server/persistence-client";
 
 export default async function Page({
   searchParams,
@@ -38,7 +38,7 @@ export default async function Page({
   const rawSort = Array.isArray(params.sort) ? params.sort[0] : params.sort;
   const sort =
     rawSort &&
-    ["updated", "progress", "stage", "title", "plays", "likes", "comments"].includes(
+    ["updated", "published", "progress", "stage", "title", "plays", "likes", "comments"].includes(
       rawSort,
     )
       ? rawSort
@@ -75,6 +75,7 @@ export default async function Page({
       sort={sort}
       groupId={session.ctx.groupId}
       client={createCachedPageClient(session.ctx)}
+      resolveMetricFacts={(ids) => getProjectListMetricFacts(session.ctx, ids)}
       resolveCoverIds={(ids) => getProjectListCoverIds(session.ctx, ids)}
       scheduleContext={{
         accountId: session.ctx.accountId ?? null,

@@ -42,21 +42,8 @@ interface AnalyticsReviewRouteProps {
   readonly searchParams?: Promise<Record<string,string|string[]|undefined>>;
 }
 
-// Minimal client shape `resolveProjectIdParam` needs (projects.list) — narrower
-// than ReviewDataClient, which has no listProjects op. [T-373] getProject 是
-// 跨号整页门的所有权探针(OwnershipError → 整页诚实引导)。
-interface ProjectListClient {
-  listProjects(input: {
-    params: undefined;
-    query: { page: number; pageSize: number };
-    body: undefined;
-  }): Promise<unknown>;
-  getProject(input: {
-    params: { projectId: string };
-    query: undefined;
-    body: undefined;
-  }): Promise<unknown>;
-}
+import {ProjectTitleChoices} from "@/features/projects/project-title-choices";
+import {AmbiguousProjectTitle,resolveProjectRoute} from "@/features/projects/project-route-data";
 
 export default async function AnalyticsReviewRoute({
   params,
@@ -70,21 +57,11 @@ export default async function AnalyticsReviewRoute({
   }
   // User-scoped read: an empty account reads empty, not the canonical seed.
   const scoped = createServerClient(session.ctx);
-  const resolvedId = await resolveProjectIdParam(
-    scoped as unknown as ProjectListClient,
-    projectId,
-  );
-  // [T-373] 跨号整页门:项目按当前号读不到(OwnershipError,跨号/未知同貌,不泄露
-  // 存在性)→ 整页诚实引导,与稿面根路由(page.tsx T-332 S4)同款语义。此前本页
-  // 逐区 catch 成「诚实空」,跨号项目被隔离挡了读却照渲页面壳 → 半渲染。
-  // 其他读失败(transport 等)维持原逐区降级路径,不新增 404。
+  let resolvedId = projectId;
   try {
-    await (scoped as unknown as ProjectListClient).getProject({
-      params: { projectId: resolvedId },
-      query: undefined,
-      body: undefined,
-    });
+    resolvedId = (await resolveProjectRoute(projectId, scoped)).id;
   } catch (err) {
+    if (err instanceof AmbiguousProjectTitle) return <ProjectTitleChoices error={err} review />;
     if (isOwnershipError(err)) {
       return (
         <main
@@ -146,46 +123,4 @@ export default async function AnalyticsReviewRoute({
       publicationIds={publicationIds}
     />
   );
-}
-
-/**
- * Resolve the URL `[projectId]` segment to a canonical project id against the
- * REAL persisted project list (`projects.list`). Mirrors the
- * publishing/production routes so a slug like `ai-native-browser` collapses to
- * the canonical `project-ainativebrowser` (matched on the kebab-cased project
- * title) before the feature renders. If no project matches (or the read fails),
- * the original param is passed through so the page surfaces its empty state
- * instead of crashing.
- */
-async function resolveProjectIdParam(
-  client: ProjectListClient,
-  param: string,
-): Promise<string> {
-  if (!param) return param;
-  try {
-    const projects = (await client.listProjects({
-      params: undefined,
-      query: { page: 1, pageSize: 100 },
-      body: undefined,
-    })) as unknown as ReadonlyArray<{ id: string; title: string }>;
-    if (projects.some((project) => project.id === param)) {
-      return param;
-    }
-    const slug = param.toLowerCase();
-    const match = projects.find(
-      (project) => slugifyTitle(project.title) === slug,
-    );
-    return match?.id ?? param;
-  } catch {
-    return param;
-  }
-}
-
-function slugifyTitle(title: string): string {
-  const asciiOnly = title.replace(/[^\x20-\x7E]/g, " ");
-  return asciiOnly
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
 }

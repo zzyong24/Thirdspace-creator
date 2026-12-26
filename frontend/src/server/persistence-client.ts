@@ -56,6 +56,7 @@ import {startTrafficCollection} from "@creatoros/backend/application/scheduling/
 import { recoverTrafficQueues } from "@creatoros/backend/application/scheduling/traffic-wake";
 import {triggerScheduledJob} from '@creatoros/backend/modules/ai-runtime';
 import {createTrafficCollector} from '@creatoros/backend/application/collection/traffic';
+import {readProjectListMetricFacts} from "@creatoros/backend/application/queries/project-list";
 import { readProjectListCoverIds } from "@creatoros/backend/application/queries/project-list-covers";
 import { resolveImportedPublicationIdsInBatch } from "@creatoros/backend/application/queries/imported-publication-ids";
 import {resolveSubmittedChatToolParameters} from "@creatoros/backend/modules/ai-runtime";
@@ -679,6 +680,7 @@ interface PersistenceBundle {
   observability: ReturnType<typeof createObservabilityCollector>;
   observabilityHost: ReturnType<typeof createObservabilityHost>;
   reportingLocal: ReturnType<typeof createReportingLocal>;
+  projectListMetricFacts: (ctx: RequestContext, projectIds: readonly string[]) => ReturnType<typeof readProjectListMetricFacts>;
   projectListCoverIds: (ctx: RequestContext, projectIds: readonly string[]) => Promise<Record<string, string | null>>;
   readPageRevision: () => Promise<string>;
   hasUpdateBlockingTasks: () => Promise<boolean>;
@@ -7410,6 +7412,9 @@ getArticleForImage: (ctx, {outputId}) => articlesService.getArticle(ctx, outputI
     hasUpdateBlockingTasks: async () =>
       (await persistentTaskService.hasActiveTasks(schedulerCtx)) ||
       (await aiService.listRunningTasksSystem(schedulerCtx)).length > 0,
+    projectListMetricFacts: (ctx, projectIds) => readProjectListMetricFacts(ctx, projectIds, {
+      projects: projectsService, publishing: publishingService, analytics: analyticsService,
+    }),
     projectListCoverIds: (ctx, projectIds) => readProjectListCoverIds(ctx, projectIds, { projects: projectsService, publishing: publishingService }),
     cliInvocations,
     projects: projectsWithTranscribe, // wrap:透传 CRUD + 拦 projects.transcribe(T-374)
@@ -7754,6 +7759,10 @@ export async function hasUpdateBlockingTasks(): Promise<boolean> {
 /** 仅展示缓存读取提交版本；业务服务和 AI 不使用展示快照。 */
 export async function readPageRevision(): Promise<string> {
   return (await getBundle()).readPageRevision();
+}
+
+export async function getProjectListMetricFacts(ctx: RequestContext, projectIds: readonly string[]) {
+  return (await getBundle()).projectListMetricFacts(ctx, projectIds);
 }
 
 /** 项目列表封面仅经账号隔离的批量业务读取；失败由页面回退占位。 */

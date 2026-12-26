@@ -80,7 +80,7 @@ export interface AnalyticsService {
   /** [T-071] 真逐日播放趋势(见 repo 同名方法)。 */
   getDailyPlayTrend(
     ctx: RequestContext,
-    opts?: { publicationIds?: readonly string[]; days?: number },
+    opts?: { publicationIds?: readonly string[]; days?: number; endDate?: string },
   ): Promise<DailyPlayPoint[]>;
   getDashboardRollup(
     ctx: RequestContext,
@@ -157,6 +157,7 @@ export function createAnalyticsService(deps: ServiceDeps): AnalyticsService {
         (requireWorkspace(ctx), ctx),
         opts?.publicationIds,
         opts?.days ?? 7,
+        opts?.endDate,
       );
     },
 

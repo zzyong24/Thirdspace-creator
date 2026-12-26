@@ -99,6 +99,7 @@ const READ_OPERATIONS = [
   "assets.downloadUrl",
   "assets.fileDownloadUrl",
   "assets.get",
+  "assets.gallery",
   "assets.list",
   "assets.search",
   "assets.usage.list",

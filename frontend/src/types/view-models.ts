@@ -206,9 +206,9 @@ export interface ProjectListRow {
   //   排序。仅当选中 metric 类排序时页级 server 全量解析(project → outputs →
   //   publications → analytics 最新快照);其余路径缺省 → undefined(不解析,不付 N+1 成本)。
   readonly metrics?: {
-    readonly plays: number;
-    readonly likes: number;
-    readonly comments: number;
+    readonly plays: number | null;
+    readonly likes: number | null;
+    readonly comments: number | null;
   };
 }
 

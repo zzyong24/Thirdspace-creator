@@ -107,6 +107,8 @@ export function buildNotificationsViewModel(): NotificationsViewModel {
 
 export interface BuildProjectsViewModelOptions {
   rows?: ReadonlyArray<ProjectListRow>;
+  /** 持久化项目禁止按同名示例 ID 补平台或作品。 */
+  persisted?: boolean;
 }
 
 export type { ProjectListRow } from "@/types/view-models";
@@ -125,10 +127,10 @@ export function buildProjectsViewModel(
       status: project.status,
       currentStage: project.currentStage,
       progressPct: project.progressPct,
-      platforms: getProjectPlatforms(project.id).map(platformBadge),
+      platforms: options.persisted ? projectPlatforms(project) : getProjectPlatforms(project.id).map(platformBadge),
       updatedAt: project.updatedAt,
-      primaryOutputId: pickPrimaryOutputId(project.id),
-      outputs: pickOutputsForProject(project.id),
+      primaryOutputId: options.persisted ? "" : pickPrimaryOutputId(project.id),
+      outputs: options.persisted ? [] : pickOutputsForProject(project.id),
       starred: project.starred,
       // 数据底座:透传来源 + 真实发布时刻(存量/demo 项目不带 → manual / null)。
       //   读侧据 source 把 imported 渲染成「已发布」,据 publishedAt 做发布时间倒序。
@@ -169,6 +171,17 @@ export function buildProjectsViewModel(
     error: null,
     selectedId: null,
   };
+}
+
+function projectPlatforms(project: Project): PlatformBadge[] {
+  const targets = project.briefDetail?.targetPlatforms?.filter(Boolean) ?? [];
+  const source = project.platformRef?.platform;
+  const ids = new Set((targets.length || !source ? targets : [source]).map(value =>
+    value === "wechatOfficialAccount" ? "wechatOfficial" : value));
+  return Array.from(ids, id => {
+    const icon = getPlatformIcon(id);
+    return {id: id as PlatformId, label: icon.id === "unknown" ? id : icon.label};
+  });
 }
 
 function pickPrimaryOutputId(projectId: string): string {

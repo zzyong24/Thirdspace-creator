@@ -16,12 +16,16 @@ import { Search } from "lucide-react";
 import * as React from "react";
 import { useRouter } from "next/navigation";
 
+import {buildAssetsHref,type GalleryScope} from "./assets-gallery";
 import type { AssetType } from "@/types/domain";
 
 export function AssetsToolbarSearch({
   query,
   activeType,
+  scope,pageSize,
 }: {
+  readonly scope?:GalleryScope;
+  readonly pageSize?:number;
   readonly query: string;
   readonly activeType: AssetType | null;
 }) {
@@ -37,14 +41,9 @@ export function AssetsToolbarSearch({
 
   const navigate = React.useCallback(
     (next: string) => {
-      const params = new URLSearchParams();
-      if (activeType !== null) params.set("type", activeType);
-      const trimmed = next.trim();
-      if (trimmed.length > 0) params.set("q", trimmed);
-      const qs = params.toString();
-      router.push(qs.length > 0 ? `/assets?${qs}` : "/assets");
+      router.push(buildAssetsHref({activeType,query:next,pageSize,scope:scope ? {...scope,returnPage:1} : undefined}));
     },
-    [router, activeType],
+    [router, activeType,scope,pageSize],
   );
 
   return (

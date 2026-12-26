@@ -18,6 +18,7 @@ import { SortSelect } from "@/components/navigation/sort-select";
 
 export const PROJECT_SORT_OPTIONS = [
   { id: "updated", label: "最近更新" },
+  { id: "published", label: "发布时间" },
   { id: "progress", label: "进度" },
   { id: "stage", label: "阶段" },
   { id: "title", label: "标题" },

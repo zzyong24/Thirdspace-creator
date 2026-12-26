@@ -26,10 +26,12 @@ describe("T-1050 真实项目导航数据", () => {
     expect(mocks.outputs).toHaveBeenCalledWith({params: {projectId: "project-101"}, query: undefined, body: undefined});
   });
   it("旧标题slug在第二页仍可解析，作品读取使用真实ID", async () => {
-    mocks.get.mockRejectedValue(new Error("OwnershipError"));
+    mocks.get.mockRejectedValueOnce(Object.assign(new Error("Not found"), {code: "OwnershipError"}))
+      .mockResolvedValueOnce({...project, title: "A Real Title"});
     mocks.list.mockResolvedValueOnce(Array.from({length: 100}, (_, i) => ({...project, id: `other-${i}`, title: `Other ${i}`})))
       .mockResolvedValueOnce([{...project, title: "A Real Title"}]);
     expect(await identity("a-real-title")).toMatchObject({projectId: "project-101"});
+    expect(mocks.get).toHaveBeenCalledTimes(2);
     expect(mocks.list.mock.calls.map(([input]) => input.query.page)).toEqual([1, 2]);
     expect(mocks.outputs.mock.calls[0]![0].params.projectId).toBe("project-101");
   });

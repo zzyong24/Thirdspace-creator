@@ -505,6 +505,14 @@ it("T987 历史快照增多时仅返回最近采样日每日最后值，保持�
     expect(payloads[0]).toHaveLength(16);
     expect(JSON.stringify(payloads)).not.toContain("irrelevant");
     expect(await repo.getDailyPlayTrend("user-a",ACCT,["a"],7)).toEqual(trend.map(p=>({...p,plays:100})));
+    // 截止日期按北京时间，末日的最后一次采集参与差分，次日零点排除。
+    await repo.seedSnapshots([
+      snapshotRow({id:"end-local",userId:"user-a",publicationId:"a",capturedAt:"2025-01-10T15:59:59.999Z",rawMetrics:{views:1088}}),
+      snapshotRow({id:"next-local",userId:"user-a",publicationId:"a",capturedAt:"2025-01-10T16:00:00.000Z",rawMetrics:{views:1089}}),
+    ]);
+    expect(await repo.getDailyPlayTrend("user-a",ACCT,["a"],2,"2025-01-10")).toEqual([
+      {day:"2025-01-09",plays:100},{day:"2025-01-10",plays:179},
+    ]);
     spy.mockClear();expect(await repo.getDailyPlayTrend("user-a",ACCT,[],7)).toEqual([]);expect(spy).not.toHaveBeenCalled();
     spy.mockRestore();
   } finally { await client.close(); }

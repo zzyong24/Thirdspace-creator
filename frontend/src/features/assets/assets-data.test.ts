@@ -71,6 +71,36 @@ interface FakeData {
     | "throw";
 }
 
+it("画廊读取按 URL 条件直达，不重读全库或用料，保留完整统计",async()=>{
+  const client=fakeClient({assets:"throw",storage:"throw"});
+  const list=vi.spyOn(client,"listAssets");
+  const usage=vi.spyOn(client,"listMaterialLinks");
+  const gallery=client.getAssetGallery=vi.fn().mockResolvedValue({
+    items:[{id:"selected",name:"选中",assetType:"document",description:"正文",tags:[],fileSize:22}],
+    projects:[{id:"p",title:"分镜",count:1}],usage:[{id:"l",entityId:"selected",projectId:"p",role:"reference",stage:"script",createdAt:"2026-01-01T03:01:00Z"}],
+    total:1,pageSize:12,page:1,typeCounts:{image:100,video:0,audio:0,document:1,subtitle:0},
+  });
+  const result=await buildAssetsViewModelReal(client,{view:"byProject",project:"p",type:"document",q:" 标记 ",item:"selected",pageSize:"12"});
+  expect(gallery).toHaveBeenCalledExactlyOnceWith({params:undefined,body:undefined,query:{
+    view:"byProject",type:"document",projectId:"p",unfiled:false,q:"标记",page:1,pageSize:12,itemId:"selected",
+  }});
+  expect(result.state).toBe("ready");
+  expect(result.viewModel.usageHistory[0]?.projectTitle).toBe("分镜");
+  expect(result.viewModel.assets[0]?.name).toBe("选中");
+  expect(result.pageInfo?.typeCounts.image).toBe(100);
+  expect(list).not.toHaveBeenCalled();
+  expect(usage).not.toHaveBeenCalled();
+});
+
+it("切组失权或网络失败后不启动全量读取，不返回旧项目与旧素材",async()=>{
+  const client=fakeClient({assets:[firstAsset]});
+  client.getAssetGallery=vi.fn().mockRejectedValue(Object.assign(Error("Not found"),{code:"OwnershipError"}));
+  const list=vi.spyOn(client,"listAssets");
+  const result=await buildAssetsViewModelReal(client,{});
+  expect(result).toMatchObject({state:"error",projects:[],viewModel:{assets:[],usageHistory:[]}});
+  expect(list).not.toHaveBeenCalled();
+});
+
 function fakeClient(data: FakeData): AssetsDataClient {
   return {
     async listAssets({ query }) {

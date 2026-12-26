@@ -38,13 +38,14 @@ import type { ReactNode } from "react";
 // Stub `next/navigation` so the client islands (AssetUploadButton +
 // AssetsInteractiveRegion, module 07 E2–E6) can call `useRouter()` without an
 // App Router provider mounted in the unit test.
+const navigate = vi.hoisted(()=>vi.fn());
 vi.mock("next/navigation", () => ({
   usePathname: () => window.location.pathname,
   useSearchParams: () => new URLSearchParams(window.location.search),
   useRouter: () => ({
     refresh: vi.fn(),
     replace: vi.fn(),
-    push: vi.fn(),
+    push: navigate,
     back: vi.fn(),
   }),
 }));
@@ -405,6 +406,44 @@ describe("AssetsPage", () => {
     const { container } = await renderAssets({ viewModel: vm, q: needle });
     const cards = container.querySelectorAll('[data-slot="asset-card"]');
     expect(cards.length).toBe(expected);
+  });
+
+  it("按项目在全集中分组，打开只关联第 25 件的项目时能显示它和正确计数",async()=>{
+    const {buildAssetsViewModel}=await import("@/fixtures/selectors");
+    const vm=buildAssetsViewModel();
+    const assets=Array.from({length:25},(_,i)=>({...vm.assets[0]!,id:"item"+String(i).padStart(2,"0"),name:"素材 "+i}));
+    const viewModel={...vm,assets,usageHistory:[{id:"l",assetId:"item24",projectId:"p",projectTitle:"末页项目",note:"引用",dateLabel:"2025-01-01"}]};
+    const projects=[{id:"p",title:"末页项目"},{id:"empty",title:"空项目"}];
+    const index=await renderAssets({viewModel,projects,view:"byProject"});
+    expect(index.container.querySelector('[data-project-id=p]')?.textContent).toContain("1 件");
+    expect(index.container.querySelector('[data-project-id=empty]')?.textContent).toContain("0 件");
+    expect(index.container.querySelector('[data-slot=pagination]')).toBeNull();
+    index.unmount();
+    const folder=await renderAssets({viewModel,projects,view:"byProject",project:"p"});
+    expect(folder.container.querySelectorAll('[data-slot=asset-card]')).toHaveLength(1);
+    expect(folder.container.querySelector('[data-slot=asset-detail-panel]')).toHaveAttribute("data-asset-id","item24");
+  });
+
+  it("直达深页选中准确素材，缺失时不得展示第一项冒充目标",async()=>{
+    const {buildAssetsViewModel}=await import("@/fixtures/selectors");
+    const vm=buildAssetsViewModel();
+    const assets=Array.from({length:200},(_,i)=>({...vm.assets[0]!,id:"item"+String(i).padStart(3,"0"),name:"作品 "+i,type:"image" as const}));
+    const viewModel={...vm,assets};
+    const deep=await renderAssets({viewModel,item:"item108",q:"作品",type:"image"});
+    expect(deep.container.querySelector('[data-slot=asset-detail-panel]')).toHaveAttribute("data-asset-id","item108");
+    expect(screen.getByRole("button",{name:"第 5 页"})).toHaveAttribute("aria-current","page");
+    fireEvent.click(screen.getByRole("button",{name:"上一页"}));
+    expect(navigate.mock.lastCall?.[0]).toContain("page=4");
+    const jump=screen.getByRole("spinbutton",{name:"跳至页码"});
+    fireEvent.change(jump,{target:{value:"8"}});
+    fireEvent.submit(jump.closest("form")!);
+    const url=new URL(navigate.mock.lastCall?.[0],"http://localhost");
+    expect(Object.fromEntries(url.searchParams)).toMatchObject({type:"image",q:"作品",page:"8"});
+    expect(url.searchParams.has("item")).toBe(false);
+    deep.unmount();
+    const missing=await renderAssets({viewModel,item:"missing"});
+    expect(screen.getByText(/未找到该素材/)).toBeInTheDocument();
+    expect(missing.container.querySelector('[data-slot=asset-detail-panel]')?.getAttribute("data-asset-id")).toBeFalsy();
   });
 
   it("25条素材在12条分页下正确显示中间页和末页边界", async () => {
