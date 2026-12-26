@@ -44,7 +44,7 @@ export async function prepare({base,require,size}) {
    analyze assets; analyze asset_files; analyze resource_access_grants;`);
   }
   await load(n);
-  let calls=0,assetRows=0,fileRows=0,driverQueries=0,peakRss=0,peakHeap=0;
+  let calls=0,assetRows=0,fileRows=0,driverQueries=0;
   const instrument=target=>{
     const raw=target.query.bind(target);
     target.query=async(...a)=>{
@@ -53,32 +53,30 @@ export async function prepare({base,require,size}) {
       driverQueries++;
       if(sql.includes('from "assets"')) assetRows+=res.rows.length;
       if(sql.includes('from "asset_files"') || sql.includes('join "asset_files"')) fileRows+=res.rows.length;
-      const {rss,heapUsed}=process.memoryUsage();
-      peakRss=Math.max(peakRss,Math.round(rss/1024));
-      peakHeap=Math.max(peakHeap,Math.round(heapUsed/1024));
       return res;
     };
   };
   instrument(client);
   const transact=client.transaction.bind(client);
   client.transaction=(fn,...args)=>transact(tx=>{instrument(tx);return fn(tx)},...args);
-  const stats=()=>({calls,assetRows,fileRows,driverQueries,peakRss,peakHeap});
-  const before=()=>{calls=assetRows=fileRows=driverQueries=peakRss=peakHeap=0;};
+  const stats=()=>({calls,assetRows,fileRows,driverQueries});
+  const before=()=>{calls=assetRows=fileRows=driverQueries=0;};
   // 同一入口采集全部 DTO，保留授权标签和逐页的真实 Zod 解析。
-  const all=()=>collectAllPages({pageSize:200,getKey:r=>r.id,fetchPage:(page,pageSize)=>{
+  const all=(pageSize=100)=>collectAllPages({pageSize,getKey:r=>r.id,fetchPage:(page,pageSize)=>{
     calls++;
     return api.listAssets({query:{page,pageSize}});
   }});
   const cases=[{
     id:"assets-first-"+n,before,stats,async run(){
       if(base) {
-        const rows=await all();
+        // 旧版页面的进程内首屏 SSR 固定使用 200。下方的完整列表两版均按公开契约上限 100。
+        const rows=await all(200);
         const counts={image:0,video:0,audio:0,document:0,subtitle:0};
         for(const row of rows) counts[row.assetType]++;
         return {items:sortAssetsByNewest(rows).slice(0,24),total:rows.length,counts};
       }
       calls++;
-      const page=await api.getAssetGallery({query:{page:1,pageSize:24,view:"all",q:""}});
+      const page=await api.getAssetGallery({query:{page:1,pageSize:24,view:"all",q:"",projectList:"used"}});
       return {items:page.items,total:page.total,counts:page.typeCounts};
     },check(v) {
       assert.equal(v.total,n);

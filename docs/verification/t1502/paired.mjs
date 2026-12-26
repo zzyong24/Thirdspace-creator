@@ -25,7 +25,9 @@ function fingerprint(value) {
 const round = n=>Math.round(n*1000)/1000;
 function memory(){
   const {rss,heapUsed}=process.memoryUsage();
-  return [Math.round(rss/1024),Math.round(heapUsed/1024),process.resourceUsage().maxRSS];
+  const {maxRSS,fsRead,fsWrite}=process.resourceUsage();
+  // rss/heap 为当前值，maxRSS 是进程启动以来的最高值。内核 IO 为计数，不当作字节。
+  return [Math.round(rss/1024),Math.round(heapUsed/1024),maxRSS,fsRead,fsWrite];
 }
 
 async function worker() {
@@ -91,14 +93,16 @@ function start(options,dir) {
 }
 
 async function parent() {
-  const {values}=parseArgs({options:Object.fromEntries(["base","candidate","name","size","out","only","runs","launches","cold","warm","gc"].map(k=>[k,{type:"string"}]))});
+  const {values}=parseArgs({options:Object.fromEntries(["base","candidate","name","size","out","only","runs","launches","cold","warm","gc","baseline","revision"].map(k=>[k,{type:"string"}]))});
   const {base,candidate,name,out}=values;
   assert.match(name,/^[a-z0-9-]+$/);
   const runs=Number(values.runs ?? 100),launches=Number(values.launches ?? 3),cold=Number(values.cold ?? 0),warm=Number(values.warm ?? 2),size=Number(values.size ?? 0);
   for (const n of [runs,launches,cold,warm,size]) assert.ok(Number.isInteger(n)&&n>=0);
+  assert(runs+cold>0 && (runs===0? launches===0 : launches>0 && launches<=runs),"样本与启动次数必须匹配");
+  assert.notEqual(resolve(base),resolve(candidate),"需使用独立目录");
   assert.ok(!existsSync(out),"请使用新输出文件");
   const record = data=>appendFileSync(out,JSON.stringify(data)+"\n");
-  writeFileSync(out,JSON.stringify({name,runs,launches,cold,warm,size,only:values.only,reset:values.gc,platform:process.platform,
+  writeFileSync(out,JSON.stringify({name,runs,launches,cold,warm,size,baseline:values.baseline,revision:values.revision,only:values.only,reset:values.gc,platform:process.platform,
     os:release(),version:process.version,arch:process.arch,processor:cpus()[0].model,threads:cpus().length,mem:totalmem()})+"\n",{flag:"wx"});
   const include=new RegExp(values.only ?? ".");
   const order=n=>n%2 ? ["B","A"] : ["A","B"];
@@ -135,6 +139,7 @@ async function parent() {
       for (const w of Object.values(clients)) if(w.child.exitCode===null && !w.child.signalCode) w.child.kill();
     }
   }
+  assert.equal(count,runs);
   console.log("PAIRS_DONE",name,count,cold);
 }
 

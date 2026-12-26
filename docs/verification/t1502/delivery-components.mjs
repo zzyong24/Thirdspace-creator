@@ -189,6 +189,7 @@ function productionFeed(history,assetCount,role="cover"){
  const assets=links.filter(x=>x.entityType==="asset");
  const metadata=id=>({assetId:id,id,name:id+".png",fileSize:MB,mimeType:"image/png",assetType:"image"});
  const prod={id:"prod-1",outputId:"out-1",status:"ready"};
+ // 旧组件可能一直重读。第 7 次起挂起，旧版的请求/写入数只计作观察下限。
  const guard={hit:false,limit:6,blocked:0};
  const completed={task:0,patch:0};
  const capped=async(n,value,key)=>{
@@ -201,10 +202,10 @@ function productionFeed(history,assetCount,role="cover"){
   listExecutionTasks:async()=>history?[done]:[],
   getExecutionTask:async({params},n)=>{expect(params.taskId).toBe(done.id);return capped(n,done,"task");},
   getOutputProduction:async({params})=>{expect(params.outputId).toBe("out-1");return prod;},
-  getOutput:async({params})=>{expect(params.outputId).toBe("out-1");return {id:"out-1",primaryAssetId:history?"asset-final":null};},
+  getOutput:async({params})=>{expect(params.outputId).toBe("out-1");return {id:"out-1",projectId:"p-1",primaryAssetId:history?"asset-final":null};},
   patchOutput:async({params,body},n)=>{
    expect(params.outputId).toBe("out-1");expect(body).toEqual({primaryAssetId:"asset-final"});
-   return capped(n,{id:"out-1",primaryAssetId:"asset-final"},"patch");
+   return capped(n,{id:"out-1",projectId:"p-1",primaryAssetId:"asset-final"},"patch");
   },
   getDownloadUrl:async({params})=>({url:"/mock/"+params.assetId+".mp4",fileName:"final.mp4",expiresAt:"2027-01-01T00:00:00Z"}),
   listMaterialLinks:async({query})=>{expect(query.projectId).toBe("p-1");return page(links,query);},
@@ -280,6 +281,13 @@ try{
  }
  const rows=readFileSync(log,"utf8").trim().split(/\r?\n/).map(x=>JSON.parse(x));
  assert.equal(rows.length,5);
+ if(label==="candidate"){
+  const history=rows.find(row=>row.id==="history-linked-final");
+  assert.equal(history.primaryWrites,0);
+  assert.equal(history.guard.hit,false);
+  assert.ok(history.usageReads>0);
+  assert.ok(rows.filter(row=>row.id.startsWith("estimate-")).every(row=>row.exact));
+ }
  const common={label,os:process.platform,arch:process.arch,node:process.version,fixtureHash:createHash("sha256").update(code.replaceAll("\r\n","\n")).digest("hex")};
  console.log(JSON.stringify({...common,id:"environment",hashes}));
  for(const row of rows)console.log(JSON.stringify({...common,...row}));
