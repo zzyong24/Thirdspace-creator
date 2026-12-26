@@ -105,6 +105,12 @@ describe("rootPathLegalityReason — system-directory guard", () => {
     expect(rootPathLegalityReason("/etc/creatoros")).not.toBeNull();
     expect(rootPathLegalityReason("/usr/local/media")).not.toBeNull();
     expect(rootPathLegalityReason("/bin")).not.toBeNull();
+    if (process.platform === "win32") {
+      const windows = process.env.SystemRoot!;
+      expect(rootPathLegalityReason(path.join(windows.toLowerCase(), "System32", "media"))).not.toBeNull();
+      expect(rootPathLegalityReason(windows + "-project")).toBeNull();
+      expect(rootPathLegalityReason(path.resolve("media","etc"))).toBeNull();
+    }
   });
 
   it("rejects an empty path", () => {

@@ -7,6 +7,7 @@ import {
   OwnershipError,
 } from "./settings.errors";
 import * as os from "node:os";
+import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import type {
   SettingsRepository,
@@ -42,6 +43,28 @@ const NOW = "2026-06-21T00:00:00.000Z";
 // [T-196] no-op 存储迁移 stub —— updateStorage 单测传它,避免真的对 ~/CreatorOS 做
 //   copy/delete(原来直接 import 的 migrateStorageRoot 会动真机 home,搬走用户真实封面 + flaky)。
 const noopMigrate = async () => ({ migrated: 0, skipped: true });
+// 此文件只验设置服务。遗漏迁移替身也不能触达用户文件。
+vi.mock("../assets/migrate-storage-root", async original => ({
+  ...await original<typeof import("../assets/migrate-storage-root")>(),
+  migrateStorageRoot: vi.fn(async () => { throw new Error("设置单测意外请求了真实迁移"); }),
+}));
+vi.mock("node:fs/promises", async original => {
+  const actual = await original<typeof import("node:fs/promises")>();
+  return { ...actual, mkdir: vi.fn(actual.mkdir) };
+});
+async function withTestHome(run: (home: string) => Promise<void>) {
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), "creatoros-storage-test-"));
+  try {
+    vi.stubEnv("HOME",home);
+    vi.stubEnv("USERPROFILE",home);
+    vi.stubEnv("CREATOROS_MEDIA_ROOT",path.join(home,"source"));
+    expect(path.resolve(os.homedir())).toBe(path.resolve(home));
+    await run(home);
+  } finally {
+    vi.unstubAllEnvs();
+    await fs.rm(home,{recursive:true, force:true});
+  }
+}
 
 describe('T1074 用户偏好采用比较',()=>{
  it('普通保存与候选采用共用写端口，候选在取得锁后重读当前值',async()=>{
@@ -541,21 +564,27 @@ describe("settings.service", () => {
       undefined,
       noopMigrate,
     );
-    const s = await svc.updateStorage(ctx, { rootPath: "~/CreatorOS/custom" });
-    expect(s.rootPath).toBe(
-      path.join(os.homedir(), "CreatorOS", "custom"),
-    );
+    await withTestHome(async home => {
+      const s = await svc.updateStorage(ctx, { rootPath: "~/CreatorOS/custom" });
+      expect(s.rootPath).toBe(path.join(home,"CreatorOS","custom"));
+    });
   });
 
   it("updateStorage rejects an illegal (system-directory) rootPath", async () => {
     const repo = makeFakeRepo();
-    const svc = createSettingsService(() => repo, accountReader, accountWriter);
-    await expect(
-      svc.updateStorage(ctx, { rootPath: "/etc/creatoros" }),
-    ).rejects.toBeInstanceOf(StorageValidationError);
-    await expect(
-      svc.updateStorage(ctx, { rootPath: "/" }),
-    ).rejects.toBeInstanceOf(StorageValidationError);
+    const migrate = vi.fn(noopMigrate);
+    const svc = createSettingsService(() => repo, accountReader, accountWriter, undefined, migrate);
+    const paths = ["/etc/creatoros", "/"];
+    if (process.platform === "win32") paths.push(path.join(process.env.SystemRoot!, "CreatorOS"));
+    const mkdir = vi.mocked(fs.mkdir);
+    mkdir.mockClear().mockRejectedValue(new Error("拒绝真实文件写入"));
+    try {
+      for (const rootPath of paths) {
+        await expect(svc.updateStorage(ctx, {rootPath})).rejects.toBeInstanceOf(StorageValidationError);
+      }
+      expect(mkdir).not.toHaveBeenCalled();
+      expect(migrate).not.toHaveBeenCalled();
+    } finally { mkdir.mockReset(); }
   });
 
   it("resolveStorageRoot / resolveStorageBackend reflect the stored config", async () => {
@@ -567,11 +596,17 @@ describe("settings.service", () => {
       undefined,
       noopMigrate,
     );
-    // Persist a custom path under the OS tmp dir (writable, legal).
-    const tmpRoot = path.join(os.tmpdir(), "creatoros-svc-test-root");
-    await svc.updateStorage(ctx, { backend: "local", rootPath: tmpRoot });
-    expect(await svc.resolveStorageRoot(ctx)).toBe(path.resolve(tmpRoot));
-    expect(await svc.resolveStorageBackend(ctx)).toBe("local");
+    await withTestHome(async home => {
+      const tmpRoot = path.join(home,"media");
+      await fs.mkdir(tmpRoot);
+      const sentinel = path.join(tmpRoot,".creatoros-write-probe");
+      await fs.writeFile(sentinel,"existing",{flag:"wx"});
+      await svc.updateStorage(ctx, { backend: "local", rootPath: tmpRoot });
+      expect(await svc.resolveStorageRoot(ctx)).toBe(path.resolve(tmpRoot));
+      expect(await svc.resolveStorageBackend(ctx)).toBe("local");
+      expect(await fs.readdir(tmpRoot)).toEqual([".creatoros-write-probe"]);
+      expect(await fs.readFile(sentinel,"utf8")).toBe("existing");
+    });
   });
 
   it("账号 Skill 增量按 revision 合并，official/effective 同时可见", async () => {
