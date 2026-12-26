@@ -20,6 +20,7 @@ const names = [
   "size",
   "space",
   "space-id",
+  "memory-pairs",
   "a",
   "b",
 ];
@@ -39,6 +40,10 @@ const size = Number(arg.size),
   count = Number(arg.count),
   id = Number(arg["space-id"]);
 assert([26, 20000].includes(size));
+const memory = Number(arg["memory-pairs"] ?? 0);
+assert(Number.isInteger(memory) && memory >= 0 && memory <= 20 && memory % 2 === 0);
+if (memory) assert(!arg.menu && first === 0 && count === 1);
+else assert.equal(Boolean(arg.menu),size === 26,"26 条页面必须含菜单，2 万条页面只测素材");
 assert(
   Number.isInteger(first) &&
     Number.isInteger(count) &&
@@ -111,7 +116,7 @@ for (let i = first; i < first + count; i++) {
     };
   }
   const cold = i < 20;
-  const out = join(results, prefix + (cold ? "-cold" : "-hot") + ".jsonl");
+  const out = join(results, prefix + (memory ? "-memory" : cold ? "-cold" : "-hot") + ".jsonl");
   const menuOut = arg.menu ? out.replace(".jsonl", "-menu.jsonl") : undefined;
   if (i === 20 && size === 20000) {
     // 留出两个十秒采样边界。期间只记录原有服务活动，页面没有访问新进程。
@@ -128,6 +133,7 @@ for (let i = first; i < first + count; i++) {
       launch: i,
       out,
       menuOut,
+      memory: Boolean(memory),
       withSearch: true,
     };
     const before = load(out);
@@ -162,7 +168,7 @@ for (let i = first; i < first + count; i++) {
           r.phase === phase &&
           r.key === order[Math.floor(k / 2)] &&
           r.search === !!(k % 2) &&
-          r.data?.valid,
+          r.data?.valid && !r.error && (memory ? !!r.memory : !r.memory),
       ),
     );
     if (menuOut) {
@@ -174,7 +180,9 @@ for (let i = first; i < first + count; i++) {
     }
     console.log("PAIR_END", trial, phase, pair, new Date().toISOString());
   }
-  if (cold) await batch("cold", i);
+  if (memory) {
+    for (let j = -2; j < memory; j++) await batch(j < 0 ? "warm" : "hot", j);
+  } else if (cold) await batch("cold", i);
   else {
     const n = i - 20,
       base = launches.slice(0, n).reduce((a, b) => a + b, 0);

@@ -1,6 +1,7 @@
-// node summarize-pairs.mjs --format module|gallery --in 样本.jsonl --out 统计.json
+// node summarize-pairs.mjs --format module|gallery|menu --in 样本.jsonl --out 统计.json
 // 每个平台、文件独立统计。UI 可加 --platform win32 --expected-pairs 100 --require-search --warm-per-launch 2。
 // 原始记录无完成标志。计划量用于检查整个尾部丢失，进程正常退出仍需核对外层运行记录。
+import { pairedStatistics, repetitions, seed } from "./paired-statistics.mjs";
 import { strict as assert } from "node:assert";
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -14,8 +15,10 @@ const { values: args, tokens } = parseArgs({ tokens: true, options: {
 } });
 assert.equal(tokens.length, Object.keys(args).length, "每个参数只传一次，多个文件分别统计");
 const { format, platform } = args;
-const gallery = format === "gallery";
-assert((gallery || format === "module") && args.in && args.out, "需传 --format module|gallery --in 文件 --out 新文件");
+const menu = format === "menu";
+const gallery = format === "gallery" || menu;
+const routes = menu ? (await import("./menu-latency.mjs")).routes : [];
+assert((gallery || format === "module") && args.in && args.out, "需传 --format module|gallery|menu --in 文件 --out 新文件");
 const natural = x => Number.isSafeInteger(x) && x >= 0;
 const finite = x => Number.isFinite(x) && x >= 0;
 const text = x => typeof x === "string" && x.length > 0;
@@ -33,7 +36,7 @@ const expected = args["expected-pairs"] === undefined ? undefined : Number(args[
 const warm = args["warm-per-launch"] === undefined ? undefined : Number(args["warm-per-launch"]);
 assert(expected === undefined || (natural(expected) && expected > 0), "期望对数须为正整数");
 assert(warm === undefined || (gallery && natural(warm)), "--warm-per-launch 仅用于页面，须为非负整数");
-assert(gallery || !args["require-search"], "--require-search 仅用于页面");
+assert((gallery && !menu) || !args["require-search"], "--require-search 仅用于页面");
 assert(platform === undefined || ["darwin", "win32", "linux"].includes(platform), "平台参数有误");
 
 const raw = readFileSync(args.in);
@@ -142,20 +145,29 @@ function validateModule(slot) {
   }
 }
 
-function validCard(d, search) {
+function validPage(d) {
   return d?.valid === true && d.done === true && d.trusted === true && d.verified === true
-    && d.interactive === true && !d.timedOut && d.errors === 0 && d.visible === "visible"
-    && d.cardCount === (search ? 1 : 24) && d.width > 0 && d.height > 0 && d.documentWidth <= d.width + 1
-    && d.ms > 0 && d.visibleMs > 0 && d.frameAfter >= d.ms && finite(d.actionMs)
+    && !d.timedOut && d.errors === 0 && d.visible === "visible"
+    && d.width > 0 && d.height > 0 && d.documentWidth <= d.width + 1
+    && d.ms > 0 && d.visibleMs > 0 && d.frameAfter >= d.ms
     && Math.abs(d.visibleMs - d.inputDelay - d.frameAfter) <= 0.002
     && ["ms","inputDelay","visibleMs","frameAfter","width","height","documentWidth","frames","gaps50","maxGap",
       "overBudget","requests","transferred","routeCount","routeBytes","decoded"].every(k => finite(d[k]));
 }
 
+function validSurface(row, slot) {
+  const d = row.data;
+  if (!validPage(d)) return false;
+  if (!menu) return d.interactive === true && d.cardCount === (slot.search ? 1 : 24) && finite(d.actionMs);
+  const [route,label] = routes[d.seq] ?? [];
+  return natural(d.seq) && Boolean(route) && d.label === label && d.route === route &&
+    slot.id === "menu:"+route && slot.search === false && d.width === 1440 && d.height === 900 &&
+    d.routeErrors === 0 && !d.error && d.from === (d.seq ? routes[d.seq-1][0] : "/assets");
+}
 function validateGallery(slot) {
   const { A, B } = slot;
   for (const key of ["A","B"]) {
-    if (slot[key] && !validCard(slot[key].data, slot.search)) {
+    if (slot[key] && !validSurface(slot[key], slot)) {
       counts.invalidCards++;
       flag(slot, "invalid-card", { key, cards: slot[key].data?.cardCount });
     }
@@ -197,7 +209,15 @@ if (gallery) {
   fixtures.viewports = unique(rows.filter(x => x.row.data).map(({ row: { data } }) => data.width + "x" + data.height));
   if (fixtures.seedHashes.length > 1) issue("mixed-fixtures");
   if (fixtures.viewports.length > 1) issue("mixed-viewports");
-  if (args["require-search"] || [...slots.values()].some(s => s.search)) {
+  if (menu) {
+    const walks = select(rows.map(x=>x.row), s=>JSON.stringify([s.phase,s.launch,s.pair,s.key]));
+    for (const [round,steps] of walks) {
+      if (steps.length !== routes.length || steps.some((r,i)=>r.data?.seq!==i)) {
+        counts.missingPaths++;
+        issue("missing-menu-path-or-order",{round});
+      }
+    }
+  } else if (args["require-search"] || [...slots.values()].some(s => s.search)) {
     const rounds = select(slots.values(), s => JSON.stringify([s.phase, s.launch, s.pair]));
     for (const [round, parts] of rounds) {
       if (parts.length !== 2 || parts[0].search === parts[1].search) {
@@ -252,7 +272,7 @@ if (!counts.hot && !counts.cold) issue("no-measured-pairs");
 function moduleMetrics(data) {
   const { ms, cpu, initial: a, end: b } = data;
   const out = { ms, cpu, rssStartKiB: a[0], rssEndKiB: b[0], heapStartKiB: a[1],
-    heapEndKiB: b[1], maxRSSKiB: b[2] };
+    heapEndKiB: b[1] };
   if (b.length === 5) {
     out.fsRead = b[3] - a[3];
     out.fsWrite = b[4] - a[4];
@@ -270,7 +290,7 @@ const uiFields = [
   "frames", "maxGap", "gaps50", "overBudget", "long", "longTotal", "longMax", "errors", "cardCount", "dom",
   "requests", "transferred", "dispatch", "earlierRouteCount", "routeCount", "routeBytes", "decoded", "sent",
   "firstByte", "routeEnd", "LayoutDurationMs", "RecalcStyleDurationMs", "TaskDurationMs", "ScriptDurationMs",
-  "ThreadTimeMs", "ProcessTimeMs", "heapStart", "heapEnd",
+  "ThreadTimeMs", "ProcessTimeMs", "heapStart", "heapEnd", "routeErrors", "otherQueryCount",
 ];
 function galleryMetrics({ data }) {
   return Object.fromEntries(uiFields.map(k => [k, k.startsWith("long") && !data.supportsLongTask ? undefined : data[k]]));
@@ -286,102 +306,8 @@ function columns(items) {
   return [...names].map(name => ({ name, A: values("A", A, name), B: values("B", B, name) }));
 }
 
-const repetitions = 10000, seed = 0x15021502;
-const quantiles = ["p50","p95","max"];
-const compare = (a,b) => a-b;
-const ratio = (a,b) => a >= 0 && b > 0 && Number.isFinite(a/b) ? a/b : null;
-function describe(xs) {
-  const sorted = xs.filter(Number.isFinite).sort(compare), n = sorted.length;
-  if (!n) return null;
-  return { n, p50: sorted[Math.ceil(n/2)-1], p95: sorted[Math.ceil(0.95*n)-1], max: sorted[n-1] };
-}
-function point({ A, B }) {
-  const a = describe(A), b = describe(B);
-  const n = A.filter((v,i) => Number.isFinite(v) && Number.isFinite(B[i])).length;
-  return { n, A: a, B: b,
-    ratio: n === A.length ? Object.fromEntries(quantiles.map(k => [k, ratio(a[k], b[k])])) : null };
-}
-
-// 按原始样本值预排序一次。每次重采样直接按索引出现次数查找最近秩，等价于展开后重排。
-function ranked(values) {
-  return values.map((v,i) => ({ v,i })).sort((a,b) => a.v - b.v);
-}
-function weighted(sorted, weights, out) {
-  const n = sorted.length, mid = Math.ceil(n/2), high = Math.ceil(0.95*n);
-  let count = 0;
-  for (const { v, i } of sorted) {
-    const next = count + weights[i];
-    if (count < mid && next >= mid) out[0] = v;
-    if (count < high && next >= high) out[1] = v;
-    if (next === n) { out[2] = v; return; }
-    count = next;
-  }
-}
-
-function intervals(items, vectors, result) {
-  const indices = items.map((_,i) => i);
-  // 冷测的一次独立启动就是一个样本。按启动分层将使区间退化成点。
-  const strata = items[0].phase === "cold"
-    ? [indices] : [...select(indices, i => items[i].launch).values()];
-  const weights = new Uint32Array(items.length);
-  let state = seed;
-  function random() {
-    state ^= state << 13;
-    state ^= state >>> 17;
-    state ^= state << 5;
-    return (state >>> 0) / 4294967296;
-  }
-  const active = [];
-  for (const { name, A, B } of vectors) {
-    const stat = result[name];
-    if (!stat.ratio) continue;
-    stat.ci95 = {};
-    stat.undefinedDraws = {};
-    if (A.every(x => x === A[0]) && B.every(x => x === B[0])) {
-      for (const k of quantiles) {
-        const r = stat.ratio[k];
-        stat.ci95[k] = r === null ? null : [r,r];
-        if (r === null) stat.undefinedDraws[k] = repetitions;
-      }
-    } else {
-      active.push({ stat, a: ranked(A), b: ranked(B), samples: quantiles.map(() => new Float64Array(repetitions)) });
-    }
-  }
-  const qa = [], qb = [];
-  for (let draw = 0; draw < repetitions && active.length; draw++) {
-    weights.fill(0);
-    for (const ids of strata) {
-      for (let i = 0; i < ids.length; i++) weights[ids[Math.floor(random()*ids.length)]]++;
-    }
-    for (const { stat, a, b, samples } of active) {
-      weighted(a, weights, qa);
-      weighted(b, weights, qb);
-      for (let j = 0; j < quantiles.length; j++) {
-        const r = ratio(qa[j], qb[j]);
-        if (r !== null) samples[j][draw] = r;
-        else {
-          const k = quantiles[j];
-          stat.undefinedDraws[k] = (stat.undefinedDraws[k] ?? 0) + 1;
-        }
-      }
-    }
-  }
-  for (const { stat, samples } of active) {
-    for (const [j,k] of quantiles.entries()) {
-      if (stat.undefinedDraws[k] || stat.ratio[k] === null) stat.ci95[k] = null;
-      else {
-        const sorted = samples[j].sort();
-        stat.ci95[k] = [sorted[Math.ceil(0.025*repetitions)-1], sorted[Math.ceil(0.975*repetitions)-1]];
-      }
-    }
-  }
-}
-
 function summary(items, bootstrap) {
-  const vectors = columns(items);
-  const result = Object.fromEntries(vectors.map(v => [v.name, point(v)]));
-  if (bootstrap) intervals(items, vectors, result);
-  return result;
+  return pairedStatistics(items, columns(items), bootstrap);
 }
 
 const valid = issues.length === 0;
@@ -408,7 +334,7 @@ const output = {
     repetitions, seed, random: "xorshift32", ci95: "热测按 launch 分层，冷测重抽独立启动。同一索引配对有放回抽样，百分位区间。任一抽样比值未定义时区间为空",
     coverage: "n 统计有效对。可选指标缺失时分别列 A、B 覆盖数，不计算比值。预热不进入分位数",
     units: gallery ? "耗时为 ms，传输、解码和 JS 堆为字节。CPU 和堆仅反映对应渲染器" :
-      "耗时与进程 CPU 为 ms，内存为 KiB，maxRSS 为进程累计峰值，fs 为本次内核计数差",
+      "耗时与进程 CPU 为 ms，内存为 KiB，maxRSS 在汇总清单按启动列示，fs 为本次内核计数差",
   },
   counts, issues, warnings, paths,
 };

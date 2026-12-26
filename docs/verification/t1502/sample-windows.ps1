@@ -8,6 +8,15 @@ foreach ($h in $homes.Values) {
   if ($h -cnotmatch '^test-ws[ab][0-9]*$' -or !(Test-Path -LiteralPath "$Root\$h\isolated-creatoros-1502")) { throw 'test home required' }
 }
 $category = [Diagnostics.PerformanceCounterCategory]::new("Process")
+# The first PerfProc lookup can take several seconds on Windows. Resolve it
+# before opening the first sample file, which the driver uses as a ready signal.
+$initial = $category.ReadCategory()
+foreach ($field in @('id process','creating process id','working set','working set - private',
+    'working set peak','% processor time','io read bytes/sec','io write bytes/sec','elapsed time')) {
+  if (!$initial[$field].Count) { throw "counter unavailable: $field" }
+}
+$initial = $null
+Write-Host "TREE_READY $Label"
 $end = [DateTime]::UtcNow.AddHours(9)
 for ($index=$First; $index -lt ($First+$Count); $index++) {
   $trial = $Label + 'x' + $index

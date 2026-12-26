@@ -1,0 +1,31 @@
+T-1503 实施中捕获的失败与随后的针对性回归
+
+以下为原日志内的用例和计数节选。部分初始运行使用套件默认重试，筛选外用例会跳过，扩展回归可包含新增用例。计数沿用该次输出，不能与其他行相加。整合回归另以禁用重试的结果为准。
+
+Mac  t1503-join-red.log  SHA-256 d9d97b4605ffc6bedc2b41ab19ddaf6476bc2352632b4611c7b2f3638f075422
+× 纯文本首存后放弃在途追加输入，读回正式稿前不能切回空分镜 406ms (retry x2)
+× 分镜回执后只放弃在途追加输入，等页面读回已保存稿再切换 182ms (retry x2)
+× 分镜放弃在等待读回时仍可撤销，输入法开始和新输入都取消旧切换 73ms (retry x2)
+Tests  5 failed | 83 skipped (88)
+Mac  t1503-join-green1.log  SHA-256 6194cdd1f6d2ca910bfecc1c170950000e08abcf5d6823484f275e5201604a44
+Tests  88 passed (88)
+
+Mac  t1503-join-red2.log  SHA-256 5e766c358d072da27ca01cb9c34ef4d62262e9f19d367d31c4aee2e0cc7b90fe
+× 纯文本连续保存时迟到的首笔不能覆盖第二笔，读回第二笔后仍支持恢复第一笔 192ms
+× 分镜连续保存时首笔在第二笔回执之前到达，保留第二笔和它的版本 116ms
+× 分镜连续保存时首笔在第二笔回执之后到达，保留第二笔和它的版本 27ms
+Tests  3 failed | 88 skipped (91)
+Mac  t1503-join-green2.log  SHA-256 df538c890372dac2d148c99ad010699dadda22018c218f729c63428c4c02f265
+Tests  138 passed (138)
+
+Mac  t1503-join-red3.log  SHA-256 45209df831577399920dcecf665a398433eaa80032b26520959dc118a747d317
+× 等待读回期间改为手工保存，取消先前放弃修改的切换 126ms
+Tests  1 failed | 54 skipped (55)
+Mac  t1503-join-green3.log  SHA-256 77c3c6b5f0c0599f7b6f44499418d914b55fd734c7afaf38e9220f9d99712d86
+Tests  139 passed (139)
+
+Windows  script-red-12.log  SHA-256 8e1287c1a366d7f5abbaddef6a3c9c3bbdce4ecb8b551c6d2ee8d4819a875792
+× src/features/script/script-structure-view.test.tsx > 分镜跨窗口回滚 > 首次读回前已恢复原版，重新读取核对当前指针后允许明确切换 537ms
+Tests  1 failed | 6 passed | 57 skipped (64)
+Windows  script-green-17.log  SHA-256 3761e344e4b9f1275bb9ced42c2c807b9019403120823dc6dd33ca028aac6247
+Tests  103 passed (103)

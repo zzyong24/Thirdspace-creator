@@ -1,6 +1,6 @@
 // 仅由 real-gallery 的同一 Ego Lite 页面调用。起点为搜索后的素材中心。
 // 顺序、正文地标与 T-1501 对齐。地标须在对应页面内，侧栏选中和骨架标题均不算就绪。
-const routes = [
+export const routes = [
   ["/", "待办", "dashboard", 'aside[aria-label="待办、建议与创作入口"] h2[data-slot=card-title]'],
   ["/overview", "创作者总览", "group-overview", "h1", "[data-slot=studio-overview-metrics]"],
   ["/intelligence", "内容雷达", "intelligence", "h1", '[aria-label="内容雷达分类和来源"]'],

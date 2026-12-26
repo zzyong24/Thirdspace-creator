@@ -71,6 +71,25 @@ function span(start, end) {
   };
 }
 
+// 浏览器时间窗无法覆盖异步完成的请求。以从启动到退出的连接计数补充整轮对比。
+export function trafficFrom(events) {
+  const end = events.at(-1), traffic = end.traffic;
+  if (traffic === undefined) return null;
+  const rows = events.filter(r => r.event === "finish");
+  const { started, expected403, favicon404, other4xx, errors5xx, connections, receivedBytes, sentBytes } = traffic;
+  check([started, connections, receivedBytes, sentBytes].every(positive)
+    && connections <= started && expected403 === 1 && natural(other4xx) && natural(errors5xx)
+    && natural(favicon404) && expected403 + favicon404 + other4xx + errors5xx <= rows.length, "连接或探针统计不完整");
+  check(rows.length === end.count && rows.every(r => positive(r.requestId) && r.requestId <= started)
+    && new Set(rows.map(r => r.requestId)).size === rows.length, "整轮响应与请求计数不符");
+  return {
+    ...traffic, unfinished: started - rows.length, finishes: rows.length,
+    assets: rows.filter(r => r.route === "assets").length,
+    dispatch: rows.filter(r => r.route === "dispatch").length,
+    prefetch: rows.filter(r => r.prefetch === true).length,
+  };
+}
+
 // 同一进程内用单调时钟。只用服务机的 now 划分两进程共享的空闲窗口。
 function verifyUsage(events, state, trial) {
   const first = events[0], end = events.at(-1);
@@ -99,6 +118,7 @@ function verifyUsage(events, state, trial) {
   // 主进程收到探针响应与子进程执行 finish 观察器存在调度差，保留带符号的间隔。
   return {
     identified,
+    traffic: trafficFrom(events),
     startup: { startupMs: state.startupMs, assemblyMs: state.assemblyMs,
       probeLagMs: readyAt(state) - probe.now, cpuMs: round(cpu(probe)), ...endpoint(probe) },
     process: { elapsedMs: round(end.elapsed), cpuMs: round(cpu(end)), ...endpoint(end),
@@ -158,7 +178,13 @@ function assetWindows(events) {
         continue;
       }
       completed.add(id);
-      if (!r.prefetch) finish(start, r);
+      if (!r.prefetch) {
+        if (Object.hasOwn(start, "variant") && (start.variant || r.variant !== false ||
+          start.page !== "/assets" || r.page !== "/assets" || r.status !== 200)) {
+          faults.push("素材请求有其它参数、非页面导航或响应异常 " + id);
+        }
+        finish(start, r);
+      }
     }
   }
   for (const [id,r] of starts) {
@@ -173,7 +199,7 @@ function assetWindows(events) {
   return result;
 }
 
-function idle(states, logs) {
+export function idle(states, logs) {
   const startAtMs = Math.max(...sides.map(k => readyAt(states[k])));
   const earliest = fn => Math.min(...sides.map(k => logs[k].find(fn)?.now ?? Infinity));
   const firstRequest = earliest(r => r.event === "request");
@@ -194,8 +220,10 @@ function idle(states, logs) {
   const { A, B } = result;
   result.overlapMs = A.samples >= 2 && B.samples >= 2
     ? Math.max(0, Math.min(A.lastAtMs, B.lastAtMs) - Math.max(A.firstAtMs, B.firstAtMs)) : 0;
+  // 标称间隔 10 秒。首末足够长但中间整次漏采时仍然保留实际跨度和缺口。
   result.status = !result.endedByRequest || cutoff < startAtMs ? "interrupted" : !result.overlapMs ? "insufficient"
-    : result.overlapMs >= 600000 && A.full600s && B.full600s ? "observed600s" : "short";
+    : result.overlapMs < 600000 || !A.full600s || !B.full600s ? "short"
+    : [A,B].some(data => data.samples < 61 || data.largestGapMs >= 20000) ? "gapped" : "observed600s";
   return result;
 }
 
@@ -230,7 +258,7 @@ function galleryPlan(rows, states) {
       check(r.phase === phase && r.pair === pair && r.order === order && r.key === key && r.search === Boolean(j%2),
         "页面 AB/BA 或操作次序异常");
       check(["revision","build","snapshot","seedHash","platform"].every(k => r[k] === s[k]), "页面与服务样本不符");
-      check(!r.error && r.data?.valid === true && positive(r.data.routeCount), "页面无效或未观察到同路由请求");
+      check(!r.error && r.data?.valid === true && r.data.routeCount === 1 && !r.data.routeErrors, "页面无效或同路由请求未能一一匹配");
     }
     plan.push({ phase, pair, order });
   }
@@ -354,6 +382,7 @@ export function reviewServices(options, read = readFileSync) {
         t.idle = idle(ready.states,logs);
         if (!t.idle.endedByRequest || !t.idle.overlapMs) notes.push({ trial,note:"稳定空闲窗口不足或被其他事件截断" });
         else if (t.idle.status === "short") notes.push({ trial,note:"共同实采不足 600 秒，保留真实时长" });
+        else if (t.idle.status === "gapped") notes.push({ trial,note:"空闲采样不连续，保留首末差和最大采样间隔" });
       }
       try {
         const plan = gallery.length ? galleryPlan(byLaunch.get(launch) ?? [], ready.states) : null;

@@ -15,7 +15,9 @@ export async function galleryClick(p, fixture, { limit = 170000, search = false 
     await until(
       (g) =>
         localStorage.getItem("creatoros:current-group") === g &&
-        !!document.querySelector("main") &&
+        location.pathname === "/projects" && !location.search && document.contentType === "text/html" &&
+        document.querySelector('[data-page="projects"] [data-slot="studio-projects-list"] h2')
+          ?.innerText.includes("项目稿件") &&
         !document.querySelector("[data-slot=route-loading]"),
       seed.group,
     );
@@ -70,22 +72,23 @@ export async function galleryClick(p, fixture, { limit = 170000, search = false 
       w.__galleryMeasure = state;
       const resourceBuffer = performance.getEntriesByType("resource").length;
       performance.setResourceTimingBufferSize(Math.max(resourceBuffer + 256, 500));
-      const observer = PerformanceObserver.supportedEntryTypes.includes("longtask")
-        ? new PerformanceObserver((list) => {
-            for (const e of list.getEntries())
-              if (
-                state.start &&
-                e.startTime >= state.start &&
-                (!state.finish || e.startTime <= state.finish)
-              ) {
-                state.long++;
-                state.longTotal += e.duration;
-                state.longMax = Math.max(state.longMax, e.duration);
-              }
-          })
+      const addLong = (events) => {
+        for (const e of events) {
+          if (state.start && e.startTime >= state.start && (!state.finish || e.startTime <= state.finish)) {
+            state.long++;
+            state.longTotal += e.duration;
+            state.longMax = Math.max(state.longMax, e.duration);
+          }
+        }
+      };
+      const observer = state.supportsLongTask
+        ? new PerformanceObserver(list => addLong(list.getEntries()))
         : null;
       observer?.observe({ type: "longtask" });
-      const stop = () => observer?.disconnect();
+      const stop = () => {
+        addLong(observer?.takeRecords() ?? []);
+        observer?.disconnect();
+      };
       const signal = () => {
         if (state.start && !state.finish) state.errors++;
       };
@@ -104,7 +107,7 @@ export async function galleryClick(p, fixture, { limit = 170000, search = false 
           state.epoch = Date.now();
           state.start = performance.now();
           state.inputDelay = Math.max(0, state.start - e.timeStamp);
-          let last = state.start;
+          let last = state.start, prior;
           const tick = () => {
             const t = performance.now(),
               dt = t - state.start,
@@ -141,21 +144,26 @@ export async function galleryClick(p, fixture, { limit = 170000, search = false 
                   localStorage.getItem("creatoros:current-group") === group &&
                   !document.querySelector("[data-slot=route-loading]")
                 ) {
+                  // 连续两个绘制机会均命中同一素材才算可见，最后一帧也计入卡顿窗口。
+                  if (prior === undefined) {
+                    prior = dt;
+                    requestAnimationFrame(tick);
+                    return;
+                  }
                   state.finish = t;
-                  state.ms = dt;
+                  state.ms = prior;
+                  state.frameAfter = dt;
                   state.cardCount = document.querySelectorAll(
                     "button[data-slot=asset-card-button]",
                   ).length;
                   state.dom = document.getElementsByTagName("*").length;
                   state.epochEnd = Date.now();
-                  requestAnimationFrame(() => {
-                    state.frameAfter = performance.now() - state.start;
-                    state.done = true;
-                  });
+                  state.done = true;
                   return;
                 }
               }
             }
+            prior = undefined;
             requestAnimationFrame(tick);
           };
           requestAnimationFrame(tick);
@@ -173,13 +181,22 @@ export async function galleryClick(p, fixture, { limit = 170000, search = false 
   const end = await renderer();
   await p.cdp("Performance.disable");
   const out = await p.evaluate(
-    ({ file, group }) => {
+    ({ file, group, search, q }) => {
       const state = window.__galleryMeasure;
       window.__galleryCleanup();
       const rows = performance
         .getEntriesByType("resource")
         .filter((e) => e.startTime >= state.start && e.startTime <= state.finish);
-      const target = rows.filter((e) => new URL(e.name).pathname === "/assets");
+      const sameRoute = rows.filter((e) => {
+        const u = new URL(e.name);
+        return u.origin === location.origin && u.pathname === "/assets";
+      });
+      const target = sameRoute.filter((e) => {
+        const params = new URL(e.name).searchParams;
+        params.delete("_rsc");
+        if (!search) return params.size === 0;
+        return params.size === 1 && params.get("q") === q;
+      });
       const bytes = (items) => items.reduce((n, row) => n + row.transferSize, 0);
       const [first] = target;
       const card = document.querySelector("button[data-slot=asset-card-button][aria-pressed=true]");
@@ -197,6 +214,8 @@ export async function galleryClick(p, fixture, { limit = 170000, search = false 
         transferred: bytes(rows),
         dispatch: rows.filter((e) => new URL(e.name).pathname === "/api/v1/dispatch").length,
         routeCount: target.length,
+        routeErrors: target.filter((r) => r.responseStatus >= 400).length,
+        otherQueryCount: sameRoute.length - target.length,
         routeBytes: bytes(target),
         decoded: target.reduce((n, e) => n + e.decodedBodySize, 0),
         ...(first
@@ -211,7 +230,7 @@ export async function galleryClick(p, fixture, { limit = 170000, search = false 
           document.querySelector("[data-slot=pagination-page][aria-current=page]")?.innerText ?? null,
       };
     },
-    { file, group: seed.group },
+    { file, group: seed.group, search, q },
   );
   const result = Object.fromEntries(
     Object.entries(out).map(([k, v]) => [k, typeof v === "number" ? round(v) : v]),
@@ -284,7 +303,7 @@ export async function galleryClick(p, fixture, { limit = 170000, search = false 
       result.verified &&
       result.done &&
       result.ms &&
-      !result.errors &&
+      !result.errors && !result.routeErrors &&
       result.documentWidth <= result.width + 1 &&
       result.cardCount === (search ? 1 : 24),
   );
@@ -301,11 +320,15 @@ export async function galleryPairs(
     launch = 0,
     out,
     withSearch = true,
+    menuOut,
+    memory = false,
     width = 1440,
     height = 900,
   },
 ) {
   assert.match(out, /\.jsonl$/);
+  assert(!memory || !menuOut, "内存诊断不能混入菜单计时");
+  if (menuOut) {assert.match(menuOut, /\.jsonl$/);assert.notEqual(menuOut, out);assert(withSearch);}
   assert(Number.isInteger(pairs) && pairs > 0);
   const data = {};
   for (const key of ["A", "B"]) {
@@ -360,6 +383,10 @@ export async function galleryPairs(
           };
           try {
             row.data = await galleryClick(p, data[key], { search });
+            if (memory && row.data.valid) {
+              const {rendererMemory} = await import("./renderer-memory.mjs");
+              row.memory = await rendererMemory(p,origin,data[key].seed.group);
+            }
           } catch (error) {
             row.error = String(error.message)
               .split("\n")[0]
@@ -376,7 +403,14 @@ export async function galleryPairs(
             row.data?.ms,
             row.data?.valid,
           );
-          if (!row.data?.valid) throw Error("本次点击需要核对，已保留该样本");
+          if (row.error || !row.data?.valid) throw Error("本次点击需要核对，已保留该样本");
+          if (menuOut && search) {
+            const {menuRouteClicks} = await import("./menu-latency.mjs");
+            await menuRouteClicks(p, data[key], async (route, metrics) => {
+              const entry = {...row, id:"menu:"+route, search:false, data:metrics, at:new Date().toISOString()};
+              await appendFile(menuOut, JSON.stringify(entry) + "\n");
+            });
+          }
         }
       }
     }

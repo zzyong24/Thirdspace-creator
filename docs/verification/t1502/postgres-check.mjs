@@ -41,25 +41,26 @@ async function run() {
       createAssetsTransport(() => assets),
       scope,
     );
+    const stamp = "2026-03-02T00:00:00.000Z";
     await pool.query(`insert into account_groups(id,user_id,name,created_at,updated_at)
-    values ('qa1','qa','分组甲',now(),now()),('qa2','qa','分组乙',now(),now());
+    values ('qa1','qa','分组甲','${stamp}','${stamp}'),('qa2','qa','分组乙','${stamp}','${stamp}');
     insert into projects(id,user_id,group_id,title,brief,creation_mode,status,current_stage,started_at,created_at,updated_at)
-    values ('p','qa','qa1','项目甲','','guided','active','production',now(),now(),now());
-    insert into content_outputs(id,project_id,group_id,title,content_type,status,current_stage,created_at,updated_at)
-    values('o','p','qa1','成片','video','drafting','writing',now(),now());
+    values ('p','qa','qa1','项目甲','','guided','active','production','${stamp}','${stamp}','${stamp}');
+    insert into content_outputs(id,project_id,group_id,title,content_type,status,created_at,updated_at)
+    values('o','p','qa1','成片','video','drafting','${stamp}','${stamp}');
     insert into assets(id,user_id,group_id,asset_type,name,description,created_at,updated_at)
-      select id,'qa','qa1','document','封面 '||id,'稿件_10%','2026-01-01T00:00:00Z',now()
+      select id,'qa','qa1','document','封面 '||id,'稿件_10%','2026-01-01T00:00:00Z','${stamp}'
       from unnest(array['Z','a','A','齐','é','é']) id;
     insert into assets(id,user_id,group_id,asset_type,name,description,created_at,updated_at) values
-    ('now','qa','qa1','video','当前','新稿','2026-02-01T00:00:00Z',now()),
-    ('other','qa','qa2','video','别人','新稿','2026-03-01T00:00:00Z',now());
+    ('now','qa','qa1','video','当前','新稿','2026-02-01T00:00:00Z','${stamp}'),
+    ('other','qa','qa2','video','别人','新稿','2026-03-01T00:00:00Z','${stamp}');
     update assets set current_file_id='f-'||id;
     insert into asset_files(id,asset_id,version_number,storage_key,mime_type,file_size,created_at)
     select current_file_id,id,1,current_file_id,'image/png',420,created_at from assets;
     insert into tags(id,user_id,name,created_at,updated_at)
-    values('tag','qa','蓝色_20%',now(),now());
+    values('tag','qa','蓝色_20%','${stamp}','${stamp}');
     insert into entity_tags(id,user_id,tag_id,entity_type,entity_id,created_at)
-    values('t','qa','tag','asset','a',now(),now());`);
+    values('t','qa','tag','asset','a','${stamp}');`);
     const read = (q = "", page = 1) =>
       api.getAssetGallery({ query: { view: "all", projectList: "used", q, page, pageSize: 3 } });
     const ordered = ["Z", "a", "A", "齐", "é", "é"].sort(

@@ -1,0 +1,32 @@
+T-1504 实施中捕获的失败与随后的针对性回归
+
+以下为原日志内的用例和计数节选。部分初始运行使用套件默认重试，筛选外用例会跳过，扩展回归可包含新增用例。计数沿用该次输出，不能与其他行相加。整合回归另以禁用重试的结果为准。
+
+Mac  t1504-join-red.log  SHA-256 7146a8bc6acd297975527b56ded1a05a373c923286f39931ca06e3f1df2550e0
+× 全部内容直接移除来源时丢弃独占作品和过期详情，复核共享作品仍选中 252ms
+× 分类内移除来源时合并最新条件，删除前发出的列表和详情不能复活独占作品 161ms
+× 移除来源后列表读取失败不显示旧数据或伪造零条，可按原条件只重读一次 113ms
+Tests  4 failed | 1 passed | 79 skipped (84)
+Mac  t1504-join-green1.log  SHA-256 56586bb14f7006446593be88aecfd34ca33531b96291b6fe5b99944c05f803a2
+Tests  22 passed | 62 skipped (84)
+
+Mac  t1504-join-red2.log  SHA-256 04c625fb3144d56aebcfc69e53295c671f7e51837b744251dc4b4a97e25ae81a
+× 移除来源后仅回读至已选作品所在页，不退回首条作品 852ms
+× 移除来源时其他来源的独占作品不重复请求，全库总数采用工作区的新回包 112ms
+Tests  2 failed | 84 skipped (86)
+Mac  t1504-join-green2.log  SHA-256 147306923ed68e8e871877a767cb62a2e4077afa479ba5211f061a804d188d71
+Tests  86 passed (86)
+
+Windows  win-radar-red-8.log  SHA-256 363956d4008caaffdc960f07c476df0abb64124ea1b9bfb7eebba50f725664e8
+× src/features/intelligence/intelligence-workbench.test.tsx > T-1504 雷达最新意图 > 同组刷新与排序失败交错（刷新先到），回到默认页时总数、列表和详情一致 224ms
+× src/features/intelligence/intelligence-workbench.test.tsx > T-1504 雷达最新意图 > 同组刷新跨越搜索防抖和请求，搜索失败只接收最后一份已清空的默认页 120ms
+Tests  2 failed | 96 passed (98)
+Windows  latest-win-11.log  SHA-256 6fa880de78f28e201901db83ffc8493b9c187430dcf2a8179946200b32836b82
+Tests  115 passed (115)
+
+Windows  radar-red-13.log  SHA-256 a6e22319aa69fe6b4f0c861d75bfe4031ed006a0c43cdf777b0a4ccd69097ed2
+× src/features/intelligence/intelligence-workbench.test.tsx > T-1504 雷达最新意图 > 同组刷新已接纳手选作品的转写正文，迟到的 running 手动读取不能回退或重启轮询 476ms
+× src/features/intelligence/intelligence-workbench.test.tsx > T-1504 雷达最新意图 > 同组刷新已接纳手选作品的转写正文，迟到的 not_requested 手动读取不能回退或重启轮询 248ms
+Tests  2 failed | 1 passed | 98 skipped (101)
+Windows  radar-green-16.log  SHA-256 010b8fcd3d7393bff736b9f061967c5d61c9d86f6f0ac043647be7abfe78f616
+Tests  101 passed (101)

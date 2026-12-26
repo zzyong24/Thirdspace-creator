@@ -1,0 +1,77 @@
+T-1502 实施中捕获的失败与随后的针对性回归
+
+以下为原日志内的用例和计数节选。部分初始运行使用套件默认重试，筛选外用例会跳过，扩展回归可包含新增用例。计数沿用该次输出，不能与其他行相加。整合回归另以禁用重试的结果为准。
+
+Mac  galleryRed2.log  SHA-256 93d1d509b7a3885dec01cd67b5c2ba1a6c58ffc1c6d7d72045cf5a0b126d5993
+× 在授权全集中统计、定位和分页，过滤撤销与异主，文件须匹配素材 3ms
+× 保留字面搜索、跨字段空格、授权标签次序和过滤前计数 0ms
+× 先按项目去重关联，再分页，保留空项目、通用素材和一件多用 0ms
+Tests  4 failed (4)
+Mac  galleryGreen.log  SHA-256 a4678074f90428a433969217ffc65d15688b0a858259cebb2090efd9f43f8c58
+Tests  4 passed (4)
+
+Mac  literalRed.log  SHA-256 744ee973bf18d6b3f95f53ec37a7979db42c2763bb20d3c4d5a116d2d66e3129
+× 首屏只读取本页排序键及同时间的边界项，分类计数、大小写次序和授权不变 13ms
+Tests  1 failed | 11 passed (12)
+Mac  literalGreen.log  SHA-256 88da480b3258135a6b11521d81ffbeec8b9a8621ee34eb90c25a971d1640e278
+Tests  12 passed (12)
+
+Mac  folderRed.log  SHA-256 31376992ac8b99d2aa341ab42dab1a449cfc2b0c823d9c7551481d58fbb792d5
+× 目录按授权项目数翻页，空目录与通用素材不按素材总数或关联重复分页 3ms
+× 项目目录只显示当前页和通用素材，并记住素材与目录各自的页码 16ms
+× 项目索引按项目数显示末页，素材零命中也能打开空目录 10ms
+Tests  1 failed | 7 passed (8)
+Tests  2 failed | 47 passed (49)
+Mac  folderGreen.log  SHA-256 162bfc75d5ec3426d18d59006038e34ed8cd99f6c3742fe274db97112b52428f
+Tests  8 passed (8)
+Tests  52 passed (52)
+
+Mac  projectPhaseRed.log  SHA-256 799cc102fa2a4ac5f0325626e3757e9135c3c0c11d5064c0e49c48135a55f15c
+× 阶段筛选 drafting 命中进行中项目，保留暂停和归档归属 7205ms (retry x2)
+× 阶段筛选 production 命中进行中项目，保留暂停和归档归属 39ms (retry x2)
+× 阶段筛选 active 命中进行中项目，保留暂停和归档归属 76ms (retry x2)
+Tests  3 failed | 26 skipped (29)
+Mac  projectPhaseGreen.log  SHA-256 c8a3e5c53452a390ac597264f3a85deb978b2e505556cf34fda9db74d41e41a5
+Tests  29 passed (29)
+
+Mac  prefetchRed.log  SHA-256 b00dbdece8b354c4b7cf82b48691720c5468ec899d6cacdfb238dd139f0db1b5
+× 分类链接只在用户选择时加载，保留每个真实目标 8453ms
+Tests  1 failed | 24 skipped (25)
+Mac  prefetchGreen.log  SHA-256 d1d149f8333a6eea0a1ef2a79f00283ea01570a1446e82b7815a42f960407812
+Tests  25 passed (25)
+
+Mac  pgRaceRed3.log  SHA-256 39435dd199e6b3c37a5a1564df8c49bed5a84f6f55e2ac711b149df56227ca2f
+× 真实PG两扇窗口同时补关联，只有一条用料记录（成片 true） 6727ms
+× 真实PG两扇窗口同时补关联，只有一条用料记录（成片 false） 4911ms
+Tests  2 failed | 5 skipped (7)
+Mac  pgRaceGreen.log  SHA-256 510fc0a5f71f94127d77c69961971553d4a369b7675d7bff9a4bc111315e44c8
+Tests  7 passed (7)
+
+Windows  analytic-red-18.log  SHA-256 e9c9039cddda209d85bf187e236c7e1e89cbb4cc98b34eb7f0b19e241dc78c5e
+× src/modules/analytics/analytics.repository.integration.test.ts > T1502 按截止日读取大组的播放差分不超绑定上限，保留首尾、去重和账号隔离 14555ms
+Tests  1 failed | 20 skipped (21)
+Windows  analytic-green-20.log  SHA-256 06a8e85351c36048a77fcc21b146c5a8e34976c6b36beca095b9b162d1239785
+Tests  21 passed (21)
+
+Windows  win-asset-red-24.log  SHA-256 7344a38a15ad26424e8d1c3ec39492c6a1b2692241d3ffb68b8bf1397f8352dd
+× src/features/assets/assets-page.test.tsx > AssetsPage > 项目目录调大到只有一页后，仍能切回原来的每页条数 1010ms
+× src/features/assets/assets-page.test.tsx > AssetsPage > 项目内改容量后，返回原目录和全部时保持原页、容量和原素材 138ms
+× src/features/assets/assets-page.test.tsx > AssetsPage > 回收站有素材但筛选未命中时不误报为空，改搜后也不再携带旧选中项 60ms
+Tests  9 failed | 99 passed (108)
+Windows  win-asset-green-25.log  SHA-256 2ab3bf8dc4cc3523505420ca3317461af571456bb70129791549b1085723992f
+Tests  108 passed (108)
+
+Mac  draft26bRed.log  SHA-256 2db6fa5163590c4c2669be749b3beceba260c9b22aa312b8528b809f3116d4a6
+× 搜索清空回执迟到时保留新草稿，后退和前进仍跟随地址 176ms
+× 搜索提交回执迟到时保留新草稿，后退和前进仍跟随地址 58ms
+× 首次提交回执迟到时保留新草稿，立即清空也能取消在途的筛选 88ms
+× 第二页手选后重复点击当前类型不跳页或重置，其他类型链接仍有效 88ms
+Tests  4 failed | 30 skipped (34)
+Mac  draft28Green.log  SHA-256 5146a3a9c6aea5b3e960ab2940a55e666437631e6459ab7001f67a3100b52245
+Tests  35 passed (35)
+
+Mac  draft27Green.log  SHA-256 d7e9a4a00cead18cc72ca4544564bf3f6c1f41ec1abcd0182d82bfea622206cd
+× 类型切换取代在途的清空导航后，再次清空仍能解除该类型的旧筛选 41ms
+Tests  1 failed | 34 passed (35)
+Mac  draft28Green.log  SHA-256 5146a3a9c6aea5b3e960ab2940a55e666437631e6459ab7001f67a3100b52245
+Tests  35 passed (35)

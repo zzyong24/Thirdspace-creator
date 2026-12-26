@@ -1,0 +1,47 @@
+T-1505 实施中捕获的失败与随后的针对性回归
+
+以下为原日志内的用例和计数节选。部分初始运行使用套件默认重试，筛选外用例会跳过，扩展回归可包含新增用例。计数沿用该次输出，不能与其他行相加。整合回归另以禁用重试的结果为准。
+
+Mac  archiveRed.log  SHA-256 919fbc103384bb97ba11094a854f01e3ba6132b8a324b072f29d36af3839106d
+× 素材包只读取仍可用的关联文件，保留已归档文件但跳过回收项 5ms
+Tests  1 failed | 6 passed (7)
+Mac  archiveGreen.log  SHA-256 617b58c654f03c492847b2ab333441ad4fbffca51c28fcd15f4dff1770893b04
+Tests  38 passed (38)
+
+Mac  outRed.log  SHA-256 c21a1c9b6b43b678246929fbda9b0e1c32dfe0019a2519e438dc1ebd1c45c9c8
+× 历史回补主成片时保留另一窗口刚选择的作品，条件与修改在同一事务校验 4707ms
+Tests  1 failed | 9 skipped (10)
+Mac  outGreen.log  SHA-256 e95c6cd29d10d35caeab726cd2aee5cc78ed2d2887e02d96e9f17edb44de0a7d
+Tests  11 passed (11)
+
+Mac  t1505-join-red.log  SHA-256 b23fea929b568583ed2c90867e15d64ac811f8c882cf3c73a5db4c05c2208251
+× 并发完成同一导出只写入首份结果，迟到的 asset-result-2 不重复触发从属操作 4577ms
+× 并发完成同一导出只写入首份结果，迟到的 asset-result-1 不重复触发从属操作 2809ms
+× 完成导出时锁前已变为失败，不能改写终态或执行从属操作 2763ms
+Tests  3 failed | 1 passed | 17 skipped (21)
+Mac  t1505-join-green1.log  SHA-256 1c4e62489e2cb0623816ec35fcdd72f793330f5a40a6efa6a9e38f47b47d2402
+Tests  9 passed | 18 skipped (27)
+
+Mac  t1505-primary-link-red.log  SHA-256 7bc0ce33d54ab080e6e812fdd2948261231b0de845d0c5b6620ed35a96f88321
+× 并发完成同一导出只写入首份结果，迟到的 asset-result-2 不重复触发从属操作 4262ms
+× 并发完成同一导出只写入首份结果，迟到的 asset-result-1 不重复触发从属操作 2552ms
+× 主素材关联未接入时保留导出事实并提示核对，其余从属操作仍各执行一次 2515ms
+Tests  4 failed | 1 passed | 18 skipped (23)
+Mac  t1505-primary-link-green.log  SHA-256 424eb0aaf5d520c879bf51c7a80311057d4f8ea2dace686807bfe2f7fcd25f69
+Tests  14 passed | 19 skipped (33)
+
+Windows  win-pub-red-9.log  SHA-256 e4ea4656efee947bd3f71e7d6aa16ec9cd42a4b29a4f76cec39d4823f23e13df
+× src/server/publishing-schedule-projection.test.ts > T-1505 账号组发布表现按平台区分播放、浏览与阅读 > 仅有 X、小红书及新旧公众号时保留全部发布记录，不请求视频差分 4ms
+× src/server/publishing-schedule-projection.test.ts > T-1505 账号组发布表现按平台区分播放、浏览与阅读 > 混合组和纯视频组使用相同的视频 ID、截止日和实际差分 5ms
+× src/server/publishing-schedule-projection.test.ts > T-1505 账号组发布表现按平台区分播放、浏览与阅读 > 累计值按平台读取原字段，保留真实零值，浏览缺失不借用播放数 5ms
+Tests  5 failed | 12 passed (17)
+Windows  latest-win-11.log  SHA-256 6fa880de78f28e201901db83ffc8493b9c187430dcf2a8179946200b32836b82
+Tests  115 passed (115)
+
+Windows  canvas-red-15.log  SHA-256 c484539e29297e52d8d7f245a043fcffb555b975c8374e834492a50ccd1ced6b
+× src/features/creative-canvas/canvas-editor.test.tsx > T1505 已显示的首图从第 40 条移至第 41 条仍核对原文件，手动改选 false 494ms
+× src/features/creative-canvas/canvas-editor.test.tsx > T1505 已显示的首图从第 40 条移至第 41 条仍核对原文件，手动改选 true 229ms
+× src/server/publishing-schedule-projection.test.ts > T1505 '2026-12' 跨页保留月末排期，下月首日不重复计入本月 64ms
+Tests  4 failed | 72 skipped (76)
+Windows  canvas-green-19.log  SHA-256 8d32699e05a9e8a18ef621c92b66aee6036a1b32e7e36d005f2991205babd33b
+Tests  76 passed (76)

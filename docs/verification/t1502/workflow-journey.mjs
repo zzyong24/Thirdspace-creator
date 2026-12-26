@@ -142,6 +142,18 @@ export async function checkWorkflow(
     await go(deep.pathname + deep.search);
     await card(1);
     const selected = await detail();
+    await go("/assets?item="+encodeURIComponent(seed.asset));
+    await card(1);
+    await until(() => new URL(location.href).searchParams.get("page") === "2");
+    const same = await p.url();
+    await click("[data-slot=assets-view-all]");
+    await click("[data-slot=pagination-page][aria-current=page]");
+    await click('[data-slot="asset-type-row"][data-asset-type="all"]');
+    await settle();
+    assert.equal(await p.url(),same);
+    assert.equal(await detail(),selected);
+    await snap();
+    await p.fill("#assets-search", "尚未提交的检索");
     await click("[data-slot=assets-view-byProject]");
     await until(() => document.querySelectorAll("[data-slot=assets-folder]").length === 3);
     const folders = await p.evaluate(() =>
@@ -160,7 +172,14 @@ export async function checkWorkflow(
     await click("[data-slot=assets-folder-back]");
     await until(() => document.querySelectorAll("[data-slot=assets-folder]").length === 3);
     await click("[data-slot=assets-view-all]");
-    await card(2);
+    await card(1);
+    assert.equal(await detail(),selected);
+    assert.equal(await p.evaluate(() => document.querySelector("#assets-search")?.value), "尚未提交的检索");
+    await click("[data-slot=assets-view-trash]");
+    await until(() => document.querySelector("[data-slot=assets-trash-empty]")?.innerText.includes("回收站是空的"));
+    await click("[data-slot=assets-view-all]");
+    await card(1);
+    assert.equal(await detail(),selected);
     const page = await p.evaluate(
       () => document.querySelector("[data-slot=pagination-page][aria-current=page]")?.innerText,
     );
@@ -184,6 +203,28 @@ export async function checkWorkflow(
         .find((t) => t.includes("青山纪行修订")),
     ]);
     await capture("gallery", "含特殊字符的标签检索和详情", [...labels, await detail()]);
+    // 只延迟本次独立页面的列表请求，确保清空的回执在下一次输入之后返回。
+    if (size.width === 1440) {
+      const delay = (ms) => p.cdp("Network.emulateNetworkConditionsByRule", {
+        offline: false,
+        matchedNetworkConditions: ms ? [{
+          urlPattern: origin + "/assets*", latency:ms, downloadThroughput:-1, uploadThroughput:-1,
+        }] : [],
+      });
+      try {
+        await snap();
+        await delay(1600);
+        await p.fill("#assets-search","");
+        await p.fill("#assets-search","下一条未提交草稿");
+        assert.equal(await p.evaluate(() => document.querySelectorAll("[data-slot=asset-card-button]").length), 1);
+        await card(26);
+        await settle();
+        assert.equal(new URL(await p.url()).searchParams.get("q"),null);
+        assert.equal(await p.evaluate(() => document.querySelector("#assets-search")?.value), "下一条未提交草稿");
+      } finally {
+        await delay(0);
+      }
+    }
   }
   async function authoring() {
     const project = "/projects/" + seed.project;
