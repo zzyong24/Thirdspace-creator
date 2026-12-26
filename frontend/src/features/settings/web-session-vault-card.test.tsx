@@ -52,6 +52,35 @@ describe("T-1506 重新加载网站列表", () => {
   const reload = {name:"重新加载网站列表"};
   const domain = SESSIONS[0]!.domain;
 
+  it.each([0, 2])("首次读取时不假报零个网站，回读 %i 项后再提供对应操作", async (count) => {
+    const pending = delayedResponse();
+    const fetchMock = vi.fn(() => pending.response);
+    vi.stubGlobal("fetch", fetchMock);
+    const view = render(<WebSessionVaultCard />);
+    const input = view.container.querySelector<HTMLInputElement>('[data-slot="web-session-url-input"]')!;
+    const expand = { name: "展开网站列表" };
+    const login = view.getByRole("button", { name: "登录" });
+    expect(view.container.textContent).not.toContain("0 个网站");
+    expect(view.container.textContent).not.toContain("还没有登录任何网站");
+    expect(view.queryByRole("button", expand)).toBeNull();
+    expect(view.queryByRole("button", { name: "刷新全部网站状态" })).toBeNull();
+    expect(view.getByRole("status")).toHaveTextContent("正在读取网站列表");
+    fireEvent.change(input, { target: { value: "https://" + domain } });
+    expect(login).toBeDisabled();
+    await act(async () => { pending.resolve({ sessions: SESSIONS.slice(0, count) }); });
+    expect(view.container.textContent).not.toContain("正在读取网站列表");
+    if (count === 0) {
+      expect(view.container.textContent).toContain("还没有登录任何网站");
+      expect(view.queryByRole("button", expand)).toBeNull();
+    } else {
+      expect(view.getByRole("button", expand)).toHaveTextContent("2 个网站");
+      expect(view.getByRole("button", { name: "刷新全部网站状态" })).toBeEnabled();
+    }
+    expect(input).toHaveValue("https://" + domain);
+    expect(login).toBeEnabled();
+    expect(requestedActions(fetchMock)).toEqual(["list"]);
+  });
+
   it.each([["我登好了","loginConfirm"],["取消","loginCancel"]] as const)("T-1506 窗口过期前后点击%s，普通失败不丢标记，过期只撤下确认条", async (button, action) => {
     const cache = JSON.stringify({[domain]:{loggedIn:true,checkedAt:"2026-07-24T10:00:00.000Z"}});
     window.localStorage.setItem(STATUS_STORAGE_KEY,cache);
@@ -116,6 +145,10 @@ describe("T-1506 重新加载网站列表", () => {
     vi.stubGlobal("fetch", fetchMock);
     const view = render(<WebSessionVaultCard/>);
     const button = await view.findByRole("button",reload);
+    expect(view.container.textContent).not.toContain("0 个网站");
+    expect(view.container.textContent).not.toContain("还没有登录任何网站");
+    expect(view.container.textContent).not.toContain("正在读取网站列表");
+    expect(view.queryByRole("button", { name: "展开网站列表" })).toBeNull();
     const input = view.container.querySelector('[data-slot="web-session-url-input"]')!;
     fireEvent.change(input,{target:{value:"https://" + domain}});
     const login = view.getByRole("button",{name:"登录"});

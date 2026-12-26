@@ -143,3 +143,10 @@ jourRead6v17.log    原用例复核 800 宽，同一处超时    795c093e6024c37
 vdiag20.log    按下和抬起之间移动，23/24 次点击命中按钮    be2748aece0fbb90606288d215f81d85124742cf99b6a712ab7ec1e7df57555d
 vdiag21.log    三帧稳定并可命中，24/24 次展开    54848b8a4af547704c075353565858e04ad10961e4248a5fa91c1e78955e1165
 vfull21.log    完整业务回读 9 项通过    3641dd6a989eee434c252637061c8d4d2b3580d55a9435806161d4e9a6f49cf7
+
+网站列表首读与布局 · 2026-12-27 北京时间
+failed-jourRead1499-scroll22.log    800 宽，更新说明框顶部 253 与 290 不一致    9f0378f68f9f8cfb20041096bb4f3890e494005400354b55c02e34732a3cabd6
+vdiagListRed22.log    Mac 3 失败 37 通过    dd6badd64949fe87f39fb99d0a0c5e02ef65e89eca10d0264bb0317999f7750b
+vdiagListWinred22.log    Windows 3 失败 37 通过    481af8ef3dafab8613cfffa1c5de91d3b4b341911fc844035d3c56563e58d44a
+vdiagListOnlyGreen23.log    Mac 40 通过    13729c2110db2b199e8e234f72e18405fdd70beda945cf4f3ae84e735310c50f
+vdiagListWingreen22.log    Windows 40 通过    9c20aee71dbefc040a932611b331f30b68424f3b3acec9d5a1553de27192521c

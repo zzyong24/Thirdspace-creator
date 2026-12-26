@@ -448,17 +448,23 @@ function WebSessionVaultView({ resetView }: { resetView: () => void }) {
   ) : null;
   if (reloadReason === "rejected") return recovery;
 
+  const hasSessions = sessions.length > 0;
   return (
     <>
-        {loaded && sessions.length === 0 ? (
-          <p className="text-xs text-muted-foreground">
-            还没有登录任何网站。粘贴一个网站链接登录一次，之后编导读取这个网站时就能看到登录后的内容。
-          </p>
-        ) : (
-          <div
-            data-slot="web-session-list-shell"
-            className="overflow-hidden rounded-lg border border-border bg-surface-subtle/50"
-          >
+        <div
+          data-slot="web-session-list-shell"
+          className="overflow-hidden rounded-lg border border-border bg-surface-subtle/50"
+        >
+          {/* 和折叠行共用高度，列表回执不应把正在编辑的网址或下方的更新卡推走。 */}
+          {!hasSessions ? (
+            <div className="flex min-h-12 items-center px-3 py-2">
+              {!loaded && recovery ? recovery : (
+                <p role="status" className="text-sm font-medium text-foreground">
+                  {loaded ? "还没有登录任何网站。" : "正在读取网站列表…"}
+                </p>
+              )}
+            </div>
+          ) : (
             <div className="flex flex-wrap items-center gap-2 px-3 py-2.5">
               <button
                 type="button"
@@ -492,7 +498,7 @@ function WebSessionVaultView({ resetView }: { resetView: () => void }) {
                 type="button"
                 aria-label="刷新全部网站状态"
                 data-slot="web-session-refresh-all"
-                disabled={sessions.length === 0 || refreshProgress !== null}
+                disabled={refreshProgress !== null}
                 onClick={() => void refreshAllStatuses()}
                 className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-control border border-border bg-surface px-2.5 text-xs font-medium text-foreground hover:bg-muted disabled:opacity-50"
               >
@@ -505,9 +511,13 @@ function WebSessionVaultView({ resetView }: { resetView: () => void }) {
                   : "刷新状态"}
               </button>
             </div>
-            <p className="border-t border-border/70 px-3 py-2 text-xs text-muted-foreground">
-              显示的是上次检查结果；登录可能随网站过期，需要时再刷新。
-            </p>
+          )}
+          <p className="border-t border-border/70 px-3 py-2 text-xs text-muted-foreground">
+            {hasSessions
+              ? "显示的是上次检查结果，登录可能随网站过期，需要时再刷新。"
+              : "粘贴网站链接并登录，编导就能读取登录后的内容。"}
+          </p>
+          {hasSessions && (
             <div
               id={LIST_BODY_ID}
               data-slot="web-session-list-body"
@@ -588,8 +598,8 @@ function WebSessionVaultView({ resetView }: { resetView: () => void }) {
                 ))}
               </ul>
             </div>
-          </div>
-        )}
+          )}
+        </div>
 
         <div className="flex items-center gap-2">
           <input
@@ -655,7 +665,7 @@ function WebSessionVaultView({ resetView }: { resetView: () => void }) {
             {feedback}
           </p>
         ) : null}
-        {recovery}
+        {loaded && recovery}
     </>
   );
 }
