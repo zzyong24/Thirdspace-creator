@@ -1,21 +1,21 @@
-import {beforeAll, afterAll, it, expect, vi} from "vitest";
-import {ENDPOINTS,type RequestContext} from "@creatoros/contract";
-import {createDb} from "@creatoros/backend";
-import {createAssetRepository} from "./assets.repository";
-import {createAssetsService} from "./assets.service";
-import {createAssetsTransport} from "./assets.transport";
-import {createMockObjectStorage} from "./object-storage";
+import { beforeAll, afterAll, it, expect, vi } from "vitest";
+import { ENDPOINTS, type RequestContext } from "@creatoros/contract";
+import { createDb } from "@creatoros/backend";
+import { createAssetRepository } from "./assets.repository";
+import { createAssetsService } from "./assets.service";
+import { createAssetsTransport } from "./assets.transport";
+import { createMockObjectStorage } from "./object-storage";
 
-const now="2026-01-01T01:00:00.000Z";
-const ctx:RequestContext = {userId:"u",groupId:"g1",requestId:"req",source:"user"};
-let db:Awaited<ReturnType<typeof createDb>>;
+const now = "2026-01-01T01:00:00.000Z";
+const ctx: RequestContext = { userId: "u", groupId: "g1", requestId: "req", source: "user" };
+let db: Awaited<ReturnType<typeof createDb>>;
 let service: ReturnType<typeof createAssetsService>;
-const storage = createMockObjectStorage({nextKey:()=>"key"});
+const storage = createMockObjectStorage({ nextKey: () => "key" });
 
-beforeAll(async()=>{
-  db=await createDb();
-  const deps={now:()=>now,nextId:(prefix:string)=>prefix+"-test"};
-  service=createAssetsService(createAssetRepository(db.db,deps),async()=>storage,deps);
+beforeAll(async () => {
+  db = await createDb();
+  const deps = { now: () => now, nextId: (prefix: string) => prefix + "-test" };
+  service = createAssetsService(createAssetRepository(db.db, deps), async () => storage, deps);
   await db.client.exec(`
     insert into account_groups(id,user_id,name,created_at,updated_at) values
       ('g1','u','目标','${now}','${now}'),('g2','u','来源','${now}','${now}');
@@ -45,93 +45,133 @@ beforeAll(async()=>{
       ('e2','u','t2','asset','last','${now}'),('e1','u','t1','asset','last','${now}'),('e3','v','t3','asset','last','${now}');
   `);
 });
-afterAll(async()=>{await db?.client.close()});
+afterAll(async () => {
+  await db?.client.close();
+});
 
-async function read(query:Record<string,unknown>={}, scope=ctx) {
-  const op=ENDPOINTS.getAssetGallery;
-  const transport=createAssetsTransport(()=>service);
-  const response=await transport.request(op,{query:op.query.parse(query)} as never,scope);
-  return op.response.parse((response as {data:unknown}).data);
+async function read(query: Record<string, unknown> = {}, scope = ctx) {
+  const op = ENDPOINTS.getAssetGallery;
+  const transport = createAssetsTransport(() => service);
+  const response = await transport.request(op, { query: op.query.parse(query) } as never, scope);
+  return op.response.parse((response as { data: unknown }).data);
 }
 
 it("普通画廊可以只投影本页用到的项目，保留文件夹中的空项目和完整计数", async () => {
-  const first = await read({projectList:"used"});
-  expect(first.projects).toEqual([{id:"p2",title:"p2"}]);
-  expect(first.usage.map(l=>l.id)).toEqual(["l3"]);
-  const empty = await read({projectList:"used",q:"找不到的项目"});
+  const first = await read({ projectList: "used" });
+  expect(first.projects).toEqual([{ id: "p2", title: "p2" }]);
+  expect(first.usage.map((l) => l.id)).toEqual(["l3"]);
+  const empty = await read({ projectList: "used", q: "找不到的项目" });
   expect(empty.projects).toEqual([]);
-  const folders = await read({view:"byProject",projectList:"used"});
-  expect(Object.fromEntries(folders.projects.map(p=>[p.id,p.count]))).toEqual({empty:0,p1:1,p2:2});
+  const folders = await read({ view: "byProject", projectList: "used" });
+  expect(Object.fromEntries(folders.projects.map((p) => [p.id, p.count]))).toEqual({
+    empty: 0,
+    p1: 1,
+    p2: 2,
+  });
 });
 
 it("旧列表和详情的错误文件指针不能带入其他素材的摘要与文本", async () => {
-  const transport = createAssetsTransport(()=>service);
-  const {data:rows} = await transport.request(ENDPOINTS.listAssets,{query:{page:1,pageSize:24}} as never,ctx) as {data:{id:string}[]};
-  const {data:item} = await transport.request(ENDPOINTS.getAsset,{params:{assetId:"a005"}} as never,ctx) as {data:unknown};
-  for (const row of [item,rows.find(r=>r.id==="a005")]) {
-    expect(row).toMatchObject({id:"a005",fileSize:null,mimeType:null,extractedText:null,materialSummary:null});
+  const transport = createAssetsTransport(() => service);
+  const { data: rows } = (await transport.request(
+    ENDPOINTS.listAssets,
+    { query: { page: 1, pageSize: 24 } } as never,
+    ctx,
+  )) as { data: { id: string }[] };
+  const { data: item } = (await transport.request(
+    ENDPOINTS.getAsset,
+    { params: { assetId: "a005" } } as never,
+    ctx,
+  )) as { data: unknown };
+  for (const row of [item, rows.find((r) => r.id === "a005")]) {
+    expect(row).toMatchObject({
+      id: "a005",
+      fileSize: null,
+      mimeType: null,
+      extractedText: null,
+      materialSummary: null,
+    });
   }
 });
 
-it("在授权全集中统计、定位和分页，过滤撤销与异主，文件须匹配素材",async()=>{
-  const first=await read();
+it("在授权全集中统计、定位和分页，过滤撤销与异主，文件须匹配素材", async () => {
+  const first = await read();
   expect(first.total).toBe(25);
   expect(first.items).toHaveLength(24);
-  expect(first.items.map(a=>a.id)).toEqual(Array.from({length:24},(_,i)=>"a"+String(i+1).padStart(3,"0")));
+  expect(first.items.map((a) => a.id)).toEqual(
+    Array.from({ length: 24 }, (_, i) => "a" + String(i + 1).padStart(3, "0")),
+  );
   expect(first.items[4]?.fileSize).toBeNull();
   expect(first.items[0]?.fileSize).toBe(420);
-  expect(first.usage.map(l=>l.id)).toEqual(["l3"]);
-  expect(first.typeCounts).toMatchObject({image:24,document:1,audio:0});
-  expect(first.projects.map(p=>p.id).sort()).toEqual(["empty","p1","p2"]);
-  const selected=await read({itemId:"last"});
+  expect(first.usage.map((l) => l.id)).toEqual(["l3"]);
+  expect(first.typeCounts).toMatchObject({ image: 24, document: 1, audio: 0 });
+  expect(first.projects.map((p) => p.id).sort()).toEqual(["empty", "p1", "p2"]);
+  const selected = await read({ itemId: "last" });
   expect(selected.page).toBe(2);
-  expect(selected.items.map(a=>a.id)).toEqual(["last"]);
-  expect(selected.usage.map(l=>l.id)).toEqual(["l2","l1"]);
-  expect((await read({page:99})).items).toEqual(selected.items);
-  expect((await read({view:"trash"})).items.map(a=>a.id)).toEqual(["trash"]);
-  expect((await read({}, {...ctx,groupId:"g2"})).total).toBe(2);
+  expect(selected.items.map((a) => a.id)).toEqual(["last"]);
+  expect(selected.usage.map((l) => l.id)).toEqual(["l2", "l1"]);
+  expect((await read({ page: 99 })).items).toEqual(selected.items);
+  expect((await read({ view: "trash" })).items.map((a) => a.id)).toEqual(["trash"]);
+  expect((await read({}, { ...ctx, groupId: "g2" })).total).toBe(2);
 });
-it("保留字面搜索、跨字段空格、授权标签次序和过滤前计数",async()=>{
-  const found=await read({q:" mark_10% 蓝色 ",type:"document"});
-  expect(found.items.map(a=>a.id)).toEqual(["last"]);
-  expect(found.items[0]?.tags?.map(t=>t.name)).toEqual(["MARK_10%","蓝色"]);
+it("保留字面搜索、跨字段空格、授权标签次序和过滤前计数", async () => {
+  const found = await read({ q: " mark_10% 蓝色 ", type: "document" });
+  expect(found.items.map((a) => a.id)).toEqual(["last"]);
+  expect(found.items[0]?.tags?.map((t) => t.name)).toEqual(["MARK_10%", "蓝色"]);
   expect(found.typeCounts.image).toBe(24);
-  expect((await read({q:"图片1 描述"})).items.map(a=>a.id)).toEqual(["a001"]);
-  expect((await read({q:"mark%"})).total).toBe(0);
-  expect((await read({q:"别人"})).total).toBe(0);
-  expect((await read({q:"蓝色",type:"image"})).total).toBe(0);
+  expect((await read({ q: "图片1 描述" })).items.map((a) => a.id)).toEqual(["a001"]);
+  expect((await read({ q: "mark%" })).total).toBe(0);
+  expect((await read({ q: "别人" })).total).toBe(0);
+  expect((await read({ q: "蓝色", type: "image" })).total).toBe(0);
 });
-it("先按项目去重关联，再分页，保留空项目、通用素材和一件多用",async()=>{
-  const folders=await read({view:"byProject"});
+it("先按项目去重关联，再分页，保留空项目、通用素材和一件多用", async () => {
+  const folders = await read({ view: "byProject" });
   expect(folders.items).toHaveLength(0);
-  expect(Object.fromEntries(folders.projects.map(p=>[p.id,p.count]))).toEqual({p1:1,p2:2,empty:0});
+  expect(Object.fromEntries(folders.projects.map((p) => [p.id, p.count]))).toEqual({
+    p1: 1,
+    p2: 2,
+    empty: 0,
+  });
   expect(folders.generalCount).toBe(23);
-  expect((await read({view:"byProject",projectId:"p1"})).items.map(a=>a.id)).toEqual(["last"]);
-  expect((await read({view:"byProject",projectId:"p2",pageSize:1,page:2})).items.map(a=>a.id)).toEqual(["last"]);
-  expect((await read({view:"byProject",projectId:"private"})).total).toBe(0);
-  expect((await read({view:"byProject",unfiled:true})).total).toBe(23);
+  expect((await read({ view: "byProject", projectId: "p1" })).items.map((a) => a.id)).toEqual(["last"]);
+  expect(
+    (await read({ view: "byProject", projectId: "p2", pageSize: 1, page: 2 })).items.map((a) => a.id),
+  ).toEqual(["last"]);
+  expect((await read({ view: "byProject", projectId: "private" })).total).toBe(0);
+  expect((await read({ view: "byProject", unfiled: true })).total).toBe(23);
 });
-it("估算仅读取有权的现用文件元数据，不拿正文和跨项目文件",async()=>{
-  const get=vi.spyOn(storage,"getObject");
+it("估算仅读取有权的现用文件元数据，不拿正文和跨项目文件", async () => {
+  const get = vi.spyOn(storage, "getObject");
   try {
-    const rows=await service.listAssetMetadata(ctx,["a001","a001","a005","last","revoked","other","trash"]);
-    expect(rows.map(a=>a.assetId).sort()).toEqual(["a001","last"]);
-    expect(rows[0]).toMatchObject({mimeType:"image/png",fileSize:420});
+    const rows = await service.listAssetMetadata(ctx, [
+      "a001",
+      "a001",
+      "a005",
+      "last",
+      "revoked",
+      "other",
+      "trash",
+    ]);
+    expect(rows.map((a) => a.assetId).sort()).toEqual(["a001", "last"]);
+    expect(rows[0]).toMatchObject({ mimeType: "image/png", fileSize: 420 });
     expect(get).not.toHaveBeenCalled();
-  } finally {get.mockRestore();}
+  } finally {
+    get.mockRestore();
+  }
 });
-it("素材包只读取仍可用的关联文件，保留已归档文件但跳过回收项",async()=>{
-  const get=vi.spyOn(storage,"getObject").mockResolvedValue(new Uint8Array([2,4,6]));
+it("素材包只读取仍可用的关联文件，保留已归档文件但跳过回收项", async () => {
+  const get = vi.spyOn(storage, "getObject").mockResolvedValue(new Uint8Array([2, 4, 6]));
   try {
     await db.client.exec("UPDATE assets SET status='archived' WHERE id='a003'");
-    const trash=await service.getAssetBytes(ctx,"trash",{forMaterialExport:true});
+    const trash = await service.getAssetBytes(ctx, "trash", { forMaterialExport: true });
     expect(trash).toBeNull();
     expect(get).not.toHaveBeenCalled();
-    const rows=await service.listAssetMetadata(ctx,["a003","trash","revoked","other","a005"]);
-    expect(rows.map(a=>a.assetId)).toEqual(["a003"]);
-    expect((await service.getAssetBytes(ctx,"a003",{forMaterialExport:true}))?.bytes.byteLength).toBe(3);
+    const rows = await service.listAssetMetadata(ctx, ["a003", "trash", "revoked", "other", "a005"]);
+    expect(rows.map((a) => a.assetId)).toEqual(["a003"]);
+    expect(
+      (await service.getAssetBytes(ctx, "a003", { forMaterialExport: true }))?.bytes.byteLength,
+    ).toBe(3);
     // 回收站预览等非导出功能仍可访问本人有权的文件。
-    expect((await service.getAssetBytes(ctx,"trash"))?.bytes.byteLength).toBe(3);
+    expect((await service.getAssetBytes(ctx, "trash"))?.bytes.byteLength).toBe(3);
     expect(get).toHaveBeenCalledTimes(2);
   } finally {
     get.mockRestore();

@@ -17,9 +17,18 @@ vi.mock("@/lib/contract-client", () => ({ client }));
 
 function asset(id: string): AssetSummary {
   return {
-    id, name: id + ".txt", type: "document", mimeType: "text/plain",
-    description: "", fileSizeBytes: 10, width: null, height: null, durationMs: null,
-    tags: [], thumbnailToken: id, updatedAt: "2026-12-25T00:00:00.000Z",
+    id,
+    name: id + ".txt",
+    type: "document",
+    mimeType: "text/plain",
+    description: "",
+    fileSizeBytes: 10,
+    width: null,
+    height: null,
+    durationMs: null,
+    tags: [],
+    thumbnailToken: id,
+    updatedAt: "2026-12-25T00:00:00.000Z",
   };
 }
 
@@ -30,8 +39,14 @@ function region(itemId?: string, ids = ["a", "b"], currentPage = 1, trash = fals
       viewModel={{ assets: trash ? [] : rows, trashedAssets: trash ? rows : [], usageHistory: [] }}
       gallery={{
         scope: { view: trash ? "trash" : "all", unfiled: false, itemId },
-        assets: rows, totalCount: 25, currentPage, pageSize: 24, totalPages: 2,
-        activeType: null, query: "", projects: [],
+        assets: rows,
+        totalCount: 25,
+        currentPage,
+        pageSize: 24,
+        totalPages: 2,
+        activeType: null,
+        query: "",
+        projects: [],
       }}
     />
   );
@@ -46,7 +61,9 @@ function clickSlot(slot: string) {
 }
 
 function select(id: string) {
-  fireEvent.click(document.querySelector('[data-asset-id="' + id + '"] [data-slot="asset-card-button"]')!);
+  fireEvent.click(
+    document.querySelector('[data-asset-id="' + id + '"] [data-slot="asset-card-button"]')!,
+  );
 }
 
 afterEach(() => {
@@ -135,13 +152,15 @@ describe("素材中心选中态与回收站", () => {
     expect(screen.queryByText("已移入回收站。")).toBeNull();
   });
 
-  it.each(["成功", "失败"])("默认首项已被替换，迟到的收藏%s回执不能挂到新首项", async outcome => {
+  it.each(["成功", "失败"])("默认首项已被替换，迟到的收藏%s回执不能挂到新首项", async (outcome) => {
     const task = Promise.withResolvers<{ isFavorite: boolean }>();
     client.toggleFavorite.mockReturnValueOnce(task.promise);
     const ui = render(region());
     expect(detail()).toBe("a");
     clickSlot("asset-action-favorite");
-    expect(client.toggleFavorite).toHaveBeenCalledWith(expect.objectContaining({ params: { assetId: "a" } }));
+    expect(client.toggleFavorite).toHaveBeenCalledWith(
+      expect.objectContaining({ params: { assetId: "a" } }),
+    );
     ui.rerender(region(undefined, ["b"]));
     expect(detail()).toBe("b");
     await act(async () => {

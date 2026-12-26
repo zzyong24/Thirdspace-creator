@@ -21,12 +21,18 @@ describe("全文检索的首屏、分面与翻页", () => {
     const { db, client } = await createDb();
     try {
       let seq = 0;
-      const make = (accountId: string) => createSearchRepository(db, {
-        userId: ctx.userId, accountId, now, nextId: (kind) => kind + "-" + ++seq,
-      });
+      const make = (accountId: string) =>
+        createSearchRepository(db, {
+          userId: ctx.userId,
+          accountId,
+          now,
+          nextId: (kind) => kind + "-" + ++seq,
+        });
       const repo = make("one");
       const doc = (id: string) => ({
-        entityId: id, entityType: "knowledge", title: "同名",
+        entityId: id,
+        entityType: "knowledge",
+        title: "同名",
         body: JSON.stringify({ tags: ["标签"], excerpt: "正文" }),
         searchText: "同名\n正文%_目标",
         embedding: [1, 2, 3],
@@ -37,14 +43,18 @@ describe("全文检索的首屏、分面与翻页", () => {
       const facets = vi.spyOn(repo, "facetMatches");
       const service = createSearchService(() => repo, { now });
       const transport = createQueryServicesTransport({
-        dashboard: { getDashboard: vi.fn() }, overview: { getProjectOverview: vi.fn() },
+        dashboard: { getDashboard: vi.fn() },
+        overview: { getProjectOverview: vi.fn() },
         search: createGlobalSearchQueryService({ search: service }),
       });
       const api = createClient(ENDPOINTS, transport, ctx);
       const q = "正文%_目标";
-      const read = (page: number) => api.getGlobalSearch({
-        params: undefined, query: { q, type: "knowledge", page }, body: undefined,
-      });
+      const read = (page: number) =>
+        api.getGlobalSearch({
+          params: undefined,
+          query: { q, type: "knowledge", page },
+          body: undefined,
+        });
       const first = await read(1);
       const second = await read(2);
       expect(second.knowledge).toHaveLength(3);
@@ -53,13 +63,16 @@ describe("全文检索的首屏、分面与翻页", () => {
       );
       expect(second.pagination).toEqual({ page: 2, pageSize: 20 });
       expect(second.facets).toEqual({
-        query: q, entityType: [{ value: "knowledge", count: 23 }], tag: [{ value: "标签", count: 23 }],
+        query: q,
+        entityType: [{ value: "knowledge", count: 23 }],
+        tag: [{ value: "标签", count: 23 }],
       });
       expect(second.resultTabs.find((t) => t.id === "knowledge")?.count).toBe(23);
       expect(facets).toHaveBeenCalledTimes(2);
       const projected = await facets.mock.results[0]!.value;
       expect(projected).toHaveLength(23);
-      for (const row of projected) expect(Object.keys(row).sort()).toEqual(["body", "entityId", "entityType"]);
+      for (const row of projected)
+        expect(Object.keys(row).sort()).toEqual(["body", "entityId", "entityType"]);
       expect((await repo.listHistory()).every((r) => r.resultCount === 23)).toBe(true);
       expect(second.history).toHaveLength(2);
       for (const id of ["k20", "k21", "k22"]) await repo.removeDocument("knowledge", id);

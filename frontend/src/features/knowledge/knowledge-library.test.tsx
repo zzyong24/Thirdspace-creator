@@ -12,21 +12,32 @@ vi.mock("./knowledge-detail-preview", () => ({
 }));
 
 const library = {
-  folders: [], error: null, folderError: null,
-  items: Array.from({length: 26}, (_, i) => ({
-    id: "k" + i, title: i === 25 ? "All in" : "同名资料", knowledgeType: "reference",
-    folderId: null, assetId: null, status: "active", createdAt: "2026-01-01", updatedAt: "2026-01-01",
+  folders: [],
+  error: null,
+  folderError: null,
+  items: Array.from({ length: 26 }, (_, i) => ({
+    id: "k" + i,
+    title: i === 25 ? "All in" : "同名资料",
+    knowledgeType: "reference",
+    folderId: null,
+    assetId: null,
+    status: "active",
+    createdAt: "2026-01-01",
+    updatedAt: "2026-01-01",
   })),
 };
-const view = () => <KnowledgeLibrary initial={library} scope={{groupId: "g"}} />;
-afterEach(() => {cleanup(); window.history.replaceState(null, "", "/");});
+const view = () => <KnowledgeLibrary initial={library} scope={{ groupId: "g" }} />;
+afterEach(() => {
+  cleanup();
+  window.history.replaceState(null, "", "/");
+});
 
 describe("资料检索和直达", () => {
   it("输入 all 是可搜索文字，保留分类并重置选择和页码", () => {
     window.history.replaceState(null, "", "/knowledge?type=reference&page=2&item=k24");
-    const {rerender} = render(view());
+    const { rerender } = render(view());
     expect(screen.getByText("已打开 k24")).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("搜索资料标题"), {target: {value: "all"}});
+    fireEvent.change(screen.getByLabelText("搜索资料标题"), { target: { value: "all" } });
     expect(location.search).toBe("?type=reference&q=all");
     rerender(view());
     expect(screen.getByText("1 份")).toBeTruthy();

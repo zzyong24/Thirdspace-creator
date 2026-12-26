@@ -29,7 +29,7 @@ export async function fillMissingPrimary(client: DeliveryClient, owner: Delivery
 
 /** 同一导出记录重复完成会返回最早的成片。只有服务端标注主成片待核对时才读取产出。 */
 export async function confirmCompletedExport(
-  receipt: typeof ENDPOINTS.completeExport.response["_output"] & { primaryLinkNeedsCheck?: true },
+  receipt: typeof ENDPOINTS.completeExport.response["_output"],
   expected: DeliveryOwner & { exportId: string; productionId: string; resultAssetId: string },
   client: DeliveryClient,
   checkCurrent: () => void,

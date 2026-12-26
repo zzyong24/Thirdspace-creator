@@ -6,7 +6,10 @@ import { SearchPage } from "./search-page";
 import { globalSearchPageToViewModel } from "./search-view-model";
 
 const nav = vi.hoisted(() => ({
-  search: "", push: vi.fn(), getSearchFacets: vi.fn(), getGlobalSearch: vi.fn(),
+  search: "",
+  push: vi.fn(),
+  getSearchFacets: vi.fn(),
+  getGlobalSearch: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: nav.push }),
@@ -18,21 +21,45 @@ vi.mock("@/lib/contract-client.server", () => ({
   createServerClient: () => ({ getGlobalSearch: nav.getGlobalSearch }),
 }));
 vi.mock("next/link", () => ({
-  default: ({ href, children, prefetch, ...props }: React.ComponentProps<"a"> & { prefetch?: boolean }) =>
-    <a href={href} data-prefetch={prefetch} {...props}>{children}</a>,
+  default: ({
+    href,
+    children,
+    prefetch,
+    ...props
+  }: React.ComponentProps<"a"> & { prefetch?: boolean }) => (
+    <a href={href} data-prefetch={prefetch} {...props}>
+      {children}
+    </a>
+  ),
 }));
 
 const q = "正文 & 50%";
-const facets = { query: q, entityType: [{ value: "knowledge", count: 23 }], tag: [{ value: "设计", count: 21 }] };
+const facets = {
+  query: q,
+  entityType: [{ value: "knowledge", count: 23 }],
+  tag: [{ value: "设计", count: 21 }],
+};
 const data = {
-  query: q, resultTabs: [{ id: "knowledge", label: "知识", count: 23 }, { id: "asset", label: "素材", count: 1 }],
-  projects: [], videos: [], history: [], quickActions: [], tips: [], filters: [],
+  query: q,
+  resultTabs: [
+    { id: "knowledge", label: "知识", count: 23 },
+    { id: "asset", label: "素材", count: 1 },
+  ],
+  projects: [],
+  videos: [],
+  history: [],
+  quickActions: [],
+  tips: [],
+  filters: [],
   knowledge: [{ id: "k&1", title: "同名资料", excerpt: "标题没有关键词", tags: [] }],
   assets: [{ id: "a/1", title: "素材标题", assetType: "image" }],
 };
-const params = (type?: string, page?: number) => new URLSearchParams({
-  q, ...(type ? { type } : {}), ...(page ? { page: String(page) } : {}),
-}).toString();
+const params = (type?: string, page?: number) =>
+  new URLSearchParams({
+    q,
+    ...(type ? { type } : {}),
+    ...(page ? { page: String(page) } : {}),
+  }).toString();
 const url = (type?: string, page?: number) => "/search?" + params(type, page);
 function show(type?: string, page = 1) {
   nav.search = params(type, page);
@@ -53,7 +80,9 @@ it("同一次检索复用完整分面，知识及素材卡按 ID 直达，更多
   const { container } = show();
   expect(nav.getSearchFacets).not.toHaveBeenCalled();
   expect(screen.getByText("设计")).toBeTruthy();
-  expect(container.querySelector("[data-knowledge-id] a")?.getAttribute("href")).toBe("/knowledge?item=k%261");
+  expect(container.querySelector("[data-knowledge-id] a")?.getAttribute("href")).toBe(
+    "/knowledge?item=k%261",
+  );
   expect(container.querySelector("[data-asset-id]")?.getAttribute("href")).toBe("/assets?item=a%2F1");
   const link = container.querySelector('[data-slot="knowledge-result-view-all"]');
   expect(link?.getAttribute("href")).toBe(url("knowledge"));
@@ -79,20 +108,30 @@ it("服务端仅在有效单类型搜索时传入整数页码", async () => {
   const read = (type: string, page: string) =>
     SearchRoutePage({ searchParams: Promise.resolve({ q, type, page }) });
   await read("knowledge", "2");
-  expect(nav.getGlobalSearch).toHaveBeenLastCalledWith(expect.objectContaining({
-    query: { q, type: "knowledge", page: 2 },
-  }));
+  expect(nav.getGlobalSearch).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      query: { q, type: "knowledge", page: 2 },
+    }),
+  );
   await read("knowledge", "2.5");
-  expect(nav.getGlobalSearch).toHaveBeenLastCalledWith(expect.objectContaining({ query: { q, type: "knowledge" } }));
+  expect(nav.getGlobalSearch).toHaveBeenLastCalledWith(
+    expect.objectContaining({ query: { q, type: "knowledge" } }),
+  );
   await read("invalid", "2");
-  expect(nav.getGlobalSearch).toHaveBeenLastCalledWith(expect.objectContaining({ query: { q, type: undefined } }));
+  expect(nav.getGlobalSearch).toHaveBeenLastCalledWith(
+    expect.objectContaining({ query: { q, type: undefined } }),
+  );
 });
 
 it("旧版响应或不同关键词必须重读分面", async () => {
   const view = (stale: boolean) => (
-    <SearchPage initialQuery={q} viewModel={globalSearchPageToViewModel({
-      ...data, ...(stale ? { facets: { ...facets, query: "旧关键词" } } : {}),
-    })} />
+    <SearchPage
+      initialQuery={q}
+      viewModel={globalSearchPageToViewModel({
+        ...data,
+        ...(stale ? { facets: { ...facets, query: "旧关键词" } } : {}),
+      })}
+    />
   );
   const first = render(view(false));
   await waitFor(() => expect(nav.getSearchFacets).toHaveBeenCalledTimes(1));

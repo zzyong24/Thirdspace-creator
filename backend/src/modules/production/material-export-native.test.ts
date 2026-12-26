@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import { buildStoreZip, crc32 } from "./material-export";
 
 const state = vi.hoisted(() => ({ native: true, calls: 0 }));
-vi.mock("node:zlib", async importOriginal => {
+vi.mock("node:zlib", async (importOriginal) => {
   const real = await importOriginal<typeof import("node:zlib")>();
   return {
     get crc32() {

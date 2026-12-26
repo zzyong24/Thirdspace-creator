@@ -2,23 +2,27 @@ import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { RequestContext } from "@creatoros/contract";
 import {
-  executionTasks, intelligenceItems, intelligenceSourceCollectionMemberships, intelligenceSources,
-  intelligenceTransforms, itemMetricSnapshots, itemSourceObservations, itemTranscripts, type Db,
+  executionTasks,
+  intelligenceItems,
+  intelligenceSourceCollectionMemberships,
+  intelligenceSources,
+  intelligenceTransforms,
+  itemMetricSnapshots,
+  itemSourceObservations,
+  itemTranscripts,
+  type Db,
 } from "@creatoros/backend";
 import { workspaceFilter } from "../../workspace-scope";
-import { intelligenceTransformGuardFilter, intelligenceWorkspaceFilter } from "./intelligence-workspace-scope";
+import {
+  intelligenceTransformGuardFilter,
+  intelligenceWorkspaceFilter,
+} from "./intelligence-workspace-scope";
 
 export interface RadarListQuery {
   collectionId?: string;
   sourceId?: string;
   query?: string;
-  sort?:
-    | "newest"
-    | "growth_desc"
-    | "published_desc"
-    | "engagement_desc"
-    | "collect_desc"
-    | "like_desc";
+  sort?: "newest" | "growth_desc" | "published_desc" | "engagement_desc" | "collect_desc" | "like_desc";
   transcriptStatus?: string;
   transcriptState?: TranscriptState;
   topicState?: TopicState;
@@ -30,7 +34,10 @@ type Item = typeof intelligenceItems.$inferSelect;
 type Candidate = Pick<Item, "id" | "capturedAt" | "publishedAt">;
 type Metric = typeof itemMetricSnapshots.$inferSelect;
 type Transcript = Pick<typeof itemTranscripts.$inferSelect, "status" | "text">;
-type TopicTransform = Pick<typeof intelligenceTransforms.$inferSelect, "status" | "targetTopicId" | "aiTaskId" | "outputSnapshot">;
+type TopicTransform = Pick<
+  typeof intelligenceTransforms.$inferSelect,
+  "status" | "targetTopicId" | "aiTaskId" | "outputSnapshot"
+>;
 type ExecutionTaskRow = typeof executionTasks.$inferSelect;
 
 function transcriptStateOf(transcript: Transcript | undefined): TranscriptState {
@@ -40,17 +47,8 @@ function transcriptStateOf(transcript: Transcript | undefined): TranscriptState 
   return "not_extracted";
 }
 
-type TranscriptState =
-  | "not_extracted"
-  | "processing"
-  | "extracted"
-  | "attention";
-type TopicState =
-  | "not_generated"
-  | "generating"
-  | "awaiting_confirmation"
-  | "converted"
-  | "attention";
+type TranscriptState = "not_extracted" | "processing" | "extracted" | "attention";
+type TopicState = "not_generated" | "generating" | "awaiting_confirmation" | "converted" | "attention";
 type ProgressState =
   | "pending_transcript"
   | "transcript_processing"
@@ -98,33 +96,27 @@ function itemWorkflowProjection(
   const transcriptState = transcriptStateOf(transcript);
 
   const confirmed = transforms.some(
-    (transform) =>
-      transform.status === "confirmed" && Boolean(transform.targetTopicId),
+    (transform) => transform.status === "confirmed" && Boolean(transform.targetTopicId),
   );
   const candidate = transforms.some(
-    (transform) =>
-      transform.status === "candidate" &&
-      hasTopicCandidate(transform.outputSnapshot),
+    (transform) => transform.status === "candidate" && hasTopicCandidate(transform.outputSnapshot),
   );
   const partialCandidate = transforms.some(
-    (transform) =>
-      transform.status === "candidate" && transform.outputSnapshot !== null,
+    (transform) => transform.status === "candidate" && transform.outputSnapshot !== null,
   );
   const latest = transforms[0];
-  const latestTaskStatus = latest?.aiTaskId
-    ? taskStatusById.get(latest.aiTaskId)
-    : undefined;
+  const latestTaskStatus = latest?.aiTaskId ? taskStatusById.get(latest.aiTaskId) : undefined;
   const topicState: TopicState = confirmed
     ? "converted"
     : latestTaskStatus && ACTIVE_TOPIC_TASK_STATUSES.has(latestTaskStatus)
-        ? "generating"
-        : latestTaskStatus === "failed" || latestTaskStatus === "blocked"
-          ? "attention"
-          : candidate
-            ? "awaiting_confirmation"
-            : partialCandidate
-              ? "attention"
-              : "not_generated";
+      ? "generating"
+      : latestTaskStatus === "failed" || latestTaskStatus === "blocked"
+        ? "attention"
+        : candidate
+          ? "awaiting_confirmation"
+          : partialCandidate
+            ? "attention"
+            : "not_generated";
 
   const progressState: ProgressState =
     topicState === "converted"
@@ -143,7 +135,6 @@ function itemWorkflowProjection(
   return { transcriptState, topicState, progressState };
 }
 
-
 // 小页直接绑定 ID，大集合只绑定一个参数，避免按候选数量增长直至超过驱动参数上限。
 function includesId(column: AnyPgColumn, ids: string[]) {
   return ids.length <= 100
@@ -156,21 +147,51 @@ function matchingSources(db: Db, ctx: RequestContext, query: RadarListQuery) {
   const members = intelligenceSourceCollectionMemberships;
   const sources = intelligenceSources;
   const observations = itemSourceObservations;
-  const inCollection = query.collectionId ? or(
-    inArray(observations.sourceId, db.select({ id: sources.id }).from(sources).where(and(
-      eq(sources.userId, ctx.userId), intelligenceWorkspaceFilter(sources, ctx),
-      eq(sources.collectionId, query.collectionId),
-    ))),
-    inArray(observations.sourceId, db.select({ id: members.sourceId }).from(members).where(and(
-      eq(members.userId, ctx.userId), intelligenceWorkspaceFilter(members, ctx),
-      eq(members.collectionId, query.collectionId),
-    ))),
-  ) : undefined;
+  const inCollection = query.collectionId
+    ? or(
+        inArray(
+          observations.sourceId,
+          db
+            .select({ id: sources.id })
+            .from(sources)
+            .where(
+              and(
+                eq(sources.userId, ctx.userId),
+                intelligenceWorkspaceFilter(sources, ctx),
+                eq(sources.collectionId, query.collectionId),
+              ),
+            ),
+        ),
+        inArray(
+          observations.sourceId,
+          db
+            .select({ id: members.sourceId })
+            .from(members)
+            .where(
+              and(
+                eq(members.userId, ctx.userId),
+                intelligenceWorkspaceFilter(members, ctx),
+                eq(members.collectionId, query.collectionId),
+              ),
+            ),
+        ),
+      )
+    : undefined;
   // 来源只决定哪些作品入选。卡片上的来源数另按当页作品的全部授权记录去重。
-  return inArray(intelligenceItems.id, db.select({ id: observations.itemId }).from(observations).where(and(
-    eq(observations.userId, ctx.userId), intelligenceWorkspaceFilter(observations, ctx),
-    query.sourceId ? eq(observations.sourceId, query.sourceId) : undefined, inCollection,
-  )));
+  return inArray(
+    intelligenceItems.id,
+    db
+      .select({ id: observations.itemId })
+      .from(observations)
+      .where(
+        and(
+          eq(observations.userId, ctx.userId),
+          intelligenceWorkspaceFilter(observations, ctx),
+          query.sourceId ? eq(observations.sourceId, query.sourceId) : undefined,
+          inCollection,
+        ),
+      ),
+  );
 }
 
 function visibleItems(ctx: RequestContext) {
@@ -187,34 +208,57 @@ async function readCandidates(db: Db, ctx: RequestContext, query: RadarListQuery
   const needle = query.query?.trim().toLocaleLowerCase("zh-CN");
   // SEMANTIC_BOUNDARY_ALLOW: 仅对大小写转换不改变的汉字和数字做字面子串预筛，保留逐字段 JS 大小写语义。
   const literal = needle?.match(/[0-9\u3400-\u9fff]+/u)?.[0];
-  const where = and(visibleItems(ctx), matchingSources(db, ctx, query), literal ? or(
-    sql`strpos(${title}, ${literal}) > 0`,
-    sql`strpos(${summary}, ${literal}) > 0`,
-    sql`strpos(${authorName}, ${literal}) > 0`,
-  ) : undefined);
+  const where = and(
+    visibleItems(ctx),
+    matchingSources(db, ctx, query),
+    literal
+      ? or(
+          sql`strpos(${title}, ${literal}) > 0`,
+          sql`strpos(${summary}, ${literal}) > 0`,
+          sql`strpos(${authorName}, ${literal}) > 0`,
+        )
+      : undefined,
+  );
   if (!needle || literal === needle) return db.select(keys).from(intelligenceItems).where(where);
-  const rows = await db.select({ ...keys, title, summary, authorName }).from(intelligenceItems).where(where);
-  return rows.filter((row) => [row.title, row.summary, row.authorName].some(
-    (value) => value?.toLocaleLowerCase("zh-CN").includes(needle),
-  ));
+  const rows = await db
+    .select({ ...keys, title, summary, authorName })
+    .from(intelligenceItems)
+    .where(where);
+  return rows.filter((row) =>
+    [row.title, row.summary, row.authorName].some((value) =>
+      value?.toLocaleLowerCase("zh-CN").includes(needle),
+    ),
+  );
 }
 
 async function readTranscripts(db: Db, ctx: RequestContext, ids: string[]) {
   const { itemId, status, text } = itemTranscripts;
-  const rows = await db.select({ itemId, status, text }).from(itemTranscripts).where(and(
-    eq(itemTranscripts.userId, ctx.userId), intelligenceWorkspaceFilter(itemTranscripts, ctx),
-    includesId(itemId, ids),
-  ));
+  const rows = await db
+    .select({ itemId, status, text })
+    .from(itemTranscripts)
+    .where(
+      and(
+        eq(itemTranscripts.userId, ctx.userId),
+        intelligenceWorkspaceFilter(itemTranscripts, ctx),
+        includesId(itemId, ids),
+      ),
+    );
   return new Map(rows.map((row) => [row.itemId, row]));
 }
 
 async function readTopics(db: Db, ctx: RequestContext, ids: string[]) {
   const { itemId, status, targetTopicId, aiTaskId, outputSnapshot } = intelligenceTransforms;
-  const transforms = await db.select({ itemId, status, targetTopicId, aiTaskId, outputSnapshot })
-    .from(intelligenceTransforms).where(and(
-      eq(intelligenceTransforms.userId, ctx.userId),
-      intelligenceTransformGuardFilter(intelligenceTransforms, ctx), includesId(itemId, ids),
-    )).orderBy(desc(intelligenceTransforms.createdAt));
+  const transforms = await db
+    .select({ itemId, status, targetTopicId, aiTaskId, outputSnapshot })
+    .from(intelligenceTransforms)
+    .where(
+      and(
+        eq(intelligenceTransforms.userId, ctx.userId),
+        intelligenceTransformGuardFilter(intelligenceTransforms, ctx),
+        includesId(itemId, ids),
+      ),
+    )
+    .orderBy(desc(intelligenceTransforms.createdAt));
   const byItem = new Map<string, TopicTransform[]>();
   const taskIds: string[] = [];
   for (const transform of transforms) {
@@ -226,29 +270,51 @@ async function readTopics(db: Db, ctx: RequestContext, ids: string[]) {
       if (transform.aiTaskId) taskIds.push(transform.aiTaskId);
     }
   }
-  const tasks = taskIds.length ? await db.select({ id: executionTasks.id, status: executionTasks.status })
-    .from(executionTasks).where(and(
-      eq(executionTasks.userId, ctx.userId), workspaceFilter(executionTasks, ctx),
-      includesId(executionTasks.id, taskIds),
-    )) : [];
+  const tasks = taskIds.length
+    ? await db
+        .select({ id: executionTasks.id, status: executionTasks.status })
+        .from(executionTasks)
+        .where(
+          and(
+            eq(executionTasks.userId, ctx.userId),
+            workspaceFilter(executionTasks, ctx),
+            includesId(executionTasks.id, taskIds),
+          ),
+        )
+    : [];
   const statusById = new Map(tasks.map((task) => [task.id, task.status]));
-  return (id: string, transcript?: Transcript) => itemWorkflowProjection(transcript, byItem.get(id) ?? [], statusById);
+  return (id: string, transcript?: Transcript) =>
+    itemWorkflowProjection(transcript, byItem.get(id) ?? [], statusById);
 }
 
 async function readLatestMetrics(db: Db, ctx: RequestContext, ids: string[]) {
   const metrics = itemMetricSnapshots;
-  const rows = await db.selectDistinctOn([metrics.itemId]).from(metrics).where(and(
-    eq(metrics.userId, ctx.userId), intelligenceWorkspaceFilter(metrics, ctx), includesId(metrics.itemId, ids),
-  )).orderBy(asc(metrics.itemId), desc(metrics.capturedAt), desc(metrics.id));
+  const rows = await db
+    .selectDistinctOn([metrics.itemId])
+    .from(metrics)
+    .where(
+      and(
+        eq(metrics.userId, ctx.userId),
+        intelligenceWorkspaceFilter(metrics, ctx),
+        includesId(metrics.itemId, ids),
+      ),
+    )
+    .orderBy(asc(metrics.itemId), desc(metrics.capturedAt), desc(metrics.id));
   return new Map(rows.map((row) => [row.itemId, row]));
 }
 
 async function readSourceIds(db: Db, ctx: RequestContext, ids: string[]) {
   const { itemId, sourceId } = itemSourceObservations;
-  const observations = await db.select({ itemId, sourceId }).from(itemSourceObservations).where(and(
-    eq(itemSourceObservations.userId, ctx.userId), intelligenceWorkspaceFilter(itemSourceObservations, ctx),
-    includesId(itemId, ids),
-  ));
+  const observations = await db
+    .select({ itemId, sourceId })
+    .from(itemSourceObservations)
+    .where(
+      and(
+        eq(itemSourceObservations.userId, ctx.userId),
+        intelligenceWorkspaceFilter(itemSourceObservations, ctx),
+        includesId(itemId, ids),
+      ),
+    );
   // SEMANTIC_BOUNDARY_ALLOW: 仅按已授权作品/来源 ID 去重计数，不判断内容语义。
   const sourcesByItem = new Map<string, Set<string>>();
   for (const row of observations) {
@@ -270,29 +336,40 @@ function timestamp(value: string | null) {
 function sortValue(row: Candidate, sort: RadarListQuery["sort"], metric?: Metric) {
   switch (sort) {
     case "engagement_desc":
-      return (metric?.likeCount ?? 0) + (metric?.commentCount ?? 0)
-        + (metric?.collectCount ?? 0) + (metric?.shareCount ?? 0);
-    case "like_desc": return metric?.likeCount ?? null;
-    case "collect_desc": return metric?.collectCount ?? null;
-    case "published_desc": return timestamp(row.publishedAt);
-    default: return timestamp(row.capturedAt);
+      return (
+        (metric?.likeCount ?? 0) +
+        (metric?.commentCount ?? 0) +
+        (metric?.collectCount ?? 0) +
+        (metric?.shareCount ?? 0)
+      );
+    case "like_desc":
+      return metric?.likeCount ?? null;
+    case "collect_desc":
+      return metric?.collectCount ?? null;
+    case "published_desc":
+      return timestamp(row.publishedAt);
+    default:
+      return timestamp(row.capturedAt);
   }
 }
 
 function orderedIds(rows: Candidate[], sort: RadarListQuery["sort"], metrics?: Map<string, Metric>) {
   // 时间字段保留原有 Date.parse 与 ID 语言排序，单条只计算一次，缺发布时间或指标排末尾。
-  return rows.map((row) => ({
-    id: row.id,
-    value: sortValue(row, sort, metrics?.get(row.id)) ?? -Infinity,
-    captured: timestamp(row.capturedAt) ?? 0,
-  })).sort((a, b) => b.value - a.value || b.captured - a.captured || b.id.localeCompare(a.id))
+  return rows
+    .map((row) => ({
+      id: row.id,
+      value: sortValue(row, sort, metrics?.get(row.id)) ?? -Infinity,
+      captured: timestamp(row.capturedAt) ?? 0,
+    }))
+    .sort((a, b) => b.value - a.value || b.captured - a.captured || b.id.localeCompare(a.id))
     .map((row) => row.id);
 }
 
 export function readRadarItems(db: Db, ctx: RequestContext, query: RadarListQuery) {
   // 同步可能在候选命中后改名、重排或归档。保持同一页的匹配条件、总数和正文来自同一快照。
-  return db.transaction(tx => readRadarSnapshot(tx, ctx, query), {
-    isolationLevel: "repeatable read", accessMode: "read only",
+  return db.transaction((tx) => readRadarSnapshot(tx, ctx, query), {
+    isolationLevel: "repeatable read",
+    accessMode: "read only",
   });
 }
 
@@ -301,13 +378,15 @@ async function readRadarSnapshot(db: Db, ctx: RequestContext, query: RadarListQu
   if (!rows.length) return { rows: [], total: 0 };
 
   const ids = () => rows.map((row) => row.id);
-  const transcripts = query.transcriptStatus || query.transcriptState
-    ? await readTranscripts(db, ctx, ids()) : undefined;
+  const transcripts =
+    query.transcriptStatus || query.transcriptState ? await readTranscripts(db, ctx, ids()) : undefined;
   if (transcripts) {
     rows = rows.filter(({ id }) => {
       const transcript = transcripts.get(id);
-      return (!query.transcriptStatus || transcript?.status === query.transcriptStatus)
-        && (!query.transcriptState || transcriptStateOf(transcript) === query.transcriptState);
+      return (
+        (!query.transcriptStatus || transcript?.status === query.transcriptStatus) &&
+        (!query.transcriptState || transcriptStateOf(transcript) === query.transcriptState)
+      );
     });
     if (!rows.length) return { rows: [], total: 0 };
   }
@@ -317,28 +396,32 @@ async function readRadarSnapshot(db: Db, ctx: RequestContext, query: RadarListQu
   const limit = Math.max(1, query.limit ?? 20);
   if (offset >= rows.length) return { rows: [], total: rows.length };
 
-  const metricSort = query.sort === "like_desc" || query.sort === "collect_desc" || query.sort === "engagement_desc";
+  const metricSort =
+    query.sort === "like_desc" || query.sort === "collect_desc" || query.sort === "engagement_desc";
   const metrics = metricSort ? await readLatestMetrics(db, ctx, ids()) : undefined;
   const page = orderedIds(rows, query.sort, metrics).slice(offset, offset + limit);
-  const items = await db.select().from(intelligenceItems).where(and(
-    visibleItems(ctx), includesId(intelligenceItems.id, page),
-  ));
+  const items = await db
+    .select()
+    .from(intelligenceItems)
+    .where(and(visibleItems(ctx), includesId(intelligenceItems.id, page)));
   const byId = new Map(items.map((item) => [item.id, item]));
-  const pageTranscripts = transcripts ?? await readTranscripts(db, ctx, page);
-  const pageTopics = topics ?? await readTopics(db, ctx, page);
-  const pageMetrics = metrics ?? await readLatestMetrics(db, ctx, page);
+  const pageTranscripts = transcripts ?? (await readTranscripts(db, ctx, page));
+  const pageTopics = topics ?? (await readTopics(db, ctx, page));
+  const pageMetrics = metrics ?? (await readLatestMetrics(db, ctx, page));
   const sources = await readSourceIds(db, ctx, page);
   return {
     total: rows.length,
     rows: page.flatMap((id) => {
       const item = byId.get(id);
       if (!item) return [];
-      return [{
-        item,
-        projection: pageTopics(id, pageTranscripts.get(id)),
-        latestMetric: pageMetrics.get(id),
-        sourceCount: Math.max(1, sources.get(id)?.size ?? 1),
-      }];
+      return [
+        {
+          item,
+          projection: pageTopics(id, pageTranscripts.get(id)),
+          latestMetric: pageMetrics.get(id),
+          sourceCount: Math.max(1, sources.get(id)?.size ?? 1),
+        },
+      ];
     }),
   };
 }

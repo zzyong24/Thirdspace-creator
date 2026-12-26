@@ -6,7 +6,7 @@ import {
 import type { CreationClient } from "@/lib/creation-workspace-scope";
 import type { GroupTaskView } from "./canvas-visual-groups";
 
-export type LinkRow = typeof canvasGenerationLinkResource["_output"];
+export type LinkRow = (typeof canvasGenerationLinkResource)["_output"];
 export type TaskView = GroupTaskView & {
   runtimeStatus?: string | null;
   errorCode?: string | null;
@@ -14,7 +14,14 @@ export type TaskView = GroupTaskView & {
 };
 type TaskClient = Pick<CreationClient, "getTask" | "getCanvasGenerationMaterial">;
 
-const pending = new Set(["reserved", "queued", "running", "retry_wait", "pause_requested", "cancel_requested"]);
+const pending = new Set([
+  "reserved",
+  "queued",
+  "running",
+  "retry_wait",
+  "pause_requested",
+  "cancel_requested",
+]);
 export function isActiveView(view?: TaskView) {
   return Boolean(view && pending.has(view.runtimeStatus ?? view.status));
 }
@@ -22,12 +29,18 @@ export function isActiveView(view?: TaskView) {
 // SEMANTIC_BOUNDARY_ALLOW: 精确文件只能来自原画布、生成尝试、输入版本与任务，不按素材名匹配。
 function verifySelection(row: LinkRow, selection: CanvasMaterialSelection) {
   const origin = selection.status === "available" ? selection.origin : selection;
-  if (origin.canvasId !== row.canvasId || origin.generationLinkId !== row.id ||
-      origin.nodeId !== row.nodeId || origin.taskId !== row.taskId ||
-      origin.attemptId !== row.attemptId || origin.inputRevision !== row.inputRevision ||
-      (row.inputDigest && origin.inputDigest !== row.inputDigest) ||
-      (selection.status === "available" && (selection.assetType !== row.mediaKind ||
-        (row.resultAssetId && selection.file.assetId !== row.resultAssetId)))) {
+  if (
+    origin.canvasId !== row.canvasId ||
+    origin.generationLinkId !== row.id ||
+    origin.nodeId !== row.nodeId ||
+    origin.taskId !== row.taskId ||
+    origin.attemptId !== row.attemptId ||
+    origin.inputRevision !== row.inputRevision ||
+    (row.inputDigest && origin.inputDigest !== row.inputDigest) ||
+    (selection.status === "available" &&
+      (selection.assetType !== row.mediaKind ||
+        (row.resultAssetId && selection.file.assetId !== row.resultAssetId)))
+  ) {
     throw new Error("原生成记录身份不符");
   }
 }
@@ -58,22 +71,35 @@ export function createTaskViewReader(
     if (task.id && task.id !== taskId) throw new Error("原生成任务身份不符");
     const input = task.inputData as Record<string, unknown>;
     const view: TaskView = {
-      status: task.status, runtimeStatus: task.runtimeStatus,
-      errorCode: task.errorCode, error: task.errorMessage ?? null,
+      status: task.status,
+      runtimeStatus: task.runtimeStatus,
+      errorCode: task.errorCode,
+      error: task.errorMessage ?? null,
       prompt: typeof input.prompt === "string" ? input.prompt : null,
       mode: typeof input.mode === "string" ? input.mode : null,
       aspectRatio: typeof input.aspectRatio === "string" ? input.aspectRatio : null,
       referenceAssetId: typeof input.referenceAssetId === "string" ? input.referenceAssetId : null,
       referenceFileId: typeof input.referenceFileId === "string" ? input.referenceFileId : null,
-      selection: null, assetId: null, resultId: null,
+      selection: null,
+      assetId: null,
+      resultId: null,
     };
     // 新清单已查验结果归属，无结果就不再查询文件。旧服务仍按原路径查候选与运行中任务。
-    if (mode === "summary" || (mode === "preview" && !row.resultAssetId &&
-      (row.taskSummary || ["failed", "cancelled"].includes(task.status)))) return view;
+    if (
+      mode === "summary" ||
+      (mode === "preview" &&
+        !row.resultAssetId &&
+        (row.taskSummary || ["failed", "cancelled"].includes(task.status)))
+    )
+      return view;
     try {
-      const selection = canvasMaterialSelectionResource.parse(await client.getCanvasGenerationMaterial({
-        params: { canvasId, generationLinkId: row.id }, query: undefined, body: undefined,
-      }));
+      const selection = canvasMaterialSelectionResource.parse(
+        await client.getCanvasGenerationMaterial({
+          params: { canvasId, generationLinkId: row.id },
+          query: undefined,
+          body: undefined,
+        }),
+      );
       assertCurrent();
       verifySelection(row, selection);
       view.selection = selection;
