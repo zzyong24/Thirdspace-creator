@@ -135,6 +135,46 @@ describe("素材中心选中态与回收站", () => {
     expect(screen.queryByText("已移入回收站。")).toBeNull();
   });
 
+  it.each(["成功", "失败"])("默认首项已被替换，迟到的收藏%s回执不能挂到新首项", async outcome => {
+    const task = Promise.withResolvers<{ isFavorite: boolean }>();
+    client.toggleFavorite.mockReturnValueOnce(task.promise);
+    const ui = render(region());
+    expect(detail()).toBe("a");
+    clickSlot("asset-action-favorite");
+    expect(client.toggleFavorite).toHaveBeenCalledWith(expect.objectContaining({ params: { assetId: "a" } }));
+    ui.rerender(region(undefined, ["b"]));
+    expect(detail()).toBe("b");
+    await act(async () => {
+      if (outcome === "成功") task.resolve({ isFavorite: true });
+      else task.reject(new Error("forbidden"));
+    });
+    await waitFor(() => expect(router.refresh).toHaveBeenCalledOnce());
+    expect(detail()).toBe("b");
+    expect(screen.queryByText(/已加入收藏|收藏操作失败/)).toBeNull();
+    expect(client.toggleFavorite).toHaveBeenCalledOnce();
+  });
+
+  it("默认首项收藏后，刷新只保留同一素材的回执", async () => {
+    const ui = render(region());
+    clickSlot("asset-action-favorite");
+    await waitFor(() => expect(router.refresh).toHaveBeenCalledOnce());
+    ui.rerender(region(undefined, ["a", "b", "c"]));
+    expect(screen.getByText("已加入收藏。")).toBeVisible();
+    ui.rerender(region(undefined, ["b", "c"]));
+    expect(detail()).toBe("b");
+    expect(screen.queryByText("已加入收藏。")).toBeNull();
+  });
+
+  it("显式选中的素材撤权后，不能同时显示旧收藏回执和未找到提示", async () => {
+    const ui = render(region("a"));
+    clickSlot("asset-action-favorite");
+    await waitFor(() => expect(router.refresh).toHaveBeenCalledOnce());
+    expect(screen.getByText("已加入收藏。")).toBeVisible();
+    ui.rerender(region("a", ["b"]));
+    expect(screen.getByText(/未找到该素材/)).toBeVisible();
+    expect(screen.queryByText("已加入收藏。")).toBeNull();
+  });
+
   it("切换素材后不能继续确认旧素材的回收请求", () => {
     const ui = render(region("a"));
     clickSlot("asset-action-trash");

@@ -199,18 +199,21 @@ export function AssetsInteractiveRegion({
   // GAP-AST-1: an honest aria-live status line for the wired actions.
   // [T-231③] 复制链接已改常驻 disabled + 「规划中」徽标(asset-detail-panel.tsx),
   // 不再经此状态行播报。
+  // 未指定 item 时，首项也有真实身份。刷新换了首项或撤销权限后，
+  // 上一件素材的回执不能继续出现在新详情旁。
+  const currentAsset = !showDetail ? null : selectedId
+    ? galleryAssets.find(a => a.id === selectedId) ?? null
+    : galleryAssets[0] ?? null;
+  const currentId = currentAsset?.id ?? null;
   const [notice, setNotice] = React.useState<{
-    itemId: string | null; text: string; trashed: boolean;
+    view: typeof view; itemId: string | null; text: string; trashed: boolean;
   } | null>(null);
   const setActionStatus = React.useCallback((text: string, trashed = false) => {
-    setNotice({ itemId: selectedId, text, trashed });
-  }, [selectedId]);
-  if (notice && notice.itemId !== selectedId) setNotice(null);
-  // 只有用户尚未指定目标时可以默认展示首项。首项刚被回收也要等用户重选，
-  // 否则成功回执和可操作的详情会指向不同素材。
-  const selected = !showDetail ? null : selectedId
-    ? galleryAssets.find(a => a.id === selectedId) ?? null
-    : notice?.trashed ? null : galleryAssets[0] ?? null;
+    // 成功回收会让目标从列表消失，保留该回执直到用户重选素材。
+    setNotice({ view, itemId: trashed ? selectedId : currentId, text, trashed });
+  }, [view, selectedId, currentId]);
+  if (notice && (notice.view !== view || notice.itemId !== (notice.trashed ? selectedId : currentId))) setNotice(null);
+  const selected = !selectedId && notice?.trashed ? null : currentAsset;
   const missingItem = showDetail && selectedId && !selected && !notice?.trashed;
 
   // E3 下载: GET assets.get confirms ownership + currentFileId, but the real
