@@ -299,6 +299,9 @@ export async function AssetsPage({
   }
 
   const gallery = deriveGallery(vm,projects,params,pageInfo);
+  // 跨组由外层路由重置。只切页或切视图时保留工具栏里的未提交搜索与上传。
+  const pageKey = params.item && gallery.assets.some(asset => asset.id === params.item)
+    ? String(gallery.currentPage) : params.page ?? "1";
   const total = gallery.typeCounts.reduce((sum,row)=>sum+row.count,0);
 
   return (
@@ -337,6 +340,8 @@ export async function AssetsPage({
           </details>
         </div>
         <AssetsInteractiveRegion
+          key={JSON.stringify([gallery.scope.view, gallery.scope.projectId, gallery.scope.unfiled,
+            gallery.activeType, gallery.query, gallery.pageSize, pageKey])}
           viewModel={{assets:vm.assets,trashedAssets:vm.trashedAssets,usageHistory:vm.usageHistory}}
           gallery={gallery}
         />
@@ -442,7 +447,7 @@ function AssetTypeSidebar({
   query,scope,pageSize,
 }: AssetTypeSidebarProps) {
   const hrefFor = (type:AssetType|null) => buildAssetsHref({activeType:type,query,pageSize,
-    scope:scope ? {...scope,returnPage:1} : undefined});
+    scope:scope ? {...scope,returnPage:1,returnItem:undefined} : undefined});
   const entries: ReadonlyArray<{
     readonly id: string;
     readonly type: AssetType | null;

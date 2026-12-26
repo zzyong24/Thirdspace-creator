@@ -11,7 +11,8 @@ export const TYPE_LABEL: Record<AssetType, string> = {
 };
 export type GallerySearch = Partial<
   Record<
-    "type" | "q" | "page" | "pageSize" | "view" | "project" | "unfiled" | "item" | "returnPage" | "folderPage",
+    "type" | "q" | "page" | "pageSize" | "view" | "project" | "unfiled" | "item" |
+    "returnPage" | "returnSize" | "returnItem" | "folderPage" | "folderSize",
     string
   >
 >;
@@ -19,7 +20,10 @@ export type GalleryRequest = ReturnType<typeof ENDPOINTS.getAssetGallery.query.p
 export type GalleryResponse = ReturnType<typeof ENDPOINTS.getAssetGallery.response.parse>;
 export type GalleryScope = Pick<GalleryRequest, "view" | "projectId" | "unfiled" | "itemId"> & {
   returnPage?: number;
+  returnSize?: number;
+  returnItem?: string;
   folderPage?: number;
+  folderSize?: number;
 };
 export type PageInfo = Pick<
   GalleryResponse,
@@ -47,9 +51,15 @@ export function galleryRequest(params: GallerySearch): GalleryRequest {
 }
 
 export function galleryScope(params: GallerySearch): GalleryScope {
-  const { view, projectId, unfiled, itemId } = galleryRequest(params);
-  return { view, projectId, unfiled, itemId, returnPage: positive(params.returnPage, 1),
-    folderPage: positive(params.folderPage, 1) };
+  const { view, projectId, unfiled, itemId, pageSize } = galleryRequest(params);
+  return {
+    view, projectId, unfiled, itemId,
+    returnPage: positive(params.returnPage, 1),
+    returnSize: positive(params.returnSize, pageSize),
+    returnItem: view === "all" ? undefined : params.returnItem || undefined,
+    folderPage: positive(params.folderPage, 1),
+    folderSize: positive(params.folderSize, pageSize),
+  };
 }
 
 export function buildAssetsHref(params: {
@@ -65,13 +75,18 @@ export function buildAssetsHref(params: {
   if (params.page && params.page > 1) sp.set("page", String(params.page));
   if (params.pageSize) sp.set("pageSize", String(params.pageSize));
   const scope = params.scope;
+  // 返回位置只用于导航。回到“全部”才按 item 重新核对归属和所在页。
+  if (scope?.returnItem) sp.set(scope.view === "all" ? "item" : "returnItem", scope.returnItem);
   if (scope && scope.view !== "all") {
     sp.set("view", scope.view);
     if (scope.view === "byProject" && scope.projectId) sp.set("project", scope.projectId);
     if (scope.view === "byProject" && scope.unfiled) sp.set("unfiled", "1");
-    if (scope.view === "byProject" && (scope.projectId || scope.unfiled) && scope.folderPage && scope.folderPage > 1)
-      sp.set("folderPage", String(scope.folderPage));
+    if (scope.view === "trash" || scope.projectId || scope.unfiled) {
+      if (scope.folderPage && scope.folderPage > 1) sp.set("folderPage", String(scope.folderPage));
+      if (scope.folderSize && scope.folderSize !== (params.pageSize ?? 24)) sp.set("folderSize", String(scope.folderSize));
+    }
     if (scope.returnPage && scope.returnPage > 1) sp.set("returnPage", String(scope.returnPage));
+    if (scope.returnSize && scope.returnSize !== (params.pageSize ?? 24)) sp.set("returnSize", String(scope.returnSize));
   }
   const qs = sp.toString();
   return qs ? "/assets?" + qs : "/assets";

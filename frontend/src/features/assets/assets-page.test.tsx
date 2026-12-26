@@ -456,7 +456,7 @@ describe("AssetsPage", () => {
 
   it("项目内改容量后，返回原目录和全部时保持原页、容量和原素材",async()=>{
     const folder=await renderAssets({view:"byProject",project:"p24",folderPage:"2",pageSize:"24",
-      returnPage:"4",returnItem:"b"} as Partial<AssetsPageProps>);
+      returnPage:"4",returnItem:"b"});
     fireEvent.change(screen.getByRole("combobox",{name:"每页条数"}),{target:{value:"12"}});
     const params=()=>Object.fromEntries(new URL(navigate.mock.lastCall?.[0],"http://localhost").searchParams);
     expect(params()).toMatchObject({view:"byProject",project:"p24",folderPage:"2",pageSize:"12"});
@@ -474,7 +474,7 @@ describe("AssetsPage", () => {
   it("回收站有素材但筛选未命中时不误报为空，改搜后也不再携带旧选中项",async()=>{
     const vm=buildAssetsViewModel();
     const ui=await renderAssets({view:"trash",q:"不存在的素材",viewModel:{...vm,trashedAssets:[vm.assets[0]!]},
-      returnPage:"4",returnItem:"b"} as Partial<AssetsPageProps>);
+      returnPage:"4",returnItem:"b"});
     expect(screen.queryByText("回收站是空的")).toBeNull();
     expect(screen.getByText(/当前筛选下没有已回收素材/)).toBeVisible();
     const search=ui.container.querySelector("#assets-search") as HTMLInputElement;

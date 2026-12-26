@@ -28,7 +28,10 @@ export default async function AssetsRoutePage({
     item: firstParam(params.item),
     unfiled: firstParam(params.unfiled),
     returnPage: firstParam(params.returnPage),
+    returnSize: firstParam(params.returnSize),
+    returnItem: firstParam(params.returnItem),
     folderPage: firstParam(params.folderPage),
+    folderSize: firstParam(params.folderSize),
     type: firstParam(params.type),
     q: firstParam(params.q),
     page: firstParam(params.page),
@@ -57,7 +60,7 @@ export default async function AssetsRoutePage({
     <AssetsPage
       {...search}
       viewModel={real.viewModel}
-      key={JSON.stringify([session.ctx.userId,session.ctx.groupId,session.ctx.accountId,{...search,item:undefined}])}
+      key={JSON.stringify([session.ctx.userId,session.ctx.groupId,session.ctx.accountId])}
       pageInfo={real.pageInfo}
       projects={real.projects}
       state={real.state}

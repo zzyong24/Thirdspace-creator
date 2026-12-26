@@ -37,7 +37,7 @@ export function groupSwitchHref(href:string):string {
       if (url.searchParams.get("folder") !== "unfiled") clear("folder");
       break;
     case "/assets":
-      clear("item", "page", "returnPage", "project", "unfiled");
+      clear("item", "page", "returnPage", "returnSize", "returnItem", "folderPage", "folderSize", "project", "unfiled");
       break;
     case "/search":
       clear("page");

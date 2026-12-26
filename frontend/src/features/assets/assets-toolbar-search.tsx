@@ -31,7 +31,10 @@ export function AssetsToolbarSearch({
 
   const navigate = React.useCallback(
     (next: string) => {
-      router.push(buildAssetsHref({activeType,query:next,pageSize,scope:scope ? {...scope,returnPage:1} : undefined}));
+      router.push(buildAssetsHref({
+        activeType, query:next, pageSize,
+        scope:scope ? {...scope,returnPage:1,returnItem:undefined} : undefined,
+      }));
     },
     [router, activeType,scope,pageSize],
   );

@@ -174,7 +174,11 @@ export function AssetsInteractiveRegion({
     return g ? allAssets.filter((a) => g.assetIds.has(a.id)) : allAssets;
   }, [view, openProjectId, allAssets, projectGroups,scope]);
   const { selectedId, select } = useAssetSelection(scope);
-  const showDetail = view !== "trash" && (view !== "byProject" || !!openProjectId);
+  const directory = view === "byProject" && !openProjectId;
+  const showDetail = view !== "trash" && !directory;
+  // 目录可能刚好因为调大容量缩成一页，仍需提供调回入口。
+  const showPager = gallery && (view !== "trash" || scope) && (!directory ||
+    (scope && (gallery.totalPages > 1 || gallery.projects.length > PAGE_SIZE_OPTIONS[0] || gallery.pageSize !== 24)));
 
   // Module 07 E3–E6 needs-backend detail-panel actions. Each calls its mapped
   // contract op over the typed client (→ /api/v1 dispatch → the same pglite
@@ -184,21 +188,6 @@ export function AssetsInteractiveRegion({
   const router = useRouter();
   const [pending, startTransition] = React.useTransition();
 
-  function navigateTo(view:GalleryScope["view"],projectId?:string,unfiled=false) {
-    if (!scope || !gallery) {
-      setView(view);
-      setOpenProjectId(unfiled ? "__general__" : projectId ?? null);
-      return;
-    }
-    const returnPage=scope.view==="all" ? gallery.currentPage : scope.returnPage;
-    const folderPage=scope.view==="byProject" && !openProjectId ? gallery.currentPage : scope.folderPage;
-    const backToFolders = view==="byProject" && !projectId && !unfiled;
-    router.push(buildAssetsHref({
-      activeType:gallery.activeType,query:gallery.query,pageSize:gallery.pageSize,
-      scope:{view,projectId,unfiled,returnPage,folderPage},
-      page:view==="all" ? returnPage : backToFolders ? folderPage : 1,
-    }));
-  }
   // GAP-AST-1: an honest aria-live status line for the wired actions.
   // [T-231③] 复制链接已改常驻 disabled + 「规划中」徽标(asset-detail-panel.tsx),
   // 不再经此状态行播报。
@@ -218,6 +207,42 @@ export function AssetsInteractiveRegion({
   if (notice && (notice.view !== view || notice.itemId !== (notice.trashed ? selectedId : currentId))) setNotice(null);
   const selected = !selectedId && notice?.trashed ? null : currentAsset;
   const missingItem = showDetail && selectedId && !selected && !notice?.trashed;
+
+  // 深链可能只有 item。仅在当前页确认目标后补上页码，移走该项再刷新仍有落点。
+  const locatedPage = scope?.itemId && scope.itemId === selected?.id ? gallery?.currentPage : undefined;
+  React.useEffect(() => {
+    if (!locatedPage || window.location.pathname !== "/assets") return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("item") !== scope?.itemId ||
+      Number(url.searchParams.get("page") ?? 1) === locatedPage) return;
+    if (locatedPage === 1) url.searchParams.delete("page");
+    else url.searchParams.set("page", String(locatedPage));
+    window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+  }, [locatedPage, scope?.itemId]);
+
+  function navigateTo(view:GalleryScope["view"],projectId?:string,unfiled=false) {
+    if (!scope || !gallery) {
+      setView(view);
+      setOpenProjectId(unfiled ? "__general__" : projectId ?? null);
+      return;
+    }
+    if (scope.view === view && scope.projectId === projectId && scope.unfiled === unfiled &&
+      !missingItem && !notice?.trashed) return;
+    const fromAll = scope.view === "all";
+    const fromFolders = directory;
+    const returnPage = fromAll ? gallery.currentPage : scope.returnPage;
+    const returnSize = fromAll ? gallery.pageSize : scope.returnSize;
+    const returnItem = fromAll ? (selectedId && selected ? selected.id : undefined) : scope.returnItem;
+    const folderPage = fromFolders ? gallery.currentPage : scope.folderPage;
+    const folderSize = fromFolders ? gallery.pageSize : scope.folderSize;
+    const backToFolders = view === "byProject" && !projectId && !unfiled;
+    const size = view === "all" ? returnSize : backToFolders ? folderSize : undefined;
+    router.push(buildAssetsHref({
+      activeType:gallery.activeType, query:gallery.query, pageSize:size ?? gallery.pageSize,
+      scope:{view,projectId,unfiled,returnPage,returnSize,returnItem,folderPage,folderSize},
+      page:view === "all" ? returnPage : backToFolders ? folderPage : 1,
+    }));
+  }
 
   // E3 下载: GET assets.get confirms ownership + currentFileId, but the real
   // signed URL points at `mock://object-storage` (no byte store this wave). We
@@ -483,6 +508,7 @@ export function AssetsInteractiveRegion({
           // [T-248 批B] 回收站视图:已回收素材列表,每项带「还原」确认门。
           <TrashList
             assets={trashRows}
+            filtered={Boolean(scope && (gallery?.activeType || gallery?.query))}
             pending={pending}
             onRestore={handleRestore}
           />
@@ -528,7 +554,7 @@ export function AssetsInteractiveRegion({
             onSelect={select}
           />
         )}
-        {gallery && (view !== "trash" || scope) && (view !== "byProject" || openProjectId || (scope && gallery.totalPages>1)) ? (
+        {showPager ? (
           <Pagination
             key={gallery.currentPage}
             scope={scope}
@@ -638,10 +664,12 @@ export function AssetsInteractiveRegion({
 
 function TrashList({
   assets,
+  filtered,
   pending,
   onRestore,
 }: {
   readonly assets: ReadonlyArray<AssetSummary>;
+  readonly filtered: boolean;
   readonly pending: boolean;
   readonly onRestore: (assetId: string) => void;
 }) {
@@ -651,7 +679,7 @@ function TrashList({
         data-slot="assets-trash-empty"
         className="rounded-card border border-dashed border-border bg-surface-subtle/50 px-4 py-8 text-center text-sm text-muted-foreground"
       >
-        回收站是空的
+        {filtered ? "当前筛选下没有已回收素材" : "回收站是空的"}
       </p>
     );
   }
@@ -807,6 +835,7 @@ function Pagination({
   const go = React.useCallback(
     (page: number, nextPageSize: number) => {
       const clamped = Math.min(Math.max(1, page), Math.max(1, totalPages));
+      if (clamped === currentPage && nextPageSize === pageSize) return;
       router.push(
         buildAssetsHref({
           scope,
@@ -817,7 +846,7 @@ function Pagination({
         }),
       );
     },
-    [router, totalPages, activeType, query, scope],
+    [router, totalPages, currentPage, pageSize, activeType, query, scope],
   );
 
   // Render the first 4 pages, an ellipsis, and the last page so the nav stays
