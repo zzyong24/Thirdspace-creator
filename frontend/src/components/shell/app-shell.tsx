@@ -20,6 +20,7 @@
 import * as React from "react";
 import { DesktopReady } from "./desktop-update";
 import Link from "next/link";
+import { PrimaryNavigationProvider } from "./primary-navigation-boundary";
 import {SettingsReturnProvider} from "./settings-return-context";
 
 import {
@@ -105,7 +106,7 @@ export function AppShell({
     previousPath.current=pathname;
   },[pathname]);
   return (
-    <SettingsReturnProvider><div
+    <SettingsReturnProvider><PrimaryNavigationProvider><div
       onClickCapture={event=>{
         const target=event.target instanceof Element?event.target.closest<HTMLAnchorElement>('a[href="/projects/new"]'):null;
         if(target && event.button===0) newProjectReturn.current={node:target,path:pathname,index:Array.from(document.querySelectorAll<HTMLAnchorElement>('a[href="/projects/new"]')).indexOf(target)};
@@ -182,7 +183,7 @@ export function AppShell({
           </div>
         </PageScrollArea>
       </div>
-    </div></SettingsReturnProvider>
+    </div></PrimaryNavigationProvider></SettingsReturnProvider>
   );
 }
 

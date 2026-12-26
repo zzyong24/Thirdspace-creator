@@ -2,7 +2,7 @@ import { Component, Suspense, use, useLayoutEffect, useState, useSyncExternalSto
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { usePrimaryNavigation } from "./use-primary-navigation";
-import PageLoading from "@/app/(creator)/loading";
+import PageLoading from "@/app/(creator)/navigation-loading";
 import { Sidebar } from "./sidebar";
 
 const router = vi.hoisted(() => ({push:vi.fn(),refresh:vi.fn(),signal:null as {pathname:string;search:string}|null}));
@@ -248,4 +248,42 @@ it("浏览器query先更新但React query仍旧时不能把地址相等当作本
  expect(screen.getByTestId("early-url-pending")).toHaveTextContent("/?filter=new");
  router.signal={pathname:"/",search:"filter=new"};await act(async()=>view.rerender(<EarlyUrlHarness href="/?filter=new"/>));
  expect(screen.getByTestId("early-url-pending")).toHaveTextContent("idle");
+});
+
+it("侧栏跳转被已提交的外部页面取代时，清除原进度和重试",async()=>{
+  router.push.mockImplementation(()=>{
+    window.history.replaceState(null,"","/search?q=新目标");
+    window.dispatchEvent(new Event("test:route-commit"));
+  });
+  render(<EarlyUrlHarness href="/assets"/>);
+  await act(async()=>fireEvent.click(screen.getByRole("button",{name:"打开目标"})));
+  expect(window.location.pathname).toBe("/search");
+  expect(screen.getByTestId("early-url-pending")).toHaveTextContent("idle");
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(router.push).toHaveBeenCalledTimes(1);
+});
+
+it("外部已改地址但页面还未提交时继续等待，不把中间地址报成失败",async()=>{
+  router.signal={pathname:"/",search:""};
+  router.push.mockImplementation(()=>window.history.replaceState(null,"","/?tab=other"));
+  const tree=render(<EarlyUrlHarness href="/assets"/>);
+  await act(async()=>fireEvent.click(screen.getByRole("button",{name:"打开目标"})));
+  expect(screen.getByTestId("early-url-pending")).toHaveTextContent("/assets");
+  expect(screen.queryByRole("alert")).toBeNull();
+  router.signal={pathname:"/",search:"tab=other"};
+  await act(async()=>tree.rerender(<EarlyUrlHarness href="/assets"/>));
+  expect(screen.getByTestId("early-url-pending")).toHaveTextContent("idle");
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("原地址未动的失败允许恢复，随后正常打开其他页面就撤掉旧错误",async()=>{
+  render(<EarlyUrlHarness href="/assets"/>);
+  await act(async()=>fireEvent.click(screen.getByRole("button",{name:"打开目标"})));
+  expect(screen.getByRole("alert")).toHaveTextContent("页面暂时无法打开");
+  await act(async()=>{
+    window.history.replaceState(null,"","/projects");
+    window.dispatchEvent(new Event("test:route-commit"));
+  });
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(router.push).toHaveBeenCalledTimes(1);
 });

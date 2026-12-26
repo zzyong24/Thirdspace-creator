@@ -29,6 +29,7 @@ import {ObservabilityClient} from "@/lib/observability-client";
  */
 
 import * as React from "react";
+import NavigationLoading from "./navigation-loading";
 import { redirect } from "next/navigation";
 
 import { ShellRouter, type ShellUser } from "./shell-router";
@@ -187,7 +188,9 @@ export default async function CreatorLayout({
         <ShellRouter user={user} notifications={notifications} previewMode={isIsolatedUiPreview()}>
           {/* [T-332 S4] 0 号 → per-account 页面整页绑定引导(不渲染 children,防各页
               读 per-account op 撞 AccountRequiredError 的裸错;白名单页照常)。 */}
-          <ZeroAccountRouteGuard hasActiveAccount={hasActiveAccount || Boolean(session.ctx.groupId)}>{children}</ZeroAccountRouteGuard>
+          <ZeroAccountRouteGuard hasActiveAccount={hasActiveAccount || Boolean(session.ctx.groupId)}>
+            <React.Suspense fallback={<NavigationLoading />}>{children}</React.Suspense>
+          </ZeroAccountRouteGuard>
         </ShellRouter>
       </SidebarBrandNameProvider>
       {/* The @modal parallel slot renders intercepting-route overlays

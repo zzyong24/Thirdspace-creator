@@ -1,6 +1,7 @@
 "use client";
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useContext, useEffect, useRef, useState, useTransition } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { SetOpeningAssetsFromSidebar } from "./primary-navigation-boundary";
 import {useSettingsReturn} from "./settings-return-context";
 import { useAccountsChanged } from "@/lib/account-events";
 import { CURRENT_ACCOUNT_KEY, CURRENT_GROUP_KEY } from "@/lib/http-transport";
@@ -17,6 +18,7 @@ function hasVisibleRouteLoading() {
 /** 同一目标在途复用；不同目标立即切换。完成 token 防止旧过渡解开新导航的锁。 */
 export function usePrimaryNavigation() {
   const router = useRouter();
+  const setOpeningAssets = useContext(SetOpeningAssetsFromSidebar);
   const pathname=usePathname(),search=useSearchParams()?.toString()??"";
   const routeSignal=useRef({pathname,search});
   const settingsReturn=useSettingsReturn();
@@ -36,8 +38,9 @@ export function usePrimaryNavigation() {
   },[]);
   const clear = useCallback(()=>{
     dispose();latest.current=null;recoverable.current=null;
+    setOpeningAssets?.(false);
     setPendingHref(null);setSlowHref(null);setError(null);
-  },[dispose]);
+  },[dispose,setOpeningAssets]);
   const observeCommit=useCallback(()=>{
     const intent=latest.current;if(!intent)return;
     const actual=new URL(window.location.href),signal=routeSignal.current;
@@ -57,19 +60,28 @@ export function usePrimaryNavigation() {
   // 目标提交独立于其它尚未结束的transition；同URL骨架移除另由局部DOM观察收尾。
   useEffect(()=>{
     routeSignal.current={pathname,search};
-    const intent=latest.current;if(!intent)return;
-    // 在外部路由本次提交之后结算，旧微任务与已卸载实例不得清新导航。
+    const intent=latest.current??recoverable.current;
+    if(!intent)return;
+    // 地址栏可以领先 React。只有真实提交后，才能区分外部跳转和仍在原页的失败。
     queueMicrotask(()=>{
-      if(latest.current!==intent)return;
-      observeCommit();
-      if(latest.current!==intent||isPending||intent.token!==settledToken)return;
-      if(intent.target!==window.location.href){
-        settingsReturn?.discard(intent.token);clear();recoverable.current=intent;
-        setError("页面暂时无法打开，请重试。");return;
-      }
-      // 地址栏可以领先React路由上下文；过渡结束不能绕过observeCommit的提交校验。
+      if(latest.current!==intent&&recoverable.current!==intent)return;
       const actual=new URL(window.location.href),signal=routeSignal.current;
       if(signal.pathname!==actual.pathname||signal.search!==actual.searchParams.toString())return;
+      if(latest.current!==intent){
+        if(!latest.current&&recoverable.current===intent&&actual.href!==intent.source)clear();
+        return;
+      }
+      observeCommit();
+      if(latest.current!==intent||isPending||intent.token!==settledToken)return;
+      if(intent.target!==actual.href){
+        settingsReturn?.discard(intent.token);
+        clear();
+        if(actual.href===intent.source){
+          recoverable.current=intent;
+          setError("页面暂时无法打开，请重试。");
+        }
+        return;
+      }
       intent.committed=true;
       if(hasVisibleRouteLoading()){
         setPendingHref(null);observeCommit();
@@ -87,6 +99,7 @@ export function usePrimaryNavigation() {
     setError(null);setSlowHref(null);recoverable.current=null;
     const intent:NavigationIntent={href,target,source:window.location.href,token,committed:observingOnly};
     latest.current=intent;
+    setOpeningAssets?.(!observingOnly && href === "/assets");
     setPendingHref(observingOnly?null:href);
     feedbackTimer.current=setTimeout(()=>{
       if(latest.current!==intent)return;
@@ -115,7 +128,7 @@ export function usePrimaryNavigation() {
         }
       }
     });
-  },[router,clear,dispose,observeCommit,settingsReturn]);
+  },[router,clear,dispose,observeCommit,settingsReturn,setOpeningAssets]);
   // 路由离开由稳定宿主保留原稿；只有实际更换作品或账号组才处理离开决定。
   const navigate=useCallback((href:string)=>navigateNow(href),[navigateNow]);
   const retry=useCallback(()=>{
