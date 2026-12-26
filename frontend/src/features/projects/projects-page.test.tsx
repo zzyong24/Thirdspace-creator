@@ -90,6 +90,23 @@ describe("项目列表读取", () => {
     const {container}=render(await ProjectsPage({sort,client:{listProjects:vi.fn().mockResolvedValue(records),listOutputs},resolveMetricFacts}));
     return {container,resolveMetricFacts,listOutputs};
   }
+  it.each([100, 101])("授权全集为 %i 条时复用准确总数，末页完整且列表只读一次", async count => {
+    const { ProjectsPage } = await import("./projects-page");
+    const { canonicalDataset } = await import("@/fixtures/canonical");
+    const projects = Array.from({ length: count }, (_, index) => ({
+      ...canonicalDataset.projects[0]!, id: "real-" + String(index + 1).padStart(3, "0"), title: "真实项目" + (index + 1),
+    }));
+    const client = {
+      listProjects: vi.fn().mockResolvedValue(projects),
+      listProjectsWithMeta: vi.fn().mockResolvedValue({ data: projects, meta: { total: count, page: 1, pageSize: 50 } }),
+    };
+    const { container } = render(await ProjectsPage({ client, page: Math.ceil(count / 10) }));
+    expect(ids(container).at(-1)).toBe("real-" + count);
+    expect(client.listProjects).not.toHaveBeenCalled();
+    expect(client.listProjectsWithMeta).toHaveBeenCalledExactlyOnceWith({
+      params: undefined, query: { page: 1, pageSize: 100 }, body: undefined,
+    });
+  });
   it("最近更新按真实更新时间、稳定 ID 排序，平台来自目标且去重", async()=>{
     const {container,resolveMetricFacts}=await renderReal("updated");
     expect(ids(container)).toEqual(["a","b","z"]);

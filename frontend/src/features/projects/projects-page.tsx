@@ -34,6 +34,7 @@ import { type StatusTabsBarTab } from "@/features/projects/status-tabs-bar";
 import { ProjectsToolbar } from "@/features/projects/projects-toolbar";
 import { projectWorkspaceHref } from "@/features/projects/project-href";
 import {collectAllPages} from "@/lib/complete-pagination";
+import { readAllProjects, type ProjectListReader } from "./read-all-projects";
 import {getPlatformIcon} from "@/lib/platform-icons";
 import {sortProjects,withProjectMetrics,type ProjectMetricFact} from "./project-list-data";
 import { ProjectRowMenu } from "@/features/projects/project-row-menu";
@@ -60,6 +61,7 @@ import type { Project, ProjectStageName } from "@/types/domain";
  * [T-078] 封面解析 ops 可选:窄桩(只有 listProjects)照常工作,行回渐变占位。
  */
 export type ProjectsReadClient = Pick<typeof defaultClient, "listProjects"> &
+  Pick<ProjectListReader, "listProjectsWithMeta"> &
   Partial<
     Pick<
       typeof defaultClient,
@@ -140,13 +142,7 @@ export async function ProjectsPage({
   groupId,
 }: ProjectsPageProps = {}) {
   // 支持旧版授权全集和分页服务，保留第 501 项以后项目的排序及统计。
-  const all = viewModel ? [] : await collectAllPages<Project>({
-    pageSize:100, getKey:p => p.id,
-    fetchPage:async (page,pageSize) => {
-      const rows = await client.listProjects({params:undefined,query:{page,pageSize},body:undefined}) as unknown as readonly Project[];
-      return {rows,hasNext:rows.length === pageSize};
-    },
-  });
+  const all = viewModel ? [] : await readAllProjects<Project>(client);
   const realProjects = sortProjects(all.filter(p => !DEMO_PROJECT_IDS.has(p.id)),sort === "published");
   const vm = viewModel ?? buildProjectsViewModel(realProjects,{persisted:true});
   // T-595：页面直接消费采集边界归一后的项目域，不再二次解释 hidden。

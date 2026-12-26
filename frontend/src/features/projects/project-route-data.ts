@@ -1,11 +1,10 @@
 import 'server-only';
 
-import {collectAllPages} from '@/lib/complete-pagination';
+import { readAllProjects, type ProjectListReader } from './read-all-projects';
 
 interface ProjectIdentity { id: string; title: string; updatedAt?: string; brief?: string }
-interface ProjectReader<Project> {
+interface ProjectReader<Project> extends ProjectListReader {
   getProject(input:{params:{projectId:string};query:undefined;body:undefined}):Promise<Project>;
-  listProjects(input:{params:undefined;query:{page:number;pageSize:number};body:undefined}):Promise<unknown>;
 }
 
 export class AmbiguousProjectTitle extends Error {
@@ -38,15 +37,7 @@ export async function resolveProjectRoute<Project extends ProjectIdentity>(
   } catch (originalError) {
     if (!mayBeLegacyTitle(param,originalError)) throw originalError;
     const slug = param.toLowerCase();
-    const projects = await collectAllPages<ProjectIdentity>({
-      pageSize:100,
-      getKey: p => p.id,
-      fetchPage: async (page,pageSize) => {
-        const rows = await client.listProjects({params:undefined,query:{page,pageSize},body:undefined}) as readonly ProjectIdentity[];
-        // 旧版返回授权全集，包括超过 pageSize 的行。恰好满页时由去重保护收尾。
-        return {rows,hasNext:rows.length === pageSize};
-      },
-    });
+    const projects = await readAllProjects<ProjectIdentity>(client);
     const matches = projects.filter(p => slugifyTitle(p.title) === slug);
     if (matches.length > 1) throw new AmbiguousProjectTitle(matches);
     const target = matches[0];

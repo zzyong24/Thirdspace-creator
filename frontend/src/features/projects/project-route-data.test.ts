@@ -22,6 +22,34 @@ describe('项目路由读取',()=>{
     expect(client.listProjects).not.toHaveBeenCalled();
   });
 
+  it.each([100, 101])("有总数的全量接口返回 %i 条，旧标题只读一次列表且重新核对详情", async count => {
+    const project = { id: "last", title: "Legacy 旧标题" };
+    const rows = [...Array.from({ length: count - 1 }, (_, i) => ({ id: "p" + i, title: "其他" })), project];
+    const client = {
+      getProject: vi.fn().mockRejectedValueOnce(Error("not found")).mockResolvedValue(project),
+      listProjects: vi.fn().mockResolvedValue(rows),
+      listProjectsWithMeta: vi.fn().mockResolvedValue({ data: rows, meta: { total: count, page: 1, pageSize: 50 } }),
+    };
+    expect(await resolveProjectRoute("legacy", client)).toBe(project);
+    expect(client.listProjects).not.toHaveBeenCalled();
+    expect(client.listProjectsWithMeta).toHaveBeenCalledOnce();
+    expect(client.getProject).toHaveBeenLastCalledWith({ params: { projectId: project.id }, query: undefined, body: undefined });
+  });
+
+  it("缺少总数仍翻过第 100 条，不误把首个同名结果当成唯一项目", async () => {
+    const rows = Array.from({ length: 100 }, (_, i) => ({ id: "p" + i, title: i === 0 ? "Same 甲" : "其他" }));
+    const client = {
+      getProject: vi.fn().mockRejectedValue(Error("not found")),
+      listProjects: vi.fn().mockResolvedValue([]),
+      listProjectsWithMeta: vi.fn().mockResolvedValueOnce({ data: rows })
+        .mockResolvedValueOnce({ data: [{ id: "last", title: "Same 乙" }] }),
+    };
+    await expect(resolveProjectRoute("same", client)).rejects.toMatchObject({ name: "AmbiguousProjectTitle" });
+    expect(client.listProjectsWithMeta).toHaveBeenCalledTimes(2);
+    expect(client.listProjects).not.toHaveBeenCalled();
+    expect(client.getProject).toHaveBeenCalledOnce();
+  });
+
   it.each([99,100,101])('旧全量接口返回 %i 项，失效链接有界结束',async count=>{
     const missing=Object.assign(Error('Not found'),{code:'OwnershipError'});
     const client={getProject:vi.fn().mockRejectedValue(missing),listProjects:vi.fn().mockResolvedValue(

@@ -35,13 +35,21 @@ function withPageTiming(transport:Transport):Transport {
 }
 const pageTransport=withPageTiming(compositeTransport);
 
+// 复用普通项目读取的身份、计时和缓存链，保留列表信封中的授权总数。
+function bindServerClient(ctx: RequestContext, transport: Transport) {
+  const bound = createClient(ENDPOINTS, transport, ctx);
+  const listProjectsWithMeta = (input: EndpointInput<typeof ENDPOINTS.listProjects>) =>
+    requestListWithMeta(transport, ENDPOINTS.listProjects, input, ctx);
+  return Object.assign(bound, { listProjectsWithMeta });
+}
+
 export function createServerClient(ctx: RequestContext) {
-  return createClient(ENDPOINTS, pageTransport, ctx);
+  return bindServerClient(ctx, pageTransport);
 }
 
 /** 仅展示页在 resolveSession 校验当前账号后使用，不供 AI 或写操作读取真值。 */
 export function createCachedPageClient(ctx: RequestContext) {
-  return createClient(ENDPOINTS, withPageTiming(withPageReadCache(compositeTransport, readPageRevision)), ctx);
+  return bindServerClient(ctx, withPageTiming(withPageReadCache(compositeTransport, readPageRevision)));
 }
 
 export function requestServerListWithMeta<E extends Endpoint>(
