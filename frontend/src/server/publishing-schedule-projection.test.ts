@@ -323,3 +323,33 @@ describe("T-1505 账号组发布表现按平台区分播放、浏览与阅读", 
     });
   });
 });
+
+it.each([
+  { month: "2026-12", lastDay: "2026-12-31", nextDay: "2027-01-01", group: false },
+  { month: "2028-02", lastDay: "2028-02-29", nextDay: "2028-03-01", group: true },
+])("T1505 $month 跨页保留月末排期，下月首日不重复计入本月", async ({ month, lastDay, nextDay, group }) => {
+  const { deps, calls } = stubs();
+  const { rows: [template] } = await calls.listCalendar();
+  const entries = Array.from({ length: 502 }, (_, index) => {
+    const plannedDate = index === 501 ? nextDay : lastDay;
+    return { ...template, id: "entry-" + index, projectId: "project-" + index,
+      plannedDate, plannedAt: plannedDate + "T12:00:00.000Z" };
+  });
+  // 与 ContentCalendarRepository.listEntries 一致，两个端点都按 plannedDate 闭区间读取。
+  const list = vi.fn().mockImplementation(async (
+    _ctx: RequestContext, _owner: string, window: { from: string; to: string }, page: { offset: number; limit: number },
+  ) => {
+    const rows = entries.filter(row => row.plannedDate >= window.from.slice(0, 10) && row.plannedDate <= window.to.slice(0, 10));
+    return { rows: rows.slice(page.offset, page.offset + page.limit), total: rows.length };
+  });
+  deps.calendar.listCalendar = list;
+  deps.calendar.listGroupCalendar = list;
+  deps.calendar.getGroupCadence = vi.fn().mockResolvedValue(null);
+  const actor = group ? { ...ctx, groupId: "g", accountId: null } : ctx;
+  const { calendar } = await buildPublishingScheduleProjection(deps, actor, month);
+  expect(calendar.viewModel?.entries).toHaveLength(501);
+  expect(calendar.viewModel?.entries.at(-1)).toMatchObject({ id: "entry-500", plannedDate: lastDay });
+  expect(calendar.viewModel?.window.to).toBe(nextDay + "T00:00:00.000Z");
+  const next = await buildPublishingScheduleProjection(deps, actor, nextDay.slice(0, 7));
+  expect(next.calendar.viewModel?.entries.map(row => row.id)).toEqual(["entry-501"]);
+});

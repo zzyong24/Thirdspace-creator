@@ -573,3 +573,60 @@ it("T1505 补查期间切换工作区，迟到清单不得触发旧文件读取�
     expect(f.generate).toHaveBeenCalledTimes(1);
   } finally { vi.useRealTimers(); }
 });
+
+it.each([false, true])("T1505 已显示的首图从第 40 条移至第 41 条仍核对原文件，手动改选 %s", async (manual) => {
+  vi.useFakeTimers();
+  try {
+    ratioFailureCanvas("3:4", "3:4");
+    const first = summaryLink("awaiting_confirmation", "asset-a");
+    const newer = {
+      ...first, id: "link-b", taskId: "task-b", resultAssetId: "asset-b", attemptId: "attempt-00000000002",
+      createdAt: "2026-10-03T00:00:00Z", taskSummary: { ...first.taskSummary, id: "task-b" },
+    };
+    const other = { ...newer, id: "offscreen", taskId: "other", nodeId: "old-node",
+      createdAt: "2026-10-01T00:00:00Z", taskSummary: { ...newer.taskSummary, id: "other" } };
+    const cancelled = Array.from({ length: 40 }, (_, i) => ({
+      ...summaryLink("cancelled"), id: "link-c-" + i, taskId: "task-c-" + i, nodeId: "old-node",
+      attemptId: "cancelled-attempt-" + i, createdAt: "2026-10-04T00:00:00Z",
+      taskSummary: { ...summaryLink("cancelled").taskSummary, id: "task-c-" + i },
+    }));
+    const page = (count: number) => [...cancelled.slice(0, count), ...(manual ? [newer] : []), first, other];
+    const before = manual ? 38 : 39;
+    f.tasks.mockResolvedValueOnce(page(before)).mockResolvedValue(page(before + 1));
+    let revoked = false;
+    f.selector.mockImplementation(async ({ params: { generationLinkId } }) => {
+      if (generationLinkId === first.id) {
+        if (revoked) throw Object.assign(new Error("文件已撤权"), { status: 403 });
+        return exactSelection();
+      }
+      return { ...exactSelection(), origin: { ...origin, generationLinkId: newer.id, taskId: newer.taskId,
+        attemptId: newer.attemptId, resultId: "result-b" }, file: { assetId: "asset-b", assetFileId: "file-b" } };
+    });
+    render(<CanvasEditor canvasId="canvas-a"/>);
+    await tickCanvas(0);
+    fireEvent.click(screen.getByRole("button", {name: /^图文与发布/}));
+    await tickCanvas(0);
+    const cover = () => screen.getByRole("checkbox", {name: "选用第1页"});
+    const choice = () => screen.getByRole("combobox", {name: "第1页候选版本"});
+    if (manual) fireEvent.change(choice(), {target: {value: first.taskId}});
+    expect(cover()).toBeChecked();
+    expect(f.selector).toHaveBeenCalledTimes(manual ? 2 : 1);
+
+    fireEvent.focus(window);
+    await tickCanvas(0);
+    expect(cover()).toBeChecked();
+    if (manual) expect(choice()).toHaveValue(first.taskId);
+    else expect(screen.getByText("最近结果 · 画布版本 2")).toBeInTheDocument();
+    expect(f.selector).toHaveBeenCalledTimes(manual ? 4 : 2);
+    expect(f.selector).not.toHaveBeenCalledWith(expect.objectContaining({params: expect.objectContaining({generationLinkId: other.id})}));
+
+    revoked = true;
+    fireEvent.focus(window);
+    await tickCanvas(0);
+    expect(cover()).not.toBeChecked();
+    expect(cover()).toBeDisabled();
+    expect(f.getTask).not.toHaveBeenCalled();
+    expect(f.generate).not.toHaveBeenCalled();
+    expect(f.confirm).not.toHaveBeenCalled();
+  } finally { vi.useRealTimers(); }
+});
