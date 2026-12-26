@@ -334,6 +334,151 @@ describe("T-1504 雷达最新意图", () => {
     <IntelligenceWorkbench groupId="current" workspace={workspace} items={[row]} initialDetail={detail} api={stub} />,
   );
 
+  const removalWorkspace: RadarWorkspace = {
+    ...workspace,
+    sources: [{
+      id: "delete-me", collectionId: "collection-darkhorse", type: "darkhorse_query",
+      displayName: "待移除来源", canonicalUrl: null, collector: null, monitorEnabled: false,
+      syncPolicy: {}, status: "active", lastRunAt: null, nextRunAt: null, version: 1,
+    }],
+  };
+  const survivor = { ...row, item: { ...row.item, id: "survivor", title: "保留作品" } };
+  const secondDetail = { ...detail, item: other.item };
+  async function removeSource() {
+    await userEvent.click(screen.getByRole("button", {name:"管理 待移除来源"}));
+    await userEvent.click(screen.getByRole("menuitem", {name:"移除 待移除来源"}));
+    await userEvent.click(screen.getByRole("button", {name:"删除信源与内容"}));
+  }
+
+  it("全部内容直接移除来源时丢弃独占作品和过期详情，复核共享作品仍选中", async () => {
+    const stub = api();
+    const nextPage = Promise.withResolvers<Awaited<ReturnType<RadarApi["listItems"]>>>();
+    vi.mocked(stub.listItems).mockReturnValueOnce(nextPage.promise);
+    vi.mocked(stub.getItem).mockResolvedValueOnce(secondDetail);
+    render(<IntelligenceWorkbench groupId="current" workspace={removalWorkspace}
+      items={[row, survivor, {...other, sourceCount:2}]} initialDetail={secondDetail} api={stub} />);
+    expect(screen.getAllByText("第二条作品")).toHaveLength(2);
+    await removeSource();
+    expect(stub.listItems).toHaveBeenCalledOnce();
+    expect(screen.queryByText("真实作品")).toBeNull();
+    expect(screen.queryByText("第二条作品")).toBeNull();
+    await act(async () => nextPage.resolve({...page, items:[survivor, other]}));
+    expect(screen.getAllByText("第二条作品")).toHaveLength(2);
+    expect(screen.getByText("2 条真实内容")).toBeVisible();
+    expect(screen.getByRole("button", {name:/全部内容/})).toHaveTextContent("2");
+    expect(stub.getItem).toHaveBeenCalledExactlyOnceWith("second");
+    expect(stub.deleteSource).toHaveBeenCalledOnce();
+  });
+
+  it("分类内移除来源时合并最新条件，删除前发出的列表和详情不能复活独占作品", async () => {
+    const stub = api();
+    const oldList = Promise.withResolvers<Awaited<ReturnType<RadarApi["listItems"]>>>();
+    const oldDetail = Promise.withResolvers<RadarItemDetail>();
+    vi.mocked(stub.listItems).mockResolvedValueOnce(page).mockReturnValueOnce(oldList.promise)
+      .mockResolvedValueOnce({...page, total:1, items:[survivor]});
+    vi.mocked(stub.getItem).mockReturnValueOnce(oldDetail.promise)
+      .mockResolvedValueOnce({...detail, item:survivor.item});
+    render(<IntelligenceWorkbench groupId="current" workspace={removalWorkspace}
+      items={[row, other]} initialDetail={null} api={stub} />);
+    search("作品");
+    fireEvent.click(screen.getByRole("button", {name:/^黑马发现/}));
+    await waitFor(() => expect(stub.getItem).toHaveBeenCalledOnce());
+    change("like_desc");
+    await removeSource();
+    expect(stub.listItems).toHaveBeenCalledTimes(3);
+    expect(stub.listItems).toHaveBeenLastCalledWith(expect.objectContaining({
+      groupId:"current", collectionId:"collection-darkhorse", sort:"like_desc", query:"作品", page:1,
+    }));
+    await act(async () => { oldDetail.resolve(detail); oldList.resolve(page); });
+    expect(screen.queryByText("真实作品")).toBeNull();
+    expect(screen.getAllByText("保留作品")).toHaveLength(2);
+    expect(screen.getByText("1 条真实内容")).toBeVisible();
+  });
+
+  it("移除来源后列表读取失败不显示旧数据或伪造零条，可按原条件只重读一次", async () => {
+    const stub = api();
+    vi.mocked(stub.listItems).mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce({...page, total:1, items:[other]});
+    vi.mocked(stub.getItem).mockResolvedValueOnce(secondDetail);
+    render(<IntelligenceWorkbench groupId="current" workspace={removalWorkspace}
+      items={[row, other]} initialDetail={secondDetail} api={stub} />);
+    await removeSource();
+    expect(screen.queryByText("真实作品")).toBeNull();
+    expect(screen.queryByText("0 条真实内容")).toBeNull();
+    await userEvent.click(screen.getByRole("button", {name:"重新加载列表"}));
+    expect(screen.getAllByText("第二条作品")).toHaveLength(2);
+    expect(stub.listItems).toHaveBeenCalledTimes(2);
+    expect(stub.deleteSource).toHaveBeenCalledOnce();
+    expect(stub.getItem).toHaveBeenCalledExactlyOnceWith("second");
+  });
+
+  it("旧组移除来源回执迟到时不能在新组启动额外读取", async () => {
+    const stub = api();
+    const removal = Promise.withResolvers<Awaited<ReturnType<RadarApi["deleteSource"]>>>();
+    vi.mocked(stub.deleteSource).mockReturnValueOnce(removal.promise);
+    const mounted = render(<IntelligenceWorkbench groupId="current" workspace={removalWorkspace}
+      items={[row]} initialDetail={detail} api={stub} />);
+    await removeSource();
+    mounted.rerender(<IntelligenceWorkbench groupId="new" workspace={workspace}
+      items={[other]} initialDetail={secondDetail} api={stub} />);
+    await act(async () => removal.resolve({status:"deleted", affectedItems:1, preservedSnapshots:0}));
+    expect(refresh).not.toHaveBeenCalled();
+    expect(stub.listItems).not.toHaveBeenCalled();
+    expect(screen.getAllByText("第二条作品")).toHaveLength(2);
+  });
+
+  it("移除来源后仅回读至已选作品所在页，不退回首条作品", async () => {
+    const stub = api();
+    const initial = [row, ...Array.from({length:99}, (_, i) => ({
+      ...row, item: {...row.item, id:"item-" + (i + 10), title:"内容" + i},
+    }))];
+    vi.mocked(stub.listItems)
+      .mockResolvedValueOnce({...page, page:2, total:102, items:[survivor, other]})
+      .mockResolvedValueOnce({...page, total:101, items:[...initial.slice(1), survivor], hasMore:true})
+      .mockResolvedValueOnce({...page, page:2, total:101, items:[other]});
+    vi.mocked(stub.getItem).mockResolvedValue(secondDetail);
+    render(<IntelligenceWorkbench groupId="current" workspace={removalWorkspace}
+      items={initial} initialTotal={102} initialDetail={detail} api={stub} />);
+    fireEvent.click(screen.getByRole("button", {name:/继续加载/}));
+    fireEvent.click(await screen.findByText("第二条作品"));
+    await waitFor(() => expect(screen.getAllByText("第二条作品")).toHaveLength(2));
+    await removeSource();
+    expect(vi.mocked(stub.listItems).mock.calls.map(([input]) => input.page)).toEqual([2, 1, 2]);
+    expect(screen.getAllByText("第二条作品")).toHaveLength(2);
+    expect(screen.queryByText("真实作品")).toBeNull();
+    expect(screen.queryByRole("button", {name:/继续加载/})).toBeNull();
+    expect(vi.mocked(stub.getItem).mock.calls).toEqual([["second"], ["second"]]);
+  });
+
+  it("移除来源时其他来源的独占作品不重复请求，全库总数采用工作区的新回包", async () => {
+    const stub = api();
+    const watching = {...removalWorkspace.sources[0]!, id:"watching", displayName:"正在看的来源"};
+    const current = {...removalWorkspace, sources:[...removalWorkspace.sources, watching]};
+    vi.mocked(stub.listItems).mockResolvedValue({...page, total:1, items:[other]});
+    vi.mocked(stub.getItem).mockResolvedValue(secondDetail);
+    const mounted = render(<IntelligenceWorkbench groupId="current" workspace={current}
+      items={[row, other]} initialDetail={detail} api={stub} />);
+    await userEvent.click(screen.getByText("正在看的来源"));
+    expect(screen.getAllByText("第二条作品")).toHaveLength(2);
+    await removeSource();
+    mounted.rerender(<IntelligenceWorkbench groupId="current" workspace={{...current, sources:[watching]}}
+      items={[other]} initialDetail={secondDetail} api={stub} />);
+    expect(stub.listItems).toHaveBeenCalledOnce();
+    expect(stub.getItem).toHaveBeenCalledExactlyOnceWith("second");
+    expect(screen.getByRole("button", {name:/全部内容/})).toHaveTextContent("1");
+    expect(screen.getAllByText("第二条作品")).toHaveLength(2);
+  });
+
+  it("只管理来源时移除来源不会请求作品或详情", async () => {
+    const stub = api();
+    render(<IntelligenceWorkbench groupId="current" workspace={removalWorkspace} presentation="sources"
+      items={[]} initialDetail={null} api={stub} />);
+    await removeSource();
+    expect(refresh).toHaveBeenCalledOnce();
+    expect(stub.listItems).not.toHaveBeenCalled();
+    expect(stub.getItem).not.toHaveBeenCalled();
+  });
+
   it("输入后快速选排序，最终保留最新意图", async () => {
     vi.useFakeTimers();
     const stub = api();

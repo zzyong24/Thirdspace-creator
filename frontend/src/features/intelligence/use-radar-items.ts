@@ -2,10 +2,11 @@
 
 import * as React from "react";
 import { readRadarView, saveRadarView, type RadarViewPreferences } from "./radar-view-preferences";
-import type { RadarApi, RadarItemDetail, RadarItemRow, RadarScope, RadarWorkspace } from "./intelligence-workbench-types";
+import type { RadarApi, RadarItemDetail, RadarItemPage, RadarItemRow, RadarScope, RadarWorkspace } from "./intelligence-workbench-types";
 
 type View = Omit<RadarViewPreferences, "sourceQuery">;
 
+const PAGE_SIZE = 100;
 const initialView: View = {
   query: "", sort: "published_desc", topicState: null, transcriptState: null,
   sourceId: null, collectionId: null,
@@ -14,7 +15,7 @@ const initialView: View = {
 function listInput(scope: RadarScope, view: View, page: number): Parameters<RadarApi["listItems"]>[0] {
   const { query, sort, topicState, transcriptState, sourceId, collectionId } = view;
   return {
-    ...scope, page, pageSize: 100, sort,
+    ...scope, page, pageSize: PAGE_SIZE, sort,
     ...(query.trim() ? { query: query.trim() } : {}),
     ...(collectionId ? { collectionId } : {}),
     ...(sourceId ? { sourceId } : {}),
@@ -25,6 +26,20 @@ function listInput(scope: RadarScope, view: View, page: number): Parameters<Rada
 
 function isUnfiltered(view: View) {
   return !view.query.trim() && !view.collectionId && !view.sourceId && !view.topicState && !view.transcriptState;
+}
+
+// 两页之间排名或总数可能变化。普通翻页和删除后的读回都不跨越无法补齐的缺口。
+function nextRows(result: RadarItemPage, page: number, total: number, seen: Set<string>) {
+  if (result.page !== page || result.total !== total) return null;
+  const additions = result.items.filter(({ item }) => {
+    if (seen.has(item.id)) return false;
+    seen.add(item.id);
+    return true;
+  });
+  const incomplete = result.hasMore
+    ? seen.size >= total || additions.length !== result.items.length
+    : seen.size !== total;
+  return !additions.length || incomplete ? null : additions;
 }
 
 /** 组件按账号组挂载。每次输入或选择立即替换整份条件，只有最后一次选择能提交列表。 */
@@ -46,6 +61,12 @@ export function useRadarItems({
   const [scopedItems, setScopedItems] = React.useState(items);
   const [scopedTotal, setScopedTotal] = React.useState(initialTotal);
   const [allItemsTotal, setAllItemsTotal] = React.useState(initialTotal);
+  const [serverTotal, setServerTotal] = React.useState(initialTotal);
+  // 分类列表不含总库数量。复用工作区刷新带回的总数，不为侧栏另读全库。
+  if (serverTotal !== initialTotal) {
+    setServerTotal(initialTotal);
+    setAllItemsTotal(initialTotal);
+  }
   const [itemsLoading, setItemsLoading] = React.useState(false);
   const [needsReload, setNeedsReload] = React.useState(false);
   const [detail, setDetail] = React.useState(initialDetail);
@@ -58,6 +79,14 @@ export function useRadarItems({
   const searchTimer = React.useRef<number | null>(null);
   const currentPage = React.useRef(1);
   const loadingMore = React.useRef(false);
+  const mounted = React.useRef(false);
+  const latestRows = React.useRef(scopedItems);
+  const afterRemoval = React.useRef<{ wanted: string | null; selected: string | null; page: number } | null>(null);
+  React.useLayoutEffect(() => { latestRows.current = scopedItems; }, [scopedItems]);
+  React.useLayoutEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
 
   function cancelDelay() {
     if (searchTimer.current !== null) {
@@ -106,6 +135,11 @@ export function useRadarItems({
     loadingMore.current = false;
     setItemsLoading(true);
     if (options.discardRemoved) {
+      // 删除回执只说明移除的数量。列表和详情都要重新核对，不能靠前端猜测共享关系。
+      const selected = activeDetailItemId.current;
+      const index = latestRows.current.findIndex(({ item }) => item.id === (wanted ?? selected));
+      const page = Math.min(currentPage.current, Math.max(1, Math.floor(index / PAGE_SIZE) + 1));
+      afterRemoval.current ??= { wanted, selected, page };
       committed.current = next;
       setNeedsReload(false);
       setScopedItems([]);
@@ -118,8 +152,23 @@ export function useRadarItems({
       if (intent.current !== next) return;
       searchTimer.current = null;
       try {
-        const result = await api.listItems(listInput(scope, next, 1));
+        let result = await api.listItems(listInput(scope, next, 1));
         if (intent.current !== next) return;
+        const prior = afterRemoval.current;
+        const preferred = prior?.wanted ?? prior?.selected;
+        // 仅为恢复原选择补齐已经看过的页。新筛选从第一页开始，旧请求每页都核对最新条件。
+        if (preferred && prior && prior.page > 1 && (options.discardRemoved || !Object.keys(patch).length)) {
+          const rows = result.items.slice();
+          const seen = new Set(rows.map(({item}) => item.id));
+          for (let page = 2; page <= prior.page && result.hasMore && !seen.has(preferred); page++) {
+            const following = await api.listItems(listInput(scope, next, page));
+            if (intent.current !== next) return;
+            const additions = nextRows(following, page, result.total, seen);
+            if (!additions) throw Error("来源移除后列表已再次变化");
+            rows.push(...additions);
+            result = { ...following, items: rows };
+          }
+        }
         const sameScope = next.collectionId === committed.current.collectionId
           && next.sourceId === committed.current.sourceId;
         committed.current = next;
@@ -130,6 +179,7 @@ export function useRadarItems({
         if (isUnfiltered(next)) setAllItemsTotal(result.total);
         setItemsLoading(false);
 
+        afterRemoval.current = null;
         const choseDuringLoad = detailRead.current !== initialSelection;
         const pending = pendingItemId.current;
         const selected = activeDetailItemId.current;
@@ -148,8 +198,9 @@ export function useRadarItems({
           setSelecting(false);
         }
         // 新选择优先。同一来源保留当前选择，切换来源默认回到第一条。
-        const previous = contains(wanted) ? wanted : selected;
-        const retained = sameScope && contains(previous) ? previous : null;
+        const retained = sameScope
+          ? [wanted, selected, prior?.wanted ?? null, prior?.selected ?? null].find(contains)
+          : null;
         const target = choseDuringLoad && contains(selected)
           ? selected
           : options.focus ?? retained ?? result.items[0]?.item.id;
@@ -164,7 +215,12 @@ export function useRadarItems({
         committed.current = restored;
         setView(restored);
         setItemsLoading(false);
-        setNotice(options.discardRemoved ? "来源已移除，列表读取失败，请刷新后重试。" : "筛选失败，已保留原结果，请稍后重试。");
+        if (afterRemoval.current) {
+          setNeedsReload(true);
+          setNotice("来源已移除，列表读取失败，请重新加载列表。");
+        } else {
+          setNotice("筛选失败，已保留原结果，请稍后重试。");
+        }
       }
     }
 
@@ -182,16 +238,8 @@ export function useRadarItems({
       const result = await api.listItems(listInput(scope, current, currentPage.current + 1));
       if (intent.current !== current) return;
       const seen = new Set(scopedItems.map(({ item }) => item.id));
-      const additions = result.items.filter(({ item }) => {
-        if (seen.has(item.id)) return false;
-        seen.add(item.id);
-        return true;
-      });
-      // 两页之间排名或总数可能变化。无法补齐的缺口不能靠继续增加 offset 修复。
-      const incomplete = result.hasMore
-        ? seen.size >= result.total || additions.length !== result.items.length
-        : seen.size !== result.total;
-      if (result.page !== currentPage.current + 1 || result.total !== scopedTotal || !additions.length || incomplete) {
+      const additions = nextRows(result, currentPage.current + 1, scopedTotal, seen);
+      if (!additions) {
         setNeedsReload(true);
         return;
       }
@@ -249,10 +297,18 @@ export function useRadarItems({
     applyItemView({ collectionId, sourceId }, { focus });
   }
   const sourceRemoved = React.useCallback((sourceId: string) => {
-    if (intent.current.sourceId === sourceId || committed.current.sourceId === sourceId) {
-      applyItemView({ sourceId: intent.current.sourceId === sourceId ? null : intent.current.sourceId }, { discardRemoved: true });
+    // 切组会重挂整个工作区。旧组迟到的回执也不能要求新组刷新页面。
+    if (!mounted.current) return false;
+    const selected = intent.current.sourceId === sourceId;
+    // 明确选了别的来源且可见作品都只属于它时，删除不会改变当前列表或证据。
+    const unrelated = !selected && intent.current.sourceId && intent.current === committed.current &&
+      !loadingMore.current && !afterRemoval.current && latestRows.current.every(row => row.sourceCount === 1) &&
+      (!activeDetailItemId.current || latestRows.current.some(row => row.item.id === activeDetailItemId.current));
+    if (!unrelated && (!sourcesOnly || selected)) {
+      applyItemView(selected ? { sourceId: null } : {}, { discardRemoved: true });
     }
-  }, [applyItemView]);
+    return true;
+  }, [applyItemView, sourcesOnly]);
   return {
     view, sourceQuery, setSourceQuery, scopedItems, setScopedItems, scopedTotal, allItemsTotal,
     detail, setDetail, activeDetailItemId, selecting, itemsLoading, needsReload, applyItemView, loadMoreItems,

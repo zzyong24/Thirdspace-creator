@@ -187,6 +187,7 @@ function IntelligenceWorkbenchScope({
   }, []);
 
   const visibleItems = scopedItems;
+  const unavailable = needsReload && scopedItems.length === 0;
 
   const filteredItems = React.useMemo(() => {
     const needle = query.trim().toLocaleLowerCase("zh-CN");
@@ -403,7 +404,7 @@ function IntelligenceWorkbenchScope({
         mode: "permanent",
         confirmToken: source.id,
       });
-      sourceRemoved(source.id);
+      if (!sourceRemoved(source.id)) return;
       setHistorySource((current) =>
         current?.id === source.id ? null : current,
       );
@@ -898,7 +899,7 @@ function IntelligenceWorkbenchScope({
             <span className="shrink-0 text-xs text-muted-foreground">
               {itemsLoading
                 ? "正在切换…"
-                : `${scopedTotal} 条真实内容`}
+                : unavailable ? "读取失败" : `${scopedTotal} 条真实内容`}
             </span>
           </div>
           <div className={cn("min-h-0 flex-1 overflow-y-auto p-2", layoutStyles.itemList)}>
@@ -909,7 +910,7 @@ function IntelligenceWorkbenchScope({
               >
                 正在读取该分类的真实内容…
               </div>
-            ) : filteredItems.length === 0 ? (
+            ) : unavailable ? null : filteredItems.length === 0 ? (
               <RadarEmptyState
                 hasSources={workspace.sources.length > 0}
                 filtered={Boolean(
@@ -938,10 +939,10 @@ function IntelligenceWorkbenchScope({
                 ))}
               </div>
             )}
-            {filteredItems.length > 0 && scopedItems.length < scopedTotal ? (
+            {needsReload || (filteredItems.length > 0 && scopedItems.length < scopedTotal) ? (
               <div className="flex flex-wrap items-center justify-center gap-2 py-4">
                 {needsReload && <span role="status" className="text-xs text-muted-foreground">
-                  列表已变化，请从第一页重新加载。
+                  {unavailable ? "来源已移除，请重新加载列表。" : "列表已变化，请从第一页重新加载。"}
                 </span>}
                 <Button
                   type="button"
