@@ -448,7 +448,7 @@ function ProductionWorkbenchSession({
   );
 
   // ── 上传 handlers ────────────────────────────────────────────────────────────
-  const {method,setMethod,finalBusy,finalError,finalNotice,replaceOk,setReplaceOk,pubLocked,exportBusy,exportError,exportDone,estimate,hasExistingFinal,onFinalFile,onExportMaterials}=useProductionDelivery({projectId,outputId,status,finalVideoAssetId,renderOrientation,readVideoDuration,ensureOutputId,advanceStatus,setFinalVideoAssetId});
+  const {method,setMethod,finalBusy,finalError,finalNotice,replaceOk,setReplaceOk,pubLocked,exportBusy,exportError,exportDone,estimate,refreshEstimate,hasExistingFinal,onFinalFile,onExportMaterials}=useProductionDelivery({projectId,outputId,showMaterialEstimate:true,status,finalVideoAssetId,renderOrientation,readVideoDuration,ensureOutputId,advanceStatus,setFinalVideoAssetId});
 
   const onVideoFile = React.useCallback(
     async (file: File) => {
@@ -457,6 +457,7 @@ function ProductionWorkbenchSession({
       try {
         const durationSec = await readVideoDuration(file);
         const assetId = await uploadProductionAsset(projectId, file, "video");
+        refreshEstimate();
         setVideo({ assetId, name: file.name, durationSec });
         void advanceStatus(srt ? "editing" : "recording");
       } catch (err) {
@@ -467,7 +468,7 @@ function ProductionWorkbenchSession({
         setUploadBusy("");
       }
     },
-    [projectId, readVideoDuration, advanceStatus, srt],
+    [projectId, readVideoDuration, advanceStatus, srt, refreshEstimate],
   );
 
   const onSrtFile = React.useCallback(
@@ -483,6 +484,7 @@ function ProductionWorkbenchSession({
           );
         }
         const assetId = await uploadProductionAsset(projectId, file, "subtitle");
+        refreshEstimate();
         setSrt({ assetId, name: file.name, text, lines });
         setOverride(false); // 换文件后覆盖声明作废,重新校验
         void advanceStatus(video ? "editing" : "recording");
@@ -494,7 +496,7 @@ function ProductionWorkbenchSession({
         setUploadBusy("");
       }
     },
-    [projectId, advanceStatus, video],
+    [projectId, advanceStatus, video, refreshEstimate],
   );
 
   // ── [T-294] B-roll 素材:列 / 补传(role=broll)/ 剔除 ────────────────────────
@@ -623,18 +625,20 @@ function ProductionWorkbenchSession({
   }, [decisionsTaskId]);
 
   // [T-687] Copilot 中采纳生成素材后，制作页无需重进项目：立即刷新同一份项目用料链，
-  // 并把基于旧清单的分场决策标为失效。封面更新不影响 B-roll 决策，因此只响应 role=broll。
+  // 并把基于旧清单的分场决策标为失效。封面只刷新估算，不影响 B-roll 决策。
   React.useEffect(() => {
     const onMaterialsChanged = (event: Event) => {
       const detail = (event as CustomEvent<{
         projectId?: string;
         role?: string;
       }>).detail;
-      if (detail?.projectId !== projectId || detail.role !== "broll") return;
+      if (detail?.projectId !== projectId) return;
+      refreshEstimate();
+      if (detail.role !== "broll") return;
       void (async () => {
         await loadBroll();
         await invalidateDecisionsForBrollChange();
-      })();
+      })().catch(() => setUploadError("素材已更新，旧分场决策未能取消，请重新核对。"));
     };
     window.addEventListener(
       "creatoros:project-materials-changed",
@@ -646,13 +650,14 @@ function ProductionWorkbenchSession({
         onMaterialsChanged,
       );
     };
-  }, [invalidateDecisionsForBrollChange, loadBroll, projectId]);
+  }, [invalidateDecisionsForBrollChange, loadBroll, projectId, refreshEstimate]);
 
   const onBrollFiles = React.useCallback(
     async (files: FileList | readonly File[] | null) => {
       if (!files || files.length === 0) return;
       setBrollBusy(true);
       setUploadError(null);
+      let changed = false;
       try {
         for (const file of Array.from(files)) {
           if (!file.type.startsWith("image/") && !file.type.startsWith("video/")) {
@@ -660,21 +665,30 @@ function ProductionWorkbenchSession({
           }
           const kind = file.type.startsWith("image/") ? "image" : "video";
           await uploadProductionAsset(projectId, file, kind, "broll");
-        }
-        await loadBroll();
-        if (decisions || decisionsTaskId) {
-          await invalidateDecisionsForBrollChange();
+          changed = true;
         }
       } catch (err) {
         setUploadError(
           err instanceof Error ? err.message : "B-roll 素材上传失败,请重试",
         );
       } finally {
-        setBrollBusy(false);
+        try {
+          // 批次后半段失败时，前面上传成功的用料仍会进入素材包。
+          if (changed) {
+            refreshEstimate();
+            await loadBroll();
+            if (decisions || decisionsTaskId) await invalidateDecisionsForBrollChange();
+          }
+        } catch {
+          setUploadError(previous => previous ?? "素材已更新，旧分场决策未能取消，请重新核对。");
+        } finally {
+          setBrollBusy(false);
+        }
       }
     },
     [
       projectId,
+      refreshEstimate,
       loadBroll,
       decisions,
       decisionsTaskId,
@@ -691,6 +705,7 @@ function ProductionWorkbenchSession({
           query: undefined,
           body: undefined,
         });
+        refreshEstimate();
         await loadBroll();
         if (decisions || decisionsTaskId) {
           await invalidateDecisionsForBrollChange();
@@ -702,6 +717,7 @@ function ProductionWorkbenchSession({
       }
     },
     [
+      refreshEstimate,
       loadBroll,
       decisions,
       decisionsTaskId,
@@ -1241,6 +1257,7 @@ function ProductionWorkbenchSession({
               stage: "production",
             },
           });
+          refreshEstimate();
         }
         if (abandoned) return;
         if (exportId) {
@@ -1294,6 +1311,7 @@ function ProductionWorkbenchSession({
     outputId,
     projectId,
     renderFinalizeRetry,
+    refreshEstimate,
     renderReceipt,
     renderDispatchBusy,
   ]);

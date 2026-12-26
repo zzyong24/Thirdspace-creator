@@ -524,10 +524,13 @@ export async function estimateMaterialExport(
   // 同一资产的不同真实关联在归档中各占一份，去重只用于元数据读取。
   for (const link of links) {
     const asset = byId.get(link.assetId);
-    if (asset && isArchiveMaterial(asset.name, asset.mimeType ?? undefined)) {
+    // 与实际打包顺序一致。名称可直接排除归档，空文件读不到字节，也拿不到其 MIME。
+    if (asset?.name && isArchiveMaterial(asset.name)) {
       result.excludedCount++;
-    } else if (!asset?.name || asset.fileSize === null || !Number.isSafeInteger(asset.fileSize) || asset.fileSize < 0) {
+    } else if (!asset?.name || asset.fileSize === null || !Number.isSafeInteger(asset.fileSize) || asset.fileSize <= 0) {
       result.missingCount++;
+    } else if (isArchiveMaterial(asset.name, asset.mimeType ?? undefined)) {
+      result.excludedCount++;
     } else {
       result.fileCount++;
       result.totalBytes += asset.fileSize;

@@ -26,6 +26,9 @@ import {coverAspectRatioLabel} from "./cover-aspect-ratio-labels";
 import {createTemplatePlan,pruneVisualGroups,type TemplatePlanInput} from "./canvas-template-plan";
 import {CanvasVisualGroups,type MaterialSelection,type MaterialTarget} from "./canvas-visual-groups";
 
+// 两阶段提交在另一窗口短暂只有预约。沿用原任务刷新周期，最多只读复核三轮。
+const MAX_TASK_RECHECKS = 3;
+
 type Viewport={x:number;y:number;zoom:number};
 
 type AssetOption={id:string;name:string;assetType:string;currentFileId:string};
@@ -95,6 +98,8 @@ function ScopedCanvasEditor({canvasId}:{canvasId:string}){
  useEffect(()=>{try{attemptsRef.current=new Map(JSON.parse(localStorage.getItem(`creatoros-canvas-submission:${workspaceKey}:${canvasId}`)??'[]'));}catch{attemptsRef.current.clear();}},[workspaceKey,canvasId]);
  const inspectedLinks=useRef(new Set<string>());
  const focusQueued=useRef(false);
+ const pendingSubmissions=useRef(new Map<string,number>());
+ const failedTaskReads=useRef(0);
  const [taskReadError,setTaskReadError]=useState("");
  const [visible,setVisible]=useState(()=>typeof document==="undefined"||!document.hidden);
  const [hasActiveTask,setHasActiveTask]=useState(false);
@@ -152,17 +157,33 @@ function ScopedCanvasEditor({canvasId}:{canvasId:string}){
      if(!isCurrentEpoch(epoch))return;
      for(const item of batch)if(item)entries.push(item);
     }
-    const next=Object.fromEntries(entries);
-    setLinks(rows);setTasksLoaded(true);setTaskViews(next);
-    setHasActiveTask(entries.some(([,value])=>isActiveView(value)));
-    setTaskReadError(entries.some(([,value])=>value.status==="读取失败")?"部分任务暂时无法读取。":"");
+    // 只保存本轮仍未关联的预约。聚焦或其他任务的刷新不重置已用完的预算。
+    const pending=new Map<string,number>();
+    let checking=false,unconfirmed=false;
+    for(const row of rows){
+     if(row.taskId)continue;
+     const previous=pendingSubmissions.current.get(row.id);
+     const checks=previous!==undefined&&reason==="poll"
+      ? Math.min(previous+1,MAX_TASK_RECHECKS) : previous??0;
+     pending.set(row.id,checks);
+     if(checks<MAX_TASK_RECHECKS)checking=true;
+     else unconfirmed=true;
+    }
+    pendingSubmissions.current=pending;
+    failedTaskReads.current=0;
+    setLinks(rows);setTasksLoaded(true);setTaskViews(Object.fromEntries(entries));
+    setHasActiveTask(checking||entries.some(([,value])=>isActiveView(value)));
+    setTaskReadError(entries.some(([,value])=>value.status==="读取失败")?"部分任务暂时无法读取。":
+     unconfirmed?"仍有提交未取得回执，请重新读取任务核对。":"");
     for(const row of rows)if(row.taskId&&attemptsRef.current.get(row.nodeId)?.attemptId===row.attemptId)attemptsRef.current.delete(row.nodeId);
     rememberAttempts();
    }catch(cause){
     if(!isCurrentEpoch(epoch))return;
     setLinks([]);setTasksLoaded(false);setTaskViews({});setTaskReadError(errorText(cause));
     if(cause&&typeof cause==="object"&&"status" in cause&&[401,403,404].includes(Number(cause.status))){
-     inspectedLinks.current.clear();setHasActiveTask(false);
+     inspectedLinks.current.clear();pendingSubmissions.current.clear();setHasActiveTask(false);
+    }else if(++failedTaskReads.current>=MAX_TASK_RECHECKS){
+     setHasActiveTask(false);
     }
    }
   };

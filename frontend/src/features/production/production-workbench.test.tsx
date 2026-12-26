@@ -10,7 +10,7 @@
  *     rendering→ready，失败不把项目永久留在“渲染中”；分场/export 正常建档。
  */
 
-import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as assetPickerModule from "@/components/media/asset-picker";
 
@@ -31,6 +31,7 @@ const mockClient = vi.hoisted(() => ({
     id: state.lastUploadAssetType === "video" ? "asset-video-1" : "asset-srt-1",
   })),
   createMaterialLink: vi.fn(async () => ({ id: "mlink-1" })),
+  deleteMaterialLink: vi.fn(async () => undefined),
   createOutput: vi.fn(async () => ({ id: "out-1" })),
   getOutput: vi.fn(async () => ({ id: "out-1", primaryAssetId: null as string|null })),
   patchOutput: vi.fn(async () => ({ id: "out-1" })),
@@ -265,6 +266,7 @@ beforeEach(() => {
   mockClient.listTaskResults.mockResolvedValue([]);
   mockClient.listTaskSteps.mockResolvedValue([]);
   mockClient.listExecutionTasks.mockResolvedValue([]);
+  mockClient.estimateProductionMaterials.mockReset();
   mockClient.listMaterialLinks.mockResolvedValue([]);
   mockClient.listAssetUsage.mockResolvedValue([]);
   mockClient.getAsset.mockResolvedValue({ fileSize: null });
@@ -1742,6 +1744,88 @@ describe("ProductionWorkbench", () => {
     await waitFor(() => expect(mockClient.estimateProductionMaterials).toHaveBeenCalledTimes(2));
     expect(legacy.container.querySelector('[data-slot="export-estimate"]')).toBeNull();
     expect(legacy.container.querySelector('[data-slot="export-materials"]')).toBeEnabled();
+  });
+
+  it("T1505 仅同一项目采纳素材或封面刷新估算，迟到旧估算不能覆盖新结果", async () => {
+    const size = (mb: number) => ({ totalBytes: mb * 1024 * 1024, fileCount: 1, missingCount: 0, excludedCount: 0 });
+    let release!: () => void;
+    mockClient.estimateProductionMaterials
+      .mockResolvedValueOnce(size(1))
+      .mockImplementationOnce(() => new Promise(resolve => { release = () => resolve(size(2)); }))
+      .mockResolvedValueOnce(size(3));
+    const { container } = render(<ProductionWorkbench {...makeProps()} />);
+    const estimate = () => container.querySelector('[data-slot="export-estimate"]')?.textContent;
+    const adopted = (projectId: string, role: string) => fireEvent(window,
+      new CustomEvent("creatoros:project-materials-changed", { detail: { projectId, role, assetId: role } }));
+    await waitFor(() => expect(estimate()).toContain("1.0 MB"));
+    adopted("another", "cover");
+    expect(mockClient.estimateProductionMaterials).toHaveBeenCalledTimes(1);
+    adopted("p-1", "broll");
+    expect(mockClient.estimateProductionMaterials).toHaveBeenCalledTimes(2);
+    expect(estimate()).toBeUndefined();
+    adopted("p-1", "cover");
+    await waitFor(() => expect(estimate()).toContain("3.0 MB"));
+    await act(async () => release());
+    expect(estimate()).toContain("3.0 MB");
+    expect(mockClient.estimateProductionMaterials).toHaveBeenCalledTimes(3);
+  });
+
+  it("T1505 粗剪、字幕、整批补传和删除各刷新一次估算，初始回读不重复请求", async () => {
+    mockClient.listMaterialLinks.mockResolvedValue([
+      { id: "link-1", entityType: "asset", entityId: "clip-1", role: "broll", stage: "production" },
+    ]);
+    mockClient.getAsset.mockResolvedValue({ assetType: "image", name: "截图.png", fileSize: 5 });
+    const { container } = render(<ProductionWorkbench {...makeProps()} />);
+    const remove = () => container.querySelector('[data-slot="broll-remove"]') as HTMLButtonElement;
+    await waitFor(() => expect(remove()).toBeEnabled());
+    expect(mockClient.estimateProductionMaterials).toHaveBeenCalledTimes(1);
+    await uploadVideo(container);
+    expect(mockClient.estimateProductionMaterials).toHaveBeenCalledTimes(2);
+    await uploadSrt(container, GOOD_SRT);
+    expect(mockClient.estimateProductionMaterials).toHaveBeenCalledTimes(3);
+    fireEvent.change(container.querySelector('[data-slot="broll-picker"] input')!, {
+      target: { files: ["a", "b"].map(name => new File(["image"], name + ".png", { type: "image/png" })) },
+    });
+    await waitFor(() => expect(remove()).toBeEnabled());
+    expect(mockClient.estimateProductionMaterials).toHaveBeenCalledTimes(4);
+    fireEvent.click(remove());
+    await waitFor(() => expect(mockClient.deleteMaterialLink).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(mockClient.estimateProductionMaterials).toHaveBeenCalledTimes(5));
+  });
+
+  it("T1505 补传只成功一部分时更新一次估算，整批都失败时不重读", async () => {
+    const { container } = render(<ProductionWorkbench {...makeProps()} />);
+    await waitFor(() => expect(mockClient.estimateProductionMaterials).toHaveBeenCalledTimes(1));
+    const upload = (files: File[]) => fireEvent.change(container.querySelector('[data-slot="broll-picker"] input')!, {
+      target: { files },
+    });
+    const valid = new File(["image"], "截图.png", { type: "image/png" });
+    const invalid = new File(["text"], "说明.txt", { type: "text/plain" });
+    upload([valid, invalid]);
+    await waitFor(() => expect(container.textContent).toContain("不支持的素材类型"));
+    expect(mockClient.estimateProductionMaterials).toHaveBeenCalledTimes(2);
+    mockClient.createMaterialLink.mockRejectedValueOnce(new Error("关联写入失败"));
+    upload([valid]);
+    await waitFor(() => expect(container.textContent).toContain("关联写入失败"));
+    expect(mockClient.estimateProductionMaterials).toHaveBeenCalledTimes(2);
+  });
+
+  it("T1505 已有关联的成片回读不重估，切项目后旧估算不能复现", async () => {
+    let release!: () => void;
+    mockClient.listMaterialLinks.mockResolvedValue([
+      { id: "link-2", entityType: "asset", entityId: "final-1", role: "final", stage: "production" },
+    ]);
+    mockClient.estimateProductionMaterials.mockImplementationOnce(() => new Promise(resolve => {
+      release = () => resolve({ fileCount: 1, totalBytes: 1024, missingCount: 0, excludedCount: 0 });
+    })).mockRejectedValueOnce(new Error("无权估算"));
+    const { container, rerender } = render(<ProductionWorkbench {...makeProps()} />);
+    await waitFor(() => expect(mockClient.listPublications).toHaveBeenCalledTimes(1));
+    expect(mockClient.estimateProductionMaterials).toHaveBeenCalledTimes(1);
+    rerender(<ProductionWorkbench {...makeProps({ projectId: "p-2", outputId: "out-2" })} />);
+    await waitFor(() => expect(mockClient.estimateProductionMaterials).toHaveBeenCalledTimes(2));
+    await act(async () => release());
+    expect(container.querySelector('[data-slot="export-estimate"]')).toBeNull();
+    expect(container.querySelector('[data-slot="export-materials"]')).toBeEnabled();
   });
 
   it("首次导出懒建产出，打包慢于重绘也能获得真实重试链接", async () => {

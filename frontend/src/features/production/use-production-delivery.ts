@@ -8,10 +8,11 @@ interface DeliveryInput {
  projectId:string;outputId:string|null;status:string|null;finalVideoAssetId:string|null;renderOrientation:"portrait"|"landscape";
  readVideoDuration(file:File):Promise<number|null>;ensureOutputId():Promise<string>;advanceStatus(target:ProductionStatus):Promise<string|null>;
  renderDimensions?:{width:number;height:number};
+ showMaterialEstimate?:boolean;
  setFinalVideoAssetId:React.Dispatch<React.SetStateAction<string|null>>;
 }
 /** 成品上传及素材包导出使用现有业务端口；发布覆盖门与逐步状态推进保持原语义。 */
-export function useProductionDelivery({projectId,outputId,status,finalVideoAssetId,renderOrientation,readVideoDuration,ensureOutputId,advanceStatus,setFinalVideoAssetId,renderDimensions}:DeliveryInput){
+export function useProductionDelivery({projectId,outputId,status,finalVideoAssetId,renderOrientation,readVideoDuration,ensureOutputId,advanceStatus,setFinalVideoAssetId,renderDimensions,showMaterialEstimate=false}:DeliveryInput){
  const workspace=useCreationWorkspace(useCreationScope()),client=workspace.client;
  const lifetime=React.useRef(0),alive=React.useRef(false);React.useEffect(()=>{alive.current=true;lifetime.current++;return()=>{alive.current=false;lifetime.current++;};},[workspace,projectId,outputId]);
 
@@ -28,7 +29,17 @@ export function useProductionDelivery({projectId,outputId,status,finalVideoAsset
 
   // ── [T-366b] 素材包导出 ─────────────────────────────────────────────────────
   const scope = React.useMemo(() => ({ workspace, projectId }), [workspace, projectId]);
-  const estimateScope = React.useMemo(() => ({ scope, finalVideoAssetId }), [scope, finalVideoAssetId]);
+  const exportOwner = React.useRef({ workspace, projectId, outputId, scope });
+  React.useLayoutEffect(() => {
+    exportOwner.current = { workspace, projectId, outputId, scope };
+  }, [workspace, projectId, outputId, scope]);
+
+  // 初始回读成片不改变用料。只有在关联写入成功后才使本项目的旧估算失效。
+  const [materialRevision, bumpRevision] = React.useReducer((revision: number) => revision + 1, 0);
+  const refreshEstimate = React.useCallback(() => {
+    if (showMaterialEstimate && alive.current && exportOwner.current.scope === scope) bumpRevision();
+  }, [scope, showMaterialEstimate]);
+  const estimateScope = React.useMemo(() => ({ scope, materialRevision }), [scope, materialRevision]);
   const [delivery, setDelivery] = React.useState<{
     scope: typeof scope;
     busy: boolean;
@@ -123,6 +134,7 @@ export function useProductionDelivery({projectId,outputId,status,finalVideoAsset
           "video",
           "final",operation,
         );
+        refreshEstimate();
         // 状态机跳转语义(SPEC §5 待决点 1,选「补记中间态」):后端 putProduction 只接受
         // 相邻 +1(跨步 → ConflictError),不为本路径开非相邻跳 —— 复用 statusStepsTo 依次
         // PUT recording→editing→rendering(advanceStatus 内部逐步),语义零改动。
@@ -171,13 +183,14 @@ export function useProductionDelivery({projectId,outputId,status,finalVideoAsset
       renderDimensions,
       hasExistingFinal,
       outputId,
-      pubLocked,workspace,
+      pubLocked,workspace,refreshEstimate,
     ],
   );
 
   // ── [T-366b] 素材包导出(辅助入口)────────────────────────────────────────────
-  // 只发一次按项目授权的只读请求。旧服务不支持或估算失败时，保留独立导出入口。
+  // 每次变更只读取一次。旧服务不支持或估算失败时，保留独立导出入口。
   React.useEffect(() => {
+    if (!showMaterialEstimate) return;
     let cancelled = false;
     void (async () => {
       try {
@@ -190,14 +203,9 @@ export function useProductionDelivery({projectId,outputId,status,finalVideoAsset
       }
     })();
     return () => { cancelled = true; };
-  }, [client, projectId, estimateScope]);
+  }, [client, projectId, estimateScope, showMaterialEstimate]);
 
-  // 首次导出在本次请求中创建产出。仅允许空 ID 回填为本次真实 ID，切换作品仍拒绝迟到结果。
-  const exportOwner = React.useRef({ workspace, projectId, outputId });
-  React.useLayoutEffect(() => {
-    exportOwner.current = { workspace, projectId, outputId };
-  }, [workspace, projectId, outputId]);
-
+  // 首次导出允许空 ID 回填为本次真实 ID，切换作品仍拒绝迟到结果。
   const onExportMaterials = React.useCallback(async () => {
     const operation = workspace.capture();
     const client = operation.client;
@@ -249,5 +257,5 @@ export function useProductionDelivery({projectId,outputId,status,finalVideoAsset
     }
   }, [ensureOutputId,workspace,outputId,projectId,scope]);
 
-  return {method,setMethod,finalBusy,finalError,finalNotice,setFinalNotice,replaceOk,setReplaceOk,pubLocked,exportBusy,exportError,exportDone,estimate,hasExistingFinal,onFinalFile,onExportMaterials};
+  return {method,setMethod,finalBusy,finalError,finalNotice,setFinalNotice,replaceOk,setReplaceOk,pubLocked,exportBusy,exportError,exportDone,estimate,refreshEstimate,hasExistingFinal,onFinalFile,onExportMaterials};
 }

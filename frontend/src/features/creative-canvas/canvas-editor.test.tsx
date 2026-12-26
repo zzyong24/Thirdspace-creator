@@ -389,3 +389,59 @@ it("慢读取期间重新聚焦不会丢失跨窗终态变化，连续信号只�
  expect(f.tasks).toHaveBeenCalledTimes(2);
  expect(f.getTask).not.toHaveBeenCalled();expect(f.selector).toHaveBeenCalledTimes(1);
 });
+
+it("T1505 跨窗提交中的预约只读补查，取得候选立即停止，不代用户重新提交",async()=>{
+ vi.useFakeTimers();
+ try{
+  f.tasks.mockResolvedValueOnce([{...runningLink(),taskId:null}])
+   .mockResolvedValue([summaryLink("awaiting_confirmation","asset-a")]);
+  f.selector.mockResolvedValue(exactSelection());
+  render(<CanvasEditor canvasId="canvas-a"/>);
+  await act(async()=>{await vi.advanceTimersByTimeAsync(0);});
+  await act(async()=>{await vi.advanceTimersByTimeAsync(5_000);});
+  await act(async()=>{await vi.advanceTimersByTimeAsync(30_000);});
+  expect(f.tasks).toHaveBeenCalledTimes(2);
+  expect(screen.getByText("最近结果 · 画布版本 2")).toBeInTheDocument();
+  expect(f.selector).toHaveBeenCalledTimes(1);
+  expect(f.generate).not.toHaveBeenCalled();
+ }finally{vi.useRealTimers();}
+});
+
+it("T1505 无回执预约最多自动补查三轮，仍可手动只读核对",async()=>{
+ vi.useFakeTimers();
+ try{
+  f.tasks.mockResolvedValue([{...runningLink(),taskId:null}]);
+  render(<CanvasEditor canvasId="canvas-a"/>);
+  await act(async()=>{await vi.advanceTimersByTimeAsync(0);});
+  // 立刻切回页面不应耗尽接下来三轮定时核对的预算。
+  await act(async()=>{fireEvent.focus(window);});
+  await act(async()=>{fireEvent.focus(window);});
+  for(let round=0;round<3;round++)await act(async()=>{await vi.advanceTimersByTimeAsync(5_000);});
+  await act(async()=>{await vi.advanceTimersByTimeAsync(30_000);});
+  expect(f.tasks).toHaveBeenCalledTimes(6);
+  expect(f.getTask).not.toHaveBeenCalled();
+  f.tasks.mockResolvedValue([summaryLink("cancelled")]);
+  await act(async()=>{fireEvent.click(screen.getByRole("button",{name:"重新读取任务"}));});
+  await act(async()=>{await vi.advanceTimersByTimeAsync(30_000);});
+  expect(f.tasks).toHaveBeenCalledTimes(7);
+  expect(f.generate).not.toHaveBeenCalled();
+ }finally{vi.useRealTimers();}
+});
+
+it("T1505 活动轮询连续断网会停止，手动核对后可恢复，撤权立即停止",async()=>{
+ vi.useFakeTimers();
+ try{
+  f.tasks.mockResolvedValueOnce([summaryLink("running")]).mockRejectedValue(new Error("Failed to fetch"));
+  render(<CanvasEditor canvasId="canvas-a"/>);
+  await act(async()=>{await vi.advanceTimersByTimeAsync(0);});
+  for(let round=0;round<3;round++)await act(async()=>{await vi.advanceTimersByTimeAsync(5_000);});
+  await act(async()=>{await vi.advanceTimersByTimeAsync(30_000);});
+  expect(f.tasks).toHaveBeenCalledTimes(4);
+  f.tasks.mockResolvedValueOnce([summaryLink("running")]).mockRejectedValue(Object.assign(Error("画布不存在"),{status:403}));
+  await act(async()=>{fireEvent.click(screen.getByRole("button",{name:"重新读取任务"}));});
+  await act(async()=>{await vi.advanceTimersByTimeAsync(5_000);});
+  await act(async()=>{await vi.advanceTimersByTimeAsync(30_000);});
+  expect(f.tasks).toHaveBeenCalledTimes(6);
+  expect(f.generate).not.toHaveBeenCalled();
+ }finally{vi.useRealTimers();}
+});

@@ -431,16 +431,22 @@ it("估算批量去重查询全部关联，按真实角色重复计入，跳过�
   expect(material.reduce((sum, entry) => sum + entry.bytes.length, 0)).toBe(estimate.totalBytes);
 });
 
-it("未知大小不假装为零，真实空文件保留，项目撤权或元数据失败不返回伪估算", async () => {
+it("空文件与未知大小记为缺失，项目撤权或元数据失败不返回伪估算", async () => {
   const ports = makePorts({
     listAssetMetadata: async () => [
       { assetId: "a-clip", name: "视频", fileSize: null, mimeType: null },
       { assetId: "a-srt", name: "字幕", fileSize: 0, mimeType: null },
+      { assetId: "a-broll", name: "演示.mp4", fileSize: 0, mimeType: "application/zip" },
     ],
+    // AssetsService.getAssetBytes 对空对象和不可读对象均返回 null。
+    getAssetBytes: async () => null,
   });
   expect(await estimateMaterialExport(CTX, "p", ports)).toEqual({
-    fileCount: 1, totalBytes: 0, excludedCount: 0, missingCount: 2,
+    fileCount: 0, totalBytes: 0, excludedCount: 0, missingCount: 3,
   });
+  const files = parseStoreZip((await aggregateMaterialExport(CTX, { projectId: "p", nowIso: NOW }, ports)).zipBytes);
+  expect(files.filter(entry => entry.name.startsWith("素材/"))).toHaveLength(0);
+  expect(dec.decode(files.find(entry => entry.name === "manifest.txt")!.bytes)).toContain("字幕.srt");
   const denied = vi.fn().mockRejectedValue(new Error("无访问权限"));
   await expect(estimateMaterialExport(CTX, "p", { ...ports, listMaterialAssets: denied })).rejects.toThrow("无访问权限");
   await expect(estimateMaterialExport(CTX, "p", { ...ports, listAssetMetadata: denied })).rejects.toThrow("无访问权限");
