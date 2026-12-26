@@ -56,7 +56,7 @@ export function AssetCard({ asset, selected, onSelect, libraryLayout = false }: 
           </span>
           {libraryLayout ? (
             <span data-slot="asset-card-meta">
-              <span>{({ image: "图片", video: "视频", audio: "音频", document: "文档", subtitle: "字幕" })[asset.type]} · {formatFileSize(asset.fileSizeBytes)}</span>
+              <span>{({ image: "图片", video: "视频", audio: "音频", document: "文档", subtitle: "字幕" })[asset.type]} · {asset.missingFile ? "未关联文件" : formatFileSize(asset.fileSizeBytes)}</span>
               <time dateTime={asset.updatedAt}>{formatLocalDay(asset.updatedAt)}</time>
             </span>
           ) : (
@@ -70,6 +70,7 @@ export function AssetCard({ asset, selected, onSelect, libraryLayout = false }: 
 
 function cardSubtitle(asset: ResourceAsset): string {
   const date = formatLocalDay(asset.updatedAt);
+  if (asset.missingFile) return `${date} · 未关联文件`;
   const size = formatFileSize(asset.fileSizeBytes);
   return `${date} · ${asset.mimeType} · ${size}`;
 }

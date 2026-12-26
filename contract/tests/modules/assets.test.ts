@@ -32,6 +32,23 @@ describe("assets contract", () => {
     expect(a.status).toBe("active");
   });
 
+  it("旧素材只有文件信息全部缺失时允许空文件指针，其他 ID 仍严格校验", () => {
+    const row = {
+      id: "a", userId: "u", currentFileId: "", assetType: "image", status: "active",
+      name: "无文件素材", description: "", isFavorite: false, deletedAt: null,
+      createdAt: "2026-06-06T02:00:00.000Z", updatedAt: "2026-06-06T02:00:00.000Z",
+      mimeType: null, fileSize: null, width: null, height: null, durationMs: null,
+      sourceUrl: null, extractStatus: null, extractedText: null, materialSummary: null,
+    };
+    expect(assetResource.parse(row)).toEqual(row);
+    for (const [key,value] of Object.entries({
+      id: "", userId: "", currentFileId: null, fileSize: 0, mimeType: "", width: 0, height: 0,
+      durationMs: 0, sourceUrl: "", extractStatus: "done", extractedText: "", materialSummary: {},
+    })) {
+      expect(assetResource.safeParse({ ...row, [key]: value }).success, key).toBe(false);
+    }
+  });
+
   it("rejects an unknown asset status", () => {
     expect(() =>
       assetResource.parse({

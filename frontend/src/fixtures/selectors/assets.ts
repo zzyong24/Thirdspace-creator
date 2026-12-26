@@ -112,6 +112,7 @@ export function buildAssetSummariesFromResources(
       // [T-061] op 真值优先;canonical 仅兜 seed 行(其 currentFileId 在 fixture 里)。
       mimeType: asset.mimeType ?? file?.mimeType ?? "application/octet-stream",
       fileSizeBytes: asset.fileSize ?? file?.fileSize ?? 0,
+      ...(asset.currentFileId === "" ? { missingFile: true } : {}),
       width: asset.width ?? file?.width ?? null,
       height: asset.height ?? file?.height ?? null,
       durationMs: asset.durationMs ?? file?.durationMs ?? null,

@@ -21,7 +21,7 @@ import {
 import type { ResourceAsset } from "@/components/resources/types";
 
 export function AssetThumbnail({ asset }: { readonly asset: ResourceAsset }) {
-  const visual = asset.type === "image" || asset.type === "video";
+  const visual = !asset.missingFile && (asset.type === "image" || asset.type === "video");
   const [url, setUrl] = React.useState<string | null>(null);
   const [retryNonce, setRetryNonce] = React.useState(0);
   // [T-146] 加载失败(签名到手但字节坏/404/网络断)→ 回退占位 glyph,不摆碎图。

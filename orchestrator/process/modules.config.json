@@ -286,7 +286,23 @@
         "frontend/src/lib/contract-client.server.ts",
         "frontend/src/lib/contract-client-owner.test.ts",
         "frontend/src/features/projects/read-all-projects.ts",
-        "frontend/src/features/projects/read-all-projects.test.ts"
+        "frontend/src/features/projects/read-all-projects.test.ts",
+        "contract/tests/modules/assets.test.ts",
+        "frontend/src/components/resources/asset-card.tsx",
+        "frontend/src/components/resources/asset-detail-panel.tsx",
+        "frontend/src/components/resources/asset-thumbnail.tsx",
+        "frontend/src/components/resources/types.ts",
+        "frontend/src/fixtures/selectors/assets.ts",
+        "frontend/src/app/(creator)/navigation-loading.tsx",
+        "frontend/src/app/(creator)/layout.guard.test.tsx",
+        "frontend/src/app/(creator)/template.tsx",
+        "frontend/src/components/shell/use-primary-navigation.ts",
+        "frontend/src/components/shell/use-primary-navigation.test.tsx",
+        "frontend/src/components/shell/primary-navigation-boundary.tsx",
+        "frontend/src/components/shell/primary-navigation-boundary.test.tsx",
+        "frontend/src/components/shell/app-shell.tsx",
+        "frontend/src/components/shell/sidebar.tsx",
+        "frontend/src/components/shell/zero-account-route-guard.tsx"
       ],
       "verify_commands": {
         "implementation": [

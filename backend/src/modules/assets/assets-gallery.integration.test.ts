@@ -56,6 +56,30 @@ async function read(query: Record<string, unknown> = {}, scope = ctx) {
   return op.response.parse((response as { data: unknown }).data);
 }
 
+it("旧库缺文件素材不拖垮同页、搜索和旧列表，不借用其他文件", async () => {
+  const group = { ...ctx, userId: "legacy", groupId: "legacy-g" };
+  await db.client.exec(`
+    insert into account_groups(id,user_id,name,created_at,updated_at) values
+      ('legacy-g','legacy','历史','${now}','${now}');
+    insert into assets(id,user_id,group_id,asset_type,name,current_file_id,created_at,updated_at) values
+      ('legacy-1','legacy','legacy-g','image','遗留',null,'${now}','${now}'),
+      ('legacy-2','legacy','legacy-g','image','正常','legacy-file','${now}','${now}');
+    insert into asset_files(id,asset_id,version_number,storage_key,mime_type,file_size,created_at) values
+      ('legacy-file','legacy-2',1,'legacy-file','image/png',422,'${now}');
+  `);
+  const missing = { id: "legacy-1", currentFileId: "", fileSize: null, mimeType: null, sourceUrl: null };
+  const gallery = await read({ projectList: "used" }, group);
+  expect(gallery.total).toBe(2);
+  expect(gallery.items).toMatchObject([missing, { id: "legacy-2", fileSize: 422 }]);
+  expect((await read({ q: "遗留" }, group)).items).toMatchObject([missing]);
+  const list = ENDPOINTS.listAssets;
+  const result = await createAssetsTransport(() => service)
+    .request(list, { query: list.query.parse({}) } as never, group);
+  const rows = list.response.array().parse((result as { data: unknown }).data);
+  expect(rows).toHaveLength(2);
+  expect(rows.find(row => row.id === "legacy-1")).toMatchObject(missing);
+});
+
 it("首屏只读取本页排序键及同时间的边界项，分类计数、大小写次序和授权不变", async () => {
   const group = { ...ctx, userId: "first-owner", groupId: "first-group" };
   await db.client.exec(`

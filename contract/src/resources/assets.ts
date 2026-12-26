@@ -13,7 +13,8 @@ const assetStatus = z.enum(["active", "archived", "deleted", "pending"]);
 export const assetResource = z.object({
   id,
   userId: id,
-  currentFileId: id,
+  // 保持旧传输层空串表示尚未关联文件。仅这一处允许空串，且不能同时声明文件属性。
+  currentFileId: id.or(z.literal("")),
   assetType,
   name: z.string(),
   description: z.string(),
@@ -43,7 +44,14 @@ export const assetResource = z.object({
   sourceUrl: z.string().nullable(),
   deletedAt: iso8601.nullable(),
   ...timestamps,
-});
+}).refine(
+  (row) => row.currentFileId !== "" || (
+    row.mimeType === null && row.fileSize === null && row.width === null && row.height === null &&
+    row.durationMs === null && row.extractStatus === null && row.materialSummary === null &&
+    row.extractedText === null && row.sourceUrl === null
+  ),
+  { path: ["currentFileId"], message: "未关联文件的素材不能包含文件属性" },
+);
 export type AssetResource = z.infer<typeof assetResource>;
 
 // AssetFile extends BaseEntity only (carries its own createdAt, no updatedAt).

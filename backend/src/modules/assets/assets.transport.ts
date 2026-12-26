@@ -51,14 +51,11 @@ export const ASSET_OP_IDS = [
 // headless row(无文件)→ 字段落 null,诚实不编。
 function toAssetResource(row: AssetRow, candidate: AssetFileRow | null, tags: Array<{id:string;name:string}>|null): AssetResource {
   // 兼容旧库中的损坏指针。只投影属于这件素材的当前文件。
-  const file = candidate?.assetId === row.id && candidate.id === row.currentFileId ? candidate : null;
+  const file = row.currentFileId && candidate?.assetId === row.id && candidate.id === row.currentFileId ? candidate : null;
   return {
     id: row.id,
     userId: row.userId,
-    // currentFileId is nullable in the DB until the first file is linked; the
-    // contract DTO is a non-null `id`. A completed asset always has one set; the
-    // transport coerces the pre-link null to "" so the wire shape stays valid for
-    // the rare (never-listed) headless row.
+    // 保持旧库未关联文件时的传输格式。契约要求这时所有文件派生值为 null。
     currentFileId: row.currentFileId ?? "",
     assetType: row.assetType as AssetResource["assetType"],
     name: row.name,

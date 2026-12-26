@@ -128,6 +128,7 @@ export interface AssetSummary {
   readonly type: AssetType;
   readonly mimeType: string;
   readonly fileSizeBytes: number;
+  readonly missingFile?: boolean;
   readonly width: number | null;
   readonly height: number | null;
   readonly durationMs: number | null;

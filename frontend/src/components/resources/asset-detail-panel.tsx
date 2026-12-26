@@ -83,9 +83,13 @@ export function AssetDetailPanel({
             contentClassName="p-0"
             className="gap-1.5"
           >
-            <AssetLivePreview asset={asset} />
+            {asset.missingFile ? (
+              <p className="p-3 text-sm text-muted-foreground" role="status">
+                这条素材尚未关联文件，暂时无法预览或下载。可稍后刷新查看。
+              </p>
+            ) : <AssetLivePreview asset={asset} />}
           </SectionCard>
-          {asset.type === "document" ? (
+          {!asset.missingFile && asset.type === "document" ? (
             <DocumentSummaryCard asset={asset} />
           ) : null}
           <SectionCard
@@ -99,7 +103,7 @@ export function AssetDetailPanel({
                 type="button"
                 data-slot="asset-action-copy-path"
                 aria-label="复制文件地址"
-                disabled={actionsPending}
+                disabled={actionsPending || asset.missingFile}
                 onClick={onCopyPath ? () => onCopyPath(asset.id) : undefined}
                 className="flex flex-1 flex-col items-center justify-center gap-0.5 rounded-control px-2 py-1.5 text-foreground hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:opacity-50"
               >
@@ -112,7 +116,7 @@ export function AssetDetailPanel({
               <button
                 type="button"
                 data-slot="asset-action-download"
-                disabled={actionsPending}
+                disabled={actionsPending || asset.missingFile}
                 onClick={
                   onDownload ? () => onDownload(asset.id) : undefined
                 }
@@ -142,7 +146,7 @@ export function AssetDetailPanel({
                 type="button"
                 data-slot="asset-action-reveal"
                 aria-label="在文件管理器中显示"
-                disabled={actionsPending}
+                disabled={actionsPending || asset.missingFile}
                 onClick={onReveal ? () => onReveal(asset.id) : undefined}
                 className="flex flex-1 flex-col items-center justify-center gap-0.5 rounded-control px-2 py-1.5 text-foreground hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:opacity-50"
               >
@@ -180,11 +184,11 @@ export function AssetDetailPanel({
               <dd className="text-right text-foreground">{TYPE_LABEL[asset.type]}</dd>
               <dt>格式</dt>
               <dd className="text-right font-mono tabular-nums text-foreground">
-                {asset.mimeType}
+                {asset.missingFile ? "—" : asset.mimeType}
               </dd>
               <dt>大小</dt>
               <dd className="text-right font-mono tabular-nums text-foreground">
-                {formatFileSize(asset.fileSizeBytes)}
+                {asset.missingFile ? "—" : formatFileSize(asset.fileSizeBytes)}
               </dd>
               {asset.width !== null && asset.height !== null ? (
                 <>

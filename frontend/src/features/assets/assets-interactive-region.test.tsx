@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { buildAssetSummariesFromResources } from "@/fixtures/selectors/assets";
 import { AssetsInteractiveRegion } from "./assets-interactive-region";
 import type { AssetSummary } from "./assets-page";
 
@@ -73,6 +74,33 @@ afterEach(() => {
 });
 
 describe("素材中心选中态与回收站", () => {
+  it("旧库无文件保留详情和回收入口，不预览或展示虚构大小，正常邻项仍能下载", async () => {
+    const [broken] = buildAssetSummariesFromResources([{
+      id: "blank", currentFileId: "", assetType: "image", name: "旧图", description: "",
+      updatedAt: "2026-12-25T00:00:00.000Z", fileSize: null, mimeType: null,
+    }]);
+    const rows = [broken!, asset("b")];
+    const { container } = render(<AssetsInteractiveRegion
+      viewModel={{ assets: rows, usageHistory: [] }}
+      gallery={{
+        scope: { view: "all", unfiled: false, itemId: "blank" }, assets: rows, totalCount: 2, currentPage: 1,
+        pageSize: 24, totalPages: 1, activeType: null, query: "", projects: [],
+      }}
+    />);
+    expect(detail()).toBe("blank");
+    expect(screen.getByText(/暂时无法预览或下载/)).toBeInTheDocument();
+    expect(container.querySelector('[data-slot="asset-action-download"]')).toBeDisabled();
+    expect(container.querySelector('[data-slot="asset-action-copy-path"]')).toBeDisabled();
+    expect(container.querySelector('[data-slot="asset-action-reveal"]')).toBeDisabled();
+    expect(container.querySelector('[data-slot="asset-action-trash"]')).toBeEnabled();
+    expect(container.querySelector('[data-slot="asset-action-favorite"]')).toBeEnabled();
+    expect(container.querySelector('[data-slot="asset-metadata"]')).not.toHaveTextContent(/0 B|octet-stream/);
+    expect(client.getDownloadUrl).not.toHaveBeenCalled();
+    select("b");
+    expect(detail()).toBe("b");
+    expect(container.querySelector('[data-slot="asset-action-download"]')).toBeEnabled();
+  });
+
   it("在本页选择时保留筛选和页码，后退、前进与重新打开均指向同一素材", async () => {
     const params = "type=document&q=abc&page=2&pageSize=24&returnPage=3";
     window.history.replaceState(null, "", "/assets?" + params + "&item=a#asset-detail");
