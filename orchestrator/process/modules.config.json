@@ -282,7 +282,11 @@
         "backend/src/modules/material-links/workspace-parent-write.integration.test.ts",
         "backend/src/modules/material-links/material-links.service.test.ts",
         "contract/src/pages/group-workspace.ts",
-        "frontend/src/features/group-workspace/platform-metrics.ts"
+        "frontend/src/features/group-workspace/platform-metrics.ts",
+        "frontend/src/lib/contract-client.server.ts",
+        "frontend/src/lib/contract-client-owner.test.ts",
+        "frontend/src/features/projects/read-all-projects.ts",
+        "frontend/src/features/projects/read-all-projects.test.ts"
       ],
       "verify_commands": {
         "implementation": [

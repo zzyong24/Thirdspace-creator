@@ -56,6 +56,61 @@ async function read(query: Record<string, unknown> = {}, scope = ctx) {
   return op.response.parse((response as { data: unknown }).data);
 }
 
+it("首屏只读取本页排序键及同时间的边界项，分类计数、大小写次序和授权不变", async () => {
+  const group = { ...ctx, userId: "first-owner", groupId: "first-group" };
+  await db.client.exec(`
+    insert into account_groups(id,user_id,name,created_at,updated_at) values
+      ('first-group','first-owner','首屏','${now}','${now}');
+    insert into assets(id,user_id,group_id,asset_type,name,created_at,updated_at)
+      select 'old-'||i,'first-owner','first-group','image','旧图','${now}','${now}' from generate_series(1,100) i;
+    insert into assets(id,user_id,group_id,asset_type,name,created_at,updated_at)
+      select id,'first-owner','first-group','image','同一时刻','2026-01-01T01:00:01.500Z','${now}'
+      from unnest(array['q-A','q-a','q_4','q9','q.3','齐']) id;
+    insert into assets(id,user_id,group_id,asset_type,name,created_at,updated_at) values
+      ('new','first-owner','first-group','image','最新','2026-01-01T01:00:01Z','${now}'),
+      ('doc','first-owner','first-group','document','资料','2026-01-02T01:00:01Z','${now}');
+    update assets set current_file_id='nfile'||id where user_id='first-owner';
+    insert into asset_files(id,asset_id,version_number,storage_key,mime_type,file_size,created_at)
+      select current_file_id,id,1,current_file_id,'image/png',420,created_at from assets where user_id='first-owner';
+  `);
+  const transaction = db.client.transaction.bind(db.client);
+  const returned: number[] = [];
+  const calls = vi.spyOn(db.client, "transaction").mockImplementation((callback) =>
+    transaction(async (tx) => {
+      const query = tx.query.bind(tx);
+      tx.query = async <T>(...args: Parameters<typeof query>) => {
+        const result = await query<T>(...args);
+        returned.push(result.rows.length);
+        return result;
+      };
+      return callback(tx);
+    }),
+  );
+  try {
+    const first = await read({ projectList: "used", type: "image", pageSize: 3 }, group);
+    const tied = ["q-A", "q-a", "q_4", "q9", "q.3", "齐"].sort((a, b) => a.localeCompare(b));
+    expect(first).toMatchObject({ total: 107, typeCounts: { image: 107, document: 1 } });
+    expect(first.items.map((a) => a.id)).toEqual(["new", ...tied.slice(0, 2)]);
+    expect(Math.max(...returned)).toBeLessThanOrEqual(7);
+    expect(
+      (await read({ projectList: "used", type: "image", pageSize: 3, page: 2 }, group)).items.map(
+        (a) => a.id,
+      ),
+    ).toEqual(tied.slice(2, 5));
+    expect((await read({ projectList: "used", type: "video", pageSize: 3 }, group)).total).toBe(0);
+    expect((await read({ projectList: "used", pageSize: 3 }, group)).items.map((a) => a.id)).toEqual([
+      "doc",
+      "new",
+      tied[0],
+    ]);
+    expect(
+      (await read({ projectList: "used", itemId: "old-1", pageSize: 3 }, group)).page,
+    ).toBeGreaterThan(1);
+  } finally {
+    calls.mockRestore();
+  }
+});
+
 it("普通画廊可以只投影本页用到的项目，保留文件夹中的空项目和完整计数", async () => {
   const first = await read({ projectList: "used" });
   expect(first.projects).toEqual([{ id: "p2", title: "p2" }]);
@@ -74,21 +129,42 @@ it("目录按授权项目数翻页，空目录与通用素材不按素材总数�
   const q = { view: "byProject", projectList: "paged", pageSize: 2 };
   const page = await read(q);
   expect(page).toMatchObject({
-    page: 1, projectTotal: 3, total: 25, generalCount: 23, items: [],
-    projects: [{ id: "empty", count: 0 }, { id: "p1", count: 1 }],
+    page: 1,
+    projectTotal: 3,
+    total: 25,
+    generalCount: 23,
+    items: [],
+    projects: [
+      { id: "empty", count: 0 },
+      { id: "p1", count: 1 },
+    ],
   });
   expect(await read({ ...q, page: 999, q: "mark_10%" })).toMatchObject({
-    page: 2, projectTotal: 3, total: 1, generalCount: 0, projects: [{ id: "p2", count: 1 }],
+    page: 2,
+    projectTotal: 3,
+    total: 1,
+    generalCount: 0,
+    projects: [{ id: "p2", count: 1 }],
   });
   const detail = await read({ ...q, projectId: "p2", page: 2, pageSize: 1 });
   expect(detail).toMatchObject({ total: 2, page: 2, items: [{ id: "last" }] });
-  expect(detail.projects.map(p => p.id).sort()).toEqual(["p1", "p2"]);
-  expect(await read({ ...q, projectId: "private" })).toMatchObject({ total: 0, projects: [], items: [] });
+  expect(detail.projects.map((p) => p.id).sort()).toEqual(["p1", "p2"]);
+  expect(await read({ ...q, projectId: "private" })).toMatchObject({
+    total: 0,
+    projects: [],
+    items: [],
+  });
   expect(await read({ ...q, unfiled: true, type: "image", page: 11 })).toMatchObject({
-    page: 11, total: 23, generalCount: 23, projects: [],
+    page: 11,
+    total: 23,
+    generalCount: 23,
+    projects: [],
   });
   expect(await read({ ...q, page: 2, q: "不存在" })).toMatchObject({
-    projectTotal: 3, total: 0, generalCount: 0, projects: [{ id: "p2", count: 0 }],
+    projectTotal: 3,
+    total: 0,
+    generalCount: 0,
+    projects: [{ id: "p2", count: 0 }],
   });
 });
 

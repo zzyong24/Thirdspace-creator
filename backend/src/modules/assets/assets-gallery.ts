@@ -71,24 +71,49 @@ export function readAssetGallery(
       }
 
       const needle = query.q.toLowerCase();
-      const keys = await tx
-        .select({
-          id: assets.id,
-          type: assets.assetType,
-          createdAt: assets.createdAt,
-          ...(needle ? { name: assets.name, description: assets.description } : {}),
-        })
-        .from(assets)
-        .where(scope);
-      if (needle) await readLabels();
       const typeCounts = { image: 0, video: 0, audio: 0, document: 0, subtitle: 0 };
-      const matched = keys.filter((row) => {
-        if (Object.hasOwn(typeCounts, row.type)) typeCounts[row.type as AssetType]++;
-        if (query.type && query.type !== row.type) return false;
-        if (!needle) return true;
-        const names = labels.get(row.id)?.map((t) => t.name) ?? [];
-        return [row.name, row.description, ...names].join(" ").toLowerCase().includes(needle);
-      });
+      let knownTotal: number | undefined;
+      let matched: { id: string; createdAt: string }[];
+      if (!folders && !query.itemId && !needle && query.page === 1) {
+        const totals = await tx
+          .select({ type: assets.assetType, n: count() })
+          .from(assets)
+          .where(scope)
+          .groupBy(assets.assetType);
+        knownTotal = 0;
+        for (const { type, n } of totals) {
+          if (Object.hasOwn(typeCounts, type)) typeCounts[type as AssetType] = n;
+          if (!query.type || query.type === type) knownTotal += n;
+        }
+        // UTC 时间戳按原字符串顺序取首屏。边界处的同时间项必须全部保留，
+        // 再由下方同一套 localeCompare 排 ID，避免大小写或中文 ID 跨页漏项。
+        const filtered = and(scope, query.type ? eq(assets.assetType, query.type) : undefined);
+        matched = knownTotal
+          ? (await tx.execute<{ id: string; createdAt: string }>(sql`
+              select ${assets.id} as id, ${assets.createdAt} as "createdAt"
+              from ${assets} where ${filtered}
+              order by ${assets.createdAt} collate "C" desc fetch first ${pageSize} rows with ties
+            `)).rows
+          : [];
+      } else {
+        const keys = await tx
+          .select({
+            id: assets.id,
+            type: assets.assetType,
+            createdAt: assets.createdAt,
+            ...(needle ? { name: assets.name, description: assets.description } : {}),
+          })
+          .from(assets)
+          .where(scope);
+        if (needle) await readLabels();
+        matched = keys.filter((row) => {
+          if (Object.hasOwn(typeCounts, row.type)) typeCounts[row.type as AssetType]++;
+          if (query.type && query.type !== row.type) return false;
+          if (!needle) return true;
+          const names = labels.get(row.id)?.map((t) => t.name) ?? [];
+          return [row.name, row.description, ...names].join(" ").toLowerCase().includes(needle);
+        });
+      }
 
       let candidates = matched;
       const counts = new Map<string, number>();
@@ -127,7 +152,7 @@ export function readAssetGallery(
       }
 
       // 只有排序键和 ID 参与全局次序。深链接优先定位真实素材，失效链接由界面明确提示。
-      const total = candidates.length;
+      const total = knownTotal ?? candidates.length;
       if (!folderIndex)
         candidates.sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id));
       const index = !folderIndex && query.itemId ? candidates.findIndex((a) => a.id === query.itemId) : -1;
