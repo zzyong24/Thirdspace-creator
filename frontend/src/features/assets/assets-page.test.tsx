@@ -461,6 +461,24 @@ describe("AssetsPage", () => {
       .toEqual(["海报", null]);
   });
 
+  it("类型切换取代在途的清空导航后，再次清空仍能解除该类型的旧筛选", async () => {
+    const user = userEvent.setup();
+    const viewModel = buildAssetsViewModel();
+    const search = () => screen.getByRole("searchbox", { name: "搜索素材" });
+    const ui = render(await AssetsPage({ viewModel, q: "旧" }));
+    navigate.mockClear();
+    await user.clear(search());
+    await user.type(search(), "新词");
+    // 列表先切到了图片，第一次清空的导航被替换，地址中的关键词没变。
+    ui.rerender(await AssetsPage({ viewModel, q: "旧", type: "image" }));
+    expect(search()).toHaveValue("新词");
+    await user.clear(search());
+    expect(navigate).toHaveBeenCalledTimes(2);
+    const params = new URL(navigate.mock.lastCall![0], window.location.href).searchParams;
+    expect(params.get("type")).toBe("image");
+    expect(params.get("q")).toBeNull();
+  });
+
   it("第二页手选后重复点击当前类型不跳页或重置，其他类型链接仍有效", async () => {
     const user = userEvent.setup();
     const vm = buildAssetsViewModel();
