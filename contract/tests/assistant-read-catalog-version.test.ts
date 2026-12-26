@@ -1,6 +1,19 @@
 import {expect,it} from "vitest";
 import {assistantReadEndpoints,assistantReadEndpointsV1,assistantReadRequestSchema,assistantReadRequestSchemaV1,assistantReadCatalogs} from "../src/resources/assistant-system";
 import {pagesOperations} from "../src/operations/pages";
+import {creativeCanvasOperations} from "../src/operations/creative-canvas";
+
+it.each([1,"2-before-group-trend",2] as const)("T1505 画布任务摘要只供 UI 请求，助手目录 %s 保留原读取参数",version=>{
+ const {endpoints,inputSchema}=assistantReadCatalogs[version];
+ const operation=creativeCanvasOperations.listCanvasNodeTasks;
+ const request={kind:operation.id,params:{canvasId:"owned-canvas"}};
+ expect(endpoints[request.kind]).toBe(operation);
+ expect(inputSchema.parse({request}).request).toStrictEqual(request);
+ for(const query of [{},{includeTaskSummary:true},{includeTaskSummary:false}]){
+  expect(operation.query.parse(query)).toStrictEqual(query);
+  expect(inputSchema.safeParse({request:{...request,query}}).success).toBe(false);
+ }
+});
 
 it("T1397 组趋势读取只进入当前V2，冻结V1不能获得新分支",()=>{
  const request={kind:"pages.groupTrend.get",params:{groupId:"owned-group"}};

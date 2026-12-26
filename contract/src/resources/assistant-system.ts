@@ -53,7 +53,8 @@ export const assistantReadEndpointsV2BeforeGroupTrend:Readonly<Record<string,End
 function readBranches(endpoints:Readonly<Record<string,Endpoint>>){return Object.values(endpoints).map(endpoint=>{
  const shape:Record<string,z.ZodType>={kind:z.literal(endpoint.id)};
  if(endpoint.params)shape.params=endpoint.params instanceof z.ZodObject?endpoint.params.strict():endpoint.params;
- if(endpoint.query){
+ // 画布任务摘要仅供编辑器刷新。现有助手目录的 canvas.node.tasks 只接受 params。
+ if(endpoint.query && endpoint.id!==creativeCanvasOperations.listCanvasNodeTasks.id){
   let query:z.ZodType=endpoint.query;
   if(query instanceof z.ZodObject){const object=query.strict();const bounds:Record<string,z.ZodType>={};for(const field of ['limit','pageSize'])if(field in object.shape)bounds[field]=z.coerce.number().int().min(1).max(50).default(20);query=object.extend(bounds);}
   const defaults=query.safeParse({});shape.query=defaults.success?query.default(defaults.data):query;
