@@ -35,6 +35,29 @@ it('只有新ensure空v1预留，原事务失败回滚；普通公开空v1复用
  expect(await g.ensure()).toBe(empty.id);expect((await g.raw(empty.id)).scriptDraftReservationVersionId).toBeNull();
  expect(await g.read(g.ctx,g.project.id)).toMatchObject({artifactId:empty.id,versionId:empty.currentVersionId,fullText:''});
 });
+it("首次手存的目标受项目、账号与作品范围约束，显式空稿保留正式身份", async () => {
+  const f = await fixture();
+  const params = {
+    projectId: f.project.id, title: "分镜脚本", artifactType: "output_script", stage: "script", requireNoScript: true,
+  } as const;
+  const output = await f.projects.createOutput(f.ctx, f.project.id, { title: "视频作品", contentType: "video" });
+  await expect(f.service.createArtifact({ ...f.ctx, accountId: "foreign" }, params)).rejects.toThrow();
+  await expect(f.service.createArtifact(f.ctx, { ...params, contentOutputId: output.id })).rejects.toThrow("首次保存保护");
+  expect(await f.service.listProjectArtifacts(f.ctx, f.project.id)).toEqual([]);
+  const explicit = await f.service.createArtifact(f.ctx, { ...params, initialContentText: "" });
+  expect(explicit.currentVersionIsReserved).toBe(false);
+  expect(await f.read(f.ctx, f.project.id)).toMatchObject({ artifactId: explicit.id, fullText: "" });
+
+  const g = await fixture();
+  const target = await g.service.createArtifact(g.ctx, { ...params, projectId: g.project.id });
+  expect((await g.raw(target.id)).scriptDraftReservationVersionId).toBe(target.currentVersionId);
+  expect(await g.read(g.ctx, g.project.id)).toBeNull();
+  const saved = await g.service.createVersion(g.ctx, target.id, {
+    expectedCurrentVersionId: target.currentVersionId!, contentText: "",
+  });
+  expect((await g.raw(target.id)).scriptDraftReservationVersionId).toBeNull();
+  expect(await g.read(g.ctx, g.project.id)).toMatchObject({ artifactId: target.id, versionId: saved.id, fullText: "" });
+});
 it('明确保存空稿与restore当前初始空均同事务解除；内部材料化不确认',async()=>{
  const f=await fixture(),id=await f.ensure(),initial=await f.service.getArtifact(f.ctx,id),original=await f.service.listVersions(f.ctx,id);
  await f.service.replaceStructuredContent(f.ctx,id,initial.currentVersionId!,{scriptSections:[{sectionType:'body',content:'内部材料化不是采纳',position:0}]});

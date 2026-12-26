@@ -227,7 +227,14 @@ export function createArtifactsService(deps: ServiceDeps): ArtifactsService {
       }
       // origin threads straight to the repo (default null ≡ 'user'; auto-fill
       // passes 'reconstructed' — F1, SPEC §4.5).
-      return repoFor(ctx, "artifacts.createArtifact").create(input,reserved?{reserveScriptDraftInitialVersion:true}:undefined);
+      // 手动首存先建目标、再按 v1 写正文。创建响应丢失时，编辑器只能认领显式预留。
+      // 复用整稿预留端口，项目锁、无稿条件与目标范围仍由仓储在同一事务内核验。
+      // 普通新建、带初始内容（含显式空稿）和重建产物不据正文推断预留状态。
+      const firstSaveTarget = input.requireNoScript === true && input.initialContentText === undefined &&
+        input.initialContentData === undefined && input.origin === undefined;
+      return repoFor(ctx, "artifacts.createArtifact").create(
+        input, reserved || firstSaveTarget ? { reserveScriptDraftInitialVersion: true } : undefined,
+      );
       }
 
   const service: ArtifactsService = {

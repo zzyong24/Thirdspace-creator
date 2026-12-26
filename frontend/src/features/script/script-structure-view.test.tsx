@@ -546,6 +546,52 @@ describe("ScriptStructureEditor(保存)", () => {
     expect(input).toMatchObject({body:{expectedCurrentVersionId:"blank-1"}});
   });
 
+  it.each(["丢失响应", "切组后收到响应"])("首存创建已提交但%s，原组手动重试复用预留并提交最新输入", async reason => {
+    const pending = structureDeferred<void>();
+    const target = {
+      id: "project-target", stage: "script", artifactType: "output_script", contentOutputId: null,
+      currentVersionId: "initial", currentVersionIsReserved: true,
+    };
+    mockListArtifacts.mockResolvedValueOnce([]).mockResolvedValueOnce([target]);
+    mockCreateArtifact.mockImplementationOnce(async () => {
+      await pending.promise;
+      if (reason === "丢失响应") throw Error("网络中断");
+      return target;
+    });
+    const changeGroup = (away: boolean) => act(() => {
+      if (away) localStorage.setItem("creatoros:current-group", "另一组");
+      else localStorage.removeItem("creatoros:current-group");
+      window.dispatchEvent(new Event("creatoros:accounts-changed"));
+    });
+    renderToggle(SECTIONS, { artifactId: null, projectId: "p" });
+    const input = screen.getByLabelText("第 1 段正文");
+    const save = () => fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    fireEvent.change(input, { target: { value: "保留原稿" } });
+    save();
+    await waitFor(() => expect(mockCreateArtifact).toHaveBeenCalledOnce());
+    expect(mockCreateArtifact.mock.calls[0]?.[0]).toMatchObject({ params: { projectId: "p" }, body: { requireNoScript: true } });
+    if (reason === "切组后收到响应") changeGroup(true);
+    await act(async () => { pending.resolve(); });
+    if (reason === "切组后收到响应") {
+      expect(input).not.toBeVisible();
+      changeGroup(false);
+    }
+    await screen.findByRole("alert");
+    expect(input).toHaveValue("保留原稿");
+    expect(mockCreateArtifactVersion).not.toHaveBeenCalled();
+    expect(mockRouter.refresh).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: "保留原稿，补一句" } });
+    save();
+    await screen.findByText("已保存");
+    expect(mockListArtifacts).toHaveBeenCalledTimes(2);
+    expect(mockCreateArtifact).toHaveBeenCalledOnce();
+    expect(mockCreateArtifactVersion).toHaveBeenCalledOnce();
+    expect(mockCreateArtifactVersion.mock.calls[0]?.[0]).toMatchObject({
+      params: { artifactId: target.id },
+      body: { expectedCurrentVersionId: target.currentVersionId, contentText: expect.stringContaining("保留原稿，补一句") },
+    });
+  });
+
   it("空白页首次保存复用项目级 AI 预留，但不能拿其他作品的预留当作基点", async () => {
     mockListArtifacts.mockResolvedValueOnce([
       {id:"video",contentOutputId:"other",stage:"script",artifactType:"output_script",currentVersionIsReserved:true,currentVersionId:"v-video"},

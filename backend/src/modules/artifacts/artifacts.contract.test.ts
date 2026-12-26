@@ -85,6 +85,50 @@ describe("artifacts.transport — contract conformance", () => {
     expect((await list() as {data:unknown[]}).data).toHaveLength(2);
   });
 
+  it("项目首存创建已提交但回包丢失，重新列举能找回唯一预留，AI 复用，正式保存仍受原版本保护", async () => {
+    const params = { projectId: "project-1" };
+    const body = { title: "首份脚本", artifactType: "output_script", stage: "script", requireNoScript: true };
+    const lost = call("artifacts.create", { params, body }).then(() => { throw Error("连接中断"); });
+    await expect(lost).rejects.toThrow("连接中断");
+    const list = async () => listEnvelope(artifactResource).parse(await call(
+      "artifacts.list", { params, query: { page: 1, pageSize: 200 } }, true,
+    )).data;
+    const rows = await list();
+    expect(rows).toHaveLength(1);
+    const initial = rows[0]!;
+    expect(initial).toMatchObject({
+      title: body.title, contentOutputId: null, currentVersionId: expect.any(String), currentVersionIsReserved: true,
+    });
+    const { createScriptDraftTargetService } = await import("./script-draft-target.service");
+    const targets = createScriptDraftTargetService({
+      now: () => new Date().toISOString(),
+      nextId: () => { throw Error("已预留目标不能重复创建"); },
+    });
+    expect(await db.transaction(tx => targets.ensure(tx as unknown as Db, ctx, params.projectId))).toBe(initial.id);
+    const save = (contentText: string) => call("artifacts.versions.create", {
+      params: { artifactId: initial.id }, body: { contentText, expectedCurrentVersionId: initial.currentVersionId },
+    });
+    const saved = successEnvelope(artifactVersionResource).parse(await save("原窗口的本地稿")).data;
+    expect(saved).toMatchObject({ versionNumber: 2, contentText: "原窗口的本地稿" });
+    await expect(save("另一窗口的迟到写入")).rejects.toMatchObject({ code: ErrorCode.ConflictError });
+    expect(await list()).toMatchObject([{ id: initial.id, currentVersionId: saved.id, currentVersionIsReserved: false }]);
+  });
+
+  it("首次保护只可预留项目分镜，普通新建的正式空稿不能被重新预留", async () => {
+    const params = { projectId: "project-1" };
+    const body = { title: "分镜脚本", artifactType: "output_script", stage: "script" };
+    const guarded = (overrides = {}) => call("artifacts.create", {
+      params, body: { ...body, ...overrides, requireNoScript: true },
+    });
+    await expect(guarded({ artifactType: "master_script" })).rejects.toMatchObject({ code: ErrorCode.ConflictError });
+    await expect(guarded({ stage: "production" })).rejects.toMatchObject({ code: ErrorCode.ConflictError });
+    const formal = successEnvelope(artifactResource).parse(await call("artifacts.create", { params, body })).data;
+    expect(formal.currentVersionIsReserved).toBe(false);
+    await expect(guarded()).rejects.toMatchObject({ code: ErrorCode.ConflictError });
+    const got = await call("artifacts.get", { params: { artifactId: formal.id } });
+    expect(successEnvelope(artifactResource).parse(got).data).toEqual(formal);
+  });
+
   it("追加稿件时锁内仅读取历史最大版本号，不载入旧正文", async () => {
     const artifactId = await makeArtifact();
     statements.length = 0;
