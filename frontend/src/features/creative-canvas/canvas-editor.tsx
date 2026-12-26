@@ -26,8 +26,13 @@ import {coverAspectRatioLabel} from "./cover-aspect-ratio-labels";
 import {createTemplatePlan,pruneVisualGroups,type TemplatePlanInput} from "./canvas-template-plan";
 import {CanvasVisualGroups,type MaterialSelection,type MaterialTarget} from "./canvas-visual-groups";
 
-// 两阶段提交在另一窗口短暂只有预约。沿用原任务刷新周期，最多只读复核三轮。
+// 只有预约时最多补查三轮。读取连续失败三次后也要停下，等待手动核对。
 const MAX_TASK_RECHECKS = 3;
+
+function canRecheckTaskRead(cause: unknown) {
+ const status = cause && typeof cause === "object" && "status" in cause ? Number(cause.status) : 0;
+ return !status || status >= 500 || status === 408 || status === 429;
+}
 
 type Viewport={x:number;y:number;zoom:number};
 
@@ -64,6 +69,8 @@ function ScopedCanvasEditor({canvasId}:{canvasId:string}){
  const publishingAttempt=useRef<{payload:string;id:string}|null>(null);
  const [retainPending,setRetainPending]=useState<{taskId:string;assetId:string;inputRevision:number;ack:boolean;accountId:string|null;groupId?:string|null}|null>(null);
  const [regenerateNode,setRegenerateNode]=useState<string|null>(null),[tasksLoaded,setTasksLoaded]=useState(false);
+ const [needsRecheck,setNeedsRecheck]=useState(false);
+ const hasActiveTask=useMemo(()=>Object.values(taskViews).some(isActiveView),[taskViews]);
  const submittingRef=useRef(false);
  const resolvedReferences=useRef(new Set<string>());
  const legacyReferencesRef=useRef(new Set<string>()),[legacyReferences,setLegacyReferences]=useState(new Set<string>());
@@ -76,7 +83,7 @@ function ScopedCanvasEditor({canvasId}:{canvasId:string}){
  const [undo,setUndo]=useState<CanvasDocument[]>([]),[redo,setRedo]=useState<CanvasDocument[]>([]);
  const selected=doc?.nodes.find(node=>node.id===selectedId)??null;
  const selectedVisualGroup=selected?.type==="image_generation"?doc?.visualGroups?.find(group=>group.pageOrder.includes(selected.id)):undefined;
- useAccountsChanged(useCallback((detail:AccountChangeDetail)=>{if(creationScopeKey(readCreationScope())===workspaceKey)return;epochRef.current++;accountRef.current=null;interactionCleanupRef.current?.();docRef.current=null;savedDocRef.current=null;setCanvas(null);setDoc(null);setAssets([]);setProjects([]);setLinks([]);setTaskViews({});setAttachedResults({});setLoading(true);setSelectedIds(new Set());if(!detail?.routeRefreshScheduled)router.replace("/canvases");},[router,workspaceKey]));
+ useAccountsChanged(useCallback((detail:AccountChangeDetail)=>{if(creationScopeKey(readCreationScope())===workspaceKey)return;epochRef.current++;accountRef.current=null;interactionCleanupRef.current?.();docRef.current=null;savedDocRef.current=null;setCanvas(null);setDoc(null);setAssets([]);setProjects([]);setLinks([]);setTaskViews({});setNeedsRecheck(false);setAttachedResults({});setLoading(true);setSelectedIds(new Set());if(!detail?.routeRefreshScheduled)router.replace("/canvases");},[router,workspaceKey]));
  const changeDoc=useCallback((next:CanvasDocument,record=true)=>{
   next=pruneVisualGroups(next);const previous=docRef.current;if(record&&previous){setUndo(items=>[...items.slice(-29),previous]);setRedo([]);}
   docRef.current=next;setDoc(next);setSaveState("dirty");
@@ -102,9 +109,9 @@ function ScopedCanvasEditor({canvasId}:{canvasId:string}){
  const failedTaskReads=useRef(0);
  const [taskReadError,setTaskReadError]=useState("");
  const [visible,setVisible]=useState(()=>typeof document==="undefined"||!document.hidden);
- const [hasActiveTask,setHasActiveTask]=useState(false);
  const refreshTasks=useCallback(async(reason:"changed"|"poll"|"focus"|LinkRow="changed")=>{
   const epoch=epochRef.current;
+  if(!isCurrentEpoch(epoch))return;
   // 定时器不排队。用户动作需要在当前读取之后再读一次，不能被慢轮询吞掉。
   if(reason==="focus"&&pollingRef.current){
    if(focusQueued.current)return;
@@ -127,11 +134,11 @@ function ScopedCanvasEditor({canvasId}:{canvasId:string}){
      if(!isCurrentEpoch(epoch))return;
      inspectedLinks.current.add(reason.id);
      setTaskViews(old=>({...old,[taskId]:value}));
-     if(isActiveView(value))setHasActiveTask(true);
     }catch(cause){
      if(!isCurrentEpoch(epoch))return;
      setTaskViews(old=>{const next={...old};delete next[taskId];return next;});
      setTaskReadError(errorText(cause));
+     if(canRecheckTaskRead(cause))setNeedsRecheck(++failedTaskReads.current<MAX_TASK_RECHECKS);
     }
     return;
    }
@@ -140,6 +147,7 @@ function ScopedCanvasEditor({canvasId}:{canvasId:string}){
     if(!isCurrentEpoch(epoch))return;
     const entries:Array<readonly [string,TaskView]>=[];
     const handled=new Set<string>();
+    let retryableFailure=false;
     for(let offset=0;offset<rows.length;offset+=8){
      const batch=await Promise.all(rows.slice(offset,offset+8).map(async(row,index)=>{
       if(row.canvasId!==canvasId)throw Error("画布任务归属不符");
@@ -150,6 +158,7 @@ function ScopedCanvasEditor({canvasId}:{canvasId:string}){
       try{
        return [row.taskId,await read(row,preview?"preview":"summary")] as const;
       }catch(cause){
+       if(canRecheckTaskRead(cause))retryableFailure=true;
        return [row.taskId,{selection:null,status:"读取失败",error:errorText(cause),assetId:null,resultId:null,
         aspectRatio:null,referenceAssetId:null,prompt:null,mode:null}] as const;
       }
@@ -170,9 +179,10 @@ function ScopedCanvasEditor({canvasId}:{canvasId:string}){
      else unconfirmed=true;
     }
     pendingSubmissions.current=pending;
-    failedTaskReads.current=0;
+    // 旧端点的单任务读取也计入同一轮失败预算，不能按清单行数消耗。
+    failedTaskReads.current=retryableFailure ? failedTaskReads.current+1 : 0;
     setLinks(rows);setTasksLoaded(true);setTaskViews(Object.fromEntries(entries));
-    setHasActiveTask(checking||entries.some(([,value])=>isActiveView(value)));
+    setNeedsRecheck(checking||(retryableFailure&&failedTaskReads.current<MAX_TASK_RECHECKS));
     setTaskReadError(entries.some(([,value])=>value.status==="读取失败")?"部分任务暂时无法读取。":
      unconfirmed?"仍有提交未取得回执，请重新读取任务核对。":"");
     for(const row of rows)if(row.taskId&&attemptsRef.current.get(row.nodeId)?.attemptId===row.attemptId)attemptsRef.current.delete(row.nodeId);
@@ -180,11 +190,10 @@ function ScopedCanvasEditor({canvasId}:{canvasId:string}){
    }catch(cause){
     if(!isCurrentEpoch(epoch))return;
     setLinks([]);setTasksLoaded(false);setTaskViews({});setTaskReadError(errorText(cause));
-    if(cause&&typeof cause==="object"&&"status" in cause&&[401,403,404].includes(Number(cause.status))){
-     inspectedLinks.current.clear();pendingSubmissions.current.clear();setHasActiveTask(false);
-    }else if(++failedTaskReads.current>=MAX_TASK_RECHECKS){
-     setHasActiveTask(false);
-    }
+    // 提交回执已经到达、首轮清单尚未读到时也可能瞬断，不能依赖上轮是否活动。
+    if(!canRecheckTaskRead(cause)){
+     inspectedLinks.current.clear();pendingSubmissions.current.clear();setNeedsRecheck(false);
+    }else setNeedsRecheck(++failedTaskReads.current<MAX_TASK_RECHECKS);
    }
   };
   const request=refresh();
@@ -229,10 +238,10 @@ function ScopedCanvasEditor({canvasId}:{canvasId:string}){
   };
  },[refreshProposals,refreshTasks]);
  useEffect(()=>{
-  if(!hasActiveTask||!visible)return;
+  if((!hasActiveTask&&!needsRecheck)||!visible)return;
   const timer=setInterval(()=>void refreshTasks("poll"),5000);
   return()=>clearInterval(timer);
- },[hasActiveTask,visible,refreshTasks]);
+ },[hasActiveTask,needsRecheck,visible,refreshTasks]);
  const saveNow=useCallback(()=>{
   if(savePromiseRef.current)return savePromiseRef.current;
   const epoch=epochRef.current,account=accountRef.current;

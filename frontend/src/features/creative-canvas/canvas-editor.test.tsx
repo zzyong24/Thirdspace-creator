@@ -445,3 +445,131 @@ it("T1505 活动轮询连续断网会停止，手动核对后可恢复，撤权�
   expect(f.generate).not.toHaveBeenCalled();
  }finally{vi.useRealTimers();}
 });
+
+async function tickCanvas(ms: number) {
+  await act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+}
+
+async function submitFromIdle() {
+  f.generate.mockResolvedValue(runningLink());
+  render(<CanvasEditor canvasId="canvas-a"/>);
+  await tickCanvas(0);
+  await act(async () => { fireEvent.click(screen.getByRole("button", {name: "生成"})); });
+  expect(f.generate).toHaveBeenCalledTimes(1);
+  expect(f.tasks).toHaveBeenCalledTimes(2);
+}
+
+it("T1505 空闲画布首次提交后首读瞬断，恢复跟踪直到候选且不重发", async () => {
+  vi.useFakeTimers();
+  try {
+    f.tasks.mockResolvedValueOnce([])
+      .mockRejectedValueOnce(Object.assign(new Error("暂时不可用"), {status: 503}))
+      .mockResolvedValueOnce([summaryLink("running")])
+      .mockResolvedValue([summaryLink("awaiting_confirmation", "asset-a")]);
+    f.selector.mockResolvedValue(exactSelection());
+    await submitFromIdle();
+    expect(screen.getByRole("button", {name: "重新读取任务"})).toBeInTheDocument();
+    await tickCanvas(5_000);
+    expect(f.tasks).toHaveBeenCalledTimes(3);
+    expect(screen.getByRole("button", {name: "生成中…"})).toBeDisabled();
+    await tickCanvas(5_000);
+    expect(screen.getByText("最近结果 · 画布版本 2")).toBeInTheDocument();
+    expect(screen.queryByRole("button", {name: "重新读取任务"})).toBeNull();
+    await tickCanvas(30_000);
+    expect(f.tasks).toHaveBeenCalledTimes(4);
+    expect(f.selector).toHaveBeenCalledTimes(1);
+    expect(f.generate).toHaveBeenCalledTimes(1);
+  } finally { vi.useRealTimers(); }
+});
+
+it("T1505 空闲画布提交后连续三次读取失败即停，跨窗恢复后只核对终态", async () => {
+  vi.useFakeTimers();
+  try {
+    f.tasks.mockResolvedValueOnce([]).mockRejectedValue(new Error("Failed to fetch"));
+    await submitFromIdle();
+    await tickCanvas(5_000);
+    await tickCanvas(5_000);
+    await tickCanvas(30_000);
+    expect(f.tasks).toHaveBeenCalledTimes(4);
+    expect(screen.getByRole("button", {name: "状态读取中…"})).toBeDisabled();
+    f.tasks.mockResolvedValue([summaryLink("cancelled")]);
+    await act(async () => { fireEvent.focus(window); });
+    await tickCanvas(30_000);
+    expect(f.tasks).toHaveBeenCalledTimes(5);
+    expect(screen.getByRole("button", {name: "生成"})).toBeEnabled();
+    expect(f.generate).toHaveBeenCalledTimes(1);
+  } finally { vi.useRealTimers(); }
+});
+
+it("T1505 旧端点单项任务暂时不可读有界补查，取消后停止", async () => {
+  vi.useFakeTimers();
+  try {
+    f.tasks.mockResolvedValue([runningLink()]);
+    f.getTask.mockRejectedValueOnce(new Error("Failed to fetch"))
+      .mockResolvedValue({status: "cancelled", inputData: {}});
+    render(<CanvasEditor canvasId="canvas-a"/>);
+    await tickCanvas(0);
+    await tickCanvas(5_000);
+    await tickCanvas(30_000);
+    expect(f.getTask).toHaveBeenCalledTimes(2);
+    expect(f.tasks).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("button", {name: "重新读取任务"})).toBeNull();
+    expect(f.generate).not.toHaveBeenCalled();
+  } finally { vi.useRealTimers(); }
+});
+
+it("T1505 手动核对最后一条活动任务已取得候选，立即停止自动刷新", async () => {
+  vi.useFakeTimers();
+  try {
+    f.tasks.mockResolvedValue([summaryLink("running")]);
+    f.selector.mockResolvedValue(exactSelection());
+    render(<CanvasEditor canvasId="canvas-a"/>);
+    await tickCanvas(0);
+    fireEvent.click(screen.getByRole("button", {name: /^编导与详情/}));
+    await act(async () => { fireEvent.click(screen.getByRole("button", {name: "读取这一生成的原文件"})); });
+    expect(screen.getByText("最近结果 · 画布版本 2")).toBeInTheDocument();
+    await tickCanvas(30_000);
+    expect(f.tasks).toHaveBeenCalledTimes(1);
+    expect(f.getTask).toHaveBeenCalledTimes(1);
+    expect(f.selector).toHaveBeenCalledTimes(1);
+    expect(f.generate).not.toHaveBeenCalled();
+  } finally { vi.useRealTimers(); }
+});
+
+it("T1505 提交后首读撤权立即停查，重新聚焦后只核对当前可见数据", async () => {
+  vi.useFakeTimers();
+  try {
+    f.tasks.mockResolvedValueOnce([])
+      .mockRejectedValueOnce(Object.assign(new Error("无权访问"), {status: 403}))
+      .mockResolvedValue([]);
+    await submitFromIdle();
+    await tickCanvas(30_000);
+    expect(f.tasks).toHaveBeenCalledTimes(2);
+    await act(async () => { fireEvent.focus(window); });
+    await tickCanvas(30_000);
+    expect(f.tasks).toHaveBeenCalledTimes(3);
+    expect(f.generate).toHaveBeenCalledTimes(1);
+    expect(f.selector).not.toHaveBeenCalled();
+  } finally { vi.useRealTimers(); }
+});
+
+it("T1505 补查期间切换工作区，迟到清单不得触发旧文件读取或继续刷新", async () => {
+  vi.useFakeTimers();
+  try {
+    const pending = Promise.withResolvers<ReturnType<typeof summaryLink>[]>();
+    f.tasks.mockResolvedValueOnce([])
+      .mockRejectedValueOnce(new Error("Failed to fetch"))
+      .mockReturnValueOnce(pending.promise);
+    await submitFromIdle();
+    await tickCanvas(5_000);
+    expect(f.tasks).toHaveBeenCalledTimes(3);
+    selectAccount("account-b");
+    act(() => f.accountChanged?.({source: "account-switcher", routeRefreshScheduled: true}));
+    await act(async () => pending.resolve([summaryLink("awaiting_confirmation", "asset-a")]));
+    await tickCanvas(30_000);
+    expect(screen.queryByLabelText("画布标题")).toBeNull();
+    expect(f.tasks).toHaveBeenCalledTimes(3);
+    expect(f.selector).not.toHaveBeenCalled();
+    expect(f.generate).toHaveBeenCalledTimes(1);
+  } finally { vi.useRealTimers(); }
+});
