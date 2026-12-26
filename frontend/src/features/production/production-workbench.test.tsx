@@ -1094,6 +1094,95 @@ describe("ProductionWorkbench", () => {
 
   // ── [FE-H01] 「后台运行,可离开」承诺:进度不丢、不重复付费、失败可见可恢复 ──────────
 
+  const recoveredRender = {
+    id: "render-final", execType: "video.render", status: "succeeded",
+    spec: { taskType: "video.render", goal: "成片", inputs: [], params: {}, constraints: {} },
+    manifest: null, adoptedAssetIds: ["asset-final"], errorMessage: null,
+  };
+  const finalLink = {
+    projectId: "p-1", contentOutputId: "out-1", entityType: "asset",
+    entityId: "asset-final", role: "final", stage: "production",
+    createdAt: "2026-12-25T00:00:00.000Z",
+  };
+
+  it("T1505 已有用料先恢复上传视图，历史任务仍只读一次并补齐缺失的主成片", async () => {
+    const tasks = deferred<unknown[]>();
+    mockClient.listMaterialLinks.mockResolvedValue([finalLink]);
+    mockClient.listAssetUsage.mockResolvedValue([finalLink]);
+    mockClient.listExecutionTasks.mockReturnValue(tasks.promise);
+    mockClient.getExecutionTask.mockResolvedValue(recoveredRender);
+    const { container } = render(<ProductionWorkbench {...makeProps()} />);
+    await waitFor(() => expect(container.querySelector('[data-slot="method-upload"]')).toHaveAttribute("data-active", "true"));
+    await act(async () => tasks.resolve([recoveredRender]));
+    expect(mockClient.getExecutionTask).toHaveBeenCalledTimes(1);
+    expect(mockClient.createMaterialLink).not.toHaveBeenCalled();
+    expect(mockClient.patchOutput).toHaveBeenCalledExactlyOnceWith({
+      params: { outputId: "out-1" }, query: undefined,
+      body: { primaryAssetId: "asset-final", expectedPrimaryAssetId: null },
+    });
+    expect(state.prodStatus).toBe("ready");
+    expect(container.querySelectorAll('[data-slot="production-final-video"]')).toHaveLength(1);
+  });
+
+  it("T1505 在途渲染换到上传视图继续只读跟踪，切回展示原候选且不重复请求", async () => {
+    vi.useFakeTimers();
+    try {
+      const live = { ...recoveredRender, status: "running", adoptedAssetIds: [] };
+      const review = { ...live, status: "awaiting_confirmation", manifest: {
+        taskType: "video.render", summary: "待确认", artifacts: [
+          { path: "clip.mp4", fileName: "clip.mp4", mimeType: "video/mp4", size: 10 },
+        ],
+      }};
+      mockClient.listExecutionTasks.mockResolvedValue([live]);
+      mockClient.getExecutionTask.mockResolvedValueOnce(live).mockResolvedValueOnce(live).mockResolvedValue(review);
+      const { container } = render(<ProductionWorkbench {...makeProps()} />);
+      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+      expect(mockClient.getExecutionTask).toHaveBeenCalledTimes(1);
+      fireEvent.click(container.querySelector('[data-slot="method-upload"]')!);
+      await act(async () => { await vi.advanceTimersByTimeAsync(4_000); });
+      expect(mockClient.getExecutionTask).toHaveBeenCalledTimes(2);
+      expect(mockClient.listTaskSteps).not.toHaveBeenCalled();
+      await act(async () => { await vi.advanceTimersByTimeAsync(34_000); });
+      expect(mockClient.getExecutionTask).toHaveBeenCalledTimes(3);
+      expect(container.querySelector('[data-slot="execution-task-video-preview"]')).toBeNull();
+      fireEvent.click(container.querySelector('[data-slot="method-creatoros"]')!);
+      expect(container.querySelector('[data-slot="execution-task-adopt"]')).toBeEnabled();
+      expect(mockClient.getExecutionTask).toHaveBeenCalledTimes(3);
+      expect(mockClient.createExecutionTask).not.toHaveBeenCalled();
+      expect(mockClient.confirmExecutionTask).not.toHaveBeenCalled();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("T1505 历史任务不能覆盖另一条已登记的主成片", async () => {
+    mockClient.listExecutionTasks.mockResolvedValue([recoveredRender]);
+    mockClient.getExecutionTask.mockResolvedValue(recoveredRender);
+    mockClient.getOutput.mockResolvedValueOnce({ id: "out-1", primaryAssetId: "newer-upload" });
+    render(<ProductionWorkbench {...makeProps({ initialStatus: "ready" })} />);
+    await waitFor(() => expect(mockClient.getOutput).toHaveBeenCalledTimes(1));
+    expect(mockClient.patchOutput).not.toHaveBeenCalled();
+    expect(mockClient.createMaterialLink).not.toHaveBeenCalled();
+    expect(mockClient.putOutputProduction).not.toHaveBeenCalled();
+  });
+
+  it("T1505 历史补写收到 409 只读回新的主成片，不再次补写或推进旧任务状态", async () => {
+    mockClient.listExecutionTasks.mockResolvedValue([recoveredRender]);
+    mockClient.listAssetUsage.mockResolvedValue([finalLink]);
+    mockClient.getExecutionTask.mockResolvedValue(recoveredRender);
+    mockClient.getOutput.mockResolvedValueOnce({ id: "out-1", primaryAssetId: null })
+      .mockResolvedValueOnce({ id: "out-1", primaryAssetId: "concurrent-upload" });
+    mockClient.patchOutput.mockRejectedValueOnce(Object.assign(new Error("切换主成片"), { status: 409 }));
+    const { container } = render(<ProductionWorkbench {...makeProps()} />);
+    await waitFor(() => expect(mockClient.getOutput).toHaveBeenCalledTimes(2));
+    expect(mockClient.patchOutput).toHaveBeenCalledTimes(1);
+    expect(mockClient.putOutputProduction).not.toHaveBeenCalled();
+    expect(mockClient.completeExport).not.toHaveBeenCalled();
+    expect(container.querySelector('[data-slot="render-finalize-retry"]')).toBeNull();
+    expect(within(container).getByText(/已保留当前主成片/)).toBeVisible();
+    await waitFor(() => expect(mockClient.getDownloadUrl).toHaveBeenCalledWith(
+      expect.objectContaining({ params: { assetId: "concurrent-upload" } }),
+    ));
+  });
+
   it("已关联成片只读一次任务，不重发同值写入", async () => {
     const done={id:"render-final",execType:"video.render",status:"succeeded",
       spec:{taskType:"video.render",goal:"成片",inputs:[],params:{},constraints:{}},
@@ -1535,7 +1624,7 @@ describe("ProductionWorkbench", () => {
       expect(mockClient.patchOutput).toHaveBeenCalledWith(
         expect.objectContaining({
           params: { outputId: "out-1" },
-          body: { primaryAssetId: "asset-existing-final" },
+          body: { primaryAssetId: "asset-existing-final", expectedPrimaryAssetId: null },
         }),
       ),
     );

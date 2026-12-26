@@ -1,5 +1,5 @@
 import * as React from "react";
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -74,6 +74,21 @@ beforeEach(() => {
 });
 
 describe("ExecutionTaskCard", () => {
+  it.each([[403, 1], [503, 3]])("T1505 长渲染读取失败 %i 后限次停止，可手动核对原任务", async (status, attempts) => {
+    vi.useFakeTimers();
+    getExecutionTask.mockRejectedValue(Object.assign(new Error("读取失败"), { status }));
+    render(<ExecutionTaskCard taskId="task-1" pollDelay={() => 4_000} />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+    expect(getExecutionTask).toHaveBeenCalledTimes(attempts);
+    expect(screen.queryByText("排队中…")).toBeNull();
+    getExecutionTask.mockResolvedValue(makeTask({ status: "succeeded" }));
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "重新读取任务" })); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+    expect(getExecutionTask).toHaveBeenCalledTimes(attempts + 1);
+    expect(screen.queryByRole("button", { name: "重新读取任务" })).toBeNull();
+    expect(createExecutionTask).not.toHaveBeenCalled();
+    expect(commandExecutionTasks).not.toHaveBeenCalled();
+  });
   it("授权处理完只重新开启一次轮询，恢复终态后停止",async()=>{
     const request=vi.fn().mockResolvedValue({ok:true,json:async()=>({})});
     vi.stubGlobal("fetch",request);

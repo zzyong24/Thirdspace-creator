@@ -234,6 +234,7 @@ function ProductionWorkbenchSession({
     string | null
   >(null);
   const [renderReceipt, setRenderReceipt] = React.useState<ExecutionTaskUpdate | null>(null);
+  const [preservedRenderTaskId, setPreservedRenderTaskId] = React.useState<string | null>(null);
   const [renderFinalizeRetry, setRenderFinalizeRetry] = React.useState(0);
   const [exportId, setExportId] = React.useState<string | null>(null);
   // [T-292] 采纳后的成片 assetId → 产出区 <video> 预览。
@@ -1226,6 +1227,18 @@ function ProductionWorkbenchSession({
           // 该任务属于已被删除/替换的旧分镜版本，只保留历史文件，不得覆盖当前成片。
           return;
         }
+        // 旧任务恢复只能补缺。若用户已登记另一份成片，不能把旧文件重新写回主产出。
+        const readOutput = () => client.getOutput({
+          params: { outputId: finalOutputId }, query: undefined, body: undefined,
+        });
+        const preservePrimary = (assetId: string) => {
+          setFinalVideoAssetId(assetId);
+          setRenderFinalizeError(null);
+          setPreservedRenderTaskId(task.id);
+        };
+        const output = exportId ? null : await readOutput();
+        if (abandoned) return;
+        if (output?.primaryAssetId && output.primaryAssetId !== resultAssetId) return preservePrimary(output.primaryAssetId);
         // [T-548] execution.confirm 只把文件收进素材库，不会自动产生项目用料边。
         // 先反查同一资产的真实 usage，缺边才创建；后续任一步失败再点“重试关联”
         // 都会复用已有边，避免同一成片重复出现在项目使用记录里。
@@ -1266,20 +1279,19 @@ function ProductionWorkbenchSession({
             query: undefined,
             body: { resultAssetId },
           });
-        } else {
-          // 刷新恢复的历史 succeeded 任务拿不到旧 exportId；至少把 output 主成片
-          // 修复为真实资产，避免“素材库能播、项目仍无成片”。正常新任务仍走上面的
-          // exports.complete，exportRecord 与 output 一起收口。
-          const output = await client.getOutput({
-            params: { outputId: finalOutputId }, query: undefined, body: undefined,
-          });
-          if (abandoned) return;
-          if (output.primaryAssetId !== resultAssetId) {
-            await client.patchOutput({
-              params: { outputId: finalOutputId },
-              query: undefined,
-              body: { primaryAssetId: resultAssetId },
-            });
+        } else if (output && !output.primaryAssetId) {
+          // 另一窗口可能已在用料核对期间登记新主成片。只有仍为空时才允许恢复。
+          const body = { primaryAssetId: resultAssetId, expectedPrimaryAssetId: null };
+          try {
+            await client.patchOutput({ params: { outputId: finalOutputId }, query: undefined, body });
+          } catch (error) {
+            if (abandoned) return;
+            if (!error || typeof error !== "object" || !("status" in error) || Number(error.status) !== 409) throw error;
+            setFinalVideoAssetId(null);
+            const current = await readOutput();
+            if (abandoned) return;
+            if (current.primaryAssetId && current.primaryAssetId !== resultAssetId) return preservePrimary(current.primaryAssetId);
+            throw new Error("主成片已变化，请重新核对后再关联。");
           }
         }
         if (abandoned) return;
@@ -1289,6 +1301,7 @@ function ProductionWorkbenchSession({
         }
         if (abandoned) return;
         setRenderFinalizeError(null);
+        setPreservedRenderTaskId(null);
         setRenderEnvHint(null);
         setFinalVideoAssetId(resultAssetId); // [T-292] 真实签名 URL 内联预览
       } catch (error) {
@@ -1693,6 +1706,9 @@ function ProductionWorkbenchSession({
         </section>
       ) : null}
 
+      {preservedRenderTaskId && preservedRenderTaskId === renderTaskId ? (
+        <p role="status" className="text-xs text-muted-foreground">已保留当前主成片，历史渲染结果未覆盖它。</p>
+      ) : null}
       {method === "upload" ? (
         /* [T-366a] 上传成品视频路径(复用两阶段上传链;mp4/mov + 时长探针;§5.1③ 禁覆盖) */
         <section
@@ -2234,11 +2250,15 @@ function ProductionWorkbenchSession({
         ) : null}
       </section>
 
-      {/* ④ 渲染跟踪(执行确认卡 + 环境引导) */}
+      </>
+      ) : null}
+
+      {/* ④ 切换上传视图不卸载唯一的渲染跟踪器，保留进行中任务和历史收口。 */}
       {renderDispatchBusy || renderTaskId ? (
         <section
           data-slot="production-render"
-          className="flex flex-col gap-2 rounded-control border border-border bg-surface p-4"
+          hidden={method !== "creatoros"}
+          className={method === "creatoros" ? "flex flex-col gap-2 rounded-control border border-border bg-surface p-4" : "hidden"}
         >
           <h3 className="text-sm font-medium">⑤ 渲染成片</h3>
           {renderEnvHint ? (
@@ -2253,6 +2273,7 @@ function ProductionWorkbenchSession({
             <ExecutionTaskCard
               taskId={renderTaskId}
               pollDelay={pollDelay}
+              trackingOnly={method !== "creatoros"}
               projectId={projectId}
               onTaskIdChange={(nextTaskId) => {
                 setRenderEnvHint(null);
@@ -2295,7 +2316,7 @@ function ProductionWorkbenchSession({
             </div>
           ) : null}
           {/* [T-292] 采纳后的成片在产出区内联预览(签名 URL,画幅决定播放器比例)。 */}
-          {finalVideoAssetId ? (
+          {method !== "creatoros" ? null : finalVideoAssetId ? (
             <div className="flex flex-col gap-1.5">
               <p className="text-xs font-medium text-foreground">成片预览</p>
               <FinalVideoPreview
@@ -2311,9 +2332,6 @@ function ProductionWorkbenchSession({
           )}
         </section>
       ) : null}
-      </>
-      ) : null}
-
       {/* [T-366b] 导出素材包(辅助入口,不占主流程;两种制作方式下都可用) */}
       <section
         data-slot="production-material-export"

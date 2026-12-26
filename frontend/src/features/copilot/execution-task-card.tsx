@@ -31,6 +31,7 @@ function isPollingTask(task: WireExecutionTask) {
     : task.status === "queued" || task.status === "running";
 }
 const MAX_POLLS = 450; // ~30 分钟 —— 渲染类 executor 可达分钟级(3 分钟成片≈3-10 分钟)
+const MAX_READ_FAILURES = 3;
 
 interface WireArtifact {
   path: string;
@@ -102,6 +103,8 @@ interface ExecutionTaskCardProps {
   onTaskIdChange?: (taskId: string) => void;
   /** 长渲染任务沿用外层退避策略，由任务卡统一跟踪到终态。 */
   pollDelay?: (attempt: number) => number;
+  /** 制作方式切换时保留同一个跟踪器，隐藏期间不读取步骤或加载媒体。 */
+  trackingOnly?: boolean;
   /** 轮询和动作的状态回传，页面只消费结果。 */
   onTaskUpdate?: (task: ExecutionTaskUpdate) => void;
 }
@@ -117,6 +120,7 @@ function ExecutionTaskCardBody({
   onTaskIdChange,
   onTaskUpdate,
   pollDelay,
+  trackingOnly = false,
 }: ExecutionTaskCardProps) {
   // 仅历史未映射任务重建后切换 taskId；持久任务沿用原执行。
   const [taskId, setTaskId] = React.useState(initialTaskId);
@@ -126,38 +130,63 @@ function ExecutionTaskCardBody({
     "",
   );
   const [actionError, setActionError] = React.useState<string | null>(null);
+  const [readError, setReadError] = React.useState<string | null>(null);
   const [pollEpoch, setPollEpoch] = React.useState(0);
   const commandKey = React.useRef<{command:string;key:string} | null>(null);
   const [retryOpen, setRetryOpen] = React.useState(false);
   const [retryFeedback, setRetryFeedback] = React.useState("");
 
   const notify = React.useRef(onTaskUpdate);
+  const skipSteps = React.useRef(trackingOnly);
   React.useLayoutEffect(() => {
     notify.current = onTaskUpdate;
+    skipSteps.current = trackingOnly;
     return () => { notify.current = undefined; };
-  }, [onTaskUpdate]);
+  }, [onTaskUpdate, trackingOnly]);
 
   // 父组件重绘不重启轮询。每次只安排一轮，任务切换或重新发命令后忽略过期回包。
   React.useEffect(() => {
     let abandoned = false;
+    let failures = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
     async function refresh(attempt: number) {
+      let current: WireExecutionTask | undefined;
       try {
-        const current = (await client.getExecutionTask({
+        current = (await client.getExecutionTask({
           params: { taskId }, query: undefined, body: undefined,
         })) as unknown as WireExecutionTask;
+      } catch (cause) {
         if (abandoned) return;
+        const denied = cause && typeof cause === "object" && "status" in cause &&
+          [401, 403, 404].includes(Number(cause.status));
+        if (denied || ++failures >= MAX_READ_FAILURES) {
+          if (denied) {
+            setTask(null);
+            setLastStep(null);
+          }
+          setReadError(denied ? "任务不存在或当前工作区无权访问。" : "暂时无法读取任务进度，请稍后重新核对。");
+          return;
+        }
+      }
+      if (abandoned) return;
+      if (current) {
+        failures = 0;
         setTask(current);
         notify.current?.(current);
         if (!isPollingTask(current)) return;
-        if (attempt > 0) {
-          const steps = (await client.listTaskSteps({
-            params: { taskId }, query: undefined, body: undefined,
-          })) as unknown as Array<{ text: string }>;
-          if (!abandoned && steps.length > 0) setLastStep(steps[steps.length - 1]!.text);
+        if (attempt > 0 && !skipSteps.current) {
+          try {
+            const steps = await client.listTaskSteps({
+              params: { taskId }, query: undefined, body: undefined,
+            });
+            const last: unknown = Array.isArray(steps) ? steps.at(-1) : null;
+            if (!abandoned && last && typeof last === "object" && "text" in last && typeof last.text === "string") {
+              setLastStep(last.text);
+            }
+          } catch {
+            // 步骤文案读取失败不能中断正在运行的任务。
+          }
         }
-      } catch {
-        // 一次读取失败保留原状态并按原策略重试。
       }
       if (abandoned || (!pollDelay && attempt >= MAX_POLLS)) return;
       timer = setTimeout(() => void refresh(attempt + 1), pollDelay?.(attempt) ?? POLL_INTERVAL_MS);
@@ -290,6 +319,18 @@ function ExecutionTaskCardBody({
       issues,
     };
   }, [task?.manifest?.meta]);
+  if (trackingOnly) return null;
+  if (readError) {
+    return (
+      <div role="alert" className="text-sm text-destructive">
+        {readError}
+        <button type="button" className="ml-2 underline" onClick={() => {
+          setReadError(null);
+          setPollEpoch(value => value + 1);
+        }}>重新读取任务</button>
+      </div>
+    );
+  }
   const previewUrl = (artifact: WireArtifact) =>
     `/api/v1/local/execution-preview/${encodeURIComponent(taskId)}/${artifact.path
       .split("/")
