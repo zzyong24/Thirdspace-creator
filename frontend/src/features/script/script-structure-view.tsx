@@ -175,14 +175,31 @@ function ScriptViews({
     setOwner(previous => ({ snapshot: incoming, generation: previous.generation + 1, held: false }));
     setView(incoming.sections.length ? "structure" : "edit");
   }, [incoming, originalScope]);
+  // 同一正式版本的正文不可变。切组、换稿或换版后，旧指针核对结果不再适用。
+  const readbackTarget = React.useMemo(() => {
+    if (scopeChanged || targetChanged || !projectId || !artifactId || !currentVersionId) return null;
+    const params = { artifactId };
+    return {
+      artifactId,
+      versionId: currentVersionId,
+      async verify() {
+        if (creationScopeKey(readCreationScope()) !== originalScope) return false;
+        const current = await client.getArtifact({ params, query: undefined, body: undefined });
+        return creationScopeKey(readCreationScope()) === originalScope &&
+          current.id === artifactId && current.projectId === projectId &&
+          current.currentVersionId === currentVersionId && !current.currentVersionIsReserved;
+      },
+    };
+  }, [scopeChanged, targetChanged, originalScope, projectId, artifactId, currentVersionId]);
   const port = React.useMemo(() => ({
+    readbackTarget,
     register: (item: EditorSwitchGuard) => {
       guard.current = item;
       return () => { if (guard.current === item) guard.current = null; };
     },
     proceed: () => setView(view === "edit" ? "structure" : "edit"),
     pendingTarget: targetChanged && owner.held ? openIncoming : null,
-  }), [view, targetChanged, owner.held, openIncoming]);
+  }), [view, targetChanged, owner.held, openIncoming, readbackTarget]);
   React.useLayoutEffect(() => {
     if (!targetChanged || scopeChanged || owner.held) return;
     const current = guard.current?.state();

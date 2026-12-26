@@ -309,6 +309,35 @@ describe("分镜跨窗口回滚", () => {
     expect(mockCreateArtifactVersion).toHaveBeenCalledOnce();
   });
 
+  it("先发的回滚核对晚于第二次读取，不能恢复过期的打开选项", async () => {
+    const { click } = await waitForReadback();
+    const pending = structureDeferred<unknown>();
+    mockGetArtifact.mockReturnValueOnce(pending.promise)
+      .mockResolvedValueOnce({ ...original, currentVersionId: "v2" });
+    click("重新读取");
+    await act(async () => { click("重新读取"); });
+    await act(async () => { pending.resolve(original); });
+    expect(mockGetArtifact).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("button", { name: "打开已读回的稿件" })).toBeNull();
+    expect(screen.getByLabelText("第 1 段正文")).toHaveValue("已保存的新稿");
+  });
+
+  it("核实回滚后仍可继续写，下一次保存沿用自己的新稿基点并保留冲突输入", async () => {
+    const { click, change } = await waitForReadback();
+    mockGetArtifact.mockResolvedValueOnce(original);
+    await act(async () => { click("重新读取"); });
+    expect(screen.getByRole("button", { name: "打开已读回的稿件" })).toBeVisible();
+    click("继续编辑");
+    change("继续写下的修改");
+    mockCreateArtifactVersion.mockRejectedValueOnce(new HttpTransportError("冲突", { status: 409, code: ErrorCode.ConflictError }));
+    click("保存");
+    expect(await screen.findByRole("alert")).toHaveTextContent(/其他|冲突|更新/);
+    expect(mockCreateArtifactVersion.mock.calls[1]?.[0]).toMatchObject({ body: { expectedCurrentVersionId: "v2" } });
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(screen.getByLabelText("第 1 段正文")).toHaveValue("继续写下的修改");
+    expect(mockCreateArtifactVersion).toHaveBeenCalledTimes(2);
+  });
+
   it("核对期间开始中文输入，迟到的原版指针不能重新打开切换", async () => {
     const { click, change, refresh } = await waitForReadback();
     const pending = structureDeferred<unknown>();

@@ -8,7 +8,10 @@ export type EditorSwitchGuard = {
   state: () => { artifactId: string | null; protected: boolean };
 };
 
+type ReadbackTarget = { artifactId: string; versionId: string; verify: () => Promise<boolean> };
+
 type SwitchPort = {
+  readbackTarget: ReadbackTarget | null;
   register: (guard: EditorSwitchGuard) => () => void;
   proceed: () => void;
   pendingTarget: (() => void) | null;
@@ -16,7 +19,10 @@ type SwitchPort = {
 
 // versionId 为空表示原基点已被并发写入拒绝，必须看到与其不同的正式版本。
 type Readback = { superseded: ReadonlySet<string>; versionId: string | null };
-type SwitchPhase = "confirm" | "saving" | (Readback & { discard: boolean }) | null;
+type SwitchPhase = "confirm" | "saving" | (Readback & {
+  discard: boolean;
+  verifiedTarget?: ReadbackTarget | null;
+}) | null;
 
 function readback(
   versionId: string | null,
@@ -71,7 +77,8 @@ export function useScriptViewSwitch({
   const otherVersion = Boolean(
     sync &&
       currentVersionId &&
-      !sync.superseded.has(currentVersionId) &&
+      (!sync.superseded.has(currentVersionId) ||
+        (sync.verifiedTarget && sync.verifiedTarget === port?.readbackTarget)) &&
       !matches(sync, currentVersionId),
   );
   // 写入回执属于已提交的内容，之后的输入只取消切换意图，不能清掉读回要求。
@@ -191,6 +198,26 @@ export function useScriptViewSwitch({
     }
   }
 
+  async function reread() {
+    if (!sync || composing.current || isSaving()) return;
+    router.refresh();
+    const target = port?.readbackTarget;
+    if (!target || target.artifactId !== targetId() || target.versionId !== currentVersionId ||
+        !sync.superseded.has(target.versionId)) return;
+
+    // 旧页面可能是迟到的回包，也可能是另一窗口主动恢复。仅明确重读时核对当前指针。
+    // 核对只授权本次手动打开，不改保存基点。取消、继续输入、重读都会替换这次选择。
+    const checking = { ...sync, verifiedTarget: null };
+    setPhase(checking);
+    try {
+      if (await target.verify()) {
+        setPhase(current => current === checking ? { ...checking, verifiedTarget: target } : current);
+      }
+    } catch {
+      // 无法确认时继续等页面正常读回，用户也可以保留原稿或再次重读。
+    }
+  }
+
   const compositionProps = {
     onCompositionStartCapture: () => {
       composing.current = true;
@@ -256,7 +283,7 @@ export function useScriptViewSwitch({
         </button>
       ) : null}
       {sync ? (
-        <button type="button" className={button} onClick={() => router.refresh()}>
+        <button type="button" className={button} onClick={() => void reread()}>
           重新读取
         </button>
       ) : null}
