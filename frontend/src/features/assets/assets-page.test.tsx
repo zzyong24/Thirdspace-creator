@@ -34,6 +34,9 @@ import * as React from "react";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
+import { AppShell } from "@/components/shell/app-shell";
+import { AssetsPage } from "./assets-page";
+import { buildAssetsViewModel } from "@/fixtures/selectors";
 
 // Stub `next/navigation` so the client islands (AssetUploadButton +
 // AssetsInteractiveRegion, module 07 E2–E6) can call `useRouter()` without an
@@ -84,18 +87,13 @@ vi.mock("@/lib/contract-client", () => ({
   },
 }));
 
-type AssetsPageProps = React.ComponentProps<
-  typeof import("./assets-page").AssetsPage
->;
+type AssetsPageProps = React.ComponentProps<typeof AssetsPage>;
 
 // The (creator)/layout already mounts the shared AppShell. For the
 // unit test we replicate that wrapper so the "Assets active in
 // sidebar" check runs against the same DOM shape a real page render
 // would produce.
 async function renderAssets(overrides: Partial<AssetsPageProps> = {}) {
-  const { AppShell } = await import("@/components/shell/app-shell");
-  const { AssetsPage } = await import("./assets-page");
-  const { buildAssetsViewModel } = await import("@/fixtures/selectors");
   // AssetsPage is an async Server Component after the module-07 E1 read switch.
   // Render it through the `viewModel?` override seam so the unit test stays sync
   // + fixture-driven (no pglite read) — the DOM it produces is identical to a
@@ -372,7 +370,6 @@ describe("AssetsPage", () => {
   // ── Plan D1: real filters / counts / pagination ─────────────────────────
 
   it("shows REAL type-filter counts in the sidebar (not fabricated numbers)", async () => {
-    const { buildAssetsViewModel } = await import("@/fixtures/selectors");
     const vm = buildAssetsViewModel();
     const { container } = await renderAssets();
     // The "全部素材" row's count equals the real active-asset total.
@@ -394,7 +391,6 @@ describe("AssetsPage", () => {
   });
 
   it("`?type=` filters the gallery to that asset type", async () => {
-    const { buildAssetsViewModel } = await import("@/fixtures/selectors");
     const vm = buildAssetsViewModel();
     const { container } = await renderAssets({ viewModel: vm, type: "video" });
     const cards = container.querySelectorAll('[data-slot="asset-card"]');
@@ -404,7 +400,6 @@ describe("AssetsPage", () => {
   });
 
   it("`?q=` filters the gallery by a name/description/tag substring", async () => {
-    const { buildAssetsViewModel } = await import("@/fixtures/selectors");
     const vm = buildAssetsViewModel();
     const target = vm.assets[0]!;
     // Use a distinctive slice of the first asset's name as the needle.
@@ -421,7 +416,6 @@ describe("AssetsPage", () => {
   });
 
   it("按项目在全集中分组，打开只关联第 25 件的项目时能显示它和正确计数",async()=>{
-    const {buildAssetsViewModel}=await import("@/fixtures/selectors");
     const vm=buildAssetsViewModel();
     const assets=Array.from({length:25},(_,i)=>({...vm.assets[0]!,id:"item"+String(i).padStart(2,"0"),name:"素材 "+i}));
     const viewModel={...vm,assets,usageHistory:[{id:"l",assetId:"item24",projectId:"p",projectTitle:"末页项目",note:"引用",dateLabel:"2025-01-01"}]};
@@ -478,7 +472,6 @@ describe("AssetsPage", () => {
   });
 
   it("回收站有素材但筛选未命中时不误报为空，改搜后也不再携带旧选中项",async()=>{
-    const {buildAssetsViewModel}=await import("@/fixtures/selectors");
     const vm=buildAssetsViewModel();
     const ui=await renderAssets({view:"trash",q:"不存在的素材",viewModel:{...vm,trashedAssets:[vm.assets[0]!]},
       returnPage:"4",returnItem:"b"} as Partial<AssetsPageProps>);
@@ -502,7 +495,6 @@ describe("AssetsPage", () => {
   });
 
   it("直达深页选中准确素材，缺失时不得展示第一项冒充目标",async()=>{
-    const {buildAssetsViewModel}=await import("@/fixtures/selectors");
     const vm=buildAssetsViewModel();
     const assets=Array.from({length:200},(_,i)=>({...vm.assets[0]!,id:"item"+String(i).padStart(3,"0"),name:"作品 "+i,type:"image" as const}));
     const viewModel={...vm,assets};
@@ -524,7 +516,6 @@ describe("AssetsPage", () => {
   });
 
   it("25条素材在12条分页下正确显示中间页和末页边界", async () => {
-    const { buildAssetsViewModel } = await import("@/fixtures/selectors");
     const vm = buildAssetsViewModel();
     const assets = Array.from({ length: 25 }, (_, index) => ({
       ...vm.assets[0]!, id: `pagination-${String(index).padStart(2, "0")}`,
@@ -566,7 +557,6 @@ describe("AssetsPage", () => {
   });
 
   it("renders the REAL gallery total count (not a fabricated number)", async () => {
-    const { buildAssetsViewModel } = await import("@/fixtures/selectors");
     const vm = buildAssetsViewModel();
     const { container } = await renderAssets();
     const total = container.querySelector(
@@ -581,10 +571,10 @@ describe("AssetsPage", () => {
 describe('T1341 原详情标签consumer三态',()=>{
  afterEach(()=>cleanup());
  it.each([{state:'known' as const,tags:[],text:'—'},{state:'known' as const,tags:['中文真实','原图保真'],text:'中文真实'},{state:'unavailable' as const,tags:[],text:'标签暂不可用'}])('原panel状态 $state $text 保预览/下载操作',async family=>{
-  const {buildAssetsViewModel}=await import('@/fixtures/selectors');const vm=buildAssetsViewModel(),original=vm.assets[0]!;const asset={...original,tags:family.tags,tagsReadState:family.state};
+  const vm=buildAssetsViewModel(),original=vm.assets[0]!;const asset={...original,tags:family.tags,tagsReadState:family.state};
   const {AssetDetailPanel}=await import('@/components/resources/asset-detail-panel');const {container}=render(<AssetDetailPanel asset={asset} usageHistory={[]}/>);const section=container.querySelector('[data-slot="asset-tags"]')!;expect(section.textContent).toContain(family.text);expect(container.querySelector('[data-slot="asset-detail-panel"]')?.getAttribute('data-asset-id')).toBe(asset.id);expect(container.querySelector('button[aria-label*="下载"],button[title*="下载"]')??screen.getByText('下载')).toBeTruthy();
  },180000);
  it('真实标签值参与既有q搜索且保同一详情标签',async()=>{
-  const {buildAssetsViewModel}=await import('@/fixtures/selectors');const vm=buildAssetsViewModel(),first=vm.assets[0]!;const asset={...first,name:'没有搜索词的素材',description:'',tags:['T1341真实标签搜索'],tagsReadState:'known' as const};const {container}=await renderAssets({viewModel:{...vm,assets:[asset]},q:'T1341真实标签搜索'});expect(container.querySelector(`[data-asset-id="${asset.id}"]`)).toBeTruthy();expect(container.querySelector('[data-slot="asset-tags"]')?.textContent).toContain('T1341真实标签搜索');
+  const vm=buildAssetsViewModel(),first=vm.assets[0]!;const asset={...first,name:'没有搜索词的素材',description:'',tags:['T1341真实标签搜索'],tagsReadState:'known' as const};const {container}=await renderAssets({viewModel:{...vm,assets:[asset]},q:'T1341真实标签搜索'});expect(container.querySelector(`[data-asset-id="${asset.id}"]`)).toBeTruthy();expect(container.querySelector('[data-slot="asset-tags"]')?.textContent).toContain('T1341真实标签搜索');
  },180000);
 });
