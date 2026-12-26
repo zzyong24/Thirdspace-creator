@@ -5,6 +5,7 @@ import { createModels,createProvider,lazyApi,envApiKeyAuth,type Model,type Api,t
 import type { LanguageModelV4,LanguageModelV4CallOptions,LanguageModelV4StreamPart } from "@ai-sdk/provider";
 import type { ApiModelSpec } from "./provider-factory";
 import { piProviderDiagnostic } from "./pi-provider-diagnostic";
+import { piStreamTransport } from "./pi-stream-transport";
 import { observeModelStreamFailure } from "./model-stream-observation";
 import { providerIdentityFor } from "./provider-identity";
 import { toPiContext,fromPiMessage,piPayload } from "./pi-provider-codec";
@@ -18,7 +19,7 @@ export function createPiProviderModel(spec:ApiModelSpec,classifyRejection?:(fact
   const implementation=api==="anthropic-messages"?lazyApi(()=>import("@earendil-works/pi-ai/api/anthropic-messages")):api==="openai-completions"?lazyApi(()=>import("@earendil-works/pi-ai/api/openai-completions")):lazyApi(()=>import("@earendil-works/pi-ai/api/openai-responses"));
   models.setProvider(createProvider({id:model.provider,models:[model],auth:{apiKey:envApiKeyAuth("CreatorOS 内存凭据",[])},api:implementation}));
   const identity=providerIdentityFor({...spec,customEndpoint:Boolean(spec.baseUrl),displayModelKey:undefined});
-  const events=(request:LanguageModelV4CallOptions)=>{
+  const events=(request:LanguageModelV4CallOptions,transport?:ReturnType<typeof piStreamTransport>)=>{
     const mediaParts=new Map<string,Record<string,unknown>>();
     const buildFailure=(error:unknown)=>new ModelRequestBuildError(safeErrorMessage(new Error(`${error instanceof Error?error.name:"Error"}: ${error instanceof Error?error.message:"请求构造失败"}`.replaceAll(spec.token,"[REDACTED]"))));
     let context:ReturnType<typeof toPiContext>;
@@ -49,6 +50,7 @@ export function createPiProviderModel(spec:ApiModelSpec,classifyRejection?:(fact
         }
         return body;
       }catch(error){localFailure=buildFailure(error);throw localFailure;}},
+      ...(transport?{creatorosFetch:transport.request}:{}),
       onResponse:fact=>{response={statusCode:fact.status,responseHeaders:fact.headers};},
     } as Parameters<typeof models.stream>[2]);
     return (async function*(){
@@ -67,7 +69,9 @@ export function createPiProviderModel(spec:ApiModelSpec,classifyRejection?:(fact
             if(classifyRejection)throw classifyRejection({...response,message:detail});
             throw Object.assign(new Error(detail),{...response,providerErrorDetail:detail});
           }
-          throw new Error("PI_MODEL_STREAM_RESULT_UNKNOWN");
+          const interrupted=new Error("PI_MODEL_STREAM_RESULT_UNKNOWN");
+          if(!response && !output && event.reason==="error")transport?.mark(interrupted);
+          throw interrupted;
         }
         output ||= event.type!=="start";
         yield event;
@@ -108,7 +112,8 @@ export function createPiProviderModel(spec:ApiModelSpec,classifyRejection?:(fact
     async doStream(request){
       const networkAbort=new AbortController();
       const toolInputs=new Map<number,"started"|"suppressed">();
-      const iterator=events({...request,abortSignal:request.abortSignal?AbortSignal.any([request.abortSignal,networkAbort.signal]):networkAbort.signal}),buffer:LanguageModelV4StreamPart[]=[];
+      const abortSignal=request.abortSignal?AbortSignal.any([request.abortSignal,networkAbort.signal]):networkAbort.signal;
+      const iterator=events({...request,abortSignal},piStreamTransport(abortSignal)),buffer:LanguageModelV4StreamPart[]=[];
       // 等待首个实际输出或明确拒绝，使账本在尚未出流时仍能识别 401/429/5xx。
       while(true){const next=await iterator.next();if(next.done)throw Error("PI_MODEL_RESULT_INCOMPLETE");buffer.push(...convert(next.value,toolInputs));if(next.value.type!=="start")break;}
       return {stream:new ReadableStream<LanguageModelV4StreamPart>({

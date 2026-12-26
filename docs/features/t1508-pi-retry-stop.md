@@ -23,6 +23,12 @@
 
 普通对话核对原任务使用原会话的只读入口。读取失败可重新查询，不能进入自动重新生成，不能跳转到与原任务无关的定时作业页。
 
+### 响应前断线的证据
+
+两端正式 Worker 已复现。Pi 在完整读取请求后、收到响应头前掉线时丢失了网络错误类型。损坏的成功 JSON 与真实断线都可能被 SDK 表示成同一句连接错误。沿用锁定的 Pi 适配补丁，允许三种 HTTP 客户端为本次流调用传入独立的传输函数。在同一次 fetch 尚未返回响应时识别系统连接错误码。只保留当前错误的布尔标记，受管线路脱敏后沿用。禁止替换全局 fetch、解析错误文本决定授权、转发原始异常或启动额外请求。
+
+仅在可废弃的 Pi 聊天根模型开流失败时消费该证据，记为 superseded 后交原步骤退避。不能冒充明确拒绝，也不能据此立即切到备用模型。收到响应后的断流、损坏的 JSON、用户取消、非聊天、外部工具与未知回执保留原规则。用回环 HTTP 检查自配与受管三种协议、完整和损坏的返回，双端验证 429、503、响应前掉线与三者交替时的三轮暂停、重启和手动继续。锁文件仅更新对应补丁的摘要和继承该摘要的依赖身份。
+
 ## 验收
 
 先复现再修。两端使用隔离用户、本地固定模型和真实聊天提交、调度、工作进程和数据库，分别记录上游次数、模型账本、重启、取消、手动继续和冷却。用受控时间补齐重放、回执、切换步骤、失租、主备、限额、信号与并发边界。保留已完成结果和原有成功调用。页面在正式路由和隔离数据下点击发送，核对暂停、刷新、手动继续与结果，真实浏览器操作限 Ego Lite 原任务空间。计时对照不混入注入故障、假时间或暂停等待。
@@ -51,6 +57,12 @@
     "backend/src/modules/execution/model-call-recovery.ts",
     "ai-worker/src/execution/durable-stream-model.ts",
     "ai-worker/src/execution/durable-stream-model.test.ts",
+    "ai-worker/src/runtime/pi-provider.ts",
+    "ai-worker/src/runtime/pi-stream-transport.ts",
+    "ai-worker/src/runtime/provider-factory.ts",
+    "ai-worker/src/execution/pi-chat-transport.test.ts",
+    "patches/@earendil-works__pi-ai@0.80.7.patch",
+    "pnpm-lock.yaml",
     "contract/src/provider-error-detail.ts",
     "frontend/src/lib/ai-error-humanize.ts",
     "frontend/src/lib/ai-error-humanize.test.ts",

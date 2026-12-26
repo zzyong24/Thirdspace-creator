@@ -8,6 +8,7 @@ import {
 } from "@creatoros/contract/execution-worker";
 import type { DurableGenerationPorts } from "./durable-generation-model";
 import { classifyLlmError, getRetryAfterMs } from "../runtime/retry-policy";
+import { isPiConnectionFailure } from "../runtime/pi-stream-transport";
 import { GenerationFailure, findGenerationFailure, generationFailure } from "./generation-error";
 
 export interface ToolResultProjectionText {current:string;legacy:string}
@@ -204,10 +205,14 @@ function durableStreamModel(input: DurableStreamInput, primaryRetryAt?: number):
           params.abortSignal?.throwIfAborted();
           result = await doStream();
         } catch (error) {
+          // 请求可能已经到达。允许丢弃聊天候选并按原步退避，不能签发明确拒绝或切换备用。
+          const disconnected = isPiConnectionFailure(error);
           const failure = params.abortSignal?.aborted
             ? new GenerationFailure("unknown_result","MODEL_CANCELLED")
-            : streamFailure(error, false, primaryRetryAt);
-          const fallbackEligible=failure.outcome==="retry_wait" && Boolean(input.fallbackModel);
+            : streamFailure(disconnected
+              ? new GenerationFailure("retry_wait","CHAT_MODEL_CONNECTION_INTERRUPTED")
+              : error, false, primaryRetryAt);
+          const fallbackEligible=!disconnected && failure.outcome==="retry_wait" && Boolean(input.fallbackModel);
           // 只在本轮主备之间传递截止时间，切换线路和读取流已消耗的等待不重复计算。
           const retryAt = fallbackEligible && failure.retryAfterMs ? Date.now() + failure.retryAfterMs : undefined;
           try {

@@ -4,6 +4,7 @@ import {createCodexProviderModel} from './codex-provider';
 import { isStructuredResponseCompatibilityError } from "../nodes/structured-response-errors";
 import {structuredModeForIdentity} from "./provider-identity";
 import { createPiProviderModel } from "./pi-provider";
+import { preservePiConnectionFailure } from "./pi-stream-transport";
 import { createHttpEmbeddingModel } from "./pi-provider-embedding";
 import { getRetryAfterMs } from "./retry-policy";
 import type { EmbeddingModelV3, EmbeddingModelV4 } from "@ai-sdk/provider";
@@ -381,7 +382,7 @@ export function protectChannelModel(model: LanguageModel): LanguageModel {
             stream: sanitizeChannelStream(result.stream),
           };
         } catch (error) {
-          throw toChannelManagedError(error);
+          throw preservePiConnectionFailure(error, toChannelManagedError(error));
         }
       },
     },
