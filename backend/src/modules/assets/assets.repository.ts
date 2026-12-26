@@ -1,5 +1,7 @@
 import {readAssetGallery,type GalleryQuery} from "./assets-gallery";
-import {lt, or} from "drizzle-orm";
+import {exists, like, lt, or} from "drizzle-orm";
+import {withWorkspaceParentWrite} from "../../workspace-write";
+import {ConflictError as WorkspaceConflictError} from "../../errors";
 import {workspaceFilter,workspaceStamp,assertWritableWorkspace,type WorkspaceKey} from "../../workspace-scope";
 import { and, asc, eq, desc, inArray, sql, type Db } from "@creatoros/backend";
 import { materialLinks } from "@creatoros/backend";
@@ -189,6 +191,7 @@ export interface AssetRepository {
       backfilledAt: string;
     },
     accountId: string|WorkspaceKey,
+    beforeProbe?: Pick<AssetFileRow,"height"|"storageKey"|"checksum">,
   ): Promise<boolean>;
   insertAssetFile(
     userId: string,
@@ -554,48 +557,45 @@ export function createAssetRepository(
       fileId,
       patch,
       accountId,
+      beforeProbe,
     ) {
-      const asset = await requireOwnedAsset(userId, assetId, accountId);
-      // 只允许改当前版本；离页/上传新版本后后台旧探针不能回写过期 file。
-      if (asset.currentFileId !== fileId) return false;
-      const [current] = await db
-        .select()
-        .from(assetFiles)
-        .where(and(eq(assetFiles.id, fileId), eq(assetFiles.assetId, assetId)));
-      if (!current) return false;
-      const metadata =
-        (current.mediaMetadata as Record<string, unknown> | null) ?? {};
-      // 精确旧签名 + 持久标记双门：非旧数据不碰；真实恰好也是 1s/1920 的视频
-      // 回填后靠 marker 保持幂等，不会每次打开素材库都重复 ffprobe。
-      if (
-        current.durationMs !== 1000 ||
-        current.width !== 1920 ||
-        metadata["legacyMediaProbeBackfilledAt"] !== undefined
-      ) {
-        return false;
-      }
-      const updated = await db
-        .update(assetFiles)
-        .set({
-          durationMs: patch.durationMs,
-          width: patch.width,
-          height: patch.height,
-          mediaMetadata: {
-            ...metadata,
+      // 探测在事务外完成。写入阶段按组、父素材顺序加锁，读共享不授予原件写权限。
+      const ctx = { userId, ...workspaceStamp(accountId), requestId: "asset-backfill", source: "user" as const };
+      const parent = { table:assets, id:assets.id, userId:assets.userId, groupId:assets.groupId, accountId:assets.accountId };
+      try {
+        return await withWorkspaceParentWrite(db, ctx, parent, [assetId], async tx => {
+          const current = tx.select({id:assets.id}).from(assets).where(and(
+            eq(assets.userId,userId), accountGate(accountId), eq(assets.id,assetId),
+            eq(assets.currentFileId,fileId), eq(assets.assetType,"video"),
+          ));
+          const marker = JSON.stringify({
             legacyMediaProbeBackfilledAt: patch.backfilledAt,
             legacyMediaProbeSource: "local-fs-headObject",
-          },
-        })
-        .where(
-          and(
-            eq(assetFiles.id, fileId),
-            eq(assetFiles.assetId, assetId),
-            eq(assetFiles.durationMs, 1000),
-            eq(assetFiles.width, 1920),
-          ),
-        )
-        .returning({ id: assetFiles.id });
-      return updated.length === 1;
+          });
+          // 条件与 JSONB 合并同一条语句完成，保留新写入的其他字段和真实 1s 视频的首次回执。
+          const changed = await tx.update(assetFiles).set({
+            durationMs: patch.durationMs,
+            width: patch.width,
+            height: patch.height,
+            mediaMetadata: sql`${assetFiles.mediaMetadata} || ${marker}::jsonb`,
+          }).where(and(
+            exists(current), eq(assetFiles.id,fileId), eq(assetFiles.assetId,assetId),
+            like(assetFiles.mimeType,"video/%"), eq(assetFiles.durationMs,1000), eq(assetFiles.width,1920),
+            beforeProbe && and(
+              eq(assetFiles.storageKey,beforeProbe.storageKey),
+              eq(assetFiles.checksum,beforeProbe.checksum),
+              sql`${assetFiles.height} IS NOT DISTINCT FROM ${beforeProbe.height}`,
+            ),
+            sql`jsonb_typeof(${assetFiles.mediaMetadata}) = 'object'`,
+            sql`NOT (${assetFiles.mediaMetadata} ? 'legacyMediaProbeBackfilledAt')`,
+          )).returning({ id:assetFiles.id });
+          return changed.length === 1;
+        });
+      } catch (error) {
+        // 探测过程中归组、撤权、归档都属于过期候选，读取仍可正常返回。
+        if (error instanceof OwnershipError || error instanceof WorkspaceConflictError) return false;
+        throw error;
+      }
     },
 
     async insertAssetFile(userId, input, accountId) {

@@ -254,11 +254,13 @@ export function createAssetsService(
 
   async function backfillLegacyMediaMetadata(
     ctx: RequestContext,
-    ownedAssets: AssetRow[],
-    accountId: string|WorkspaceKey,
+    readableAssets: AssetRow[],
+    accountId: WorkspaceKey,
     currentFiles?: ReadonlyMap<string, AssetFileRow>,
   ): Promise<void> {
-    const videos = ownedAssets.filter(asset => asset.assetType === "video");
+    // 共享引用允许展示，不占用本组探测预算。最终写权限仍在仓储事务里复核。
+    const videos = readableAssets.filter(asset => asset.assetType === "video" && asset.userId === ctx.userId &&
+      (accountId.kind === "group" ? asset.groupId === accountId.id : asset.accountId === accountId.id));
     const currentFileIds = videos
       .map((asset) => asset.currentFileId)
       .filter((id): id is string => typeof id === "string");
@@ -266,6 +268,7 @@ export function createAssetsService(
     const fileById = currentFiles ?? new Map(
       (await repo.listFilesByIds(currentFileIds)).map(file => [file.id, file]),
     );
+    const probeKey = (id: string) => `${ctx.userId}:${accountId.kind}:${accountId.id}:${id}`;
     const candidates = videos
       .flatMap((asset) => {
         const file = asset.currentFileId
@@ -284,19 +287,12 @@ export function createAssetsService(
         }
         return [];
       })
-      .filter(
-        ({ file }) =>
-          !legacyMediaBackfillInFlight.has(
-            `${ctx.userId}:${typeof accountId === "string" ? accountId : `${accountId.kind}:${accountId.id}`}:${file.id}`,
-          ),
-      )
+      .filter(({ file }) => !legacyMediaBackfillInFlight.has(probeKey(file.id)))
       .slice(0, LEGACY_MEDIA_BACKFILL_BATCH_SIZE);
     if (candidates.length === 0) return;
     // 在任何下一次 await 之前先预占，两个并发 list 请求就不会同时选中同一文件。
     for (const { file } of candidates) {
-      legacyMediaBackfillInFlight.add(
-        `${ctx.userId}:${typeof accountId === "string" ? accountId : `${accountId.kind}:${accountId.id}`}:${file.id}`,
-      );
+      legacyMediaBackfillInFlight.add(probeKey(file.id));
     }
 
     // objectStorageForCtx 是唯一合法的存储装配口；kind 明确限制为 local-fs，
@@ -334,6 +330,7 @@ export function createAssetsService(
               backfilledAt: deps.now(),
             },
             accountId,
+            file,
           );
           if (didUpdate) updated += 1;
           else skipped += 1;
@@ -356,9 +353,7 @@ export function createAssetsService(
       });
     } finally {
       for (const { file } of candidates) {
-        legacyMediaBackfillInFlight.delete(
-          `${ctx.userId}:${typeof accountId === "string" ? accountId : `${accountId.kind}:${accountId.id}`}:${file.id}`,
-        );
+        legacyMediaBackfillInFlight.delete(probeKey(file.id));
       }
     }
   }
