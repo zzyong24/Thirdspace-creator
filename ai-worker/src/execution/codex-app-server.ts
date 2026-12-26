@@ -31,9 +31,22 @@ export function readCodexConfigSummary(raw:unknown){
     automaticSkillInstructions:typeof record(config.skills).include_instructions==='boolean'?record(config.skills).include_instructions:null,
     features:Object.fromEntries(DISABLED_FEATURES.map(name=>[name,(features[name]===false||name==='code_mode'&&record(features[name]).enabled===false)?false:features[name]===true?true:null]))};
 }
-function assertConfiguration(raw:unknown,imageGeneration=false,taskTools=false,omitAutomaticSkillInstructions=false){
+class DisabledImageNamespace extends CodexHostError {}
+function assertConfiguration(raw:unknown,names:readonly string[],imageMode:boolean|'status',taskTools:boolean,omitAutomaticSkillInstructions:boolean){
   const summary=readCodexConfigSummary(raw);
-  if((omitAutomaticSkillInstructions===true&&summary.automaticSkillInstructions!==false)||JSON.stringify(summary.directNamespaces)!==JSON.stringify(directNamespaces(imageGeneration,taskTools))||!summary.notificationMedia||summary.webSearch!=='disabled'||summary.mcpServers.some(server=>server.enabled)||DISABLED_FEATURES.some(name=>summary.features[name]!==(name==='image_generation'&&imageGeneration?true:false)))throw new CodexHostError('CODEX_CAPABILITY_UNVERIFIED');
+  const imageGeneration=imageMode==='status'?summary.features.image_generation===true:imageMode;
+  if((omitAutomaticSkillInstructions===true&&summary.automaticSkillInstructions!==false)||
+     !summary.notificationMedia||summary.webSearch!=='disabled'||summary.mcpServers.some(server=>server.enabled)||
+     DISABLED_FEATURES.some(name=>summary.features[name]!==(name==='image_generation'&&imageGeneration)))throw new CodexHostError('CODEX_CAPABILITY_UNVERIFIED');
+  if(summary.mcpServers.some(server=>!names.includes(server.name)))throw new CodexHostError('CODEX_CONFIG_CHANGED');
+  const namespaces=JSON.stringify(summary.directNamespaces);
+  if(namespaces!==JSON.stringify(directNamespaces(imageGeneration,taskTools))){
+    // 图片被禁用但启动参数仍留下 image_gen。禁止在这个进程中读账号，仅状态探针可以重验纯文本配置。
+    if(imageMode==='status'&&summary.features.image_generation===false&&namespaces===JSON.stringify(directNamespaces(true,false))){
+      throw new DisabledImageNamespace('CODEX_CAPABILITY_UNVERIFIED');
+    }
+    throw new CodexHostError('CODEX_CAPABILITY_UNVERIFIED');
+  }
   return summary;
 }
 export function assertCodexMcpDisabled(raw:unknown,expectedNames:readonly string[]){
@@ -91,19 +104,12 @@ async function openVerifiedConfig(cwd:string,signal:AbortSignal,probeEnv:NodeJS.
   }
   try {
     const effective=rpc===first?config:await readConfig(rpc);
-    let summary:ReturnType<typeof assertConfiguration>,imageErrorCode:string|undefined;
-    try{summary=assertConfiguration(effective,imageGeneration,taskTools,omitAutomaticSkillInstructions);}
-    catch(error){
-      // 只有只读探针允许原进程实际采用了完整、严格的纯文本配置。
-      if(imageMode!=='status')throw error;
-      summary=assertConfiguration(effective);
-      imageErrorCode='CODEX_CAPABILITY_UNVERIFIED';
-    }
+    const summary=assertConfiguration(effective,names,imageMode,taskTools,omitAutomaticSkillInstructions);
+    const imageErrorCode:string|undefined=imageMode==='status'&&summary.features.image_generation===false?'CODEX_CAPABILITY_UNVERIFIED':undefined;
     const route=record(record(effective).config);
     // 仅投影是否覆盖官方地址，不让自定义路径或查询参数跨出受控进程。
     const defaultModelEndpoint=route.openai_base_url==null && route.openaiBaseUrl==null &&
       !Object.hasOwn(record(route.model_providers),"openai") && !Object.hasOwn(record(route.modelProviders),"openai");
-    if(summary.mcpServers.some(server=>!names.includes(server.name)))throw new CodexHostError('CODEX_CONFIG_CHANGED');
     return {rpc,defaultModelEndpoint,mcpNames:summary.mcpServers.map(server=>server.name),imageErrorCode};
   }catch(error){await rpc.close();throw error;}
 }
@@ -175,11 +181,13 @@ export async function createCodexStatusProbe(cwd:string,signal:AbortSignal,probe
   let config:Awaited<ReturnType<typeof openVerifiedConfig>>;
   try{config=await openVerifiedConfig(cwd,signal,probeEnv,'status');}
   catch(error){
-    // 仅配置阶段明确拒绝参数，且原进程已经关闭，才按原文本配置完整重验一次。
+    // 仅配置阶段明确拒绝参数或图片开关已关闭但残留 image_gen，且原进程已关闭，才重验一次。
     // 认证、MCP 校验、超时或取消失败绝不借此重新发起账户读取。
     signal.throwIfAborted();
-    if(!(error instanceof CodexHostError)||error.code!=='CODEX_RPC_REJECTED'||error.rpcCode!==-32602||
-       (error.rpcMethod!=='initialize'&&error.rpcMethod!=='config/read'))throw error;
+    if(!(error instanceof CodexHostError))throw error;
+    const rejectedConfig=error.code==='CODEX_RPC_REJECTED'&&error.rpcCode===-32602&&
+       (error.rpcMethod==='initialize'||error.rpcMethod==='config/read');
+    if(!rejectedConfig&&!(error instanceof DisabledImageNamespace))throw error;
     config=await openVerifiedConfig(cwd,signal,probeEnv,false);
     config.imageErrorCode=error.code;
   }

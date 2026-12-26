@@ -154,6 +154,45 @@ describe('T1507 只读状态复用同一次已验证的账号和模型读取',()
   expect(JSON.stringify(result)).not.toContain('provider secret');
   expect(reads()).toHaveLength(1);expect(fixture.sessions).toHaveLength(2);expect(session().close).toHaveBeenCalledOnce();
  });
+ function disabledImageWithNamespace(){
+  const mixed=configuration(true);
+  mixed.config.features.image_generation=false;
+  return mixed;
+ }
+ it('仅图片被关闭但仍保留 image_gen 时，关闭原进程后只用重验通过的纯文本进程读账号',async()=>{
+  fixture.firstConfig=disabledImageWithNamespace();
+  fixture.secondConfig=configuration(false);
+  expect(await status()).toMatchObject({available:true,defaultModelId:model.id,capabilities:{
+   text:true,imageUnderstanding:true,imageGeneration:false,imageErrorCode:'CODEX_CAPABILITY_UNVERIFIED',
+  }});
+  expect(fixture.sessions).toHaveLength(2);
+  expect(requests(0).map(r=>r.method)).toEqual(['initialize','config/read']);
+  expect(session(0).close.mock.invocationCallOrder[0]).toBeLessThan(session(1).initialized.mock.invocationCallOrder[0]!);
+  expect(session(1).args).toContain('features.image_generation=false');
+  expect(session(1).args).toContain('features.code_mode=false');
+  expect(requests(1).map(r=>r.method)).toEqual(['initialize','config/read','account/read','model/list']);
+  expect(fixture.sessions.every(s=>s.close.mock.calls.length===1)).toBe(true);
+ });
+ it.each(['namespace','shell','mcp','new-mcp','invalid-text','unknown-image'] as const)('图片配置异常且保留命名空间，%s 仍拒绝且不读账号',async mode=>{
+  const mixed=disabledImageWithNamespace();
+  if(mode==='unknown-image')Object.assign(mixed.config.features,{image_generation:'false'});
+  if(mode==='namespace')Object.assign(mixed.config.features,{code_mode:{enabled:false,direct_only_tool_namespaces:['image_gen','functions']}});
+  if(mode==='shell')mixed.config.features.shell_tool=true;
+  if(mode==='mcp')mixed.config.mcp_servers['fixture-mcp'].enabled=true;
+  if(mode==='new-mcp')Object.assign(mixed.config.mcp_servers,{'unexpected':{enabled:false}});
+  if(mode==='invalid-text')fixture.firstConfig=mixed;
+  fixture.secondConfig=mixed;
+  await expect(status()).rejects.toMatchObject({code:mode==='new-mcp'?'CODEX_CONFIG_CHANGED':'CODEX_CAPABILITY_UNVERIFIED'});
+  expect(fixture.sessions).toHaveLength(2);
+  expect(fixture.sessions.every(s=>s.close.mock.calls.length===1&&s.requests.every(r=>r.method!=='account/read'))).toBe(true);
+ });
+ it.each([true,false])('执行进程 imageGeneration=%s 不能借用只读探针的纯文本重验',async image=>{
+  fixture.firstConfig=disabledImageWithNamespace();
+  await expect(create(new AbortController(),image)).rejects.toMatchObject({code:'CODEX_CAPABILITY_UNVERIFIED'});
+  expect(fixture.sessions).toHaveLength(1);
+  expect(requests(0).map(r=>r.method)).toEqual(['initialize','config/read']);
+  expect(session(0).close).toHaveBeenCalledOnce();
+ });
  it('不选取重复默认模型或折叠冻结身份，未知模态不写入状态',async()=>{
   fixture.models={data:[model,{...model,inputModalities:['text',123]},{id:'',isDefault:true}]};
   const result=await status();
