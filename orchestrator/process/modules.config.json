@@ -117,7 +117,9 @@
         "frontend/src/lib/global-search.ts",
         "frontend/src/lib/global-search.test.ts",
         "frontend/src/components/shell/global-search.tsx",
-        "frontend/src/components/shell/global-search.test.tsx"
+        "frontend/src/components/shell/global-search.test.tsx",
+        "backend/src/application/search-bootstrap.ts",
+        "backend/src/application/search-bootstrap.test.ts"
       ],
       "verify_commands": {
         "implementation": [
@@ -278,7 +280,9 @@
         "frontend/src/features/draft-workbench/blind-predict-row.test.tsx",
         "backend/src/modules/material-links/material-links.repository.ts",
         "backend/src/modules/material-links/workspace-parent-write.integration.test.ts",
-        "backend/src/modules/material-links/material-links.service.test.ts"
+        "backend/src/modules/material-links/material-links.service.test.ts",
+        "contract/src/pages/group-workspace.ts",
+        "frontend/src/features/group-workspace/platform-metrics.ts"
       ],
       "verify_commands": {
         "implementation": [

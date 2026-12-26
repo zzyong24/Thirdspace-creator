@@ -344,7 +344,7 @@ export * from "./resources/audience-task";
 
 export type {GroupResourceGrantResource,GroupResourceRevokePreview,AccountGroupResource,GroupMemberResource,GroupTransferPreview} from "./resources/account-groups";
 
-export {groupWorkspaceQuery,groupWorkspaceMeta,groupDashboardPage,groupDashboardTrend,dashboardPerformanceTrend,dashboardCollectedMetric,dashboardCollectedCoverage,type GroupDashboardTrend,type GroupWorkspaceQuery} from "./pages/group-workspace";
+export {groupWorkspaceQuery,groupWorkspaceMeta,groupDashboardPage,groupDashboardTrend,dashboardPerformanceTrend,dashboardCollectedMetric,dashboardCollectedCoverage,workspaceViewMetric,type GroupDashboardTrend,type GroupWorkspaceQuery} from "./pages/group-workspace";
 
 export {platformAccountCapabilitiesResource,type PlatformAccountCapabilitiesResource} from "./resources/platform-accounts";
 

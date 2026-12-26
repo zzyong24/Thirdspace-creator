@@ -6,6 +6,12 @@ export const groupWorkspaceQuery=z.object({platform:platformId.optional(),accoun
  if(q.startDate&&q.endDate&&q.startDate>q.endDate)ctx.addIssue({code:'custom',message:'开始日期不能晚于结束日期'});
 });
 export type GroupWorkspaceQuery=z.infer<typeof groupWorkspaceQuery>;
+// SEMANTIC_BOUNDARY_ALLOW: 旧快照的 views 字段单位由平台契约决定。已标明单位的采集指标仍按原键读取。
+export function workspaceViewMetric(platform: unknown): "views" | "reads" | "browses" {
+  if (platform === "wechatOfficial" || platform === "wechatOfficialAccount") return "reads";
+  if (platform === "xiaohongshu" || platform === "x") return "browses";
+  return "views";
+}
 export const dashboardPerformanceTrend=z.object({
  mode:z.enum(['daily','unavailable']),unit:z.enum(['次','人']),valueLabel:z.string(),reason:z.string().nullable(),accountId:id.nullable(),observedAt:z.string().nullable(),reportIds:z.array(id),
 });

@@ -5,6 +5,15 @@ const now='2026-10-04T04:00:00Z';
 const base={scenario:'default',kind:'dashboard',loading:false,error:null,scheduleReminderReadState:{state:'ready',error:null},metrics:[],continueCreating:null,todos:[],trendingTopics:[],recentPublications:[],dataOverview:{metrics:[],trend:[]},suggestions:[],assistantPrompt:''};
 const pubs=[{id:'video',accountId:'d',platform:'douyin',contentOutputId:'output-video',publishedAt:'2026-10-02T00:00:00Z',status:'published',removedAt:null,hiddenAt:null},{id:'article',accountId:'w',platform:'wechatOfficial',contentOutputId:'output-article',publishedAt:'2026-10-02T00:00:00Z',status:'published',removedAt:null,hiddenAt:null}];
 function ports(){return {now:()=>now,groups:{get:vi.fn(async()=>({id:'g',name:'工作区',status:'active',members:[{accountId:'d',platform:'douyin',accountHandle:'视频',status:'active'},{accountId:'w',platform:'wechatOfficial',accountHandle:'文章',status:'active'}]}))},dashboard:{getDashboard:vi.fn(async()=>base)},projects:{listProjectsForComposition:vi.fn(async()=>[{id:'same-content'}]),listOutputRefsByOutputIds:vi.fn(async(_c,ids)=>ids.map((outputId:string)=>({outputId,projectId:'same-content'})))},publishing:{listPublicationsForUser:vi.fn(async()=>pubs),listCurrentRevisionSummariesByPublicationIds:vi.fn(async()=>pubs.map(p=>({publicationId:p.id,title:p.id})))},analytics:{getDailyPlayTrend:vi.fn(async()=>[]),listLatestSnapshotsByPublicationIds:vi.fn(async()=>[{publicationId:'video',rawMetrics:{views:0,likes:0},capturedAt:now},{publicationId:'article',rawMetrics:{reads:230,likes:4},capturedAt:now}]),getDashboardRollup:vi.fn(async()=>({finishAvg:null,finishCount:0}))}};}
+it.each([["x","browses"],["wechatOfficialAccount","reads"]] as const)("平台 %s 的旧快照与项目排序使用相同指标单位",async(platform,key)=>{
+ const p=ports();
+ p.publishing.listPublicationsForUser.mockResolvedValue([{...pubs[0]!,platform}]);
+ p.analytics.listLatestSnapshotsByPublicationIds.mockResolvedValue([{publicationId:"video",rawMetrics:{views:120,likes:0},capturedAt:now}]);
+ const {workspace}=await createGroupWorkspaceApplication(p as any).get(ctx,"g",{});
+ expect(workspace.platforms.find(row=>row.platform===platform)).toMatchObject({[key]:120,views:null,likes:0});
+ expect(workspace.videoViews).toBeNull();
+});
+
 it('总览专用公开读取与原指标完全一致，不等待首页待办、推荐、项目和标题',async()=>{
  const {createQueryServicesTransport}=await import('../../modules/query-services/query-services.transport');
  const {ENDPOINTS}=await import('@creatoros/contract');

@@ -1,4 +1,5 @@
 import type {GroupWorkspace} from './workspace-query';
+import { workspaceViewMetric } from "@creatoros/contract";
 
 export const normalizeWorkspacePlatform=(platform:string)=>platform==='wechatOfficialAccount'?'wechatOfficial':platform;
 export function selectedWorkspacePlatform(workspace:GroupWorkspace){
@@ -8,7 +9,7 @@ export function selectedWorkspacePlatform(workspace:GroupWorkspace){
 // SEMANTIC_BOUNDARY_ALLOW: 根据平台定义选择指标单位，不判断内容语义或推测缺失数值。
 export function workspaceMetricKinds(workspace:GroupWorkspace){
  const platform=selectedWorkspacePlatform(workspace);
- return platform===null?['views','reads','browses'] as const:platform==='wechatOfficial'?['reads'] as const:platform==='xiaohongshu'||platform==='x'?['browses'] as const:['views'] as const;
+ return platform===null?['views','reads','browses'] as const:[workspaceViewMetric(platform)] as const;
 }
 export const workspaceMetricDefinitions={
  views:{label:'视频累计播放（次）',column:'播放（次）',chart:'视频播放 · 平台比较',slot:'group-video',shape:'platform-views',empty:'当前筛选内暂无视频播放指标'},

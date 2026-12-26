@@ -1,5 +1,6 @@
 import type { ProjectListRow } from "@/types/view-models";
 import type { Project } from "@/types/domain";
+import { workspaceViewMetric } from "@creatoros/contract";
 
 export interface ProjectMetricFact {
   projectId: string;
@@ -45,9 +46,9 @@ export function withProjectMetrics(
   }
   for (const f of facts) {
     const prior = result.get(f.projectId);
-    // 与工作区汇总一致，公众号阅读和小红书浏览不计入播放。
+    // 与工作区汇总一致，阅读和浏览不计入播放。
     const plays =
-      f.platform === "wechatOfficial" || f.platform === "xiaohongshu"
+      workspaceViewMetric(f.platform) !== "views"
         ? null
         : (measured(f.views) ?? measured(f.plays));
     result.set(f.projectId, {
