@@ -1,6 +1,6 @@
 import {withWorkspaceParentWrite,type WorkspaceWriteParent} from '../../workspace-write';
 import {workspaceFilter,requireWorkspace} from "../../workspace-scope";
-import { and, asc, eq, sql, type Db } from "@creatoros/backend";
+import { and, asc, eq, inArray, sql, type Db } from "@creatoros/backend";
 // [T-332 S2] 父锚闭合(SPEC §3.2):production 域自身无 account 列,唯一合法入口是
 // content_output → project(project 门 strict)。此前实现只按 userId 收窄 —— 同一 user
 // 换号后仍能 by-id 读/建别号项目下的 production(绕过父锚的真洞)。这里引用共享基座的
@@ -29,6 +29,8 @@ import { OwnershipError, requireAccountId } from "./production.errors";
 export type ProductionRow = typeof productions.$inferSelect;
 export type ProductionSegmentRow = typeof productionSegments.$inferSelect;
 export type ExportRecordRow = typeof exportRecords.$inferSelect;
+type CompleteExportInput = { resultAssetId: string; status: string };
+type ExportCompletion = { record: ExportRecordRow; applied: boolean };
 
 export interface RepoDeps {
   now: () => string; // ISO-8601 clock (injected for deterministic tests)
@@ -86,10 +88,8 @@ export interface ProductionRepository {
     },
   ): Promise<ExportRecordRow>;
   getExport(exportId: string): Promise<ExportRecordRow>;
-  completeExportRow(
-    exportId: string,
-    input: { resultAssetId: string; status: string },
-  ): Promise<ExportRecordRow>;
+  completeExportRow(exportId: string, input: CompleteExportInput): Promise<ExportRecordRow>;
+  completeExportOnce(exportId: string, input: CompleteExportInput): Promise<ExportCompletion>;
 }
 
 export function createProductionRepository(db:Db,deps:RepoDeps):ProductionRepository{return productionRepository(db,deps,false);}
@@ -168,6 +168,27 @@ function productionRepository(db:Db,deps:RepoDeps,locked:boolean):ProductionRepo
     const row = await findProductionByOutput(outputId);
     if (!row) throw new OwnershipError(`OwnershipError: production not found: ${outputId}`);
     return row;
+  }
+
+  async function completeExportOnce(exportId: string, input: CompleteExportInput): Promise<ExportCompletion> {
+    if (!locked) {
+      return withWorkspaceParentWrite(db, writeCtx, { ...exportParent, lock: "update" }, [exportId],
+        tx => productionRepository(tx as unknown as Db, deps, true).completeExportOnce(exportId, input));
+    }
+    // 父链锁已核对工作区、用户及导出归属。只有写入成功的事务能在提交后触发从属操作，
+    // 同一结果素材的重复回执也不能靠比较素材 ID 判断本次是否是真正的完成者。
+    const [updated] = await db.update(exportRecords).set({
+      resultAssetId: input.resultAssetId,
+      status: input.status,
+      completedAt: deps.now(),
+    }).where(and(
+      eq(exportRecords.id, exportId),
+      eq(exportRecords.userId, userId),
+      inArray(exportRecords.status, ["queued", "rendering"]),
+    )).returning();
+    return updated
+      ? { record: updated, applied: true }
+      : { record: await getExportRow(exportId), applied: false };
   }
 
   return {
@@ -342,23 +363,9 @@ function productionRepository(db:Db,deps:RepoDeps,locked:boolean):ProductionRepo
 
     getExport: getExportRow,
 
+    completeExportOnce,
     async completeExportRow(exportId, input) {
-      if(!locked)return withWorkspaceParentWrite(db,writeCtx,{...exportParent,lock:'update'},[exportId],tx=>productionRepository(tx as unknown as Db,deps,true).completeExportRow(exportId,input));
-      await getExportRow(exportId); // ownership gate
-      await db
-        .update(exportRecords)
-        .set({
-          resultAssetId: input.resultAssetId,
-          status: input.status,
-          completedAt: deps.now(),
-        })
-        .where(
-          and(
-            eq(exportRecords.id, exportId),
-            eq(exportRecords.userId, userId),
-          ),
-        );
-      return getExportRow(exportId);
+      return (await completeExportOnce(exportId, input)).record;
     },
   };
 

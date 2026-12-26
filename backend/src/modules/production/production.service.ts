@@ -605,10 +605,15 @@ export function createProductionService(deps: ServiceDeps): ProductionService {
       if(ctx.groupId&&!deps.assertAssetOwned)throw new OwnershipError("结果素材归属验证不可用");
       await deps.assertAssetOwned?.(ctx,body.resultAssetId);
       // 1. Durable main write — the export fact (status ready + resultAssetId).
-      const completed = await repo.completeExportRow(exportId, {
+      const { record: completed, applied } = await repo.completeExportOnce(exportId, {
         resultAssetId: body.resultAssetId,
         status: "ready",
       });
+      // 校验素材时另一路可能已提交或记录失败。以后端事务内的真实状态决定结果。
+      if (!applied) {
+        if (completed.status === "ready") return completed;
+        throw new ConflictError(`Export cannot complete from status: ${completed.status}`);
+      }
 
       // 2. Cross-module fan-out via PUBLIC service seams (no repo import). The
       //    object file itself was staged through MockObjectStorage upstream

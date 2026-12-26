@@ -1,10 +1,11 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { createDb, type Db, projects, contentOutputs, productions } from "@creatoros/backend";
+import { createDb, type Db, projects, contentOutputs, productions, exportRecords, eq } from "@creatoros/backend";
 import { ENDPOINTS, createClient, type RequestContext } from "@creatoros/contract";
 import { createProductionTransport } from "./production.transport";
 import {
   createProductionService,
   type ProductionService,
+  type ServiceDeps,
 } from "./production.service";
 import { ConflictError } from "./production.errors";
 
@@ -88,10 +89,11 @@ let setPrimaryOutputAsset: ReturnType<typeof vi.fn>;
 let searchIndexAsset: ReturnType<typeof vi.fn>;
 let recordExportActivity: ReturnType<typeof vi.fn>;
 
-function makeService(): ProductionService {
+function makeService(assertAssetOwned?: ServiceDeps["assertAssetOwned"]): ProductionService {
   let seq = 0;
   return createProductionService({
     db,
+    assertAssetOwned,
     now: () => NOW,
     nextId: (prefix: string) => `${prefix}-${++seq}`,
     setPrimaryOutputAsset: setPrimaryOutputAsset as never,
@@ -299,6 +301,66 @@ describe("production.service — export lifecycle (Step 3)", () => {
       expect.objectContaining({ entityType: "asset", entityId: "asset-result-1" }),
     );
     expect(recordExportActivity).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["asset-result-2", "asset-result-1"])("并发完成同一导出只写入首份结果，迟到的 %s 不重复触发从属操作", async (lateAsset) => {
+    const prod = await service.getProduction(ctx, "output-1");
+    const exp = await service.requestExport(ctx, prod.id, {format:"mp4", resolution:"1080p", aspectRatio:"16:9"});
+    // 两个独立服务都已读到 queued。在真实的素材归属检查处暂停一路，让另一路先提交。
+    let checked!: () => void;
+    let resume!: () => void;
+    const checking = new Promise<void>(resolve => { checked = resolve; });
+    const release = new Promise<void>(resolve => { resume = resolve; });
+    const other = makeService(async () => {
+      checked();
+      await release;
+    });
+    setPrimaryOutputAsset.mockRejectedValueOnce(new Error("主素材关联暂不可用"));
+    const late = other.completeExport({...ctx, requestId:"late"}, exp.id, {resultAssetId:lateAsset});
+    await checking;
+    const first = await service.completeExport(ctx, exp.id, {resultAssetId:"asset-result-1"})
+      .finally(resume);
+    const second = await late;
+    const replay = await service.completeExport(ctx, exp.id, {resultAssetId:"asset-result-3"});
+    const stored = await db.select().from(exportRecords).where(eq(exportRecords.id, exp.id));
+    expect(first).toMatchObject({status:"ready", resultAssetId:"asset-result-1", completedAt:NOW});
+    expect({
+      second:second.resultAssetId, replay:replay.resultAssetId, stored:stored[0]?.resultAssetId,
+      primary:setPrimaryOutputAsset.mock.calls.length, index:searchIndexAsset.mock.calls.length,
+      activity:recordExportActivity.mock.calls.length,
+    }).toEqual({second:first.resultAssetId, replay:first.resultAssetId, stored:first.resultAssetId,
+      primary:1, index:1, activity:1});
+    expect(second).toEqual(first);
+    expect(recordExportActivity).toHaveBeenCalledWith(ctx, {
+      outputId:"output-1", exportId:exp.id, resultAssetId:first.resultAssetId,
+    });
+  });
+
+  it("完成导出时锁前已变为失败，不能改写终态或执行从属操作", async () => {
+    const prod = await service.getProduction(ctx, "output-1");
+    const exp = await service.requestExport(ctx, prod.id, {format:"mp4", resolution:"1080p", aspectRatio:"16:9"});
+    const delayed = makeService(async () => {
+      await db.update(exportRecords).set({status:"failed"}).where(eq(exportRecords.id, exp.id));
+    });
+    await expect(delayed.completeExport(ctx, exp.id, {resultAssetId:"late"})).rejects.toBeInstanceOf(ConflictError);
+    const [stored] = await db.select().from(exportRecords).where(eq(exportRecords.id, exp.id));
+    expect(stored).toMatchObject({status:"failed", resultAssetId:null, completedAt:null});
+    expect(setPrimaryOutputAsset).not.toHaveBeenCalled();
+    expect(searchIndexAsset).not.toHaveBeenCalled();
+    expect(recordExportActivity).not.toHaveBeenCalled();
+  });
+
+  it("完成导出时已从排队进入渲染仍可正常完成", async () => {
+    const prod = await service.getProduction(ctx, "output-1");
+    const exp = await service.requestExport(ctx, prod.id, {format:"mp4", resolution:"1080p", aspectRatio:"16:9"});
+    const delayed = makeService(async () => {
+      await db.update(exportRecords).set({status:"rendering"}).where(eq(exportRecords.id, exp.id));
+    });
+    await expect(delayed.completeExport(ctx, exp.id, {resultAssetId:"rendered"}))
+      .resolves.toMatchObject({status:"ready", resultAssetId:"rendered"});
+    expect(setPrimaryOutputAsset).toHaveBeenCalledOnce();
+    expect(searchIndexAsset).toHaveBeenCalledOnce();
+    expect(recordExportActivity).toHaveBeenCalledOnce();
   });
 
   it("completeExport is idempotent — a second call does not re-fan-out", async () => {
