@@ -56,6 +56,18 @@ async function read(query: Record<string, unknown> = {}, scope = ctx) {
   return op.response.parse((response as { data: unknown }).data);
 }
 
+it("文件批读与所属素材使用同一可读范围，保留有效共享、历史版和回收项", async () => {
+  await db.client.exec(`
+    insert into asset_files(id,asset_id,version_number,storage_key,mime_type,file_size,created_at)
+      values ('history','a001',2,'history','image/png',420,'${now}');
+  `);
+  const visible = await service.listFilesByIds(ctx, ["fa001", "flast", "ftrash", "frevoked", "fother", "history"]);
+  expect(visible.map(file => file.id).sort()).toEqual(["fa001", "flast", "ftrash", "history"]);
+  const owner = await service.listFilesByIds({ ...ctx, groupId: "g2" }, ["flast", "frevoked", "fa001"]);
+  expect(owner.map(file => file.id).sort()).toEqual(["flast", "frevoked"]);
+  expect(await service.listFilesByIds(ctx, [])).toEqual([]);
+});
+
 it("旧库缺文件素材不拖垮同页、搜索和旧列表，不借用其他文件", async () => {
   const group = { ...ctx, userId: "legacy", groupId: "legacy-g" };
   await db.client.exec(`

@@ -170,12 +170,8 @@ export interface AssetRepository {
     assetId: string,
     accountId: string|WorkspaceKey,
   ): Promise<AssetFileRow[]>;
-  /**
-   * [T-061] Batch-read asset_files by id — the list/get 投影 join(current file
-   * 元数据进 assetResource)。IDs must come from already user-scoped asset rows
-   * (currentFileId), so no extra ownership filter here.
-   */
-  listFilesByIds(fileIds: string[]): Promise<AssetFileRow[]>;
+  /** 文件可能来自前一次素材查询。读取文件的同一条 SQL 仍按当前工作区复核父素材。 */
+  listFilesByIds(fileIds: string[], userId: string, scope: WorkspaceKey): Promise<AssetFileRow[]>;
   // [T-055h asset.classify] 把 AI 归类结果(一句话描述等)合并进某 asset 当前文件的
   // mediaMetadata(jsonb merge,不动其他键)。文件不存在 → no-op(诚实静默,分类是增强)。
   mergeFileMetadata(
@@ -565,19 +561,25 @@ export function createAssetRepository(
       return rows;
     },
 
-    async listFilesByIds(fileIds) {
+    async listFilesByIds(fileIds, userId, scope) {
       if (fileIds.length === 0) return [];
-      return db.select().from(assetFiles).where(inArray(assetFiles.id, fileIds));
+      const rows = await db
+        .select({ file: assetFiles })
+        .from(assetFiles)
+        .innerJoin(assets, eq(assets.id, assetFiles.assetId))
+        .where(and(eq(assets.userId, userId), readableGate(scope), inArray(assetFiles.id, fileIds)));
+      return rows.map(({ file }) => file);
     },
 
     async listAssetFiles(userId, assetId, accountId) {
       await requireOwnedAsset(userId, assetId, accountId); // ownership + 账号门
       const rows = await db
-        .select()
+        .select({ file: assetFiles })
         .from(assetFiles)
-        .where(eq(assetFiles.assetId, assetId))
+        .innerJoin(assets, eq(assets.id, assetFiles.assetId))
+        .where(and(eq(assets.userId, userId), readableGate(accountId), eq(assetFiles.assetId, assetId)))
         .orderBy(asc(assetFiles.versionNumber));
-      return rows.map(parseFile);
+      return rows.map(({ file }) => parseFile(file));
     },
 
     async mergeFileMetadata(userId, assetId, patch, accountId) {

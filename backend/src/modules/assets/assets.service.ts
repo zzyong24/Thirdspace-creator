@@ -267,7 +267,7 @@ export function createAssetsService(
       .filter((id): id is string => typeof id === "string");
     if (currentFileIds.length === 0) return;
     const fileById = currentFiles ?? new Map(
-      (await repo.listFilesByIds(currentFileIds)).map(file => [file.id, file]),
+      (await repo.listFilesByIds(currentFileIds, ctx.userId, accountId)).map(file => [file.id, file]),
     );
     const probeKey = (id: string) => `${ctx.userId}:${accountId.kind}:${accountId.id}:${id}`;
     const candidates = videos
@@ -374,7 +374,7 @@ export function createAssetsService(
     const ids = rows.flatMap(row => row.currentFileId ? [row.currentFileId] : []);
     const files = new Map<string, AssetFileRow>();
     if (ids.length) {
-      for (const file of await repo.listFilesByIds(ids)) files.set(file.id, file);
+      for (const file of await repo.listFilesByIds(ids, ctx.userId, workspaceKey(ctx))) files.set(file.id, file);
     }
     scheduleBackfill(ctx, rows, files);
     return { rows, files };
@@ -388,7 +388,7 @@ export function createAssetsService(
         if (!owned || !owned.currentFileId || owned.assetType !== "document") {
           throw new OwnershipError("Asset not found");
         }
-        const [file] = await repo.listFilesByIds([owned.currentFileId]);
+        const [file] = await repo.listFilesByIds([owned.currentFileId], ctx.userId, accountId);
         const metadata = (file?.mediaMetadata ?? {}) as Record<string, unknown>;
         const actualSource =
           typeof metadata.sourceUrl === "string" ? metadata.sourceUrl : "";
@@ -403,7 +403,7 @@ export function createAssetsService(
           }
         };
         if (
-          !file ||
+          !file || file.assetId !== owned.id ||
           file.mimeType !== "text/plain" ||
           file.extractStatus !== "done" ||
           !file.extractedText?.trim() ||
@@ -453,9 +453,7 @@ export function createAssetsService(
     },
 
     async listFilesByIds(ctx, fileIds) {
-      // ids 来自已按号过滤的 asset 行(list/get 投影),这里仍统一断言引导态语义。
-      workspaceKey(ctx);
-      return repo.listFilesByIds(fileIds);
+      return repo.listFilesByIds(fileIds, ctx.userId, workspaceKey(ctx));
     },
 
     listReadableAssetIds:(ctx,assetIds)=>repo.listReadableAssetIds(ctx.userId,assetIds,workspaceKey(ctx)),
