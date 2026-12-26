@@ -1,0 +1,115 @@
+{
+  "schema": "frontend-visible-copy/v1",
+  "task_id": "T-1507",
+  "commit_sha": "8666f1fad0ce34ea55241677f683faa8ae763b50",
+  "captures": [
+    {
+      "checkpoint": "模型未配置提示 1440",
+      "check_ids": [
+        "engine"
+      ],
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "zoom": 1,
+      "text": "文本：未配置。模型设置"
+    },
+    {
+      "checkpoint": "打开历史后草稿保留 1440",
+      "check_ids": [
+        "draft"
+      ],
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "zoom": 1,
+      "text": "暂无历史会话。\n帮我整理选题"
+    },
+    {
+      "checkpoint": "定位预填 1440",
+      "check_ids": [
+        "positioning"
+      ],
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "zoom": 1,
+      "text": "我想完全从零开始定位，先聊我的经历和优势。\n定位需要文本模型，当前未配置。模型设置"
+    },
+    {
+      "checkpoint": "模型未配置提示 800",
+      "check_ids": [
+        "engine"
+      ],
+      "viewport": {
+        "width": 800,
+        "height": 600
+      },
+      "zoom": 1,
+      "text": "文本：未配置。模型设置"
+    },
+    {
+      "checkpoint": "打开历史后草稿保留 800",
+      "check_ids": [
+        "draft"
+      ],
+      "viewport": {
+        "width": 800,
+        "height": 600
+      },
+      "zoom": 1,
+      "text": "暂无历史会话。\n帮我整理选题"
+    },
+    {
+      "checkpoint": "定位预填 800",
+      "check_ids": [
+        "positioning"
+      ],
+      "viewport": {
+        "width": 800,
+        "height": 600
+      },
+      "zoom": 1,
+      "text": "我想完全从零开始定位，先聊我的经历和优势。\n定位需要文本模型，当前未配置。模型设置"
+    },
+    {
+      "checkpoint": "模型未配置提示 3440",
+      "check_ids": [
+        "engine"
+      ],
+      "viewport": {
+        "width": 3440,
+        "height": 1370
+      },
+      "zoom": 1.5,
+      "text": "文本：未配置。模型设置"
+    },
+    {
+      "checkpoint": "打开历史后草稿保留 3440",
+      "check_ids": [
+        "draft"
+      ],
+      "viewport": {
+        "width": 3440,
+        "height": 1370
+      },
+      "zoom": 1.5,
+      "text": "暂无历史会话。\n帮我整理选题"
+    },
+    {
+      "checkpoint": "定位预填 3440",
+      "check_ids": [
+        "positioning"
+      ],
+      "viewport": {
+        "width": 3440,
+        "height": 1370
+      },
+      "zoom": 1.5,
+      "text": "我想完全从零开始定位，先聊我的经历和优势。\n定位需要文本模型，当前未配置。模型设置"
+    }
+  ]
+}

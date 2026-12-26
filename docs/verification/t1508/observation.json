@@ -1,0 +1,83 @@
+{
+  "commit_sha": "8666f1fad0ce34ea55241677f683faa8ae763b50",
+  "contract_sha": "81cc40125f42",
+  "observed_at": "2026-12-26T18:46:56.083Z",
+  "runtime": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+  "group": "96ce60dd3846",
+  "retry": [
+    {
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "requests": {
+        "hold": 3,
+        "reload": 3,
+        "resume": 4
+      },
+      "intervalsMs": [
+        4975,
+        1802,
+        6490
+      ],
+      "pauseCooldownMs": 2257,
+      "remainingMs": -2494,
+      "retryNotice": "正在等待重试，到时会自动继续…",
+      "actions": [
+        "send",
+        "resume",
+        "observe"
+      ]
+    },
+    {
+      "viewport": {
+        "width": 800,
+        "height": 600
+      },
+      "requests": {
+        "hold": 3,
+        "reload": 3,
+        "resume": 4
+      },
+      "intervalsMs": [
+        4287,
+        1833,
+        6083
+      ],
+      "pauseCooldownMs": 2406,
+      "remainingMs": -2072,
+      "retryNotice": "正在等待重试，到时会自动继续…",
+      "actions": [
+        "send",
+        "resume",
+        "observe"
+      ]
+    },
+    {
+      "viewport": {
+        "width": 3440,
+        "height": 1370
+      },
+      "requests": {
+        "hold": 3,
+        "reload": 3,
+        "resume": 4
+      },
+      "intervalsMs": [
+        4148,
+        1969,
+        16146
+      ],
+      "pauseCooldownMs": 15067,
+      "remainingMs": 13833,
+      "retryNotice": "正在等待重试，到时会自动继续…",
+      "queuedNotice": "任务已排队，正在等待执行…",
+      "actions": [
+        "send",
+        "resume",
+        "observe"
+      ]
+    }
+  ],
+  "artifact_sha256": "26c8b8e0577a248e18d6842b1f92c0fd925d8a7f699911313b16b668904c320d"
+}

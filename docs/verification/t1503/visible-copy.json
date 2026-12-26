@@ -1,0 +1,115 @@
+{
+  "schema": "frontend-visible-copy/v1",
+  "task_id": "T-1503",
+  "commit_sha": "8666f1fad0ce34ea55241677f683faa8ae763b50",
+  "captures": [
+    {
+      "checkpoint": "切换视图前可取消，输入仍在 1440",
+      "check_ids": [
+        "keep"
+      ],
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "zoom": 1,
+      "text": "当前稿件尚未保存，切换前要先保存吗？\n继续编辑\n放弃修改并切换\n保存并切换\n沿河走到第一座桥。分镜新增路标向东。1440 米。"
+    },
+    {
+      "checkpoint": "刷新稿件后正文与版本一致 1440",
+      "check_ids": [
+        "save"
+      ],
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "zoom": 1,
+      "text": "沿河走到第一座桥。分镜新增路标向东。1440 米。\n已保存"
+    },
+    {
+      "checkpoint": "多篇文章中重按导航保留第二篇 1440",
+      "check_ids": [
+        "target"
+      ],
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "zoom": 1,
+      "text": "文章\n旅行手记乙"
+    },
+    {
+      "checkpoint": "切换视图前可取消，输入仍在 800",
+      "check_ids": [
+        "keep"
+      ],
+      "viewport": {
+        "width": 800,
+        "height": 600
+      },
+      "zoom": 1,
+      "text": "当前稿件尚未保存，切换前要先保存吗？\n继续编辑\n放弃修改并切换\n保存并切换\n沿河走到第一座桥。分镜新增路标向东。800 米。"
+    },
+    {
+      "checkpoint": "刷新稿件后正文与版本一致 800",
+      "check_ids": [
+        "save"
+      ],
+      "viewport": {
+        "width": 800,
+        "height": 600
+      },
+      "zoom": 1,
+      "text": "沿河走到第一座桥。分镜新增路标向东。800 米。\n已保存"
+    },
+    {
+      "checkpoint": "多篇文章中重按导航保留第二篇 800",
+      "check_ids": [
+        "target"
+      ],
+      "viewport": {
+        "width": 800,
+        "height": 600
+      },
+      "zoom": 1,
+      "text": "文章\n旅行手记乙"
+    },
+    {
+      "checkpoint": "切换视图前可取消，输入仍在 3440",
+      "check_ids": [
+        "keep"
+      ],
+      "viewport": {
+        "width": 3440,
+        "height": 1370
+      },
+      "zoom": 1.5,
+      "text": "当前稿件尚未保存，切换前要先保存吗？\n继续编辑\n放弃修改并切换\n保存并切换\n沿河走到第一座桥。分镜新增路标向东。3440 米。"
+    },
+    {
+      "checkpoint": "刷新稿件后正文与版本一致 3440",
+      "check_ids": [
+        "save"
+      ],
+      "viewport": {
+        "width": 3440,
+        "height": 1370
+      },
+      "zoom": 1.5,
+      "text": "沿河走到第一座桥。分镜新增路标向东。3440 米。\n已保存"
+    },
+    {
+      "checkpoint": "多篇文章中重按导航保留第二篇 3440",
+      "check_ids": [
+        "target"
+      ],
+      "viewport": {
+        "width": 3440,
+        "height": 1370
+      },
+      "zoom": 1.5,
+      "text": "文章\n旅行手记乙"
+    }
+  ]
+}

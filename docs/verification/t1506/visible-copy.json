@@ -1,0 +1,115 @@
+{
+  "schema": "frontend-visible-copy/v1",
+  "task_id": "T-1506",
+  "commit_sha": "8666f1fad0ce34ea55241677f683faa8ae763b50",
+  "captures": [
+    {
+      "checkpoint": "本机网站列表 1440",
+      "check_ids": [
+        "list"
+      ],
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "zoom": 1,
+      "text": "demo1440.example.org\n3 个网站\n已登录 0 · 需重登 0 · 未检查 3"
+    },
+    {
+      "checkpoint": "单站移除回执 1440",
+      "check_ids": [
+        "remove"
+      ],
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "zoom": 1,
+      "text": "已移除 demo1440.example.org 的登录信息。"
+    },
+    {
+      "checkpoint": "刷新后回读 1440",
+      "check_ids": [
+        "reload"
+      ],
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "zoom": 1,
+      "text": "2 个网站\n已登录 0 · 需重登 0 · 未检查 2"
+    },
+    {
+      "checkpoint": "本机网站列表 800",
+      "check_ids": [
+        "list"
+      ],
+      "viewport": {
+        "width": 800,
+        "height": 600
+      },
+      "zoom": 1,
+      "text": "demo800.example.org\n2 个网站\n已登录 0 · 需重登 0 · 未检查 2"
+    },
+    {
+      "checkpoint": "单站移除回执 800",
+      "check_ids": [
+        "remove"
+      ],
+      "viewport": {
+        "width": 800,
+        "height": 600
+      },
+      "zoom": 1,
+      "text": "已移除 demo800.example.org 的登录信息。"
+    },
+    {
+      "checkpoint": "刷新后回读 800",
+      "check_ids": [
+        "reload"
+      ],
+      "viewport": {
+        "width": 800,
+        "height": 600
+      },
+      "zoom": 1,
+      "text": "1 个网站\n已登录 0 · 需重登 0 · 未检查 1"
+    },
+    {
+      "checkpoint": "本机网站列表 3440",
+      "check_ids": [
+        "list"
+      ],
+      "viewport": {
+        "width": 3440,
+        "height": 1370
+      },
+      "zoom": 1.5,
+      "text": "demo3440.example.org\n1 个网站\n已登录 0 · 需重登 0 · 未检查 1"
+    },
+    {
+      "checkpoint": "单站移除回执 3440",
+      "check_ids": [
+        "remove"
+      ],
+      "viewport": {
+        "width": 3440,
+        "height": 1370
+      },
+      "zoom": 1.5,
+      "text": "已移除 demo3440.example.org 的登录信息。"
+    },
+    {
+      "checkpoint": "刷新后回读 3440",
+      "check_ids": [
+        "reload"
+      ],
+      "viewport": {
+        "width": 3440,
+        "height": 1370
+      },
+      "zoom": 1.5,
+      "text": "还没有登录任何网站。"
+    }
+  ]
+}

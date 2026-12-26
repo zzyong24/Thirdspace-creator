@@ -6,18 +6,18 @@
 
 [测试方法](README.md)与[双平台实测及边界](../../research/t1498-1499-results.md)包含安装包和额外回归的证据。
 
-上次合并回归在 628de6322 上复验了四份页面记录。快速只读对账有一个范围外错误和两个既有警告。T-1434 官网文件摘要 31745066df47 与旧回执 a22b77e394d1 不一致，在基准 507a8df57 和 46d3c10a5 已存在。看板原有 33469 字节超过 30 KiB，T-1420 单行 449 字。未改官网、旧回执或归档无关任务。
+2026-12-27 在 Mac 上用 Ego Lite 和独立用户目录复验提交 `8666f1fad`，21 个检查点与 `73908c51e` 逐项一致。历史计时、打包和原生检查仍对应各自报告中的构建。
 
-2026-12-25 随 [T-1500](../t1500/README.md) 在 `73908c51e` 上重跑此页面旅程。此处仅更新本次实际复核的页面证据。原有安装包、历史计时与签名测试仍对应各自报告中的版本。
+本页核验界面操作和实际显示内容。Windows 的 LED-053 中有一项 HyperFrames 命令行测试无法完成执行前隔离检查。快速只读对账还报告了范围外的 T-1434 官网历史回执摘要不符，以及看板大小和 T-1420 行长警告，详见[联合回归与限制](../t1502/regression.md)。
 
 ```frontend-validation
 {
   "schema": "frontend-validation/v1",
   "task_id": "T-1498",
   "contract_path": "docs/features/t1498-responsive-ui.md",
-  "commit_sha": "73908c51ef8cf0380d9b2b5aefe87f533a922239",
+  "commit_sha": "8666f1fad0ce34ea55241677f683faa8ae763b50",
   "contract_sha": "0d4628ae2681",
-  "observed_at": "2026-12-25T06:55:24.399Z",
+  "observed_at": "2026-12-26T18:49:09.876Z",
   "run": {
     "verify_key": "t1498-responsive:e2e",
     "command": "node docs/verification/t1498/verify-journey.mjs --reuse",
@@ -54,7 +54,7 @@
     "mode": "non-fixture",
     "witnesses": [
       {
-        "id": "8253e03b697d",
+        "id": "25f8ebba0a4d",
         "role": "本次在独立数据库创建并刷新读回的空账号组，标识已脱敏"
       }
     ]
@@ -132,7 +132,7 @@
   ],
   "visible_copy": {
     "artifact_path": "docs/verification/t1498/visible-copy.json",
-    "artifact_sha256": "c08eb407508adcdf6088e96d026b742b7851c9745b6e0c26fb87ee97cbb6bf05"
+    "artifact_sha256": "a913fa4f063d33d8486ca3e87f0f6a7c64f0c45f1b20e3b6bb28a2331c098953"
   },
   "tdd_red_ref": "docs/verification/t1498/red.txt",
   "open_defects": [],

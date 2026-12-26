@@ -1,0 +1,115 @@
+{
+  "schema": "frontend-visible-copy/v1",
+  "task_id": "T-1504",
+  "commit_sha": "8666f1fad0ce34ea55241677f683faa8ae763b50",
+  "captures": [
+    {
+      "checkpoint": "正文命中直达对应资料 1440",
+      "check_ids": [
+        "query"
+      ],
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "zoom": 1,
+      "text": "独角鲸样本\n用于搜索的独立资料。正文独有词极地冰花。独角鲸样本。\n2 / 2"
+    },
+    {
+      "checkpoint": "切组后清理原文件夹和选中项 1440",
+      "check_ids": [
+        "scope"
+      ],
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "zoom": 1,
+      "text": "备用资料黄鹂\n1 份\n还没有文件夹"
+    },
+    {
+      "checkpoint": "输入后快速选择排序 1440",
+      "check_ids": [
+        "latest"
+      ],
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "zoom": 1,
+      "text": "白鹭\n点赞最多"
+    },
+    {
+      "checkpoint": "正文命中直达对应资料 800",
+      "check_ids": [
+        "query"
+      ],
+      "viewport": {
+        "width": 800,
+        "height": 600
+      },
+      "zoom": 1,
+      "text": "独角鲸样本\n用于搜索的独立资料。正文独有词极地冰花。独角鲸样本。\n2 / 2"
+    },
+    {
+      "checkpoint": "切组后清理原文件夹和选中项 800",
+      "check_ids": [
+        "scope"
+      ],
+      "viewport": {
+        "width": 800,
+        "height": 600
+      },
+      "zoom": 1,
+      "text": "备用资料黄鹂\n1 份\n还没有文件夹"
+    },
+    {
+      "checkpoint": "输入后快速选择排序 800",
+      "check_ids": [
+        "latest"
+      ],
+      "viewport": {
+        "width": 800,
+        "height": 600
+      },
+      "zoom": 1,
+      "text": "白鹭\n点赞最多"
+    },
+    {
+      "checkpoint": "正文命中直达对应资料 3440",
+      "check_ids": [
+        "query"
+      ],
+      "viewport": {
+        "width": 3440,
+        "height": 1370
+      },
+      "zoom": 1.5,
+      "text": "独角鲸样本\n用于搜索的独立资料。正文独有词极地冰花。独角鲸样本。\n2 / 2"
+    },
+    {
+      "checkpoint": "切组后清理原文件夹和选中项 3440",
+      "check_ids": [
+        "scope"
+      ],
+      "viewport": {
+        "width": 3440,
+        "height": 1370
+      },
+      "zoom": 1.5,
+      "text": "备用资料黄鹂\n1 份\n还没有文件夹"
+    },
+    {
+      "checkpoint": "输入后快速选择排序 3440",
+      "check_ids": [
+        "latest"
+      ],
+      "viewport": {
+        "width": 3440,
+        "height": 1370
+      },
+      "zoom": 1.5,
+      "text": "白鹭\n点赞最多"
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 {
   "schema": "frontend-visible-copy/v1",
   "task_id": "T-1498",
-  "commit_sha": "73908c51ef8cf0380d9b2b5aefe87f533a922239",
+  "commit_sha": "8666f1fad0ce34ea55241677f683faa8ae763b50",
   "captures": [
     {
       "checkpoint": "刷新工作台",

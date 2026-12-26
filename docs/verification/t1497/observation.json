@@ -1,8 +1,8 @@
 {
-  "commit_sha": "73908c51ef8cf0380d9b2b5aefe87f533a922239",
+  "commit_sha": "8666f1fad0ce34ea55241677f683faa8ae763b50",
   "contract_sha": "2d237ce8e6cc",
-  "observed_at": "2026-12-25T06:53:14.483Z",
+  "observed_at": "2026-12-26T18:50:23.803Z",
   "runtime": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
-  "group": "71f6b10a77c0",
-  "artifact_sha256": "0dffb118b1c7c36dff1a236ba091275a21a61b6e910c2883528c626c9e06c1ec"
+  "group": "54441778d1c8",
+  "artifact_sha256": "33f4fed52541193b93c49c12a1323b3d8d39b9d057ef331de8a0087a472afdd7"
 }

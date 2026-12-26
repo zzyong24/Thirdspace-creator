@@ -1,25 +1,23 @@
 # T-1495 助手窗口和定位对话验收
 
-随 T-1500 的定位检查重新执行本旅程。用空白的本地数据库创建并刷新读取账号组，核对内容雷达打开助手、拖宽后刷新、按 Home 恢复自动大小和跨屏切换。定位对话选择从零开始，切换三种尺寸均保留预填草稿。八个检查点共用本次独立账号组，不发出模型请求。
+用空白的本地数据库创建并刷新读取账号组，核对内容雷达打开助手、拖宽后刷新、按 Home 恢复自动大小和跨屏切换。定位对话选择从零开始，切换三种尺寸均保留预填草稿。八个检查点共用本次独立账号组，不发出模型请求。
 
 3440 × 1370 下默认助手为 1560 × 1123，拖宽并刷新后为 3010 × 1299，输入区域宽 1300 像素，输入字号均为 21 像素。普通窗口和 800 × 600 小窗口保持 16 像素。见[上一轮回归](../t1497/regression.txt)和[首段及界面实测](../../research/t1497-results.md)。
 
 [助手示例](assistant-preview.png)和[定位对话示例](positioning-preview.png)来自早期排版调试，用于对照历史设计。正式旅程的证据见[页面检查点](visible-copy.json)。Windows 目录行为另见 [Worker 回归](regression.txt)。Windows 关联检查及运行边界见[双平台回归](../../research/t1498-1499-results.md)。
 
-快速对账有一项既有错误。T-1434 官网文档和旧收据的摘要在基准提交 507a8df57 中已不一致，本次未改动该任务及其回执。
+2026-12-27 在 Mac 上用 Ego Lite 和独立用户目录复验提交 `8666f1fad`，8 个检查点与 `73908c51e` 逐项一致。历史计时、打包和原生检查仍对应各自报告中的构建。
 
-前次合并回归使用提交 `628de6322`。看板大小与 T-1420 行长另有两项既有警告，详见[双平台验收记录](../t1499/regression.txt)。
-
-2026-12-25 随 [T-1500](../t1500/README.md) 在 `73908c51e` 上重跑此页面旅程。此处仅更新本次实际复核的页面证据。原有安装包、历史计时与签名测试仍对应各自报告中的版本。
+本页核验界面操作和实际显示内容。Windows 的 LED-053 中有一项 HyperFrames 命令行测试无法完成执行前隔离检查。快速只读对账还报告了范围外的 T-1434 官网历史回执摘要不符，以及看板大小和 T-1420 行长警告，详见[联合回归与限制](../t1502/regression.md)。
 
 ```frontend-validation
 {
   "schema": "frontend-validation/v1",
   "task_id": "T-1495",
   "contract_path": "docs/features/t1495-model-failure.md",
-  "commit_sha": "73908c51ef8cf0380d9b2b5aefe87f533a922239",
+  "commit_sha": "8666f1fad0ce34ea55241677f683faa8ae763b50",
   "contract_sha": "79c80c96a442",
-  "observed_at": "2026-12-25T06:52:41.746Z",
+  "observed_at": "2026-12-26T18:49:58.215Z",
   "run": {
     "verify_key": "t1495-assistant:e2e",
     "command": "node docs/verification/t1495/verify-journey.mjs",
@@ -51,7 +49,7 @@
     "mode": "non-fixture",
     "witnesses": [
       {
-        "id": "d30e428d4685",
+        "id": "925760dff8a0",
         "role": "本次在独立数据库创建并刷新读回的空账号组，标识已脱敏"
       }
     ]
@@ -129,7 +127,7 @@
   ],
   "visible_copy": {
     "artifact_path": "docs/verification/t1495/visible-copy.json",
-    "artifact_sha256": "c5f586bb86d3b46d8647b31b1f074661c590456ed30887034e9028ae76a08e6c"
+    "artifact_sha256": "402a1280621c4262d5b601747db774413415f1a45e512cc65e2c08bccd9d8a57"
   },
   "tdd_red_ref": "docs/verification/t1495/red.txt",
   "open_defects": [],
