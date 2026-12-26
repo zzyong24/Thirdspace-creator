@@ -2124,6 +2124,7 @@ async function buildPersistence(): Promise<PersistenceBundle> {
     setPrimaryOutputAsset: (ctx, input) =>
       projectsService.patchOutput(ctx, input.outputId, {
         primaryAssetId: input.assetId,
+        expectedPrimaryAssetId: input.expectedPrimaryAssetId,
       }),
     searchIndexAsset: (ctx, input) => searchService.upsertDocument(ctx, input),
     // [T-366b] 素材包统一导出接线 —— 全部经各模块公开 service(无跨模块 repo):
