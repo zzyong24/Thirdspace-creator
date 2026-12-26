@@ -375,6 +375,46 @@ describe("T-1504 雷达最新意图", () => {
     expect(stub.getItem).toHaveBeenCalledOnce();
   });
 
+  it.each(["running", "not_requested"] as const)(
+    "同组刷新已接纳手选作品的转写正文，迟到的 %s 手动读取不能回退或重启轮询",
+    async status => {
+      vi.useFakeTimers();
+      const stub = api();
+      const pending = Promise.withResolvers<RadarItemDetail>();
+      vi.mocked(stub.getItem).mockReturnValue(pending.promise);
+      const props = { groupId: "current", api: stub, workspace };
+      const transcript = { ...detail.transcript, itemId: other.item.id };
+      const current = render(<IntelligenceWorkbench {...props} items={page.items} initialDetail={detail} />);
+      fireEvent.click(screen.getByText("第二条作品"));
+      expect(stub.getItem).toHaveBeenCalledExactlyOnceWith("second");
+      current.rerender(<IntelligenceWorkbench {...props} items={[{ ...other, transcriptState: "extracted" }]}
+        initialDetail={{ ...secondDetail, transcript: { ...transcript, status: "done", text: "第二条转写已完成" } }} />);
+      expect(screen.getByText("第二条转写已完成")).toBeVisible();
+      await act(async () => pending.resolve({ ...secondDetail, transcript: { ...transcript, status } }));
+      expect(screen.getByText("第二条转写已完成")).toBeVisible();
+      await act(async () => { await vi.advanceTimersByTimeAsync(4100); });
+      expect(stub.getItem).toHaveBeenCalledOnce();
+      expect(stub.listItems).not.toHaveBeenCalled();
+    },
+  );
+
+  it("同组刷新只给出手选作品的进行中状态，仍接收手动读取已完成的正文", async () => {
+    const stub = api();
+    const pending = Promise.withResolvers<RadarItemDetail>();
+    vi.mocked(stub.getItem).mockReturnValueOnce(pending.promise);
+    const props = { groupId: "current", api: stub, workspace };
+    const transcript = { ...detail.transcript, itemId: other.item.id };
+    const current = render(<IntelligenceWorkbench {...props} items={page.items} initialDetail={detail} />);
+    fireEvent.click(screen.getByText("第二条作品"));
+    current.rerender(<IntelligenceWorkbench {...props} items={[{ ...other, transcriptState: "processing" }]}
+      initialDetail={{ ...secondDetail, transcript: { ...transcript, status: "running" } }} />);
+    await act(async () => pending.resolve({
+      ...secondDetail, transcript: { ...transcript, status: "done", text: "手选读取完成" },
+    }));
+    expect(screen.getByText("手选读取完成")).toBeVisible();
+    expect(stub.getItem).toHaveBeenCalledExactlyOnceWith("second");
+  });
+
   it("同组刷新复用默认页和详情，新增不抢当前选择，等量替换及清空不留旧内容", () => {
     const stub = api();
     const current = mount(stub);
