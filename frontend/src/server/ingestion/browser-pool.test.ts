@@ -80,6 +80,145 @@ describe("resolvePoolSize", () => {
   });
 });
 
+describe("T-1506 网站登录版本和持久档案隔离", () => {
+  const domain = "a.example";
+  const state = (value: string) => ({
+    cookies: [{name:"marker",value,domain,path:"/"}],
+    origins: [{origin:"https://a.example",localStorage:[{name:"actor",value}]}],
+  });
+  function port(userId = "first") {
+    const current: {stateJson:string|null;revision:string|null} = {stateJson:JSON.stringify(state("A")),revision:"1"};
+    const saveStateVersioned = vi.fn(async (_domain:string,json:string,expected:string|null) => {
+      if(expected!==current.revision)return {saved:false,revision:current.revision};
+      current.stateJson=json;
+      current.revision=String(Number(current.revision)+1);
+      return {saved:true,revision:current.revision};
+    });
+    return {
+      current,userId,saveStateVersioned,getStateVersioned:vi.fn(async()=>({...current})),
+      getState:async()=>current.stateJson,saveState:vi.fn(async()=>{}),
+    };
+  }
+
+  it("首次在启动守卫内清理旧档案，同用户同版本不再清理，换用户即使版本相同也要隔离",async()=>{
+    const trace:string[] = [];
+    const pool=createBrowserPool<FakeCtx>({
+      poolDir:"memory",size:1,
+      async guardLaunch(_dir,start){trace.push("已独占");return start();},
+      async wipeMemberStorage(){trace.push("擦除");},
+      async launch(){trace.push("启动");return makeFakeCtx(state("A"));},
+    });
+    const a=port();
+    await (await pool.checkout(domain,a)).release();
+    await (await pool.checkout(domain,{...a})).release();
+    const b=port("second");
+    b.current.revision=a.current.revision;
+    b.current.stateJson=JSON.stringify(state("B"));
+    const other=await pool.checkout(domain,b);
+    expect(other.context.addedCookies).toEqual([state("B").cookies]);
+    await other.release();
+    expect(trace).toEqual(["已独占","擦除","启动","已独占","启动","已独占","擦除","启动"]);
+    expect(a.saveStateVersioned).toHaveBeenCalledTimes(2);
+    expect(a.saveState).not.toHaveBeenCalled();
+  });
+
+  it.each(["remove","relogin","read-error","decrypt-error","invalid","malformed"] as const)("同域 %s 时不恢复旧档案，读不到可信版本时不写回",async kind=>{
+    const owner=port(),wipe=vi.fn(async()=>{});
+    const {pool}=makePool({size:1,wipe,stateOnReturn:state("A")});
+    await (await pool.checkout(domain,owner)).release();
+    owner.saveStateVersioned.mockClear();
+    if(kind==="remove")Object.assign(owner.current,{stateJson:null,revision:null});
+    if(kind==="relogin")Object.assign(owner.current,{stateJson:JSON.stringify(state("B")),revision:"next"});
+    if(kind==="read-error")owner.getStateVersioned.mockRejectedValue(new Error("read failed"));
+    if(kind==="decrypt-error")owner.current.stateJson=null;
+    if(kind==="invalid")owner.current.stateJson="{";
+    if(kind==="malformed")owner.current.stateJson=JSON.stringify({cookies:[{name:"token",value:null}]});
+    const h=await pool.checkout(domain,owner);
+    expect(wipe).toHaveBeenCalledTimes(2);
+    expect(h.context.addedCookies).toEqual(kind==="relogin"?[state("B").cookies]:[]);
+    await h.release();
+    expect(owner.saveState).not.toHaveBeenCalled();
+    if(!["remove","relogin"].includes(kind))expect(owner.saveStateVersioned).not.toHaveBeenCalled();
+  });
+
+  it("用户在读取期间重登，旧请求归还不能覆盖新登录或将冲突版本关联到旧档案",async()=>{
+    const owner=port(),wipe=vi.fn(async()=>{});
+    const {pool}=makePool({size:1,wipe,stateOnReturn:state("A")});
+    const first=await pool.checkout(domain,owner);
+    Object.assign(owner.current,{stateJson:JSON.stringify(state("B")),revision:"next"});
+    await first.release();
+    expect(owner.saveStateVersioned).toHaveBeenCalledExactlyOnceWith(domain,JSON.stringify(state("A")),"1");
+    expect(owner.current.stateJson).toBe(JSON.stringify(state("B")));
+    const next=await pool.checkout(domain,owner);
+    expect(wipe).toHaveBeenCalledTimes(2);
+    expect(next.context.addedCookies).toEqual([state("B").cookies]);
+    await next.release();
+  });
+
+  it("沿用档案启动时登录版本变化，应先关闭旧上下文，隔离后只注入当前版本",async()=>{
+    const owner=port(),initial=makeFakeCtx(state("A")),stale=makeFakeCtx(),fresh=makeFakeCtx();
+    const trace:string[]=[];
+    stale.close=async()=>{trace.push("关闭旧");};
+    const pool=createBrowserPool({
+      poolDir:"memory",size:1,
+      wipeMemberStorage:async()=>{trace.push("隔离");},
+      launch:vi.fn(async()=>fresh).mockResolvedValueOnce(initial).mockImplementationOnce(async()=>{
+        Object.assign(owner.current,{stateJson:JSON.stringify(state("B")),revision:"new"});
+        return stale;
+      }),
+    });
+    await (await pool.checkout(domain,owner)).release();
+    const next=await pool.checkout(domain,owner);
+    expect(next.context).toBe(fresh);
+    expect(stale.addedCookies).toEqual([]);
+    expect(fresh.addedCookies).toEqual([state("B").cookies]);
+    expect(trace).toEqual(["隔离","关闭旧","隔离"]);
+    await next.release();
+    expect(pool.stats()).toEqual({size:1,busy:0,queued:0});
+  });
+
+  it("冷启动前读库失败也要禁用注入和回写，不能靠第二次读库恢复旧登录",async()=>{
+    const owner=port(),trace:string[]=[];
+    owner.getStateVersioned.mockImplementationOnce(async()=>{trace.push("读取");throw new Error("读库异常");});
+    const pool=createBrowserPool<FakeCtx>({
+      poolDir:"memory",size:1,
+      async wipeMemberStorage(){trace.push("擦除");},
+      async launch(){trace.push("启动");return makeFakeCtx(state("anon"));},
+    });
+    const handle=await pool.checkout(domain,owner);
+    await handle.release();
+    expect(trace).toEqual(["读取","擦除","启动"]);
+    expect(handle.context.addedCookies).toEqual([]);
+    expect(owner.saveStateVersioned).not.toHaveBeenCalled();
+  });
+
+  it("池根别名指向新的实际目录，登录版本相同也必须在守卫内重新隔离",async()=>{
+    const owner=port(),trace:string[]=[];
+    let canonical="pool-one/p1";
+    const pool=createBrowserPool<FakeCtx>({
+      poolDir:"alias",size:1,
+      async guardLaunch(_dir,start){return start(canonical);},
+      async wipeMemberStorage(dir){trace.push("擦除 "+dir);},
+      async launch(dir){trace.push("启动 "+dir);return makeFakeCtx(state("A"));},
+    });
+    await (await pool.checkout(domain,owner)).release();
+    canonical="pool-two/p1";
+    await (await pool.checkout(domain,owner)).release();
+    expect(trace).toEqual(["擦除 pool-one/p1","启动 pool-one/p1","擦除 pool-two/p1","启动 pool-two/p1"]);
+  });
+
+  it("浏览器归还的状态损坏时跳过保存并清 Cookie，不阻塞下一位",async()=>{
+    const owner=port(),wipe=vi.fn(async()=>{});
+    const {pool}=makePool({size:1,wipe,stateOnReturn:{origins:[null]}});
+    const first=await pool.checkout(domain,owner);
+    await first.release();
+    expect(first.context.clearedCookies).toBe(true);
+    expect(owner.saveStateVersioned).not.toHaveBeenCalled();
+    await (await pool.checkout(domain,owner)).release();
+    expect(wipe).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("域亲和 sticky(SPEC §2.4 主保险)", () => {
   it("同域复用同一成员(released 后再 checkout 同域 → 同 memberDir,不擦除)", async () => {
     const wipe = vi.fn(async () => {});

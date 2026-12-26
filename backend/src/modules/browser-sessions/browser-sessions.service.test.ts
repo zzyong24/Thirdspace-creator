@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { createHash } from "node:crypto";
 import { createDb, browserSessions, eq, sql, type Db } from "@creatoros/backend";
 import type { RequestContext } from "@creatoros/contract";
@@ -41,9 +41,31 @@ function makeService(db: Db, masterKey?: Buffer): BrowserSessionsService {
 
 describe("browser-sessions service(加密存取,迁移 0047 建表)", () => {
   let db: Db;
+  let close: (() => Promise<void>) | undefined;
 
   beforeEach(async () => {
-    ({ db } = await createDb());
+    const fixture = await createDb();
+    db = fixture.db;
+    close = () => fixture.client.close();
+  });
+  afterEach(async () => { await close?.(); close = undefined; });
+
+  it("从保管库移除主域后，历史短链不能复活登录或被旧页面写回，保留其他站点与用户",async()=>{
+    const svc=makeService(db,KEY_A);
+    const keys=["douyin.com","v.douyin.com","iesdouyin.com","www.iesdouyin.com"];
+    for(const key of keys) await svc.saveState(ctxA,key,STATE);
+    await svc.saveState(ctxB,"v.douyin.com",STATE);
+    await svc.saveState(ctxA,"example.com",STATE);
+    const old=await svc.getStateVersioned(ctxA,"v.douyin.com");
+    expect(await svc.removeState(ctxA,"douyin.com")).toBe(true);
+    for(const key of keys) expect(await svc.getState(ctxA,key)).toBeNull();
+    expect(await svc.saveStateVersioned(ctxA,"v.douyin.com",STATE,old.revision)).toEqual({saved:false,revision:null});
+    expect(await svc.getState(ctxB,"v.douyin.com")).toBe(STATE);
+    expect(await svc.getState(ctxA,"example.com")).toBe(STATE);
+    expect(await svc.removeState(ctxA,"douyin.com")).toBe(false);
+    await svc.saveState(ctxA,"iesdouyin.com",STATE);
+    expect(await svc.removeState(ctxA,"douyin.com")).toBe(true);
+    expect(await svc.getState(ctxA,"iesdouyin.com")).toBeNull();
   });
 
   it("加密往返:saveState → 落库为 enc:v1: 密文(非明文)→ getState 解回原 JSON", async () => {

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { isSafeWebDomain, webSessionLookupDomains } from "@creatoros/ai-worker/browser/web-domain";
 import type { RequestContext } from "@creatoros/contract";
 import type { Db } from "@creatoros/backend";
 import { encryptSecret, decryptSecret, isEncrypted } from "@creatoros/backend";
@@ -135,8 +136,11 @@ export function createBrowserSessionsService(
       return {saved:result.saved,revision:revision(result.row)};
     },
 
-    removeState: async (ctx, domain) =>
-      repoFor(ctx).deleteState(WEB_DOMAIN_SCOPE, domain),
+    removeState: async (ctx, domain) => {
+      // 设置页把历史短链合为同一登录。显式移除主域时，同一用户能读回的旧键也要原子移除。
+      const keys = isSafeWebDomain(domain) ? webSessionLookupDomains(domain) : [domain];
+      return repoFor(ctx).deleteState(WEB_DOMAIN_SCOPE, keys[0] === domain ? keys : domain);
+    },
 
     listDomains: async (ctx) => {
       const rows = await repoFor(ctx).listScopeKeys(WEB_DOMAIN_SCOPE);

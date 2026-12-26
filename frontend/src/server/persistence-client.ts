@@ -314,6 +314,7 @@ import type { AlternateSearcher } from "@creatoros/ai-worker/browser/web-read-fa
 // [T-217a] Web Session Vault —— 泛化抖音登录态底座成任意域名保管库(有头登录 + headless 探针)。
 // [T-217a] Web Session Vault —— 泛化抖音登录态底座成任意域名保管库(有头登录 + headless 探针)。
 import { openWebLoginWindow, checkWebSessionStatus, webDomainFromUrl, webSessionLookupDomains, importLegacyProfileState, type WebLoginHandle } from "@/server/ingestion/web-session";
+import { createWebSessionMaintenance } from "@/server/ingestion/web-session-maintenance";
 // [B-01] Web Session 域名净化/校验(防路径穿越递归删应用数据/上级目录)。纯函数,与 route 入口共用。
 // [B-01] Web Session 域名净化/校验(防路径穿越递归删应用数据/上级目录)。纯函数,与 route 入口共用。
 import { assertSafeWebDomain, isArchivedWebProfileName, isNestedArchivedWebProfileName, isSafeWebDomain, WebDomainError } from "@/lib/web-domain";
@@ -1394,7 +1395,8 @@ async function buildPersistence(): Promise<PersistenceBundle> {
   // gate F-3:service 内 master-key 不可用/加密失败 → 抛人话错拒存,绝不明文落库。
   const browserSessionsService: BrowserSessionsService =
     createBrowserSessionsService({ db, now: deps.now, nextId: deps.nextId, masterKey });
-  const getWebSessionState = async (
+  const withWebSessionMaintenance = createWebSessionMaintenance();
+  const readOrMigrateWebState = async (
     ctx: RequestContext,
     domain: string,
   ): Promise<string | null> => {
@@ -1405,13 +1407,21 @@ async function buildPersistence(): Promise<PersistenceBundle> {
       if (key !== lookup[0]) {
         // T-488 存量惰性迁移：旧版可能把短链 state 存到 v.douyin.com。
         // 先成功读密文再复制到 canonical key；旧记录保留，避免破坏性清理。
-        await browserSessionsService
-          .saveState(ctx, lookup[0]!, state)
-          .catch(() => {});
+        const migrated = await browserSessionsService
+          .saveStateVersioned(ctx, lookup[0]!, state, null)
+          .catch(() => null);
+        if (migrated && !migrated.saved) return browserSessionsService.getState(ctx, lookup[0]!);
       }
       return state;
     }
     return null;
+  };
+
+  const getWebSessionState = (ctx: RequestContext, domain: string) => {
+    const keys = webSessionLookupDomains(domain);
+    return keys.length === 1
+      ? browserSessionsService.getState(ctx, keys[0]!)
+      : withWebSessionMaintenance(keys[0]!, () => readOrMigrateWebState(ctx, domain));
   };
 
   // ── T-038b 抖音采集限流网关(单例接线,SPEC §4.1/§4.4)────────────────────────────
@@ -1829,18 +1839,22 @@ async function buildPersistence(): Promise<PersistenceBundle> {
       webAuthDirFor(raw); // 保留 B-01 的 WebDomainError 分类与路径穿越闸门。
       const d = webSessionLookupDomains(raw)[0]!;
       // [T-370a] DB state 注入回灌探针(§2.5)+ 存量惰性迁移(旧目录导入 DB 后归档)。
-      const { loggedIn } = await checkWebSessionStatus(
-        {
-          authDir: webAuthDirFor(d),
-          domain: d,
-        },
-        {
-          getState: (dom) => getWebSessionState(ctx, dom),
-          saveState: (dom, stateJson) =>
-            browserSessionsService.saveState(ctx, dom, stateJson),
-        },
-      );
-      return { domain: d, loggedIn };
+      return withWebSessionMaintenance(d, async () => {
+        const { loggedIn } = await checkWebSessionStatus(
+          {
+            authDir: webAuthDirFor(d),
+            domain: d,
+          },
+          {
+            getState: (dom) => readOrMigrateWebState(ctx, dom),
+            saveState: async (dom, stateJson) => {
+              const saved = await browserSessionsService.saveStateVersioned(ctx, dom, stateJson, null);
+              if (!saved.saved) throw new Error("网站登录已更新，保留旧目录");
+            },
+          },
+        );
+        return { domain: d, loggedIn };
+      });
     },
     removeSession: async (
       ctx: RequestContext,
@@ -1861,35 +1875,37 @@ async function buildPersistence(): Promise<PersistenceBundle> {
         );
         return { removed: false };
       }
-      // [T-370a] DB 加密记录一并删(登出必须清单一真值,否则删目录后池注入仍复活登录态)。
-      const dbRemoved = await browserSessionsService
-        .removeState(ctx, d)
-        .catch(() => false);
-      const { rm, realpath } = await import("node:fs/promises");
-      try {
-        // 防御③:真删除前 realpath 复查——目标的**真实路径**(解开 symlink)必须仍严格位于
-        //   base 的真实路径之内。挡「.auth/web/<domain> 是指向上级的软链」这类逃逸。
-        const baseReal = await realpath(webAuthDirBase);
-        let targetReal: string;
+      return withWebSessionMaintenance(d, async () => {
+        // [T-370a] DB 加密记录一并删(登出必须清单一真值,否则删目录后池注入仍复活登录态)。
+        const dbRemoved = await browserSessionsService
+          .removeState(ctx, d)
+          .catch(() => false);
+        const { rm, realpath } = await import("node:fs/promises");
         try {
-          targetReal = await realpath(target);
+          // 防御③:真删除前 realpath 复查——目标的**真实路径**(解开 symlink)必须仍严格位于
+          //   base 的真实路径之内。挡「.auth/web/<domain> 是指向上级的软链」这类逃逸。
+          const baseReal = await realpath(webAuthDirBase);
+          let targetReal: string;
+          try {
+            targetReal = await realpath(target);
+          } catch {
+            // 目录不存在(已惰性迁移归档/从未登录)→ 无目录可删;DB 删过即算移除成功。
+            return { removed: dbRemoved };
+          }
+          const rel = nodePath.relative(baseReal, targetReal);
+          if (!rel || rel.startsWith("..") || nodePath.isAbsolute(rel)) {
+            console.warn(
+              "[web-session] removeSession 拒绝:真实路径越出保管库根(疑似 symlink 逃逸):",
+              targetReal,
+            );
+            return { removed: dbRemoved };
+          }
+          await rm(targetReal, { recursive: true, force: true });
+          return { removed: true };
         } catch {
-          // 目录不存在(已惰性迁移归档/从未登录)→ 无目录可删;DB 删过即算移除成功。
           return { removed: dbRemoved };
         }
-        const rel = nodePath.relative(baseReal, targetReal);
-        if (!rel || rel.startsWith("..") || nodePath.isAbsolute(rel)) {
-          console.warn(
-            "[web-session] removeSession 拒绝:真实路径越出保管库根(疑似 symlink 逃逸):",
-            targetReal,
-          );
-          return { removed: dbRemoved };
-        }
-        await rm(targetReal, { recursive: true, force: true });
-        return { removed: true };
-      } catch {
-        return { removed: dbRemoved };
-      }
+      });
     },
   };
 
@@ -1907,30 +1923,47 @@ async function buildPersistence(): Promise<PersistenceBundle> {
   ): Promise<PoolCapableContext> => {
     const { chromium } = await import("@playwright/test");
     const { mkdir } = await import("node:fs/promises");
-    const { guardedLaunch, chromiumSandboxOpts } = await import(
+    const { chromiumSandboxOpts } = await import(
       "@/server/ingestion/chromium-guard"
     );
     const { launchWithBrowser } = await import("@/server/ingestion/douyin-cdp");
-    await mkdir(memberDir, { recursive: true }).catch(() => {});
-    const ctx = await guardedLaunch(
-      memberDir,
-      () =>
-        launchWithBrowser((sel) =>
-          chromium.launchPersistentContext(memberDir, {
-            headless: true,
-            ...sel,
-            ...chromiumSandboxOpts(), // [T-369] 去掉 Playwright 默认 --no-sandbox
-            viewport: { width: 1440, height: 900 },
-            args: ["--disable-blink-features=AutomationControlled"],
-          }),
-        ),
-      { label: "网页读取浏览器" },
+    await mkdir(memberDir, { recursive: true });
+    const ctx = await launchWithBrowser((sel) =>
+      chromium.launchPersistentContext(memberDir, {
+        headless: true,
+        ...sel,
+        ...chromiumSandboxOpts(), // [T-369] 去掉 Playwright 默认 --no-sandbox
+        viewport: { width: 1440, height: 900 },
+        args: ["--disable-blink-features=AutomationControlled"],
+      }),
     );
     return ctx as unknown as PoolCapableContext;
   };
   const browserPool: BrowserPool = createBrowserPool({
     poolDir: browserPoolDir,
     launch: launchPoolMember,
+    async guardLaunch(memberDir, start, {signal}) {
+      const id = nodePath.relative(browserPoolDir, memberDir);
+      if (!/^p[1-9]\d*$/.test(id)) throw new Error("浏览器池成员目录无效");
+      // 使用已解析的实际目录作为守卫键和启动路径，禁止成员链接越界，也禁止池根误配到登录库。
+      const {authDir} = await resolveDouyinProfileIdentity(browserPoolDir, id, signal);
+      const {realpath} = await import("node:fs/promises");
+      const contains = (base: string, target: string) => {
+        const relative = nodePath.relative(base, target);
+        return !nodePath.isAbsolute(relative) && relative !== ".." && !relative.startsWith(".." + nodePath.sep);
+      };
+      for (const root of [webAuthDirBase, douyinAuthDirBase, platformProfileRoot]) {
+        const protectedRoot = await realpath(root).catch((error: NodeJS.ErrnoException) => {
+          if (error.code !== "ENOENT") throw error;
+          return nodePath.resolve(root);
+        });
+        if (contains(protectedRoot, authDir) || contains(authDir, protectedRoot)) {
+          throw new Error("浏览器池成员与登录目录冲突");
+        }
+      }
+      const {guardedLaunch} = await import("@/server/ingestion/chromium-guard");
+      return guardedLaunch(authDir, () => start(authDir), {label: "网页读取浏览器", signal});
+    },
   });
 
   // [T-370b] 读取路径统一入口:pool.checkout(domain)(域亲和 sticky + DB state 注入),
@@ -1946,29 +1979,56 @@ async function buildPersistence(): Promise<PersistenceBundle> {
     newPage: () => Promise<never>;
     close: () => Promise<void>;
   }> => {
+    const lookup = webSessionLookupDomains(domain);
+    const canonical = lookup[0]!;
+    const read = (key: string) => browserSessionsService.getStateVersioned(ctx, key);
+    const saveStateVersioned = (key: string, json: string, expected: string | null) =>
+      browserSessionsService.saveStateVersioned(ctx, key, json, expected, undefined, control.signal);
+    let firstRead = true;
     const session = {
-      getState: (d: string) => getWebSessionState(ctx, d),
-      saveState: (d: string, stateJson: string) =>
-        browserSessionsService.saveState(ctx, d, stateJson),
+      userId: ctx.userId,
+      saveStateVersioned,
+      async getStateVersioned(key: string) {
+        const mayMigrate = firstRead;
+        firstRead = false;
+        const current = await read(key);
+        if (!mayMigrate || current.revision !== null || current.stateJson !== null) return current;
+        // 仅首次确认缺失时迁移。与移除操作串行，等待期间已登录则直接采用最新记录。
+        return withWebSessionMaintenance(canonical, async () => {
+          control.signal?.throwIfAborted();
+          const latest = await read(canonical);
+          if (latest.revision !== null || latest.stateJson !== null) return latest;
+          const readAfterMigration = async () => {
+            const current = await read(canonical);
+            // 存量资料仍在但导入失败，匿名读取结果不能抢占缺失的登录记录。
+            if (!current.revision) throw new Error("网站登录尚未迁移，本次仅匿名读取");
+            return current;
+          };
+          for (const alias of lookup.slice(1)) {
+            const old = await read(alias);
+            if (old.revision === null) continue;
+            if (!old.stateJson) return old; // 解密失败，不能拿更早的登录替代。
+            await saveStateVersioned(canonical, old.stateJson, null);
+            return readAfterMigration();
+          }
+          // 历史本机目录没有用户标识，只归原本机用户。条件创建失败时保留目录。
+          if (ctx.userId !== localUser.id) return latest;
+          control.signal?.throwIfAborted();
+          const legacy = await importLegacyProfileState(
+            {authDir: webAuthDirFor(canonical), domain: canonical},
+            {
+              async saveState(d, json) {
+                const result = await saveStateVersioned(d, json, null);
+                if (!result.saved) throw new Error("网站登录已变化，保留旧目录");
+              },
+            },
+          );
+          // 导入失败也可能返回目录中的明文，只有登录库再次读到的版本允许注入。
+          return legacy ? readAfterMigration() : latest;
+        });
+      },
     };
-    control.signal?.throwIfAborted();
-    const existing = await session.getState(domain).catch(() => null);
-    control.signal?.throwIfAborted();
-    if (!existing) {
-      try {
-        await importLegacyProfileState(
-          { authDir: webAuthDirFor(domain), domain },
-          session,
-        );
-      } catch (err) {
-        // 迁移 best-effort:失败不阻断读取(干净 context 会诚实撞登录墙 → 引导重登)。
-        console.warn(
-          `[browser-pool] ${domain} 存量登录态迁移失败(继续无状态读取):`,
-          err instanceof Error ? err.message : String(err),
-        );
-      }
-    }
-    const handle = await browserPool.checkout(domain, session, control);
+    const handle = await browserPool.checkout(canonical, session, control);
     const poolCtx = handle.context as unknown as {
       pages(): never[];
       newPage(): Promise<never>;

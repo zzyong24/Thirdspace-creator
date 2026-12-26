@@ -1,4 +1,4 @@
-import { and, eq, type Db } from "@creatoros/backend";
+import { and, eq, inArray, type Db } from "@creatoros/backend";
 import { browserSessions } from "./browser-sessions.db-schema";
 
 // [T-370a] Browser Sessions repository —— user-scoped(userId baked into deps,照 favorites
@@ -26,8 +26,8 @@ export interface BrowserSessionsRepository {
   ): Promise<BrowserSessionRow>;
   /** 条件写入，expected=null只允许创建，现有记录同时比较身份和原密文。 */
   compareAndSetState(scopeKind:string,scopeKey:string,stateEncrypted:string,expected:BrowserSessionRow|null):Promise<{saved:boolean;row:BrowserSessionRow|null}>;
-  /** 删一条(登出/移除保管库会话);不存在 → 幂等 false。 */
-  deleteState(scopeKind: string, scopeKey: string): Promise<boolean>;
+  /** 原子移除单个登录及其可回读的旧键，重复删除返回 false。 */
+  deleteState(scopeKind: string, scopeKey: string | string[]): Promise<boolean>;
   /** 列该 user 某 scope_kind 的全部 scope_key(保管库列表用;不解密、不返密文)。 */
   listScopeKeys(
     scopeKind: string,
@@ -109,7 +109,11 @@ export function createBrowserSessionsRepository(
     deleteState: async (scopeKind, scopeKey) => {
       const rows = await db
         .delete(browserSessions)
-        .where(scopeFilter(scopeKind, scopeKey))
+        .where(and(
+          eq(browserSessions.userId, deps.userId),
+          eq(browserSessions.scopeKind, scopeKind),
+          inArray(browserSessions.scopeKey, Array.isArray(scopeKey) ? scopeKey : [scopeKey]),
+        ))
         .returning({ id: browserSessions.id });
       return rows.length > 0;
     },
