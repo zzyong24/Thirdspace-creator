@@ -31,7 +31,8 @@
  */
 
 import * as React from "react";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { AppShell } from "@/components/shell/app-shell";
@@ -413,6 +414,95 @@ describe("AssetsPage", () => {
     const { container } = await renderAssets({ viewModel: vm, q: needle });
     const cards = container.querySelectorAll('[data-slot="asset-card"]');
     expect(cards.length).toBe(expected);
+  });
+
+  it.each(["清空", "提交"])("搜索%s回执迟到时保留新草稿，后退和前进仍跟随地址", async action => {
+    const user = userEvent.setup();
+    const viewModel = buildAssetsViewModel();
+    const page = (q: string) => AssetsPage({ viewModel, q });
+    const search = () => screen.getByRole("searchbox", { name: "搜索素材" });
+    const original = window.location.href;
+    try {
+      window.history.replaceState(null, "", "/assets?q=旧");
+      const ui = render(await page("旧"));
+      navigate.mockClear();
+      if (action === "清空") await user.clear(search());
+      else await user.type(search(), "{End}稿{Enter}");
+      expect(navigate).toHaveBeenCalledOnce();
+      const target = new URL(navigate.mock.lastCall![0], window.location.href);
+      const submitted = action === "清空" ? "" : "旧稿";
+      expect(target.searchParams.get("q") ?? "").toBe(submitted);
+      await user.type(search(), "{End}新");
+      window.history.pushState(null, "", target.href);
+      ui.rerender(await page(submitted));
+      expect(search()).toHaveValue(submitted + "新");
+      for (const [direction, q] of [["back", "旧"], ["forward", submitted]] as const) {
+        window.history[direction]();
+        await waitFor(() => expect(new URLSearchParams(window.location.search).get("q") ?? "").toBe(q));
+        ui.rerender(await page(q));
+        expect(search()).toHaveValue(q);
+      }
+      expect(navigate).toHaveBeenCalledOnce();
+    } finally {
+      window.history.replaceState(null, "", original);
+    }
+  });
+
+  it("首次提交回执迟到时保留新草稿，立即清空也能取消在途的筛选", async () => {
+    const user = userEvent.setup();
+    await renderAssets();
+    const search = screen.getByRole("searchbox", { name: "搜索素材" });
+    navigate.mockClear();
+    await user.type(search, "海报{Enter}");
+    await user.clear(search);
+    await user.type(search, "封面");
+    expect(search).toHaveValue("封面");
+    expect(navigate.mock.calls.map(([href]) => new URL(href, location.href).searchParams.get("q")))
+      .toEqual(["海报", null]);
+  });
+
+  it("第二页手选后重复点击当前类型不跳页或重置，其他类型链接仍有效", async () => {
+    const user = userEvent.setup();
+    const vm = buildAssetsViewModel();
+    const assets = Array.from({ length: 14 }, (_, i) => ({
+      ...vm.assets[0]!, type: "image" as const, id: String(i).padStart(2, "0"), name: `图${i}`,
+    }));
+    const original = window.location.href;
+    // Link 的替身是原生锚点。记录浏览器本会跟随的链接，避免 jsdom 真正离开页面。
+    const follow = (event: MouseEvent) => {
+      const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
+      if (!link || event.defaultPrevented) return;
+      event.preventDefault();
+      navigate(link.getAttribute("href"));
+    };
+    try {
+      window.history.replaceState(null, "", "/assets?type=image&page=2&pageSize=12");
+      const { container } = await renderAssets({
+        type: "image", page: "2", pageSize: "12", viewModel: { ...vm, assets },
+      });
+      await user.click(screen.getByRole("button", { name: "图13" }));
+      const selected = window.location.href;
+      expect(new URL(selected).searchParams.get("item")).toBe("13");
+      navigate.mockClear();
+      document.addEventListener("click", follow);
+      const active = container.querySelector<HTMLAnchorElement>('a[data-slot="asset-type-row"][data-asset-type="image"]')!;
+      await user.click(active);
+      expect(navigate).not.toHaveBeenCalled();
+      expect(window.location.href).toBe(selected);
+      expect(screen.getByRole("button", { name: "第 2 页" })).toHaveAttribute("aria-current", "page");
+      expect(container.querySelector('[data-slot="asset-detail-panel"]')).toHaveAttribute("data-asset-id", "13");
+      fireEvent.click(active, { ctrlKey: true });
+      expect(navigate).toHaveBeenCalledWith(active.getAttribute("href"));
+      navigate.mockClear();
+      await user.click(container.querySelector<HTMLAnchorElement>('a[data-slot="asset-type-row"][data-asset-type="video"]')!);
+      expect(navigate).toHaveBeenCalledOnce();
+      const target = new URL(navigate.mock.lastCall![0], window.location.href);
+      expect(target.pathname).toBe("/assets");
+      expect(Object.fromEntries(target.searchParams)).toEqual({ type: "video", pageSize: "12" });
+    } finally {
+      document.removeEventListener("click", follow);
+      window.history.replaceState(null, "", original);
+    }
   });
 
   it("按项目在全集中分组，打开只关联第 25 件的项目时能显示它和正确计数",async()=>{
