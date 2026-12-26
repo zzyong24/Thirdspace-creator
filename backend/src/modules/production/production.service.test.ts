@@ -271,6 +271,7 @@ describe("production.service — export lifecycle (Step 3)", () => {
       aspectRatio: "16:9",
     });
     expect(exp.status).toBe("queued");
+    expect(exp).not.toHaveProperty("primaryLinkNeedsCheck");
     expect(exp.resultAssetId).toBeNull();
     expect(exp.bitrate).toBe(8_000_000);
     expect(exp.completedAt).toBeNull();
@@ -287,6 +288,7 @@ describe("production.service — export lifecycle (Step 3)", () => {
       resultAssetId: "asset-result-1",
     });
     expect(done.status).toBe("ready");
+    expect(done).not.toHaveProperty("primaryLinkNeedsCheck");
     expect(done.resultAssetId).toBe("asset-result-1");
     expect(done.completedAt).toBe(NOW);
 
@@ -315,7 +317,8 @@ describe("production.service — export lifecycle (Step 3)", () => {
       checked();
       await release;
     });
-    setPrimaryOutputAsset.mockRejectedValueOnce(new Error("主素材关联暂不可用"));
+    const linkFails = lateAsset === "asset-result-2";
+    if (linkFails) setPrimaryOutputAsset.mockRejectedValueOnce(new Error("主素材关联暂不可用"));
     const late = other.completeExport({...ctx, requestId:"late"}, exp.id, {resultAssetId:lateAsset});
     await checking;
     const first = await service.completeExport(ctx, exp.id, {resultAssetId:"asset-result-1"})
@@ -330,10 +333,43 @@ describe("production.service — export lifecycle (Step 3)", () => {
       activity:recordExportActivity.mock.calls.length,
     }).toEqual({second:first.resultAssetId, replay:first.resultAssetId, stored:first.resultAssetId,
       primary:1, index:1, activity:1});
-    expect(second).toEqual(first);
+    if (linkFails) expect(first).toHaveProperty("primaryLinkNeedsCheck", true);
+    else expect(first).not.toHaveProperty("primaryLinkNeedsCheck");
+    expect(second).toEqual({...first, primaryLinkNeedsCheck:true});
+    expect(replay).toEqual(second);
+    expect(stored[0]).not.toHaveProperty("primaryLinkNeedsCheck");
     expect(recordExportActivity).toHaveBeenCalledWith(ctx, {
       outputId:"output-1", exportId:exp.id, resultAssetId:first.resultAssetId,
     });
+  });
+
+  it("主素材关联未接入时保留导出事实并提示核对，其余从属操作仍各执行一次", async () => {
+    const prod = await service.getProduction(ctx, "output-1");
+    const exp = await service.requestExport(ctx, prod.id, {format:"mp4", resolution:"1080p", aspectRatio:"16:9"});
+    const missing = createProductionService({
+      db, now: () => NOW, nextId: prefix => prefix + "-unused",
+      searchIndexAsset: searchIndexAsset as never, recordExportActivity: recordExportActivity as never,
+    });
+    const first = await missing.completeExport(ctx, exp.id, {resultAssetId:"ready-asset"});
+    const repeat = await service.completeExport(ctx, exp.id, {resultAssetId:"different-asset"});
+    expect(first).toMatchObject({status:"ready", resultAssetId:"ready-asset", primaryLinkNeedsCheck:true});
+    expect(repeat).toEqual(first);
+    expect(setPrimaryOutputAsset).not.toHaveBeenCalled();
+    expect(searchIndexAsset).toHaveBeenCalledOnce();
+    expect(recordExportActivity).toHaveBeenCalledOnce();
+  });
+
+  it("主素材关联成功时索引或活动写失败不要求重复核对关联", async () => {
+    const prod = await service.getProduction(ctx, "output-1");
+    const exp = await service.requestExport(ctx, prod.id, {format:"mp4", resolution:"1080p", aspectRatio:"16:9"});
+    searchIndexAsset.mockRejectedValueOnce(new Error("索引暂不可用"));
+    recordExportActivity.mockRejectedValueOnce(new Error("活动暂不可用"));
+    const result = await service.completeExport(ctx, exp.id, {resultAssetId:"ready-asset"});
+    expect(result).toMatchObject({status:"ready", resultAssetId:"ready-asset"});
+    expect(result).not.toHaveProperty("primaryLinkNeedsCheck");
+    expect(setPrimaryOutputAsset).toHaveBeenCalledOnce();
+    expect(searchIndexAsset).toHaveBeenCalledOnce();
+    expect(recordExportActivity).toHaveBeenCalledOnce();
   });
 
   it("完成导出时锁前已变为失败，不能改写终态或执行从属操作", async () => {
@@ -377,6 +413,7 @@ describe("production.service — export lifecycle (Step 3)", () => {
     // second call returns the already-ready row (original asset id stays).
     expect(second.status).toBe("ready");
     expect(second.resultAssetId).toBe("asset-result-1");
+    expect(second).toHaveProperty("primaryLinkNeedsCheck", true);
     // fan-out ran ONCE total across both calls.
     expect(setPrimaryOutputAsset).toHaveBeenCalledTimes(1);
     expect(searchIndexAsset).toHaveBeenCalledTimes(1);

@@ -592,7 +592,8 @@ export function createProductionService(deps: ServiceDeps): ProductionService {
       // Idempotency (SPEC §22): a re-delivered complete returns the already-ready
       // row WITHOUT re-running the fan-out (no double primary-asset link / index).
       if (current.status === "ready") {
-        return current;
+        // 重投时只知道导出已完成，无法从导出行推断主素材是否已关联。
+        return { ...current, primaryLinkNeedsCheck: true };
       }
       // Only an in-flight export may complete (§12: queued|rendering → ready).
       if (current.status !== "queued" && current.status !== "rendering") {
@@ -611,7 +612,7 @@ export function createProductionService(deps: ServiceDeps): ProductionService {
       });
       // 校验素材时另一路可能已提交或记录失败。以后端事务内的真实状态决定结果。
       if (!applied) {
-        if (completed.status === "ready") return completed;
+        if (completed.status === "ready") return { ...completed, primaryLinkNeedsCheck: true };
         throw new ConflictError(`Export cannot complete from status: ${completed.status}`);
       }
 
@@ -621,16 +622,17 @@ export function createProductionService(deps: ServiceDeps): ProductionService {
       //    drive the ContentOutput active→ready primary-asset link.
       const production = await repo.getProductionById(completed.productionId);
 
-      // 3. Post-commit side-effects run AFTER the main write succeeds; a failure
-      //    records a retryable state, never rolls back the export fact (SPEC §11).
+      // 3. 导出已提交。主素材关联单独确认，索引和活动失败不会改变关联状态。
+      let primaryLinked = false;
       if (deps.setPrimaryOutputAsset) {
         try {
           await deps.setPrimaryOutputAsset(ctx, {
             outputId: production.contentOutputId,
             assetId: body.resultAssetId,
           });
+          primaryLinked = true;
         } catch {
-          // swallow — derived link is retryable, never fatal to the export fact.
+          // 保留成功的导出结果，交由调用方核对当前作品。
         }
       }
       if (deps.searchIndexAsset) {
@@ -657,7 +659,7 @@ export function createProductionService(deps: ServiceDeps): ProductionService {
         }
       }
 
-      return completed;
+      return primaryLinked ? completed : { ...completed, primaryLinkNeedsCheck: true };
     },
 
     async estimateMaterials(ctx, projectId) {

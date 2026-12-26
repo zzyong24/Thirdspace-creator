@@ -28,7 +28,10 @@ import { OwnershipError, requireAccountId } from "./production.errors";
 
 export type ProductionRow = typeof productions.$inferSelect;
 export type ProductionSegmentRow = typeof productionSegments.$inferSelect;
-export type ExportRecordRow = typeof exportRecords.$inferSelect;
+export type ExportRecordRow = typeof exportRecords.$inferSelect & {
+  /** 仅在完成回执中提示核对主素材关联，不写入导出记录。 */
+  primaryLinkNeedsCheck?: true;
+};
 type CompleteExportInput = { resultAssetId: string; status: string };
 type ExportCompletion = { record: ExportRecordRow; applied: boolean };
 
