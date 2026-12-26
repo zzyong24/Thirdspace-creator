@@ -25,7 +25,7 @@ Trash2
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {radarScopeKey} from "./intelligence-workbench-types";
-import {readRadarView,saveRadarView} from "./radar-view-preferences";
+import { useRadarItems } from "./use-radar-items";
 import * as React from "react";
 import { layoutScale } from "@/lib/layout-scale";
 import { AddCollectionDialog,ImportDouyinShareDialog } from "./collection-import-dialogs";
@@ -54,10 +54,9 @@ import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuIte
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { defaultApi } from "./intelligence-workbench-api";
-import type { RadarApi,RadarItemDetail,RadarItemPage,RadarItemRow,RadarSort,RadarSource,RadarTopicState,RadarTranscriptState,RadarWorkspace } from "./intelligence-workbench-types";
+import type { RadarApi,RadarItemDetail,RadarItemRow,RadarSort,RadarSource,RadarTopicState,RadarTranscriptState,RadarWorkspace } from "./intelligence-workbench-types";
 
 const DETAIL_WIDTH_KEY = "creatoros:intelligence:detail-width";
-const ITEM_PAGE_SIZE = 100;
 const MIN_DETAIL_WIDTH = 320;
 // 两个结构化节点各自最多 90 秒，长稿纯文本节点最多 180 秒；轮询覆盖完整硬上界并留出回读余量。
 const MAX_DETAIL_WIDTH = 640;
@@ -121,31 +120,16 @@ function IntelligenceWorkbenchScope({
   const scopeKey=radarScopeKey(scope);
   const router = useRouter();
   const api = React.useMemo(() => injectedApi ?? defaultApi(scope), [injectedApi,scope]);
-  const [selectedCollectionId, setSelectedCollectionId] = React.useState<
-    string | null
-  >(null);
-  const [selectedSourceId, setSelectedSourceId] = React.useState<string | null>(
-    null,
-  );
-  const [sourceQuery, setSourceQuery] = React.useState("");
-  const [query, setQuery] = React.useState("");
-  const [sort, setSort] = React.useState<RadarSort>("published_desc");
-  const [transcriptState, setTranscriptState] =
-    React.useState<RadarTranscriptState | null>(null);
-  const [topicState, setTopicState] =
-    React.useState<RadarTopicState | null>(null);
-  const [scopedItems, setScopedItems] =
-    React.useState<RadarItemRow[]>(items);
-  const [scopedPage, setScopedPage] = React.useState(1);
-  const [scopedTotal, setScopedTotal] = React.useState(initialTotal);
-  const [allItemsTotal, setAllItemsTotal] = React.useState(initialTotal);
-  const [itemsLoading, setItemsLoading] = React.useState(false);
-  const [detail, setDetail] = React.useState<RadarItemDetail | null>(
-    initialDetail,
-  );
   const [detailWidth, setDetailWidth] = React.useState(392);
   const [notice, setNotice] = React.useState<string | null>(null);
-  const [busy, setBusy] = React.useState(false);
+  const [taskBusy, setBusy] = React.useState(false);
+  const {
+    view, sourceQuery, setSourceQuery, scopedItems, setScopedItems, scopedTotal, allItemsTotal,
+    detail, setDetail, activeDetailItemId, selecting, itemsLoading, applyItemView, loadMoreItems,
+    selectItemScope, sourceRemoved, readDetail,
+  } = useRadarItems({ api, scope, workspace, sourcesOnly, items, initialTotal, initialDetail, setNotice });
+  const { sort, transcriptState, topicState, query, collectionId: selectedCollectionId, sourceId: selectedSourceId } = view;
+  const busy = selecting || taskBusy;
   const [updatingMonitorSourceIds, setUpdatingMonitorSourceIds] =
     React.useState<Set<string>>(() => new Set());
   const [historySource, setHistorySource] = React.useState<RadarSource | null>(
@@ -162,16 +146,6 @@ function IntelligenceWorkbenchScope({
     React.useState<RadarSource | null>(null);
   const [removalBusy, setRemovalBusy] = React.useState(false);
   const [removalError, setRemovalError] = React.useState<string | null>(null);
-  const activeDetailItemId = React.useRef<string | null>(
-    initialDetail?.item.id ?? null,
-  );
-  const itemScopeRequestId = React.useRef(0);
-  const searchTimer = React.useRef<number | null>(null);
-
-  React.useEffect(() => {
-    activeDetailItemId.current = detail?.item.id ?? null;
-  }, [detail?.item.id]);
-
   const {resetTopicPreview}=useTopicPreview({api,detail,positioningVersionId,setDetail,setNotice,setBusy,activeDetailItemId});
   const upgrades=useProjectUpgradeQueue({api,...scope,items:detail?[...scopedItems.map(row=>row.item),detail.item]:scopedItems.map(row=>row.item),positioningVersionId,setNotice});
   useTranscriptRefresh({api,detail,rows:scopedItems,setDetail,setRows:setScopedItems,activeItemId:activeDetailItemId,
@@ -195,15 +169,6 @@ function IntelligenceWorkbenchScope({
       if (timer !== null) window.clearTimeout(timer);
     };
   }, []);
-
-  React.useEffect(
-    () => () => {
-      if (searchTimer.current !== null) {
-        window.clearTimeout(searchTimer.current);
-      }
-    },
-    [],
-  );
 
   React.useEffect(() => {
     if (!workspace.sources.some((source) => source.monitorEnabled)) return;
@@ -239,311 +204,6 @@ function IntelligenceWorkbenchScope({
       return true;
     });
   }, [query, visibleItems]);
-
-  const settleItemRows = React.useCallback(
-    async (pageResult: RadarItemPage, requestId: number) => {
-      if (itemScopeRequestId.current !== requestId) return;
-      const rows = pageResult.items;
-      setScopedItems(rows);
-      setScopedPage(pageResult.page);
-      setScopedTotal(pageResult.total);
-      const selectedId = activeDetailItemId.current;
-      if (selectedId && rows.some((row) => row.item.id === selectedId)) {
-        return;
-      }
-      const firstId = rows[0]?.item.id;
-      if (!firstId) {
-        setDetail(null);
-        return;
-      }
-      try {
-        const firstDetail = await api.getItem(firstId);
-        if (itemScopeRequestId.current === requestId) {
-          setDetail(firstDetail);
-        }
-      } catch {
-        if (itemScopeRequestId.current === requestId) {
-          setDetail(null);
-          setNotice("列表已更新，但第一条作品详情读取失败，请重新选择。");
-        }
-      }
-    },
-    [api],
-  );
-
-  const [viewRestored,setViewRestored]=React.useState(false);
-  React.useEffect(()=>{
-    let disposed=false;
-    const saved=readRadarView(scope);
-    setViewRestored(true);
-    if(!saved)return;
-    const collectionId=workspace.collections.some(row=>row.id===saved.collectionId)?saved.collectionId:null;
-    const sourceId=workspace.sources.some(row=>row.id===saved.sourceId)?saved.sourceId:null;
-    setSelectedCollectionId(collectionId);setSelectedSourceId(sourceId);
-    setSort(saved.sort);setTranscriptState(saved.transcriptState);setTopicState(saved.topicState);
-    setQuery(saved.query);setSourceQuery(saved.sourceQuery);
-    const requestId=++itemScopeRequestId.current;
-    setItemsLoading(true);
-    void api.listItems({...scope,page:1,pageSize:ITEM_PAGE_SIZE,sort:saved.sort,
-      ...(collectionId?{collectionId}:{}),...(sourceId?{sourceId}:{}),
-      ...(saved.query.trim()?{query:saved.query.trim()}:{}),
-      ...(saved.transcriptState?{transcriptState:saved.transcriptState}:{}),
-      ...(saved.topicState?{topicState:saved.topicState}:{}),
-    }).then(page=>{if(!disposed)return settleItemRows(page,requestId);})
-      .catch(()=>{if(!disposed)setNotice("上次筛选已恢复，列表读取失败，请稍后重试。");})
-      .finally(()=>{if(!disposed&&itemScopeRequestId.current===requestId)setItemsLoading(false);});
-    return()=>{disposed=true;};
-    // 每个账号组件首次进入恢复一次，工作区刷新不覆盖用户本次选择。
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[scopeKey]);
-  React.useEffect(()=>{
-    if(viewRestored)saveRadarView(scope,{sort,transcriptState,topicState,query,sourceQuery,collectionId:selectedCollectionId,sourceId:selectedSourceId});
-  },[scopeKey,viewRestored,sort,transcriptState,topicState,query,sourceQuery,selectedCollectionId,selectedSourceId]);
-
-  const selectItemScope = React.useCallback(
-    async (collectionId: string | null, sourceId: string | null) => {
-      if (sourcesOnly) {
-        setSelectedCollectionId(collectionId);
-        setSelectedSourceId(sourceId);
-        setNotice(null);
-        return;
-      }
-      const requestId = itemScopeRequestId.current + 1;
-      itemScopeRequestId.current = requestId;
-      const previous = {
-        collectionId: selectedCollectionId,
-        sourceId: selectedSourceId,
-        items: visibleItems,
-        page: scopedPage,
-        total: scopedTotal,
-        detail,
-      };
-
-      setSelectedCollectionId(collectionId);
-      setSelectedSourceId(sourceId);
-      setItemsLoading(true);
-      setDetail(null);
-      setNotice(null);
-
-      try {
-        const nextPage = await api.listItems({
-          ...scope,
-          page: 1,
-          pageSize: ITEM_PAGE_SIZE,
-          ...(collectionId ? { collectionId } : {}),
-          ...(sourceId ? { sourceId } : {}),
-          ...(query.trim() ? { query: query.trim() } : {}),
-          sort,
-          ...(transcriptState ? { transcriptState } : {}),
-          ...(topicState ? { topicState } : {}),
-        });
-        if (itemScopeRequestId.current !== requestId) return;
-        await settleItemRows(nextPage, requestId);
-        if (
-          !collectionId &&
-          !sourceId &&
-          !query.trim() &&
-          !transcriptState &&
-          !topicState
-        ) {
-          setAllItemsTotal(nextPage.total);
-        }
-      } catch {
-        if (itemScopeRequestId.current !== requestId) return;
-        setSelectedCollectionId(previous.collectionId);
-        setSelectedSourceId(previous.sourceId);
-        setScopedItems(previous.items);
-        setScopedPage(previous.page);
-        setScopedTotal(previous.total);
-        setDetail(previous.detail);
-        setNotice("内容筛选失败，已保留切换前的结果，请稍后重试。");
-      } finally {
-        if (itemScopeRequestId.current === requestId) {
-          setItemsLoading(false);
-        }
-      }
-    },
-    [
-      sourcesOnly,
-      scope,
-      api,
-      detail,
-      selectedCollectionId,
-      selectedSourceId,
-      query,
-      scopedPage,
-      scopedTotal,
-      settleItemRows,
-      sort,
-      topicState,
-      transcriptState,
-      visibleItems,
-    ],
-  );
-
-  const applyItemView = React.useCallback(
-    async (next: {
-      sort: RadarSort;
-      transcriptState: RadarTranscriptState | null;
-      topicState: RadarTopicState | null;
-      query: string;
-    }) => {
-      const previous = {
-        sort,
-        transcriptState,
-        topicState,
-        items: visibleItems,
-        page: scopedPage,
-        total: scopedTotal,
-        detail,
-      };
-      const requestId = itemScopeRequestId.current + 1;
-      itemScopeRequestId.current = requestId;
-      setSort(next.sort);
-      setTranscriptState(next.transcriptState);
-      setTopicState(next.topicState);
-      setItemsLoading(true);
-      setNotice(null);
-      try {
-        const nextPage = await api.listItems({
-          ...scope,
-          page: 1,
-          pageSize: ITEM_PAGE_SIZE,
-          ...(selectedCollectionId
-            ? { collectionId: selectedCollectionId }
-            : {}),
-          ...(selectedSourceId ? { sourceId: selectedSourceId } : {}),
-          ...(next.query.trim() ? { query: next.query.trim() } : {}),
-          sort: next.sort,
-          ...(next.transcriptState
-            ? { transcriptState: next.transcriptState }
-            : {}),
-          ...(next.topicState ? { topicState: next.topicState } : {}),
-        });
-        await settleItemRows(nextPage, requestId);
-        if (
-          !selectedCollectionId &&
-          !selectedSourceId &&
-          !next.query.trim() &&
-          !next.transcriptState &&
-          !next.topicState
-        ) {
-          setAllItemsTotal(nextPage.total);
-        }
-        return true;
-      } catch {
-        if (itemScopeRequestId.current === requestId) {
-          setSort(previous.sort);
-          setTranscriptState(previous.transcriptState);
-          setTopicState(previous.topicState);
-          setScopedItems(previous.items);
-          setScopedPage(previous.page);
-          setScopedTotal(previous.total);
-          setDetail(previous.detail);
-          setNotice("筛选失败，已保留原结果，请稍后重试。");
-        }
-        return false;
-      } finally {
-        if (itemScopeRequestId.current === requestId) {
-          setItemsLoading(false);
-        }
-      }
-    },
-    [
-      scope,
-      api,
-      detail,
-      selectedCollectionId,
-      selectedSourceId,
-      scopedPage,
-      scopedTotal,
-      settleItemRows,
-      sort,
-      topicState,
-      transcriptState,
-      visibleItems,
-    ],
-  );
-
-  const loadMoreItems = React.useCallback(async () => {
-    if (itemsLoading || scopedItems.length >= scopedTotal) return;
-    const requestId = itemScopeRequestId.current;
-    setItemsLoading(true);
-    setNotice(null);
-    try {
-      const nextPage = await api.listItems({
-        ...scope,
-        page: scopedPage + 1,
-        pageSize: ITEM_PAGE_SIZE,
-        ...(selectedCollectionId
-          ? { collectionId: selectedCollectionId }
-          : {}),
-        ...(selectedSourceId ? { sourceId: selectedSourceId } : {}),
-        ...(query.trim() ? { query: query.trim() } : {}),
-        sort,
-        ...(transcriptState ? { transcriptState } : {}),
-        ...(topicState ? { topicState } : {}),
-      });
-      if (itemScopeRequestId.current !== requestId) return;
-      setScopedItems((current) => {
-        const seen = new Set(current.map((row) => row.item.id));
-        return [
-          ...current,
-          ...nextPage.items.filter((row) => !seen.has(row.item.id)),
-        ];
-      });
-      setScopedPage(nextPage.page);
-      setScopedTotal(nextPage.total);
-      if (
-        !selectedCollectionId &&
-        !selectedSourceId &&
-        !query.trim() &&
-        !transcriptState &&
-        !topicState
-      ) {
-        setAllItemsTotal(nextPage.total);
-      }
-    } catch {
-      if (itemScopeRequestId.current === requestId) {
-        setNotice("后续内容读取失败，已保留当前结果，请稍后继续加载。");
-      }
-    } finally {
-      if (itemScopeRequestId.current === requestId) {
-        setItemsLoading(false);
-      }
-    }
-  }, [
-    scope,
-    api,
-    itemsLoading,
-    query,
-    scopedItems.length,
-    scopedPage,
-    scopedTotal,
-    selectedCollectionId,
-    selectedSourceId,
-    sort,
-    topicState,
-    transcriptState,
-  ]);
-
-  const updateSearch = React.useCallback(
-    (nextQuery: string) => {
-      setQuery(nextQuery);
-      if (searchTimer.current !== null) {
-        window.clearTimeout(searchTimer.current);
-      }
-      searchTimer.current = window.setTimeout(() => {
-        void applyItemView({
-          sort,
-          transcriptState,
-          topicState,
-          query: nextQuery,
-        });
-      }, 250);
-    },
-    [applyItemView, sort, topicState, transcriptState],
-  );
 
   const visibleSourceIds = React.useMemo(() => {
     const needle = sourceQuery.trim().toLocaleLowerCase("zh-CN");
@@ -601,25 +261,10 @@ function IntelligenceWorkbenchScope({
     workspace.sources,
   ]);
 
-  const selectItem = React.useCallback(
-    async (itemId: string) => {
-      activeDetailItemId.current = itemId;
-      setBusy(true);
-      resetTopicPreview();
-      setNotice(null);
-      try {
-        const refreshed=await api.getItem(itemId);
-        if(activeDetailItemId.current!==itemId)return;
-        setDetail(refreshed);
-      } catch {
-        if(activeDetailItemId.current!==itemId)return;
-        setNotice("作品详情读取失败，请稍后重试。");
-      } finally {
-        if(activeDetailItemId.current===itemId)setBusy(false);
-      }
-    },
-    [api],
-  );
+  function selectItem(itemId: string) {
+    resetTopicPreview();
+    void readDetail(itemId);
+  }
 
   async function transcribeEveryInfra(itemId: string) {
     if (busy) return;
@@ -642,7 +287,7 @@ function IntelligenceWorkbenchScope({
         setNotice(everyInfraTranscriptErrorMessage(details?.domainCode ?? code) ?? "暂时无法启动转写，请稍后重试。");
       }
     } finally {
-      if (activeDetailItemId.current === itemId) setBusy(false);
+      setBusy(false);
     }
   }
 
@@ -758,9 +403,7 @@ function IntelligenceWorkbenchScope({
         mode: "permanent",
         confirmToken: source.id,
       });
-      setSelectedSourceId((current) =>
-        current === source.id ? null : current,
-      );
+      sourceRemoved(source.id);
       setHistorySource((current) =>
         current?.id === source.id ? null : current,
       );
@@ -780,7 +423,7 @@ function IntelligenceWorkbenchScope({
     } finally {
       setRemovalBusy(false);
     }
-  }, [api, removalBusy, removalSource, router, runningSourceIds]);
+  }, [api, removalBusy, removalSource, router, runningSourceIds, sourceRemoved]);
 
   const sourceDialogs = {
     collection: (
@@ -1022,7 +665,8 @@ function IntelligenceWorkbenchScope({
               {api.queryEveryInfra && api.addEveryInfraItem ? (
                 <EveryInfraSearchPanel key={scopeKey} query={api.queryEveryInfra} add={api.addEveryInfraItem}
                   onAdded={(itemId) => {
-                    void selectItemScope(null, null).then(() => selectItem(itemId));
+                    resetTopicPreview();
+                    selectItemScope(null, null, itemId);
                   }} />
               ) : null}
             </div>
@@ -1176,16 +820,10 @@ function IntelligenceWorkbenchScope({
               <select
                 aria-label="逐字稿筛选"
                 value={transcriptState ?? ""}
-                disabled={itemsLoading}
                 onChange={(event) => {
                   const next =
                     (event.target.value as RadarTranscriptState) || null;
-                  void applyItemView({
-                    sort,
-                    transcriptState: next,
-                    topicState,
-                    query,
-                  });
+                  applyItemView({ transcriptState: next });
                 }}
                 className="h-8 rounded-lg border border-input bg-surface px-2 text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
@@ -1201,16 +839,10 @@ function IntelligenceWorkbenchScope({
               <select
                 aria-label="选题筛选"
                 value={topicState ?? ""}
-                disabled={itemsLoading}
                 onChange={(event) => {
                   const next =
                     (event.target.value as RadarTopicState) || null;
-                  void applyItemView({
-                    sort,
-                    transcriptState,
-                    topicState: next,
-                    query,
-                  });
+                  applyItemView({ topicState: next });
                 }}
                 className="h-8 rounded-lg border border-input bg-surface px-2 text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
@@ -1227,14 +859,8 @@ function IntelligenceWorkbenchScope({
                 type="button"
                 size="sm"
                 variant="ghost"
-                disabled={itemsLoading}
                 onClick={() =>
-                  void applyItemView({
-                    sort,
-                    transcriptState: null,
-                    topicState: null,
-                    query,
-                  })
+                  applyItemView({ transcriptState: null, topicState: null })
                 }
                 className="h-8 px-2 text-xs text-muted-foreground"
               >
@@ -1246,15 +872,9 @@ function IntelligenceWorkbenchScope({
               <select
                 aria-label="内容排序"
                 value={sort}
-                disabled={itemsLoading}
                 onChange={(event) => {
                   const next = event.target.value as RadarSort;
-                  void applyItemView({
-                    sort: next,
-                    transcriptState,
-                    topicState,
-                    query,
-                  });
+                  applyItemView({ sort: next });
                 }}
                 className="h-8 rounded-lg border border-input bg-surface px-2 text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
@@ -1270,7 +890,7 @@ function IntelligenceWorkbenchScope({
               <Input
                 aria-label="搜索雷达内容"
                 value={query}
-                onChange={(event) => updateSearch(event.target.value)}
+                onChange={(event) => applyItemView({ query: event.target.value }, { delay: true })}
                 placeholder="搜索标题、作者或摘要"
                 className="h-8 rounded-lg border-border/80 bg-surface pl-9 text-xs"
               />
@@ -1296,13 +916,7 @@ function IntelligenceWorkbenchScope({
                   query.trim() || transcriptState || topicState,
                 )}
                 onClear={() => {
-                  setQuery("");
-                  void applyItemView({
-                    sort,
-                    transcriptState: null,
-                    topicState: null,
-                    query: "",
-                  });
+                  applyItemView({ transcriptState: null, topicState: null, query: "" });
                 }}
               />
             ) : (

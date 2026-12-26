@@ -3,6 +3,7 @@ import {
   readLibrary,
   readPagedRows,
   filterLibrary,
+  libraryDirectoryCounts,
 } from "./knowledge-library-data";
 const row = (n: number) => ({
   id: `knowledge-${n}`,
@@ -62,6 +63,19 @@ describe("资料书架真实读侧", () => {
     await expect(
       readPagedRows(vi.fn().mockRejectedValue(Error("missing page"))),
     ).rejects.toThrow();
+  });
+  it("目录在标题筛选前按全库统计，一趟扫描保留未分类、旧类型与空目录", () => {
+    const items = [
+      row(0),
+      { ...row(1), folderId: "a", knowledgeType: "legacy" },
+      { ...row(2), folderId: "a", knowledgeType: "note" },
+      { ...row(3), folderId: "b", knowledgeType: "legacy" },
+    ];
+    const counts = libraryDirectoryCounts(items);
+    expect(counts.unfiled).toBe(1);
+    expect([...counts.byFolder]).toEqual([["a", 2], ["b", 1]]);
+    expect([...counts.byType]).toEqual([["reference", 1], ["legacy", 2], ["note", 1]]);
+    expect(libraryDirectoryCounts([]).byType.size).toBe(0);
   });
   it("显式筛选集合支持未分类和历史资料类型", () => {
     expect(

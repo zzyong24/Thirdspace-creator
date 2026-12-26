@@ -26,11 +26,35 @@ export function groupSwitchHref(href:string):string {
   const url=new URL(href,"http://creatoros.local"),segments=url.pathname.split("/").filter(Boolean);
   if(segments[0]==="projects"&&segments.length>1&&!["new","create"].includes(segments[1]!))url.pathname="/projects";
   else if(segments[0]==="canvases"&&segments.length>1)url.pathname="/canvases";
-  // 作品与分页依附原账号；只清该页面已声明的参数，保其它页面同名筛选。
-  if(url.pathname==="/accounts/works")for(const key of ["workId","cursor","metricCursor","accountMetricCursor"])url.searchParams.delete(key);
-  // 平台/账号/日期筛选沿writeCurrentGroupId的已有统一清理；这里仅处理实体和弹层定位。
-  for(const key of ["projectId","outputId","canvasId","conversationId","chatId"])url.searchParams.delete(key);
-  if(url.searchParams.get("copilot")==="open")for(const key of ["copilot","scope","surface","fn","selId","selKind","selTitle","prefill"])url.searchParams.delete(key);
+  // 保留通用筛选，只清理当前路由已声明的旧组定位和页码。
+  const clear = (...keys: string[]) => keys.forEach((key) => url.searchParams.delete(key));
+  switch (url.pathname) {
+    case "/accounts/works":
+      clear("workId", "cursor", "metricCursor", "accountMetricCursor");
+      break;
+    case "/knowledge":
+      clear("item", "page");
+      if (url.searchParams.get("folder") !== "unfiled") clear("folder");
+      break;
+    case "/assets":
+      clear("item", "page", "returnPage", "project", "unfiled");
+      break;
+    case "/search":
+      clear("page");
+      break;
+    case "/projects":
+      clear("page", "compositionId", "workContext");
+      break;
+    case "/canvases":
+      clear("compositionId", "workContext");
+      break;
+  }
+  // 平台、账号、日期由 writeCurrentGroupId 统一清理。任务和助手浮层能出现在任意页面。
+  clear("projectId", "outputId", "canvasId", "conversationId", "chatId", "transcribeTask", "transcribeScope");
+  if (url.searchParams.get("copilot") === "open") {
+    clear("copilot", "scope", "surface", "fn", "selId", "selKind", "selTitle", "prefill",
+      "selProjectId", "selOutputId", "selVersionId");
+  }
   return `${url.pathname}${url.search}${url.hash}`;
 }
 

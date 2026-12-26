@@ -282,7 +282,7 @@ export interface GlobalSearchDeps {
     search(
       ctx: RequestContext,
       query: string,
-      opts?: { entityType?: string; limit?: number },
+      opts?: { entityType?: string; limit?: number; offset?: number },
     ): Promise<ReadonlyArray<SearchDocLike>>;
     /**
      * 全量分面计数(与 search() 同一 FTS 谓词、无 limit)。tab 计数的唯一真值
@@ -291,7 +291,11 @@ export interface GlobalSearchDeps {
     facets(
       ctx: RequestContext,
       query: string,
-    ): Promise<{ entityType: ReadonlyArray<{ value: string; count: number }> }>;
+    ): Promise<{
+      entityType: ReadonlyArray<{ value: string; count: number }>;
+      query?: string;
+      tag?: ReadonlyArray<{ value: string; count: number }>;
+    }>;
     recordSearch(
       ctx: RequestContext,
       input: {
@@ -312,6 +316,7 @@ export interface GlobalSearchQueryService {
     ctx: RequestContext,
     q: string,
     type?: string,
+    page?: number,
   ): Promise<GlobalSearchPage>;
 }
 
@@ -414,7 +419,7 @@ export function createGlobalSearchQueryService(
   deps: GlobalSearchDeps,
 ): GlobalSearchQueryService {
   return {
-    async getGlobalSearch(ctx, q, type) {
+    async getGlobalSearch(ctx, q, type, requestedPage = 1) {
       const rawQuery = typeof q === "string" ? q : "";
       const typeFilter = normalizeTypeFilter(
         typeof type === "string" && type ? type : undefined,
@@ -428,24 +433,32 @@ export function createGlobalSearchQueryService(
         : [...TAB_DEFS];
       let docsByType = new Map<string, ReadonlyArray<SearchDocLike>>();
       let facetEntityType: ReadonlyArray<{ value: string; count: number }> = [];
+      let page = 1;
+      let pageFacets: GlobalSearchPage["facets"];
       if (hasQuery) {
+        const facetsRead = deps.search.facets(ctx, rawQuery);
+        // 首屏仍并行，翻页先用当前授权下的完整计数校正已不存在的页码。
+        if (typeFilter && Number.isSafeInteger(requestedPage) && requestedPage > 1) {
+          const { entityType } = await facetsRead;
+          const count = entityType.find((bucket) => bucket.value === typeFilter)?.count ?? 0;
+          page = Math.min(requestedPage, Math.max(1, Math.ceil(count / PER_TYPE_LIMIT)));
+        }
         const [groups, facets] = await Promise.all([
-          Promise.all(
-            tabsToFetch.map(
-              async (t) =>
-                [
-                  t.entityType,
-                  await deps.search.search(ctx, rawQuery, {
-                    entityType: t.entityType,
-                    limit: PER_TYPE_LIMIT,
-                  }),
-                ] as const,
-            ),
-          ),
-          deps.search.facets(ctx, rawQuery),
+          Promise.all(tabsToFetch.map(async ({ entityType }) => [
+            entityType,
+            await deps.search.search(ctx, rawQuery, {
+              entityType,
+              limit: PER_TYPE_LIMIT,
+              ...(page > 1 ? { offset: (page - 1) * PER_TYPE_LIMIT } : {}),
+            }),
+          ] as const)),
+          facetsRead,
         ]);
         docsByType = new Map(groups);
         facetEntityType = facets.entityType;
+        if (facets.query === rawQuery.trim() && facets.tag) {
+          pageFacets = { query: facets.query, entityType: [...facets.entityType], tag: [...facets.tag] };
+        }
       }
 
       // 防御性再过滤一次 entityType:分组正确性不依赖上游是否已按类型过滤。
@@ -497,6 +510,8 @@ export function createGlobalSearchQueryService(
         loading: false,
         error: null,
         query: rawQuery,
+        ...(pageFacets ? { facets: pageFacets } : {}),
+        pagination: { page, pageSize: PER_TYPE_LIMIT },
         resultTabs,
         projects,
         knowledge,

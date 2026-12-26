@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { searchFacetsResource } from "../resources/search";
 import { id, iso8601, platformId, projectStageName, assetType } from "../primitives";
 
 // PAGE composition DTO for the Global Search page. Modeled from the grouped
@@ -44,6 +45,12 @@ export const globalSearchPage = z.object({
   loading: z.boolean(),
   error: viewModelError.nullable(),
   query: z.string(),
+  // 旧页响应没有分面和分页，读取方仍可走 search.facets。
+  facets: searchFacetsResource.optional(),
+  pagination: z.object({
+    page: z.number().int().positive(),
+    pageSize: z.number().int().positive(),
+  }).optional(),
   resultTabs: z.array(z.object({ id: z.string(), label: z.string(), count: z.number() })),
   projects: z.array(searchResultProjectCard),
   knowledge: z.array(searchResultKnowledgeCard),

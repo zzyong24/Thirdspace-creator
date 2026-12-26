@@ -1,31 +1,6 @@
 "use client";
 
-/**
- * `SearchFacetsPanel` — client island that replaces the former「规划中」decorative
- * sidebar filters (GAP-SRCH-facets) with a REAL, clickable facet panel backed by
- * the `search.facets` server op (GET /search/facets?q=).
- *
- * Why a real server op (vs. the result-type tabs, which are client-only):
- *   The result-type tabs facet over the FOUR already-grouped result sets the page
- *   DTO ships, so they need no backend. But entityType-with-counts and the TAG
- *   dimension aggregate over the WHOLE matched document set (not just the current
- *   page's groups) — that aggregation lives server-side. This island fetches it
- *   from `search.facets` whenever the `?q=` term changes and renders each bucket
- *   value as a clickable control:
- *     - entityType buckets → navigate to `?q=<q>&type=<value>` so the server
- *       `pages.search.get` read REALLY narrows to that type (it already honours the
- *       `type` query param). Clicking the active one clears it.
- *     - tag buckets → re-search with the tag appended to the query (`?q=<q> <tag>`),
- *       a real re-run of the FTS read.
- *
- * Honest empty / loading / error states — no silent inert control:
- *   - empty query ⇒ a hint to type a query (the op returns empty buckets anyway).
- *   - in-flight ⇒ a「加载中」line.
- *   - op failure ⇒ a small error line (the panel never throws into the page).
- *
- * No `Date.now`, no `Math.random` beyond the network read keyed on `?q=`.
- */
-
+// 页面已携带当前查询的完整分面。旧响应缺失分面时，再按相同的关键词读取。
 import * as React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
@@ -62,24 +37,32 @@ const EMPTY: FacetsState = {
 
 export interface SearchFacetsPanelProps {
   readonly initialQuery?: string;
+  readonly initialFacets?: Omit<FacetsState, "status">;
 }
 
-export function SearchFacetsPanel({ initialQuery = "" }: SearchFacetsPanelProps) {
+export function SearchFacetsPanel({ initialQuery = "", initialFacets }: SearchFacetsPanelProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const urlQuery = (searchParams?.get("q") ?? initialQuery).trim();
   const activeType = searchParams?.get("type") ?? "";
 
-  const [state, setState] = React.useState<FacetsState>(EMPTY);
+  const inline = initialQuery.trim() === urlQuery && initialFacets?.query === urlQuery
+    ? initialFacets
+    : undefined;
+  const [fallback, setState] = React.useState<FacetsState>(EMPTY);
+  const state: FacetsState = inline
+    ? { ...inline, status: "ready" }
+    : fallback.query === urlQuery ? fallback : { ...EMPTY, status: "loading" };
 
   React.useEffect(() => {
+    if (inline) return;
     if (urlQuery === "") {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- URL 查询清空时同步清除上一查询的外部 facets
       setState(EMPTY);
       return;
     }
     let cancelled = false;
-    setState((s) => ({ ...s, status: "loading" }));
+    setState({ ...EMPTY, status: "loading", query: urlQuery });
     client
       .getSearchFacets({ params: undefined, query: { q: urlQuery }, body: undefined })
       .then((facets) => {
@@ -98,11 +81,12 @@ export function SearchFacetsPanel({ initialQuery = "" }: SearchFacetsPanelProps)
     return () => {
       cancelled = true;
     };
-  }, [urlQuery]);
+  }, [urlQuery, inline]);
 
   const navigate = React.useCallback(
     (nextQ: string, nextType: string | null) => {
       const params = new URLSearchParams(searchParams?.toString() ?? "");
+      params.delete("page");
       if (nextQ) params.set("q", nextQ);
       else params.delete("q");
       if (nextType) params.set("type", nextType);

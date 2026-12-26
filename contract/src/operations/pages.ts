@@ -38,7 +38,11 @@ export const pagesOperations = {
     id: "pages.search.get",
     method: "GET",
     path: "/search",
-    query: z.object({ q: z.string(), type: z.string().optional() }),
+    query: z.object({
+      q: z.string(),
+      type: z.string().optional(),
+      page: z.number().int().positive().optional(),
+    }),
     response: globalSearchPage,
     fr: ["FR-PAGE-SEARCH"],
   }),

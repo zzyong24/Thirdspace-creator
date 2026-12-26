@@ -1418,6 +1418,85 @@ describe("T-482 内容雷达领域主链", () => {
       expect((await service.listItems(b)).rows).toMatchObject([{ item: { id: otherGroupItem }, sourceCount: 1 }]);
       await expect(service.listItems(b, { sourceId: first.source.id })).rejects.toThrow();
       expect((await service.listItems(ctxAccount2)).total).toBe(0);
+      // 仅通过附加分类加入的停用来源仍有历史内容。仅保留溯源的隐藏来源不能继续参与筛选和计数。
+      const extra = await service.createCollection(a, { name: "附加分类", parentId: null, idempotencyKey: "extra" });
+      await db.insert(intelligenceSourceCollectionMemberships).values({
+        id: "extra-link", userId: a.userId, groupId: a.groupId, sourceId: second.source.id,
+        collectionId: extra.id, createdAt: d.now(),
+      });
+      await db.update(intelligenceSources).set({ monitorEnabled: false, status: "paused" })
+        .where(eq(intelligenceSources.id, second.source.id));
+      expect((await service.listItems(a, { collectionId: extra.id, sourceId: second.source.id })).rows)
+        .toMatchObject([{ item: { id: shared }, sourceCount: 2 }]);
+      expect((await service.listItems(a, { collectionId: extra.id, sourceId: first.source.id })).total).toBe(0);
+      await db.update(intelligenceSources).set({
+        status: "archived", adapterConfig: { __creatorosProvenanceOnly: 1, originalExternalKey: "historical" },
+      }).where(eq(intelligenceSources.id, second.source.id));
+      await expect(service.listItems(a, { sourceId: second.source.id })).rejects.toThrow();
+      expect((await service.listItems(a, { collectionId: extra.id })).total).toBe(0);
+      expect((await service.listItems(a)).rows.find((row) => row.item.id === shared)?.sourceCount).toBe(1);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("[T-1504] 先过滤再排序分页，迟到发布、缺指标、同时间及旧快照的列表和详情一致", async () => {
+    const { db, client } = await createDb();
+    const d = deps();
+    const service = createIntelligenceService(db, { ...d, tasks: createPersistentTaskService(db, d) });
+    const stamp = d.now();
+    const owner = { userId: ctx.userId, accountId: ctx.accountId! };
+    const ids = Array.from({ length: 104 }, (_, i) => "radar-" + String(i).padStart(3, "0"));
+    try {
+      await db.insert(intelligenceItems).values(ids.map((id, index) => ({
+        ...owner, id, externalId: id, type: "video", platform: "douyin",
+        canonicalUrl: "https://example.test/" + id, canonicalUrlHash: id,
+        title: index === 0 ? "测试 %_全称" : "同一标题", summary: index === 0 ? "正文" : null,
+        authorName: index === 1 ? "HELLO" : null,
+        capturedAt: stamp, createdAt: stamp, updatedAt: stamp,
+        publishedAt: index < 2 ? null : stamp, availability: index === 103 ? "archived" : "available",
+      })));
+      await db.insert(itemTranscripts).values(ids.map((itemId, index) => ({
+        ...owner, itemId, status: "done", text: index < 2 ? "真实正文" : "　 ", updatedAt: stamp,
+      })));
+      const metric = (id: string, itemId: string, likeCount: number, capturedAt = stamp) => ({
+        ...owner, id, itemId, capturedAt, likeCount, collectCount: likeCount, metricSource: id === "tie-z" ? "secondary" : "test",
+      });
+      await db.insert(itemMetricSnapshots).values([
+        metric("tie-a", ids[0]!, 1), metric("tie-z", ids[0]!, 7),
+        metric("latest", ids[1]!, 4), metric("history", ids[1]!, 80, "2026-01-01T00:00:00.000Z"),
+        metric("archived", ids[103]!, 998), metric("zero", ids[2]!, 0),
+      ]);
+
+      const querySpy = vi.spyOn(client, "query");
+      const none = await service.listItems(ctx, { query: "完全不存在", sort: "like_desc", topicState: "attention" });
+      expect(none).toEqual({ rows: [], total: 0 });
+      // 直接观察真实 PGlite 查询，不依赖机器速度。无命中时不再读取其他业务表。
+      const statements = querySpy.mock.calls.map(([statement]) => String(statement)).join("\n");
+      expect(statements).toContain("intelligence_items");
+      expect(statements).not.toMatch(/intelligence_(item_(metric_snapshots|transcripts|source_observations)|transforms|sources)/);
+      querySpy.mockRestore();
+
+      const published = await service.listItems(ctx, { sort: "published_desc", limit: 100 });
+      const tail = await service.listItems(ctx, { sort: "published_desc", offset: 100, limit: 100 });
+      expect(published.total).toBe(103);
+      expect([...published.rows, ...tail.rows].map((row) => row.item.id)).toEqual(ids.slice(0, 103).reverse());
+      expect((await service.listItems(ctx, { sort: "published_desc", offset: 103 }))).toEqual({ rows: [], total: 103 });
+      for (const sort of ["like_desc", "collect_desc", "engagement_desc"] as const) {
+        const ranked = await service.listItems(ctx, { sort, limit: 2 });
+        expect(ranked.total).toBe(103);
+        expect(ranked.rows.map((row) => row.item.id)).toEqual([ids[0], ids[1]]);
+        expect(ranked.rows[0]?.latestMetric?.id).toBe("tie-z");
+      }
+      const next = await service.listItems(ctx, { sort: "like_desc", offset: 2, limit: 2 });
+      expect(next.rows.map((row) => row.item.id)).toEqual([ids[2], ids[102]]);
+      expect((await service.getItem(ctx, ids[0]!)).metrics[0]?.id).toBe("tie-z");
+      const filtered = await service.listItems(ctx, { transcriptStatus: "done", transcriptState: "extracted", limit: 1 });
+      expect(filtered.total).toBe(2);
+      expect(filtered.rows[0]?.item.id).toBe(ids[1]);
+      expect((await service.listItems(ctx, { query: "%_" })).rows.map((row) => row.item.id)).toEqual([ids[0]]);
+      expect((await service.listItems(ctx, { query: " hello " })).rows.map((row) => row.item.id)).toEqual([ids[1]]);
+      expect((await service.listItems(ctx, { query: "全称正文" })).total).toBe(0);
     } finally {
       await client.close();
     }
@@ -1474,6 +1553,14 @@ describe("T-482 内容雷达领域主链", () => {
       expect(result.total).toBe(count);
       expect(result.rows).toHaveLength(20);
       expect(result.rows.every(row => row.sourceCount === 1)).toBe(true);
+      // 首屏只读本页；请求完整列表时继续独立验证全部 64 条的原预算。
+      expect(observedRows).toBe(result.rows.length);
+      expect(sourceReads).toBeGreaterThanOrEqual(result.rows.length);
+      expect(sourceReads).toBeLessThanOrEqual(result.rows.length * 8);
+      observedRows = sourceReads = 0;
+      const full = await service.listItems(ctx, { limit: count });
+      expect(full.rows).toHaveLength(count);
+      expect(full.rows.every((row) => row.sourceCount === 1)).toBe(true);
       expect(observedRows).toBe(count);
       // 宽松的每行预算允许常数倍遍历，但会抓住逐行重扫全部 observation 的回归。
       expect(sourceReads).toBeGreaterThanOrEqual(count);

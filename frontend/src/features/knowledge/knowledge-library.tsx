@@ -48,6 +48,7 @@ import {
   readLibrary,
   readPagedRows,
   filterLibrary,
+  libraryDirectoryCounts,
   LIBRARY_TYPES,
   libraryTypeLabel,
   type LibraryReader,
@@ -179,14 +180,20 @@ function KnowledgeLibraryWorkspace({
       readEpoch.current++;
     };
   }, []);
+  const counts = React.useMemo(() => libraryDirectoryCounts(vm.items), [vm.items]);
+  const folder = search.get("folder") ?? "all";
+  // 浏览器后退可能带回已经删除或属于旧工作区的目录。
+  const folderValid = folder === "all" || folder === "unfiled" ||
+    vm.folders.some((row) => row.id === folder) || Boolean(vm.folderError);
   const filter = {
     type: search.get("type") ?? "all",
-    folder: search.get("folder") ?? "all",
+    folder: folderValid ? folder : "all",
     q: search.get("q") ?? "",
   };
   const rows = filterLibrary(vm.items, filter);
   const requested = search.get("item");
-  const selected = rows.find((x) => x.id === requested) ?? null;
+  const selectedIndex = requested ? rows.findIndex((x) => x.id === requested) : -1;
+  const selected = rows[selectedIndex] ?? null;
   React.useEffect(() => {
     if (modalTarget && modalTarget.id !== requested && !lock.current) {
       setModal(null);
@@ -194,7 +201,6 @@ function KnowledgeLibraryWorkspace({
     }
   }, [requested, modalTarget]);
   const pageCount = Math.max(1, Math.ceil(rows.length / 20));
-  const selectedIndex = rows.findIndex((x) => x.id === requested);
   const page =
     selectedIndex >= 0
       ? Math.floor(selectedIndex / 20) + 1
@@ -208,7 +214,7 @@ function KnowledgeLibraryWorkspace({
   function navigate(patch: Record<string, string | null>, replace = false) {
     const params = new URLSearchParams(window.location.search);
     for (const [key, value] of Object.entries(patch)) {
-      if (!value || value === "all") params.delete(key);
+      if (!value || ((key === "type" || key === "folder") && value === "all")) params.delete(key);
       else params.set(key, value);
     }
     const href = "/knowledge" + (params.size ? "?" + params.toString() : "");
@@ -480,7 +486,7 @@ function KnowledgeLibraryWorkspace({
               />
               <DirectoryButton
                 label="未放入文件夹"
-                count={vm.items.filter((x) => !x.folderId).length}
+                count={counts.unfiled}
                 active={filter.folder === "unfiled"}
                 disabled={busy}
                 onClick={() => changeFilter({ folder: "unfiled", type: null })}
@@ -488,15 +494,11 @@ function KnowledgeLibraryWorkspace({
               <p className="mt-4 mb-1 font-medium text-muted-foreground">
                 资料类别
               </p>
-              {LIBRARY_TYPES.filter((t) =>
-                vm.items.some((x) => x.knowledgeType === t.value),
-              ).map((t) => (
+              {LIBRARY_TYPES.filter((t) => counts.byType.has(t.value)).map((t) => (
                 <DirectoryButton
                   key={t.value}
                   label={t.label}
-                  count={
-                    vm.items.filter((x) => x.knowledgeType === t.value).length
-                  }
+                  count={counts.byType.get(t.value) ?? 0}
                   active={filter.type === t.value && filter.folder === "all"}
                   disabled={busy}
                   onClick={() => changeFilter({ type: t.value, folder: null })}
@@ -533,9 +535,7 @@ function KnowledgeLibraryWorkspace({
                         key={f.id}
                         label={f.name}
                         icon="folder"
-                        count={
-                          vm.items.filter((x) => x.folderId === f.id).length
-                        }
+                        count={counts.byFolder.get(f.id) ?? 0}
                         active={filter.folder === f.id}
                         disabled={busy}
                         onClick={() =>
@@ -815,9 +815,11 @@ function KnowledgeLibraryWorkspace({
             <div className="flex h-full min-h-72 flex-col items-center justify-center px-8 py-12 text-center">
               <BookOpen className="mb-5 size-9 text-text-subtle" />
               <h2 className="text-lg font-medium">
-                {rows.length
-                  ? "选择一份资料，阅读完整原文"
-                  : "添加资料后，在这里阅读原文"}
+                {requested && !vm.error
+                  ? "当前列表中找不到这份资料，请核对账号组和筛选条件，或确认资料是否已归档。"
+                  : rows.length
+                    ? "选择一份资料，阅读完整原文"
+                    : "添加资料后，在这里阅读原文"}
               </h2>
             </div>
           )}

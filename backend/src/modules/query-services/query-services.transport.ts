@@ -87,7 +87,7 @@ export function createQueryServicesTransport(
           return wrap(data, ctx);
         }
         case "pages.search.get": {
-          const q = (query ?? {}) as { q?: string; type?: string };
+          const q = (query ?? {}) as { q?: string; type?: string; page?: number };
           const rawQuery = typeof q.q === "string" ? q.q : "";
           const typeFilter =
             typeof q.type === "string" && q.type ? q.type : undefined;
@@ -95,6 +95,7 @@ export function createQueryServicesTransport(
             ctx,
             rawQuery,
             typeFilter,
+            q.page,
           );
           return wrap(data, ctx);
         }

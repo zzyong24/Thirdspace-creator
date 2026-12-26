@@ -52,6 +52,7 @@ export interface AppendHistoryInput {
 export interface SearchOpts {
   entityType?: string;
   limit?: number;
+  offset?: number;
 }
 
 export type EmbeddingIdentity={schemaVersion:1;configDigest:string;dimensions:number};
@@ -71,7 +72,7 @@ export interface SearchRepository {
    * query ⇒ [] (no full-table dump), matching `search()`. No limit: facet counts
    * must reflect the whole match set, not the first page.
    */
-  facetMatches(query: string): Promise<SearchDocumentRow[]>;
+  facetMatches(query: string): Promise<Pick<SearchDocumentRow, "entityType" | "entityId" | "body">[]>;
   /**
    * [T-093] 该用户某 entityType 的全部索引文档(user-scoped 全量读)——语义检索的
    * 进程内余弦扫描原料(库量级几百条,<10ms;>5000 条再上 pgvector,seam 不变)。
@@ -198,8 +199,9 @@ export function createSearchRepository(db: Db, deps: RepoDeps): SearchRepository
         .select()
         .from(searchDocuments)
         .where(predicate)
-        .orderBy(desc(searchDocuments.indexedAt))
-        .limit(opts?.limit ?? 50);
+        .orderBy(desc(searchDocuments.indexedAt), searchDocuments.entityType, searchDocuments.entityId)
+        .limit(opts?.limit ?? 50)
+        .offset(opts?.offset ?? 0);
     },
 
     async facetMatches(query) {
@@ -209,12 +211,16 @@ export function createSearchRepository(db: Db, deps: RepoDeps): SearchRepository
       const pattern = `%${escapeLike(trimmed.toLowerCase())}%`;
       // Deliberately NO entityType narrowing: the service buckets across every
       // dimension from this one match set. No limit (facet counts are over the
-      // whole match set). Ordered for a deterministic read.
+      // whole match set). Buckets are sorted after aggregation; embeddings
+      // and the full indexed text are never needed for this read.
       return db
-        .select()
+        .select({
+          entityType: searchDocuments.entityType,
+          entityId: searchDocuments.entityId,
+          body: searchDocuments.body,
+        })
         .from(searchDocuments)
-        .where(and(scopedDoc, ilike(searchDocuments.searchText, pattern)))
-        .orderBy(desc(searchDocuments.indexedAt));
+        .where(and(scopedDoc, ilike(searchDocuments.searchText, pattern)));
     },
 
     async listByEntityType(entityType) {

@@ -321,6 +321,166 @@ afterEach(() => {
   push.mockReset();
 });
 
+describe("T-1504 雷达最新意图", () => {
+  const row = { item: detail.item, latestMetric: null, sourceCount: 1 };
+  const other = { ...row, item: { ...row.item, id: "second", title: "第二条作品" } };
+  const page = { items: [row, other], page: 1, pageSize: 100, total: 2, hasMore: false };
+  const search = (value: string) =>
+    fireEvent.change(screen.getByRole("textbox", { name: "搜索雷达内容" }), { target: { value } });
+  const order = () => screen.getByRole("combobox", { name: "内容排序" });
+  const change = (value: string) => fireEvent.change(order(), { target: { value } });
+  const waitForSearch = () => act(async () => { await vi.advanceTimersByTimeAsync(300); });
+  const mount = (stub: RadarApi) => render(
+    <IntelligenceWorkbench groupId="current" workspace={workspace} items={[row]} initialDetail={detail} api={stub} />,
+  );
+
+  it("输入后快速选排序，最终保留最新意图", async () => {
+    vi.useFakeTimers();
+    const stub = api();
+    mount(stub);
+    search("  作品 ");
+    expect(order()).toBeEnabled();
+    change("collect_desc");
+    await waitForSearch();
+    expect(stub.listItems).toHaveBeenCalledTimes(1);
+    expect(stub.listItems).toHaveBeenCalledWith(expect.objectContaining({
+      query: "作品", sort: "collect_desc", page: 1,
+    }));
+    expect(order()).toHaveValue("collect_desc");
+    search("第二");
+    fireEvent.click(screen.getByRole("button", { name: /^我的收藏/ }));
+    await waitForSearch();
+    expect(stub.listItems).toHaveBeenCalledTimes(2);
+    expect(stub.listItems).toHaveBeenLastCalledWith(expect.objectContaining({
+      query: "第二", collectionId: "collection-favorites", sort: "collect_desc",
+    }));
+  });
+
+  it.each([100, 249, 250, 251])("输入后 %i 毫秒重选排序，迟到页不会覆盖新排序或总数", async (interval) => {
+    vi.useFakeTimers();
+    const stub = api();
+    let finish: (() => void) | undefined;
+    vi.mocked(stub.listItems).mockImplementation((input) => input.sort === "published_desc"
+      ? new Promise((resolve) => { finish = () => resolve({ ...page, total: 999 }); })
+      : Promise.resolve({ ...page, items: [row], total: 1 }));
+    mount(stub);
+    search("作品");
+    await act(async () => { await vi.advanceTimersByTimeAsync(interval); });
+    expect(order()).toBeEnabled();
+    change("like_desc");
+    await waitForSearch();
+    await act(async () => { finish?.(); });
+    expect(stub.listItems).toHaveBeenCalledTimes(interval < 250 ? 1 : 2);
+    expect(stub.listItems).toHaveBeenLastCalledWith(expect.objectContaining({ query: "作品", sort: "like_desc" }));
+    expect(screen.queryByText("第二条作品")).toBeNull();
+    expect(screen.getByText("1 条真实内容")).toBeInTheDocument();
+  });
+
+  it("旧页追加被新输入作废，新请求失败时仍可继续翻页；切组取消未发出的搜索", async () => {
+    vi.useFakeTimers();
+    const stub = api();
+    let late!: () => void;
+    vi.mocked(stub.listItems)
+      .mockImplementationOnce(() => new Promise((resolve) => { late = () => resolve({ ...page, page: 2 }); }))
+      .mockRejectedValueOnce(new Error())
+      .mockResolvedValueOnce({ ...page, page: 2 });
+    const props = { workspace, items: [row], initialTotal: 2, initialDetail: detail, api: stub };
+    const current = render(<IntelligenceWorkbench {...props} groupId="a" />);
+    const more = () => fireEvent.click(screen.getByRole("button", { name: /继续加载/ }));
+    more();
+    search("新");
+    await waitForSearch();
+    await act(async () => { late(); });
+    expect(screen.queryByText("第二条作品")).toBeNull();
+    more();
+    await waitForSearch();
+    expect(screen.getByText("第二条作品")).toBeInTheDocument();
+    expect(stub.listItems).toHaveBeenLastCalledWith(expect.objectContaining({ groupId: "a", page: 2 }));
+    search("切组");
+    current.rerender(<IntelligenceWorkbench {...props} groupId="b" />);
+    await waitForSearch();
+    expect(stub.listItems).toHaveBeenCalledTimes(3);
+  });
+
+  it("输入即作废旧请求，防抖内到达的错误和成功都不能回滚最新选择或总数", async () => {
+    vi.useFakeTimers();
+    const stub = api();
+    let fail!: () => void;
+    let succeed!: () => void;
+    vi.mocked(stub.listItems)
+      .mockImplementationOnce(() => new Promise((_, reject) => { fail = () => reject(new Error("迟到")); }))
+      .mockImplementationOnce(() => new Promise((resolve) => { succeed = () => resolve({ ...page, total: 999 }); }));
+    mount(stub);
+    change("like_desc");
+    search("新");
+    await act(async () => { fail(); });
+    expect(screen.queryByText(/筛选失败/)).toBeNull();
+    expect(order()).toHaveValue("like_desc");
+    search("");
+    await waitForSearch();
+    search("作品");
+    await act(async () => { succeed(); });
+    expect(screen.queryByText("999")).toBeNull();
+    expect(screen.queryByText("第二条作品")).toBeNull();
+    await waitForSearch();
+    expect(stub.listItems).toHaveBeenLastCalledWith(expect.objectContaining({ query: "作品", sort: "like_desc" }));
+  });
+
+  it("恢复筛选失败的旧回包不能覆盖新结果；当前请求失败退回最后生效的完整条件", async () => {
+    vi.useFakeTimers();
+    const stub = api();
+    const first = mount(stub);
+    change("like_desc");
+    await waitForSearch();
+    first.unmount();
+    let rejectRestore!: () => void;
+    vi.mocked(stub.listItems)
+      .mockImplementationOnce(() => new Promise((_, reject) => { rejectRestore = () => reject(new Error()); }))
+      .mockResolvedValueOnce(page)
+      .mockRejectedValueOnce(new Error());
+    await act(async () => { mount(stub); });
+    expect(stub.listItems).toHaveBeenLastCalledWith(expect.objectContaining({ sort: "like_desc" }));
+    search("作品");
+    await waitForSearch();
+    await act(async () => { rejectRestore(); });
+    expect(screen.queryByText(/列表读取失败/)).toBeNull();
+    search("错误输入");
+    await waitForSearch();
+    expect(screen.getByRole("textbox", { name: "搜索雷达内容" })).toHaveValue("作品");
+    expect(screen.getByText("第二条作品")).toBeInTheDocument();
+    expect(screen.getByText(/筛选失败/)).toBeInTheDocument();
+  });
+
+  it("切换分类期间用户主动选择的作品仍在新列表时，不被默认首条覆盖", async () => {
+    const stub = api();
+    let finish!: () => void;
+    vi.mocked(stub.listItems).mockImplementationOnce(() => new Promise((resolve) => { finish = () => resolve(page); }));
+    vi.mocked(stub.getItem).mockResolvedValueOnce({ ...detail, item: other.item });
+    render(<IntelligenceWorkbench groupId="current" workspace={workspace} items={page.items} initialDetail={detail} api={stub} />);
+    fireEvent.click(screen.getByRole("button", { name: /^我的收藏/ }));
+    fireEvent.click(screen.getByText("第二条作品"));
+    await waitFor(() => expect(screen.getAllByText("第二条作品")).toHaveLength(2));
+    await act(async () => { finish(); });
+    expect(stub.getItem).toHaveBeenCalledTimes(1);
+    expect(screen.getAllByText("第二条作品")).toHaveLength(2);
+  });
+
+  it("用户选择第二条后，迟到的首条详情和失败提示都不能覆盖", async () => {
+    const stub = api();
+    let finish!: () => void;
+    vi.mocked(stub.listItems).mockResolvedValue(page);
+    vi.mocked(stub.getItem)
+      .mockImplementationOnce(() => new Promise((resolve) => { finish = () => resolve(detail); }))
+      .mockResolvedValueOnce({ ...detail, item: other.item });
+    render(<IntelligenceWorkbench groupId="current" workspace={workspace} items={[]} initialDetail={null} api={stub} />);
+    change("like_desc");
+    fireEvent.click(await screen.findByText("第二条作品"));
+    await waitFor(() => expect(screen.getAllByText("第二条作品")).toHaveLength(2));
+    await act(async () => { finish(); });
+    expect(screen.getAllByText("第二条作品")).toHaveLength(2);
+  });
+});
+
 describe("T-482 内容雷达工作区", () => {
   it("T-938 返回页面恢复筛选排序，其他账号不复用", async()=>{
     const stub=api();

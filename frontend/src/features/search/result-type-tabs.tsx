@@ -39,11 +39,12 @@ export function ResultTypeTabs({
   const router = useRouter();
   const searchParams = useSearchParams();
 
-  // 统一的导航函数:保留现有 ?q= 等参数,只增删 ?type=。push(非 replace)
+  // 统一的导航函数:保留现有 ?q= 等参数,重置页码并增删 ?type=。push(非 replace)
   // 让分面切换进浏览器历史,后退可回到「全部」视图。
   const navigateToType = React.useCallback(
     (type: string | null) => {
       const params = new URLSearchParams(searchParams?.toString() ?? "");
+      params.delete("page");
       if (type) {
         params.set("type", type);
       } else {

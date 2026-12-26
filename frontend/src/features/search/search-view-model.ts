@@ -23,7 +23,7 @@ import type {
   VideoResult,
 } from "./search-page";
 
-interface GlobalSearchPageLike {
+interface GlobalSearchPageLike extends Pick<SearchViewModel, "facets" | "pagination"> {
   query: string;
   resultTabs: ReadonlyArray<{ id: string; label: string; count: number }>;
   projects: ReadonlyArray<{ id: string; title: string; stage: string; progressPct: number; snippet: string }>;
@@ -150,6 +150,8 @@ export function globalSearchPageToViewModel(
   }));
 
   return {
+    pagination: page.pagination,
+    facets: page.facets,
     resultTypeTabs,
     projectResults,
     knowledgeResults,

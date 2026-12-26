@@ -51,6 +51,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import type { GlobalSearchPage } from "@creatoros/contract";
 
 import { SectionCard } from "@/components/project/section-card";
 import { TagChip } from "@/components/content/tag-chip";
@@ -86,6 +87,8 @@ export interface SearchPageProps {
 }
 
 export interface SearchViewModel {
+  readonly facets?: GlobalSearchPage["facets"];
+  readonly pagination?: GlobalSearchPage["pagination"];
   readonly resultTypeTabs: ReadonlyArray<ResultTypeTab>;
   readonly projectResults: ReadonlyArray<ProjectResult>;
   readonly knowledgeResults: ReadonlyArray<KnowledgeResult>;
@@ -265,7 +268,10 @@ export function SearchPage({
         className="grid grid-cols-1 gap-card-gap lg:grid-cols-[minmax(0,1fr)_320px]"
       >
         <SearchResults
+          query={initialQuery}
           activeType={activeType}
+          pagination={viewModel?.pagination}
+          total={resultTypeTabs.find((tab) => tab.id === activeType)?.count ?? 0}
           projects={vm.projectResults}
           knowledge={vm.knowledgeResults}
           assets={vm.assetResults}
@@ -273,6 +279,7 @@ export function SearchPage({
         />
         <SearchSideRail
           initialQuery={initialQuery}
+          facets={viewModel?.facets}
           quickActions={vm.quickActions}
           history={vm.history}
           tips={vm.tips}
@@ -295,13 +302,19 @@ export function SearchPage({
 // ---------------------------------------------------------------------------
 
 function SearchResults({
+  query,
   activeType,
+  pagination,
+  total,
   projects,
   knowledge,
   assets,
   videos,
 }: {
+  readonly query: string;
   readonly activeType?: string;
+  readonly pagination?: SearchViewModel["pagination"];
+  readonly total: number;
   readonly projects: ReadonlyArray<ProjectResult>;
   readonly knowledge: ReadonlyArray<KnowledgeResult>;
   readonly assets: ReadonlyArray<AssetResult>;
@@ -310,11 +323,28 @@ function SearchResults({
   // [T-051 2d] ?type= 窄化时只渲染选中的组:server 只返回了该类的卡片数据,
   // 其它组若照渲会是一排空壳 SectionCard。无窄化时 4 组全渲。
   const visible = (group: string) => !activeType || activeType === group;
+  const href = (type?: string, page = 1) => {
+    const params = new URLSearchParams({ q: query });
+    if (type) params.set("type", type);
+    if (page > 1) params.set("page", String(page));
+    return "/search?" + params.toString();
+  };
+  // 真实搜索在原全文范围内展开。旧服务端和空查询仍可进入各资料中心。
+  const canPage = Boolean(query.trim() && pagination);
+  const page = pagination?.page ?? 1;
+  const pageCount = pagination ? Math.ceil(total / pagination.pageSize) : 1;
+  const action = (group: string, center: string) => (
+    <Link
+      href={canPage ? href(activeType ? undefined : group) : center}
+      prefetch={false}
+      data-slot={`${group}-result-view-all`}
+      className="inline-flex items-center gap-1 text-[11px] font-medium text-brand hover:underline"
+    >
+      {canPage && activeType ? "全部类型" : "查看全部"}
+      <span aria-hidden="true">→</span>
+    </Link>
+  );
   return (
-    // §293 Project/knowledge/asset/video result cards. Each card is a real
-    // next/link: projects deep-link to /projects/<id>; knowledge/asset/video
-    // link to their respective center list (/knowledge, /assets, /publishing)
-    // since no per-entity detail route exists yet.
     <div
       data-slot="search-results"
       className="flex flex-col gap-3"
@@ -323,23 +353,38 @@ function SearchResults({
           server 数据 + activeType 决定,不再有客户端 hidden 戏法。 */}
       {visible("project") ? (
         <div data-result-group="project">
-          <ProjectResultSection projects={projects} />
+          <ProjectResultSection action={action("project", "/projects")} projects={projects} />
         </div>
       ) : null}
       {visible("knowledge") ? (
         <div data-result-group="knowledge">
-          <KnowledgeResultSection rows={knowledge} />
+          <KnowledgeResultSection action={action("knowledge", "/knowledge")} rows={knowledge} />
         </div>
       ) : null}
       {visible("asset") ? (
         <div data-result-group="asset">
-          <AssetResultSection items={assets} />
+          <AssetResultSection action={action("asset", "/assets")} items={assets} />
         </div>
       ) : null}
       {visible("video") ? (
         <div data-result-group="video">
-          <VideoResultSection items={videos} />
+          <VideoResultSection action={action("video", "/publishing")} items={videos} />
         </div>
+      ) : null}
+      {activeType && canPage && pageCount > 1 ? (
+        <nav aria-label="搜索结果分页" className="flex items-center justify-center gap-4 text-sm">
+          {page > 1 && (
+            <Link prefetch={false} href={href(activeType, page - 1)} className="text-brand hover:underline">
+              上一页
+            </Link>
+          )}
+          <span className="text-muted-foreground">第 {page} / {pageCount} 页</span>
+          {page < pageCount && (
+            <Link prefetch={false} href={href(activeType, page + 1)} className="text-brand hover:underline">
+              下一页
+            </Link>
+          )}
+        </nav>
       ) : null}
     </div>
   );
@@ -350,24 +395,16 @@ function SearchResults({
 // ---------------------------------------------------------------------------
 
 function ProjectResultSection({
+  action,
   projects,
 }: {
+  action: React.ReactNode;
   projects: ReadonlyArray<ProjectResult>;
 }) {
   return (
     <SectionCard
       title="项目"
-     
-      action={
-        <Link
-          href="/projects"
-          data-slot="project-result-view-all"
-          className="inline-flex items-center gap-1 text-[11px] font-medium text-brand hover:underline"
-        >
-          查看全部
-          <span aria-hidden="true">→</span>
-        </Link>
-      }
+      action={action}
     >
       <div
         data-slot="project-result-section"
@@ -436,24 +473,16 @@ function ProjectResultCard({ project }: { project: ProjectResult }) {
 // ---------------------------------------------------------------------------
 
 function KnowledgeResultSection({
+  action,
   rows,
 }: {
+  action: React.ReactNode;
   rows: ReadonlyArray<KnowledgeResult>;
 }) {
   return (
     <SectionCard
       title="知识"
-     
-      action={
-        <a
-          href="/knowledge"
-          data-slot="knowledge-result-view-all"
-          className="inline-flex items-center gap-1 text-[11px] font-medium text-brand hover:underline"
-        >
-          查看全部
-          <span aria-hidden="true">→</span>
-        </a>
-      }
+      action={action}
     >
       <ul
         data-slot="knowledge-result-section"
@@ -466,10 +495,9 @@ function KnowledgeResultSection({
             data-slot="knowledge-result-row"
             data-knowledge-id={row.id}
           >
-            {/* No per-entity knowledge detail route exists yet — link to the
-                knowledge center list rather than fabricate a detail URL. */}
             <Link
-              href="/knowledge"
+              href={`/knowledge?item=${encodeURIComponent(row.id)}`}
+              prefetch={false}
               className="flex items-start gap-2 rounded-md border border-border bg-surface-subtle p-2 text-sm transition-colors hover:border-brand/50 hover:bg-surface"
             >
               <span
@@ -508,24 +536,16 @@ function KnowledgeResultSection({
 // ---------------------------------------------------------------------------
 
 function AssetResultSection({
+  action,
   items,
 }: {
+  action: React.ReactNode;
   items: ReadonlyArray<AssetResult>;
 }) {
   return (
     <SectionCard
       title="素材"
-     
-      action={
-        <a
-          href="/assets"
-          data-slot="asset-result-view-all"
-          className="inline-flex items-center gap-1 text-[11px] font-medium text-brand hover:underline"
-        >
-          查看全部
-          <span aria-hidden="true">→</span>
-        </a>
-      }
+      action={action}
     >
       <div
         data-slot="asset-result-section"
@@ -544,9 +564,9 @@ function AssetThumb({ item }: { item: AssetResult }) {
   const safeHue = Number.isFinite(hue) ? hue % 360 : 220;
   const safeHue2 = (safeHue + 50) % 360;
   return (
-    // No per-asset detail route exists yet — link to the asset center list.
     <Link
-      href="/assets"
+      href={`/assets?item=${encodeURIComponent(item.id)}`}
+      prefetch={false}
       data-slot="asset-result-thumb"
       data-asset-id={item.id}
       data-asset-type={item.typeLabel}
@@ -577,24 +597,16 @@ function AssetThumb({ item }: { item: AssetResult }) {
 // ---------------------------------------------------------------------------
 
 function VideoResultSection({
+  action,
   items,
 }: {
+  action: React.ReactNode;
   items: ReadonlyArray<VideoResult>;
 }) {
   return (
     <SectionCard
       title="视频"
-     
-      action={
-        <a
-          href="/publishing"
-          data-slot="video-result-view-all"
-          className="inline-flex items-center gap-1 text-[11px] font-medium text-brand hover:underline"
-        >
-          查看全部
-          <span aria-hidden="true">→</span>
-        </a>
-      }
+      action={action}
     >
       <div
         data-slot="video-result-section"
@@ -661,11 +673,13 @@ function VideoThumb({ item }: { item: VideoResult }) {
 
 function SearchSideRail({
   initialQuery,
+  facets,
   quickActions,
   history,
   tips,
 }: {
   readonly initialQuery: string;
+  readonly facets?: SearchViewModel["facets"];
   readonly quickActions: ReadonlyArray<QuickAction>;
   readonly history: ReadonlyArray<HistoryItem>;
   readonly tips: ReadonlyArray<string>;
@@ -676,14 +690,7 @@ function SearchSideRail({
       aria-label="搜索辅助"
       className="flex flex-col gap-3"
     >
-      {/* §294 — REAL facet panel (GAP-SRCH-facets). The former「规划中」inert
-          summary is replaced by `SearchFacetsPanel`, a client island backed by
-          the `search.facets` server op (GET /search/facets?q=). It fetches the
-          per-dimension facet buckets (entityType / tag) with hit counts for the
-          current query and renders each value as a clickable control that REALLY
-          narrows the server read (entityType → `?type=`) or re-searches
-          (tag → query append). */}
-      <SearchFacetsPanel initialQuery={initialQuery} />
+      <SearchFacetsPanel initialQuery={initialQuery} initialFacets={facets} />
       <QuickActions actions={quickActions} />
       <SearchHistory items={history} />
       <SearchTips tips={tips} />
@@ -746,6 +753,7 @@ function SearchHistory({ items }: { items: ReadonlyArray<HistoryItem> }) {
                   side-effect — no mutation endpoint per the spec-gap resolution). */}
               <Link
                 href={`/search?q=${encodeURIComponent(item.query)}`}
+                prefetch={false}
                 data-slot="search-history-link"
                 className="flex items-center justify-between rounded-md px-2 py-1 text-xs hover:bg-surface-subtle"
               >

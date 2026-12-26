@@ -50,6 +50,10 @@ export default async function SearchRoutePage({
   // query 本就声明了可选 type 字段),后端据此窄化卡片组并保留全量 tab 计数。
   const type = rawType && RESULT_TYPE_IDS.has(rawType) ? rawType : undefined;
 
+  const requestedPage = Number(firstParam(params.page));
+  const pageNumber = type && Number.isSafeInteger(requestedPage) && requestedPage > 1
+    ? requestedPage
+    : undefined;
   const session = await resolveSession();
   if (!session) {
     // No session (the (creator) layout guard will already have redirected on a
@@ -66,10 +70,12 @@ export default async function SearchRoutePage({
 
   const page = (await createServerClient(session.ctx).getGlobalSearch({
     params: undefined,
-    query: { q, type },
+    query: { q, type, ...(pageNumber ? { page: pageNumber } : {}) },
     body: undefined,
   })) as unknown as Parameters<typeof globalSearchPageToViewModel>[0];
 
   const viewModel = globalSearchPageToViewModel(page);
-  return <SearchPage viewModel={viewModel} initialQuery={q} activeType={type} />;
+  // 当旧版服务端不携带分面时，切组也必须重新挂载，避免复用上组的同词分面。
+  const scopeKey = session.ctx.groupId ? `group:${session.ctx.groupId}` : `account:${session.ctx.accountId}`;
+  return <SearchPage key={scopeKey} viewModel={viewModel} initialQuery={q} activeType={type} />;
 }

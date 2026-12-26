@@ -96,6 +96,19 @@ export async function readPagedRows<T extends { id: string }>(
     if (rows.length < 100) return result;
   }
 }
+/** 目录反映整个当前书架，独立于用户正在输入的标题和当前页。 */
+export function libraryDirectoryCounts(items: readonly LibraryItem[]) {
+  const byType = new Map<string, number>();
+  const byFolder = new Map<string, number>();
+  let unfiled = 0;
+  for (const { knowledgeType, folderId } of items) {
+    byType.set(knowledgeType, (byType.get(knowledgeType) ?? 0) + 1);
+    if (folderId) byFolder.set(folderId, (byFolder.get(folderId) ?? 0) + 1);
+    else unfiled++;
+  }
+  return { byType, byFolder, unfiled };
+}
+
 export function filterLibrary(
   items: LibraryItem[],
   filter: { type: string; folder: string; q: string },
