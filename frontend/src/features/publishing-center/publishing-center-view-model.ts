@@ -19,6 +19,12 @@ import type {
   TopContentRow,
 } from "./publishing-center-page";
 
+export const publicationMetricLabels = {
+  views: "播放",
+  reads: "阅读",
+  browses: "浏览",
+} satisfies Record<NonNullable<PublicationRow["metricKind"]>, string>;
+
 interface PublishingCenterPageLike {
   scenario: string;
   rows: ReadonlyArray<{

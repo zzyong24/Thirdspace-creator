@@ -13,6 +13,7 @@
  */
 
 import * as React from "react";
+import type { workspaceViewMetric } from "@creatoros/contract";
 
 import { ErrorState, LoadingState } from "@/components/state/page-state";
 import type {
@@ -71,7 +72,7 @@ export interface PublicationRow {
   readonly capturedAt?: string | null;
   readonly dateKind?: "published" | "scheduled" | "created";
   readonly metricValue?: number | null;
-  readonly metricKind?: "views" | "reads";
+  readonly metricKind?: ReturnType<typeof workspaceViewMetric>;
   readonly likes?: number | null;
   readonly comments?: number | null;
   readonly shares?: number | null;

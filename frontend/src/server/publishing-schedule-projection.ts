@@ -1,7 +1,8 @@
 import "server-only";
 import { readCachedPageValue } from "@/lib/page-read-cache.server";
 
-import type { GroupWorkspaceQuery, RequestContext } from "@creatoros/contract";
+import { workspaceViewMetric, type GroupWorkspaceQuery, type RequestContext } from "@creatoros/contract";
+import { publicationMetricLabels } from "@/features/publishing-center/publishing-center-view-model";
 import type {
   ContentCalendarEntryResource,
   ContentCalendarService,
@@ -48,6 +49,12 @@ interface RailInput {
   snapshot: LatestSnapshot | null;
   coverAssetId: string | null;
 }
+// 与组工作区的发布快照口径对齐。浏览量没有播放数字段的兜底。
+const metricKeys = {
+  views: ["views", "plays"],
+  reads: ["reads", "read_count", "views"],
+  browses: ["views"],
+} satisfies Record<ReturnType<typeof workspaceViewMetric>, string[]>;
 const PLATFORM_LABELS: Record<string, string> = {
   youtube: "YouTube",
   bilibili: "哔哩哔哩",
@@ -379,12 +386,15 @@ export async function buildPublishingScheduleProjection(
         (!selected.platform || publication.platform === selected.platform) &&
         (!selected.accountId || publication.accountId === selected.accountId);
     }) : allPublications;
-    const publicationIds = publications.map((publication) => publication.id);
-    const trendIds = selected ? publications.filter(publication =>
-      publication.status === "published" && publication.publishedAt &&
-      !publication.hiddenAt && !publication.removedAt &&
-      publication.platform !== "wechatOfficial" && publication.platform !== "xiaohongshu"
-    ).map(publication => publication.id) : publicationIds;
+    const publicationIds: string[] = [];
+    const trendIds: string[] = [];
+    for (const publication of publications) {
+      publicationIds.push(publication.id);
+      if (workspaceViewMetric(publication.platform) !== "views") continue;
+      if (selected && (publication.status !== "published" || !publication.publishedAt ||
+          publication.hiddenAt || publication.removedAt)) continue;
+      trendIds.push(publication.id);
+    }
     // 保持最近七个采集日口径，历史区间以指定的北京时间末日为上限。
     const trendQuery = {
       publicationIds: trendIds, days: 7,
@@ -450,8 +460,8 @@ export async function buildPublishingScheduleProjection(
         for (const key of keys) { const value = raw[key]; if (typeof value === "number" && Number.isFinite(value)) return value; }
         return null;
       };
-      const article = publication.platform === "wechatOfficial";
-      const metricValue = measuredValue(article ? ["reads", "read_count", "views"] : ["views", "plays"]);
+      const metricKind = workspaceViewMetric(publication.platform);
+      const metricValue = measuredValue(metricKeys[metricKind]);
       const bareTitle =
         revision?.title.trim() || output.title || platformLabel(publication.platform);
       const title = bareTitle;
@@ -462,7 +472,7 @@ export async function buildPublishingScheduleProjection(
         revisionId: publication.currentRevisionId,
         capturedAt: snapshot?.capturedAt ?? null,
         dateKind: publication.publishedAt ? "published" : publication.scheduledAt ? "scheduled" : "created",
-        metricKind: article ? "reads" : "views",
+        metricKind,
         metricValue,
         likes: measuredValue(["likes"]),
         comments: measuredValue(["comments"]),
@@ -480,7 +490,7 @@ export async function buildPublishingScheduleProjection(
         status,
         statusLabel: ({failed:"发布失败",publishing:"发布中",scheduling:"排期中"} as Record<string,string>)[publication.status] ?? STATUS_LABELS[status],
         hidden: publication.hiddenAt !== null,
-        views: ctx.groupId ? metricValue === null ? "—" : `${formatCount(metricValue)} ${article ? "阅读" : "播放"}` : performance.views,
+        views: ctx.groupId ? metricValue === null ? "—" : `${formatCount(metricValue)} ${publicationMetricLabels[metricKind]}` : performance.views,
         engagementLabel: performance.engagementLabel,
         engagementTone: performance.engagementTone,
         thumbnailToken: `pub-${publication.id}`,
