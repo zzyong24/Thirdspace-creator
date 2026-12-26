@@ -163,6 +163,10 @@ const stop = () => {
 };
 for (const sig of ["SIGINT", "SIGTERM"]) process.once(sig, stop);
 try {
+  // 供同一批次的进程外采样器识别启动阶段。只记录隔离的服务进程及其父进程。
+  writeFileSync(join(rt, trial + ".process.json"), JSON.stringify({
+    app: child.pid, owner: process.pid, trial, start, platform: process.platform,
+  }), { flag: "wx", mode: 0o600 });
   const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   while (!ready && child.exitCode === null && Date.now() - start < 150000) await pause(60);
   if (!ready) throw Error("独立服务未就绪 " + String(child.exitCode) + " " + carry.slice(-370));

@@ -31,11 +31,14 @@ const seeds = [a, b].map((home) => {
   const raw = readFileSync(join(work, home, "seed.json"));
   const parsed = JSON.parse(raw);
   assert(
-    parsed.fileVerified && parsed.assets === 20000 && parsed.counts["assets.uploads.complete"] === 20000,
+    parsed.fileVerified && [26, 20000].includes(parsed.assets) && parsed.counts["assets.uploads.complete"] === parsed.assets,
   );
   return hash(raw);
 });
 assert.equal(seeds[0], seeds[1]);
+const size = JSON.parse(readFileSync(join(work, a, "seed.json"))).assets;
+// 未修的基准在事故规模重启时无法提供页面。常用规模始终使用原基准。
+const control = size === 20000 ? "prod-a1" : "prod-a";
 let interrupted = false;
 for (const signal of ["SIGTERM", "SIGINT"])
   process.once(signal, () => {
@@ -66,7 +69,7 @@ for (let launch = start; launch < start + count; launch++) {
       const home = join(work, samples[key]);
       const target = join(home, trial);
       assert(!existsSync(target + ".stop") && !existsSync(target + ".json"));
-      const build = join(root, key === "A" ? "prod-a1" : "prod-b");
+      const build = join(root, key === "A" ? control : "prod-b");
       const child = spawn(process.execPath, [service, build, home, trial, String(ports[key])], {
         stdio: ["ignore", "inherit", "inherit"],
         windowsHide: true,
@@ -88,7 +91,7 @@ for (let launch = start; launch < start + count; launch++) {
       );
       ports[key] ||= info.port;
       assert.equal(ports[key], info.port);
-      states[key] = { ...info, revision: revisions[key], snapshot, seedHash: seeds[0] };
+      states[key] = { ...info, revision: revisions[key], snapshot, size, seedHash: seeds[0] };
     }
     assert.notEqual(states.A.build, states.B.build);
     assert.notEqual(ports.A, ports.B);

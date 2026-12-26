@@ -76,8 +76,15 @@ export async function checkWorkflow(
     if (trace) console.log(checkpoint, size.width);
   }
   async function chooseGroup(group, name) {
+    // Radix 的旧菜单可能已关闭但仍在退场。确认触发器实际可点，后续只认本次已展开的菜单。
+    await until(() => {
+      const button = document.querySelector('[data-slot="account-switcher-trigger"]');
+      const rect = button?.getBoundingClientRect();
+      return button && !button.disabled && rect?.width && !document.querySelector('[role="menu"]') &&
+        button.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+    });
     await click('[data-slot="account-switcher-trigger"]');
-    await until(() => document.querySelector("[role=menuitem]"));
+    await until(() => document.querySelector('[role=menu][data-state="open"] [role=menuitem]'));
     await click('loc=role:menuitem[name="' + name + '"]');
     await ensure(group);
     await until(

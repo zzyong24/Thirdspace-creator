@@ -326,7 +326,8 @@ export async function galleryPairs(
   assert.equal(data.A.snapshot, data.B.snapshot);
   assert(["darwin", "win32"].includes(data.A.platform));
   assert.equal(data.A.platform, data.B.platform);
-  assert.equal(data.A.seed.assets, 20000);
+  assert([26,20000].includes(data.A.seed.assets));
+  data.A.expected = data.B.expected = data.A.seed.assets;
   assert(data.A.seed.fileVerified);
   await p.cdp("Emulation.setDeviceMetricsOverride", {
     width,
@@ -354,6 +355,7 @@ export async function galleryPairs(
             origin,
             platform,
             renderer: process.platform,
+            size: data[key].expected,
             at: new Date().toISOString(),
           };
           try {

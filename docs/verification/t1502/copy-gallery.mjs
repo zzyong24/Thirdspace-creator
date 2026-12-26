@@ -14,7 +14,8 @@ import { createHash } from "node:crypto";
 
 const [src, trial, ...clones] = process.argv.slice(2);
 const home = realpathSync(src);
-assert.match(basename(home), /^test-[mw]sc$/);
+assert.match(basename(home), /^test-[mw](sc|a)$/);
+const expected = basename(home).endsWith("sc") ? 20000 : 26;
 assert.match(trial, /^[a-z0-9]+$/);
 const file = (f) => join(home, f);
 const marker = "isolated-creatoros-1502";
@@ -31,7 +32,7 @@ for (const pid of [service.app, service.owner]) {
   );
 }
 const seed = JSON.parse(readFileSync(file("seed.json")));
-assert.equal(seed.assets, 20000);
+assert.equal(seed.assets, expected);
 assert.equal(seed.counts["assets.uploads.complete"], seed.assets);
 assert(seed.fileVerified);
 const parts = [marker, "seed.json", "machine-id", "db", "media"];

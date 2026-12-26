@@ -319,7 +319,10 @@ function weighted(sorted, weights, out) {
 }
 
 function intervals(items, vectors, result) {
-  const strata = [...select(items.map((_,i) => i), i => items[i].launch).values()];
+  const indices = items.map((_,i) => i);
+  // 冷测的一次独立启动就是一个样本。按启动分层将使区间退化成点。
+  const strata = items[0].phase === "cold"
+    ? [indices] : [...select(indices, i => items[i].launch).values()];
   const weights = new Uint32Array(items.length);
   let state = seed;
   function random() {
@@ -384,7 +387,7 @@ function summary(items, bootstrap) {
 const valid = issues.length === 0;
 const paths = cohorts.map(({ path, items }) => {
   if (!valid || path.phase === "warm") return path;
-  path.fixedStrata = path.launches.every(x => x.pairs === 1);
+  path.fixedStrata = path.phase === "cold" ? items.length === 1 : path.launches.every(x => x.pairs === 1);
   path.metrics = summary(items, true);
   path.byOrder = {};
   for (const order of ["AB","BA"]) {
@@ -402,7 +405,7 @@ const output = {
   method: {
     quantile: "nearest rank", ratio: "A 分位数除以 B 同一分位数，分母为零时为空",
     completeness: "按已出现的路径核对计划量。正常退出仍需核对运行记录，单靠样本无法证明最后一步已关闭",
-    repetitions, seed, random: "xorshift32", ci95: "按 launch 分层，同一索引配对有放回抽样，百分位区间。任一抽样比值未定义时区间为空",
+    repetitions, seed, random: "xorshift32", ci95: "热测按 launch 分层，冷测重抽独立启动。同一索引配对有放回抽样，百分位区间。任一抽样比值未定义时区间为空",
     coverage: "n 统计有效对。可选指标缺失时分别列 A、B 覆盖数，不计算比值。预热不进入分位数",
     units: gallery ? "耗时为 ms，传输、解码和 JS 堆为字节。CPU 和堆仅反映对应渲染器" :
       "耗时与进程 CPU 为 ms，内存为 KiB，maxRSS 为进程累计峰值，fs 为本次内核计数差",
