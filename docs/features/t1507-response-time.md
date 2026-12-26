@@ -6,6 +6,10 @@
 
 核对 Codex 和现有其他引擎的生产执行链。优先去掉重复工作和无意义的等待，不换用户指定模型、执行引擎、凭据或推理配置。保留完整上下文、工具、授权边界、Zod、严格结构化输出、错误和恢复预算。不得用提示、占位、工具回执或不完整结构化输出当作有效回答。不得启动额外常驻进程、预付模型请求或以无限重试换成功率。若需变更架构、持久化归属或对外契约，先独立评审。
 
+核对首次传入与按原线程、原回合只读回查的最终状态。能核实的同一条正式拒绝回执必须保留诊断。不同线程、不同回合、未确认结果和供应商原文均不能据此伪造诊断或取得再次生成权。以本地受控上游复核限流、连续错误工具参数和刷新后的请求数。
+
+隔离实测发现，已收到最终 429 的 Codex 聊天在应用启动时仍会重入队列，临时线程被回收后，正式限流提示被查询失败覆盖。仅在持久任务自动恢复时保留已有的原生聊天明确停止回执及未决账本。保持未收到明确回执时原有的安全对账、取消、任务中心显式核对和已确认工具结果。验证两次启动扫描后不再领取已停止的回合，无新增生成或工具，正文事件流仍报告原原因。只在 `persistent-task.service.ts` 的自动扫描入口增加这一判断，不改表结构、消息格式或授权。
+
 ## 验收
 
 固定请求和版本，先复现再优化。对照用户可见的首段、热发送和首发，核对最终回答、轮次、模型请求和取消重放。受控上游、真实模型和页面数据分别记录，报告中位数、P95、异常、调用量和资源。两台机器复测能独立运行的公共链路，核对原有契约、超时门和资源边界。使用隔离数据，保留最小可复验证据，及时清理可重建的中间文件。
@@ -45,6 +49,8 @@
     "backend/src/modules/execution/execution-stream.service.ts",
     "backend/src/modules/execution/execution-worker-call-ports.service.ts",
     "backend/src/modules/execution/execution-worker-outcome.service.test.ts",
+    "backend/src/modules/execution/persistent-task.service.ts",
+    "backend/src/modules/execution/codex-chat-stop-recovery.test.ts",
     "backend/src/modules/execution/index.ts",
     "backend/src/modules/execution/model-worker-dispatcher.ts",
     "backend/src/modules/settings/channel-model-credential.repository.test.ts",

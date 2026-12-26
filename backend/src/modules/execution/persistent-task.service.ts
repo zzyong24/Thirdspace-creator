@@ -2,6 +2,7 @@ import {assertPreparationSource,isPreparationParent,readPreparationParentProof,p
 import {inheritExecutionRoute,frozenExecutionRoute,type ExecutionRoute} from '@creatoros/contract/execution-worker';
 import {userPreferences,intelligenceSyncRuns,itemSourceObservations} from '@creatoros/backend';
 import {createExecutionRoute} from '@creatoros/contract/execution-worker';
+import {isCodexTurnStopCode} from "@creatoros/contract/provider-error-detail";
 import {PRIVATE_COLLECTION_SOURCE_KINDS,assertPrivateCollectorJob,assertExecutionTaskWorkspaceAdmission} from '../scheduling';
 import {requireWorkspace,workspaceFilter,assertWritableWorkspace} from "../../workspace-scope";
 import {lockWorkspaceMembership,assertFrozenWorkspaceMembership} from "../platform-account/membership-lock.service";
@@ -1129,6 +1130,10 @@ export function createPersistentTaskService(
           if(row.kind === "account_binding")continue;
           let target: PersistentTaskStatus | "unknown_result";
           const calls = ["ai_task","topic_preview","script_candidate","project_preparation"].includes(row.kind) ? await tx.select().from(executionCalls).where(eq(executionCalls.executionTaskId,row.id)) : [];
+          // 已收到原生聊天的正式停止回执。自动扫描不能拿临时线程的读失败覆盖原诊断。
+          // 核对操作仍可用显式 resume；没有绑定原回合的故障沿用原有处理。
+          if(row.status==="unknown_result" && isCodexTurnStopCode(row.lastErrorCode) &&
+            recoverableCodexModelCalls(row,calls).some(call=>call.kind==="external_agent" && call.status==="unknown"))continue;
           // 丢锚路径在专用helper核验租约；不以该新增门替代计划/产物等既有专用恢复证明。
           const retryAnchor=recoverableChatModelRetryAnchor(row,calls);
           const lastPhysical=calls.slice().sort((a,b)=>a.sequence-b.sequence).at(-1);

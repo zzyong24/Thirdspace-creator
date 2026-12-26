@@ -23,19 +23,34 @@ function mergeCompletedItems(items:Record<string,unknown>[],observed:Iterable<Re
  }
  return merged;
 }
+// 只信已绑定回合的最终结构化状态。临时事件和供应商错误原文不能决定停止提示。
+// 即使是明确拒绝，先前的工具调用也可能已生效，保持 unknown_result，不另起一轮。
+function rejectFailedTurn(turn:Record<string,unknown>):void{
+ if(turn.status!=='failed')return;
+ const info=record(record(turn.error).codexErrorInfo);
+ const status=record(info.httpConnectionFailed).httpStatusCode;
+ if(status===401)throw new CodexHostError('CODEX_MODEL_AUTH_REQUIRED');
+ if(status===403)throw new CodexHostError('CODEX_MODEL_ACCESS_DENIED');
+ // 0.159.3 在耗尽自身尝试后也可能通过 responseTooManyFailedAttempts 上报。
+ if(status===429||record(info.responseTooManyFailedAttempts).httpStatusCode===429)throw new CodexHostError('CODEX_MODEL_RATE_LIMITED');
+}
 /** 恢复只对账同一真实回合，不发送提示词、不重放工具。 */
-async function readCompletedTurn(rpc:CodexRpcSession,threadId:string,providerTurnId:string|undefined,signal?:AbortSignal):Promise<Record<string,unknown>>{
+async function readCompletedTurn(rpc:CodexRpcSession,threadId:string,providerTurnId:string|undefined,signal?:AbortSignal,mode:'supplement'|'recover'='supplement'):Promise<Record<string,unknown>>{
  signal?.throwIfAborted();
  if(!providerTurnId)throw new CodexHostError('CODEX_TURN_RESULT_UNKNOWN');
  const response=record(await rpc.request('thread/read',{threadId,includeTurns:true}));signal?.throwIfAborted();
  const thread=record(response.thread);
  if(thread.id!==threadId||!Array.isArray(thread.turns))throw new CodexHostError('CODEX_TURN_RESULT_UNKNOWN');
- const turn=thread.turns.map(record).find(item=>item.id===providerTurnId);
- if(!turn||turn.status!=='completed'||!Array.isArray(turn.items)||(turn.itemsView!==undefined&&turn.itemsView!=='full'))throw new CodexHostError('CODEX_TURN_RESULT_UNKNOWN');
+ const matches=thread.turns.map(record).filter(item=>item.id===providerTurnId);
+ const turn=matches[0];
+ if(!turn||matches.length!==1)throw new CodexHostError('CODEX_TURN_RESULT_UNKNOWN');
+ // 已收到 completed 才补读正文。补读又称 failed 说明相互矛盾，不能改称已确认拒绝。
+ if(mode==='recover')rejectFailedTurn(turn);
+ if(turn.status!=='completed'||!Array.isArray(turn.items)||(turn.itemsView!==undefined&&turn.itemsView!=='full'))throw new CodexHostError('CODEX_TURN_RESULT_UNKNOWN');
  return {...turn,items:mergeCompletedItems(turn.items.map(record),[])};
 }
 export async function recoverCodexNativeTurn(rpc:CodexRpcSession,threadId:string,providerTurnId?:string,signal?:AbortSignal):Promise<NativeTurnResult>{
- return completedResult(threadId,await readCompletedTurn(rpc,threadId,providerTurnId,signal),null);
+ return completedResult(threadId,await readCompletedTurn(rpc,threadId,providerTurnId,signal,'recover'),null);
 }
 export async function runCodexNativeTurn(options:{rpc:CodexRpcSession;mcpNames:string[];cwd:string;prompt:string;signal:AbortSignal;tools:CodexDynamicTool[];
  outputSchema?:Record<string,unknown>;strictOutput?:{schema:Record<string,unknown>;prompt:string};images?:Array<{url:string}>;model?:string;
@@ -100,16 +115,7 @@ export async function runCodexNativeTurn(options:{rpc:CodexRpcSession;mcpNames:s
    const turn=record(params.turn);if(turn.id!==turnId||completionSeen)return;completionSeen=true;
    try{
     signal.throwIfAborted();
-    // 只信已绑定回合的最终结构化状态。临时 error 事件、错误原文和其他回合不能决定停止提示。
-    // 请求可能在工具执行后才被拒绝，仍按 unknown_result 结算，禁止另起一轮。
-    if(turn.status==='failed'){
-     const info=record(record(turn.error).codexErrorInfo);
-     const status=record(info.httpConnectionFailed).httpStatusCode;
-     if(status===401)throw new CodexHostError('CODEX_MODEL_AUTH_REQUIRED');
-     if(status===403)throw new CodexHostError('CODEX_MODEL_ACCESS_DENIED');
-     // 0.159.3 耗尽自身尝试后，HTTP 状态可能在这个分支。宿主不能再次发起调用。
-     if(status===429||record(info.responseTooManyFailedAttempts).httpStatusCode===429)throw new CodexHostError('CODEX_MODEL_RATE_LIMITED');
-    }
+    rejectFailedTurn(turn);
     if(turn.status!=='completed'||!Array.isArray(turn.items))throw new CodexHostError('CODEX_TURN_RESULT_UNKNOWN');
     let result:NativeTurnResult;
     if(turn.itemsView===undefined||turn.itemsView==='full'){

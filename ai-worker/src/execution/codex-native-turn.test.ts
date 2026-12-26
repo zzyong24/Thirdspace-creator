@@ -14,6 +14,53 @@ function fixture(){
  return {rpc,callbacks};
 }
 it.each([
+ ['failed',401,'httpConnectionFailed','CODEX_MODEL_AUTH_REQUIRED'],
+ ['failed',403,'httpConnectionFailed','CODEX_MODEL_ACCESS_DENIED'],
+ ['failed',429,'httpConnectionFailed','CODEX_MODEL_RATE_LIMITED'],
+ ['failed',429,'responseTooManyFailedAttempts','CODEX_MODEL_RATE_LIMITED'],
+ ['failed','429','responseTooManyFailedAttempts','CODEX_TURN_RESULT_UNKNOWN'],
+ ['interrupted',429,'httpConnectionFailed','CODEX_TURN_RESULT_UNKNOWN'],
+ ['failed',429,'untrusted','CODEX_TURN_RESULT_UNKNOWN'],
+ ['failed',500,'httpConnectionFailed','CODEX_TURN_RESULT_UNKNOWN'],
+] as const)('恢复读取原回合 %s %s %s 的正式拒绝，不能重新生成',async(status,httpStatusCode,kind,code)=>{
+ const {rpc}=fixture();
+ const error={message:'private: 401 403 429',codexErrorInfo:{[kind]:{httpStatusCode}}};
+ const turn={id:'turn-actual',status,items:[],error};
+ rpc.request.mockResolvedValueOnce({thread:{id:'thread-actual',turns:[
+  {id:'another',status:'failed',error:{codexErrorInfo:{httpConnectionFailed:{httpStatusCode:403}}}},turn,
+ ]}});
+ await expect(recoverCodexNativeTurn(rpc,'thread-actual','turn-actual')).rejects.toMatchObject({code,message:code});
+ expect(rpc.request.mock.calls).toEqual([['thread/read',{threadId:'thread-actual',includeTurns:true}]]);
+});
+it('恢复读到同一编号互相矛盾的回执时不认定成功或限流',async()=>{
+ const {rpc}=fixture();
+ const completed={id:'turn-actual',status:'completed',items:[{type:'agentMessage',text:'不能交付'}]};
+ const failed={id:completed.id,status:'failed',error:{codexErrorInfo:{httpConnectionFailed:{httpStatusCode:429}}}};
+ for(const turns of [[completed,failed],[failed,completed]]){
+  rpc.request.mockResolvedValueOnce({thread:{id:'thread-actual',turns}});
+  await expect(recoverCodexNativeTurn(rpc,'thread-actual',completed.id)).rejects.toMatchObject({code:'CODEX_TURN_RESULT_UNKNOWN'});
+ }
+});
+it('完成通知缺正文时的补读若收到拒绝，保留冲突，不能改称正式限流',async()=>{
+ const {rpc,callbacks}=fixture();
+ const work=runCodexNativeTurn({rpc,mcpNames:[],cwd:'/tmp/owned-task',prompt:'目标',signal:new AbortController().signal,tools:[],...callbacks}).catch(e=>e);
+ await vi.waitFor(()=>expect(callbacks.onTurn).toHaveBeenCalledWith('turn-actual'));
+ const id='turn-actual',threadId='thread-actual';
+ rpc.request.mockResolvedValueOnce({thread:{id:threadId,turns:[{id,status:'failed',error:{codexErrorInfo:{httpConnectionFailed:{httpStatusCode:429}}}}]}});
+ await rpc.onNotification('turn/completed',{threadId,turn:{id,status:'completed',items:[],itemsView:'summary'}});
+ expect(await work).toMatchObject({code:'CODEX_TURN_RESULT_UNKNOWN'});
+ expect(rpc.request.mock.calls.filter(([method]:[string])=>method==='turn/start')).toHaveLength(1);
+});
+it('恢复不采信错线程或错回合的错误状态',async()=>{
+ const {rpc}=fixture();
+ const terminal={status:'failed',items:[],error:{codexErrorInfo:{httpConnectionFailed:{httpStatusCode:429}}}};
+ for(const [id,turn] of [['other','turn-actual'],['thread-actual','other']]){
+  rpc.request.mockResolvedValueOnce({thread:{id,turns:[{id:turn,...terminal}]}});
+  await expect(recoverCodexNativeTurn(rpc,'thread-actual','turn-actual')).rejects.toMatchObject({code:'CODEX_TURN_RESULT_UNKNOWN'});
+ }
+ expect(rpc.request.mock.calls.map((args:unknown[])=>args[0])).toEqual(['thread/read','thread/read']);
+});
+it.each([
  ['failed',401,'CODEX_MODEL_AUTH_REQUIRED'],
  ['failed',403,'CODEX_MODEL_ACCESS_DENIED'],
  ['failed',429,'CODEX_MODEL_RATE_LIMITED'],
