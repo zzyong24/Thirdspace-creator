@@ -17,6 +17,7 @@ import type { RequestContext } from "@creatoros/contract";
 import { agenticToolOutcomeSchema, workerToolResultReceiptSchema, chatWorkerInputSchema, chatToolApprovalReceiptSchema, workerPortInputSchemas, type ExecutionRef } from "@creatoros/contract/execution-worker";
 import { chatInputDigest } from "../ai/chat-turn-submission.service";
 import { createExecutionLeaseService } from "./execution-lease.service";
+import { needsModelBudget } from "./execution-worker-call-ports.service";
 import { latestAgenticRootCall,agenticToolOperationKey,createAgenticToolBinding, type AgenticBackendTool } from "./agentic-tool-binding";
 import { createExecutionAgenticToolPorts } from "./execution-agentic-tool-ports.service";
 import { ConflictError } from "./execution.errors";
@@ -32,19 +33,24 @@ export type ChatBackendTool=AgenticBackendTool & {
 };
 const object=(value:unknown):Record<string,unknown>=>value && typeof value==="object" && !Array.isArray(value)?value as Record<string,unknown>:{};
 /** 共用执行/业务映射校验，动态装配前先恢复真实账号与冻结输入。 */
-export async function readExecutionChatTask(db:Db,ref:ExecutionRef,now?:()=>string){
-  return createExecutionLeaseService(db,{now}).withLease(ref,"admission",async({tx,task,context})=>{
+type InitializeBudget = (ref:ExecutionRef)=>Promise<unknown>;
+export async function readExecutionChatTask(db:Db,ref:ExecutionRef,now?:()=>string,initializeBudget?:InitializeBudget){
+  const {missingBudget,...scope}=await createExecutionLeaseService(db,{now}).withLease(ref,"admission",async({tx,task,context})=>{
    const input=chatWorkerInputSchema.parse(object(task.payload).modelInput);
-   const [business]=await tx.select().from(aiTasks).where(and(eq(aiTasks.id,task.ownerId),eq(aiTasks.executionTaskId,task.id),eq(aiTasks.userId,context.userId),workspaceFilter(aiTasks,context))).for("update");
+   const [business]=await tx.select({id:aiTasks.id,status:aiTasks.status,taskType:aiTasks.taskType,inputData:aiTasks.inputData})
+     .from(aiTasks).where(and(eq(aiTasks.id,task.ownerId),eq(aiTasks.executionTaskId,task.id),eq(aiTasks.userId,context.userId),workspaceFilter(aiTasks,context))).for("update");
    if(task.kind!=="ai_task" || task.ownerType!=="ai_task" || !business || !["queued","running"].includes(business.status) || business.taskType!=="copilot.assist" || object(task.payload).aiTaskId!==business.id || object(business.inputData).modelInputDigest!==chatInputDigest(input) || input.userId!==context.userId || input.accountId!==(context.accountId??null) || (input.groupId??null)!==(context.groupId??null))throw new ConflictError("聊天工具任务映射无效");
-   return {context,input};
+   // chatWorkerInputSchema 正是 workerTaskInputSchema 的 chat.run 分支。使用同一加锁行核对预算。
+   return {context,input,aiTaskId:business.id,missingBudget:initializeBudget && needsModelBudget(task)};
   });
+  if(missingBudget && initializeBudget) await initializeBudget(ref);
+  return scope;
 }
 /** 宿主独立核对冻结工具和当前权限；不依赖 Worker 先问过授权，也不接收 Worker 自报参数。 */
 export function createExecutionChatToolPorts(db:Db,deps:{now?:()=>string;budget:{maxCalls:number;maxTokens:number;deadlineMs:number};tools:Record<string,ChatBackendTool>;webRead?:Omit<Parameters<typeof createExecutionChatWebReadService>[1],"now"|"budget"|"tools">;resolveRedfoxCredential?:Parameters<typeof createExecutionChatRedfoxService>[1]["resolveCredential"];resolveEveryInfraCredential?:Parameters<typeof createExecutionChatEveryInfraService>[1]["resolveCredential"];resolveGenerationCredential?:Parameters<typeof createExecutionChatGenerationService>[1]["resolveCredential"]}){
  const leases=createExecutionLeaseService(db,deps),binding=createAgenticToolBinding(deps.tools);
- async function validateTask(ref:ExecutionRef){
-   const {input}=await readExecutionChatTask(db,ref,deps.now);
+ async function validateTask(ref:ExecutionRef,initializeBudget?:InitializeBudget){
+   const {input}=await readExecutionChatTask(db,ref,deps.now,initializeBudget);
    for(const frozen of input.tools){const tool=deps.tools[frozen.name];if(!tool || tool.version!==frozen.version || tool.effect!==frozen.effect || typeof tool.approve!=="function" || (tool.execution??"host")!==(frozen.execution??"host") || ((frozen.execution??"host")==="host" && typeof tool.execute!=="function") || (["host.task-submit","worker.script-draft"].includes(frozen.execution??"") && (typeof tool.prepareTask!=="function" || typeof tool.execute==="function")) || (frozen.execution==="worker.web-read" && (!deps.webRead?.sessions || typeof tool.execute==="function")) || ((frozen.execution==="worker.research" || frozen.execution==="worker.redfox" || frozen.execution==="worker.everyinfra") && typeof tool.execute==="function") || (frozen.execution==="worker.structured-node" && (typeof tool.prepareGeneration!=="function" || typeof tool.execute==="function")))throw new ConflictError("聊天工具执行或授权端口尚未装配");}
    return input;
  }
