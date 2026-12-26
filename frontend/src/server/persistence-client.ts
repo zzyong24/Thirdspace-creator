@@ -14,7 +14,7 @@ import {createWorkCandidateAdoption,createWorkCandidateSourceService} from '@cre
 import {createWorkWritingContext} from '@creatoros/backend/application/generation/work-writing-context';
 import {createKnowledgeGenerationService,createKnowledgeGenerationBusinessAdapters} from '@creatoros/backend/modules/ai-runtime';
 import {codexCapabilityReasonSchema,createExecutionRoute,codexExecutionSpec,frozenExecutionEngine,type CodexModelSpec,type executionModelSpecSchema} from '@creatoros/contract/execution-worker';
-import {readFrozenChatExecutionEngine} from '@creatoros/backend/modules/execution';
+import {readFrozenChatExecutionRuntime} from '@creatoros/backend/modules/execution';
 import {createExecutionVideoVisualReviewService} from '@creatoros/backend/modules/execution';
 import {resolveVideoVisualReviewWorkerPath} from './execution-worker-path';
 import {createAccountCollectionQueue} from '@creatoros/backend/application/scheduling/account-collection-queue';
@@ -5901,29 +5901,24 @@ FAVORITES_PROMOTE_PER_RUN
     signal?.throwIfAborted();
     let official:SelectedModelSnapshot['official']=null;
     if(authority?.authority==='channel'&&authority.bundleDigest){
-      const selections:Record<string,string|null>={},credentialAvailable:Record<string,boolean>={},selectionErrors:Record<string,boolean>={};
-      const capabilities=new Set(['default',...modelRouteCatalog.map(entry=>entry.mode==='vision'?'asset.classify':entry.capability)]);
+      const capabilities=[...new Set(['default',...modelRouteCatalog.map(entry=>entry.mode==='vision'?'asset.classify':entry.capability)])];
       // 同一个store/同一个验签scope；不从root连接重读tx配置，不申请按次Key。
-      for(const capability of capabilities){
-        let raw:string|null;
-        try{raw=await repo.getChannelModelCredential(ctx,authority.scopeId,`__model_selection__:${capability}`);}
-        catch{selectionErrors[capability]=true;selections[capability]=null;continue;}
-        if(!raw)selections[capability]=null;
-        else try{const value=JSON.parse(raw) as {id?:unknown};selections[capability]=typeof value?.id==='string'&&value.id.trim()?value.id.trim():null;}
-        catch{selections[capability]=raw.trim()||null;}
-      }
+      const {selections,selectionErrors}=await repo.getChannelModelSelections(ctx,authority.scopeId,capabilities);
+      signal?.throwIfAborted();
+      const serviceIds=new Set<string>();
       for(const capability of capabilities){
         const models=authority.payload.models;
         const selectionCapability=models&&typeof models==='object'&&!Array.isArray(models)&&Object.hasOwn(models,capability)?capability:'default';
         let route:ReturnType<typeof resolveChannelCapabilityRoute>;
         try{route=resolveChannelCapabilityRoute(authority.payload,capability,{allowDefaultFallback:true,selectedOptionId:selections[selectionCapability]});}
         catch{continue;} // 未用目录项的错误由该项reader投影unavailable，不能阻断其它合法能力。
-        if(route?.serviceId&&!Object.hasOwn(credentialAvailable,route.serviceId)){
-          let token:string|null;
-          try{token=await repo.getChannelModelCredential(ctx,authority.scopeId,route.serviceId);}catch{token=null;}
-          const observed=authority.managedCredentials?.[route.serviceId];
-          credentialAvailable[route.serviceId]=!!token&&token!==SECRET_DECRYPT_FAIL_SENTINEL&&observed?.status!=='not_configured'&&observed?.status!=='unavailable';
-        }
+        if(route?.serviceId)serviceIds.add(route.serviceId);
+      }
+      const credentialAvailable=await repo.getChannelModelCredentialAvailability(ctx,authority.scopeId,[...serviceIds]);
+      signal?.throwIfAborted();
+      for(const id of serviceIds){
+        const status=authority.managedCredentials?.[id]?.status;
+        if(status==='not_configured'||status==='unavailable')credentialAvailable[id]=false;
       }
       official={scopeId:authority.scopeId,bundleDigest:authority.bundleDigest,payload:authority.payload,selections,credentialAvailable,selectionErrors};
     }
@@ -7321,8 +7316,8 @@ getArticleForImage: (ctx, {outputId}) => articlesService.getArticle(ctx, outputI
       ...(artifactWorkbenchHost?{verifyWorkbenchArtifacts:artifactWorkbenchHost.verifyArtifacts}:{}),
       assertProject:(c,id)=>projectsService.getProjectOverviewCore(c,id),
       resolveModelCredential:async(c,capability,owner)=>{
-        const engine=await readFrozenChatExecutionEngine(db,c,owner);
-        const runtime=await readOwnedModelRuntime(c,owner),mode=owner.mode??(runtime.chatModelMode==='vision'?'vision':'text');
+        const {engine,runtime}=await readFrozenChatExecutionRuntime(db,c,owner);
+        const mode=owner.mode??(runtime.chatModelMode==='vision'?'vision':'text');
         const route=readFrozenModelRoute(runtime,mode,capability);
         if(owner.readonlyCodexRecovery){
           // 该私有标记来自原父工具的精确只读恢复名单，Worker端口不接收此字段。

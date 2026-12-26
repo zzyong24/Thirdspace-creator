@@ -183,6 +183,12 @@ function makeFakeRepo(
     async listModels() {
       return state._models;
     },
+    async getChannelModelSelections() {
+      throw new Error("设置服务不得代替路由装配读取模型选择快照");
+    },
+    async getChannelModelCredentialAvailability() {
+      throw new Error("设置服务不得代替路由装配读取凭据状态快照");
+    },
     async getChannelModelCredential(_c, scopeId, serviceId) {
       return (
         state._channelCredentials.find(

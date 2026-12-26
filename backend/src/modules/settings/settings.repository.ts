@@ -1,4 +1,4 @@
-import { workspaceKey,workspaceFilter,workspaceStamp,assertWritableWorkspace, and, eq, sql, type Db, type RequestContext } from "@creatoros/backend";
+import { workspaceKey,workspaceFilter,workspaceStamp,assertWritableWorkspace, and, eq, inArray, sql, type Db, type RequestContext } from "@creatoros/backend";
 import { ErrorCode, type ModelRoutingChoices } from "@creatoros/contract";
 import { assets, assetFiles } from "@creatoros/backend";
 import { encryptSecret, decryptSecret, isEncrypted } from "@creatoros/backend";
@@ -177,6 +177,12 @@ export interface SettingsRepository {
     scopeId: string,
     serviceId: string,
   ): Promise<string | null>;
+  getChannelModelSelections(
+    ctx: RequestContext, scopeId: string, capabilities: readonly string[],
+  ): Promise<{selections: Record<string, string | null>; selectionErrors: Record<string, boolean>}>;
+  getChannelModelCredentialAvailability(
+    ctx: RequestContext, scopeId: string, serviceIds: readonly string[],
+  ): Promise<Record<string, boolean>>;
   putChannelModelCredential(
     ctx: RequestContext,
     scopeId: string,
@@ -318,6 +324,51 @@ export function createSettingsRepository(
   //   encSecret: 写库前加密一个非空明文 secret;null/空 → 原样(不加密 NULL/空列)。
   //   decRow: 读出一行后就地解密其 secretValue(密文→明文;存量明文无前缀→透传)。
   const key = deps.masterKey;
+  const decodeChannelCredential = (stored: string | undefined) => {
+    if (!stored) return null;
+    if (!key) throw new Error("channel model credential requires desktop master key");
+    return decryptSecret(stored, key);
+  };
+  const getChannelModelCredential = async (ctx: RequestContext, scopeId: string, serviceId: string) => {
+    const [row] = await db.select({encryptedSecret: channelModelCredentials.encryptedSecret})
+      .from(channelModelCredentials)
+      .where(and(
+        eq(channelModelCredentials.userId, ctx.userId),
+        eq(channelModelCredentials.scopeId, scopeId),
+        eq(channelModelCredentials.serviceId, serviceId),
+      )).limit(1);
+    return decodeChannelCredential(row?.encryptedSecret);
+  };
+  // 仅在仓库里逐行解密和投影，未配置为 null，单项读取失败为 undefined。
+  async function readChannelValues(
+    ctx: RequestContext, scopeId: string, requested: readonly string[],
+    accept: (serviceId: string, value: string | null | undefined) => void,
+  ) {
+    const ids = [...new Set(requested)];
+    if (!ids.length) return;
+    let stored: Map<string, string> | undefined;
+    try {
+      const rows = await db.select({
+        serviceId: channelModelCredentials.serviceId,
+        encryptedSecret: channelModelCredentials.encryptedSecret,
+      }).from(channelModelCredentials).where(and(
+        eq(channelModelCredentials.userId, ctx.userId),
+        eq(channelModelCredentials.scopeId, scopeId),
+        inArray(channelModelCredentials.serviceId, ids),
+      ));
+      stored = new Map(rows.map(row => [row.serviceId, row.encryptedSecret]));
+    } catch {
+      // 批量查询失败时，沿用同一事务的原逐项读取，最多每项一次。
+      if (ids.length === 1) return accept(ids[0]!, undefined);
+    }
+    for (const id of ids) {
+      let value: string | null | undefined;
+      try {
+        value = stored ? decodeChannelCredential(stored.get(id)) : await getChannelModelCredential(ctx, scopeId, id);
+      } catch { value = undefined; }
+      accept(id, value);
+    }
+  }
   const encSecret = (plain: string): string =>
     key ? encryptSecret(plain, key) : plain;
   const decRow = (row: ModelConfigurationRow): ModelConfigurationRow => {
@@ -488,24 +539,33 @@ export function createSettingsRepository(
       return rows.map(decRow);
     },
 
-    async getChannelModelCredential(ctx, scopeId, serviceId) {
-      const rows = await db
-        .select()
-        .from(channelModelCredentials)
-        .where(
-          and(
-            eq(channelModelCredentials.userId, ctx.userId),
-            eq(channelModelCredentials.scopeId, scopeId),
-            eq(channelModelCredentials.serviceId, serviceId),
-          ),
-        )
-        .limit(1);
-      const stored = rows[0]?.encryptedSecret;
-      if (!stored) return null;
-      if (!key) {
-        throw new Error("channel model credential requires desktop master key");
-      }
-      return decryptSecret(stored, key);
+    getChannelModelCredential,
+
+    async getChannelModelSelections(ctx, scopeId, capabilities) {
+      const prefix = "__model_selection__:";
+      const selections: Record<string, string | null> = {};
+      const selectionErrors: Record<string, boolean> = {};
+      await readChannelValues(ctx, scopeId, capabilities.map(name => prefix + name), (id, raw) => {
+        const capability = id.slice(prefix.length);
+        if (raw === undefined) selectionErrors[capability] = true;
+        if (!raw) { selections[capability] = null; return; }
+        try {
+          const value = JSON.parse(raw) as {id?: unknown} | null;
+          selections[capability] = typeof value?.id === "string" ? value.id.trim() || null : null;
+        } catch {
+          // 早期版本直接保存 option id。
+          selections[capability] = raw.trim() || null;
+        }
+      });
+      return {selections, selectionErrors};
+    },
+
+    async getChannelModelCredentialAvailability(ctx, scopeId, serviceIds) {
+      const available: Record<string, boolean> = {};
+      await readChannelValues(ctx, scopeId, serviceIds, (id, value) => {
+        available[id] = !!value && value !== SECRET_DECRYPT_FAIL_SENTINEL;
+      });
+      return available;
     },
 
     async putChannelModelCredential(ctx, scopeId, serviceId, secret) {
