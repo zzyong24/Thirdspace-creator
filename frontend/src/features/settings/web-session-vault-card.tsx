@@ -7,10 +7,8 @@
  * 网站链接「登录」→ 弹**独立 Chromium** 让用户自己登录(账密/扫码/SSO 都行,系统不碰凭据)→
  * 落 `.auth/web/<domain>/` 持久 profile。登录态只在本机,绝不外传。
  *
- * 全走 POST /api/web-session(action 分派 list/login/status/remove)—— 保管库无 DB 层,不走
- * dispatch 契约(同 /api/knowledge/* 逃生口)。登录/探针是 headed/headless 起浏览器的重操作,
- * 故 status 只在用户显式刷新时拉；最近结果/时间缓存在本机 localStorage，反复打开设置页
- * 不再逐站启动 Chromium。缓存只表示“上次检查”，绝不冒充实时真值。
+ * 全走 POST /api/web-session。仅用户显式刷新时启动状态探针，按服务端核验的用户分区缓存
+ * 上次结果和时间。未提供有效分区的旧服务仅在当前卡片保存徽标。
  */
 
 import * as React from "react";
@@ -34,23 +32,42 @@ interface CachedWebSessionStatus {
 
 type WebSessionStatusCache = Record<string, CachedWebSessionStatus>;
 
-const STATUS_STORAGE_KEY = "creatoros.settings.web-session-status.v1";
+const STATUS_STORAGE_PREFIX = "creatoros.settings.web-session-status.v2.";
+const SCOPE_HEADER = "X-CreatorOS-Vault-Scope";
 const LIST_BODY_ID = "web-session-vault-list";
+const SCOPE_CHANGED_MESSAGE = "当前登录身份需要重新核对，请重新加载网站列表或刷新页面。";
 
-async function callWebSession(body: Record<string, unknown>): Promise<unknown> {
+// undefined 表示列表尚未返回，null 表示当前服务未提供可用分区。
+type VaultView = {scope?: string | null; cache: WebSessionStatusCache};
+class VaultScopeChanged extends Error {
+  constructor(readonly rejected = false) { super(SCOPE_CHANGED_MESSAGE); }
+}
+
+async function requestWebSession(body: Record<string, unknown>, owner?: string | null) {
+  if (body.action !== "list" && owner === undefined) {
+    throw new Error("未能加载网站列表，请刷新页面后重试。");
+  }
   const res = await fetch("/api/web-session", {
     method: "POST",
     // [T-372 L2] 桌面壳启动级握手 token(loopback-guard 校验;web/dev 为空不带)。
-    headers: { "content-type": "application/json", ...handshakeHeaders() },
+    headers: {
+      "content-type": "application/json",
+      ...handshakeHeaders(),
+      ...(body.action !== "list" && owner ? { [SCOPE_HEADER]: owner } : {}),
+    },
     body: JSON.stringify(body),
   });
   const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (res.status === 409) throw new VaultScopeChanged(true);
   if (!res.ok) {
     throw new Error(
-      typeof data.error === "string" ? data.error : `请求失败(${res.status})`,
+      typeof data?.error === "string" ? data.error : `请求失败(${res.status})`,
     );
   }
-  return data;
+  const header = res.headers?.get(SCOPE_HEADER) ?? "";
+  const scope = /^[0-9a-f]{64}$/.test(header) ? header : null;
+  if (owner !== undefined && scope !== owner) throw new VaultScopeChanged();
+  return {data, scope};
 }
 
 function formatWhen(iso: string | null): string {
@@ -67,11 +84,11 @@ function formatWhen(iso: string | null): string {
   }
 }
 
-function readStatusCache(): WebSessionStatusCache {
-  if (typeof window === "undefined") return {};
+function readStatusCache(view: VaultView): WebSessionStatusCache {
+  if (!view.scope || typeof window === "undefined") return view.cache;
   try {
     const parsed = JSON.parse(
-      window.localStorage.getItem(STATUS_STORAGE_KEY) ?? "{}",
+      window.localStorage.getItem(STATUS_STORAGE_PREFIX + view.scope) ?? "{}",
     ) as unknown;
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
     const clean: WebSessionStatusCache = {};
@@ -87,21 +104,22 @@ function readStatusCache(): WebSessionStatusCache {
     }
     return clean;
   } catch {
-    return {};
+    return view.cache;
   }
 }
 
-function writeStatusCache(cache: WebSessionStatusCache): void {
-  if (typeof window === "undefined") return;
+function writeStatusCache(view: VaultView, cache: WebSessionStatusCache): void {
+  view.cache = cache;
+  if (!view.scope || typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(STATUS_STORAGE_KEY, JSON.stringify(cache));
+    window.localStorage.setItem(STATUS_STORAGE_PREFIX + view.scope, JSON.stringify(cache));
   } catch {
     // localStorage 被禁用/空间不足时仅失去跨挂载缓存，不影响真实探测。
   }
 }
 
-function mergeCachedStatuses(rows: WebSession[]): WebSession[] {
-  const cache = readStatusCache();
+function mergeCachedStatuses(rows: WebSession[], view: VaultView): WebSession[] {
+  const cache = readStatusCache(view);
   return rows.map((session) => {
     const cached = cache[session.domain];
     return cached ? { ...session, ...cached } : session;
@@ -109,6 +127,56 @@ function mergeCachedStatuses(rows: WebSession[]): WebSession[] {
 }
 
 export function WebSessionVaultCard() {
+  // 分区变化后，只有用户明确要求重载才重新绑定。待确认的窗口、输入和缓存都属于原视图。
+  const [revision, resetView] = React.useReducer((n: number) => n + 1, 0);
+  return (
+    <SectionCard
+      title="网站登录保管库"
+      description="在这里登录一次网站，编导就能读取你登录后才能看到的内容（如 ChatGPT 分享、知乎、公众号）。登录信息只保存在本机，不会上传。"
+    >
+      <div data-slot="web-session-vault" className="flex flex-col gap-3">
+        <WebSessionVaultView key={revision} resetView={resetView} />
+      </div>
+    </SectionCard>
+  );
+}
+
+function WebSessionVaultView({ resetView }: { resetView: () => void }) {
+  const view = React.useRef<VaultView>({cache:{}});
+  const activeView = React.useRef(true);
+  const refreshingDomains = React.useRef<Set<string> | null>(null);
+  const removedDuringList = React.useRef<Set<string> | null>(null);
+  const [reloadReason, setReloadReason] = React.useState<"scope" | "rejected" | "list" | "remove" | null>(null);
+  const needsNewView = reloadReason === "scope" || reloadReason === "rejected";
+  const [readingList, setReadingList] = React.useState(false);
+  const retireView = React.useCallback(() => {
+    activeView.current = false;
+    removedDuringList.current = null;
+    refreshingDomains.current?.clear();
+    // 解除队列归属，防止在途移除失败后的 finally 把旧域重新入队。
+    refreshingDomains.current = null;
+  }, []);
+  const handleScopeChange = React.useCallback((err: VaultScopeChanged) => {
+    if (!activeView.current) return;
+    // 409 已明确拒绝旧用户。回执缺少分区时只拒绝该回执，保留原页的已知状态。
+    if (err.rejected) retireView();
+    setReloadReason(err.rejected ? "rejected" : "scope");
+  }, [retireView]);
+  const callWebSession = React.useCallback(
+    async (body: Record<string, unknown>) => {
+      if (!activeView.current) throw new Error("原设置页已关闭。");
+      try {
+        const {data} = await requestWebSession(body, view.current.scope);
+        // 旧窗口回执不能写回徽标，也不能触发下一次列表请求。
+        if (!activeView.current) throw new Error("原设置页已关闭。");
+        return data;
+      } catch (err) {
+        if (err instanceof VaultScopeChanged) handleScopeChange(err);
+        throw err;
+      }
+    },
+    [handleScopeChange],
+  );
   const [sessions, setSessions] = React.useState<WebSession[]>([]);
   const [loaded, setLoaded] = React.useState(false);
   const [expanded, setExpanded] = React.useState(false);
@@ -123,47 +191,47 @@ export function WebSessionVaultCard() {
   // [T-221] 待确认登录:开窗后登录窗保持打开,等用户点「我登好了」。null = 无待确认窗。
   const [pendingLogin, setPendingLogin] = React.useState<{
     domain: string;
-    confirming: boolean;
+    operation?: "confirm" | "cancel";
   } | null>(null);
 
   const refresh = React.useCallback(async () => {
+    if (!activeView.current) return;
+    // 后发列表替代前一份。等待期间已移除的域不能被旧快照带回来。
+    const removed = new Set<string>();
+    removedDuringList.current = removed;
+    setReadingList(true);
     try {
-      const data = (await callWebSession({ action: "list" })) as {
-        sessions?: WebSession[];
-      };
-      const rows = Array.isArray(data.sessions) ? data.sessions : [];
-      setSessions(mergeCachedStatuses(rows));
-    } catch {
-      // list 失败(无浏览器/transport race)→ 保持空列表,不误报。
-    } finally {
+      const {data, scope} = await requestWebSession({ action: "list" }, view.current.scope);
+      if (removedDuringList.current !== removed) return;
+      if (!Array.isArray(data?.sessions)) throw new Error("未收到网站列表");
+      const rows = data.sessions.filter((session: WebSession) => !removed.has(session.domain));
+      view.current.scope = scope;
+      setSessions(mergeCachedStatuses(rows, view.current));
       setLoaded(true);
+      setReloadReason(reason => reason === "scope" ? reason : null);
+    } catch (err) {
+      if (removedDuringList.current !== removed) return;
+      if (err instanceof VaultScopeChanged) handleScopeChange(err);
+      else setReloadReason(reason => reason === "scope" ? reason : "list");
+    } finally {
+      if (removedDuringList.current === removed) {
+        removedDuringList.current = null;
+        setReadingList(false);
+      }
     }
-  }, []);
+  }, [handleScopeChange]);
 
   React.useEffect(() => {
-    let alive = true;
-    void callWebSession({ action: "list" })
-      .then((data) => {
-        if (!alive) return;
-        const rows = (data as { sessions?: WebSession[] }).sessions;
-        setSessions(mergeCachedStatuses(Array.isArray(rows) ? rows : []));
-      })
-      .catch(() => {
-        // list 失败(无浏览器/transport race)→ 保持空列表,不误报。
-      })
-      .finally(() => {
-        if (alive) setLoaded(true);
-      });
-    return () => {
-      alive = false;
-    };
-  }, []);
+    activeView.current = true;
+    void refresh();
+    return retireView;
+  }, [refresh, retireView]);
 
   const rememberStatus = React.useCallback(
     (domain: string, loggedIn: boolean, checkedAt = new Date().toISOString()) => {
-      const cache = readStatusCache();
+      const cache = readStatusCache(view.current);
       cache[domain] = { loggedIn, checkedAt };
-      writeStatusCache(cache);
+      writeStatusCache(view.current, cache);
       setSessions((prev) =>
         prev.map((session) =>
           session.domain === domain
@@ -177,36 +245,50 @@ export function WebSessionVaultCard() {
 
   const refreshAllStatuses = React.useCallback(async () => {
     if (sessions.length === 0 || refreshProgress) return;
+    const active = new Set(sessions
+      .filter(s => !rowBusy[s.domain] && pendingLogin?.domain !== s.domain)
+      .map(s => s.domain));
+    refreshingDomains.current = active;
     setFeedback(null);
     setRefreshProgress({ done: 0, total: sessions.length });
-    let failed = 0;
+    let checked = 0, failed = 0;
     for (let index = 0; index < sessions.length; index += 1) {
-      const session = sessions[index]!;
+      const {domain} = sessions[index]!;
       try {
-        const result = (await callWebSession({
-          action: "status",
-          domain: session.domain,
-        })) as { loggedIn?: boolean };
-        rememberStatus(session.domain, result.loggedIn === true);
-      } catch {
+        // 移除或重新登录可能发生在排队或请求进行中，两个时点都需要核对当前域。
+        if (!active.has(domain)) continue;
+        const result = await callWebSession({action:"status", domain}) as {loggedIn?: boolean};
+        if (!active.has(domain)) continue;
+        if (typeof result?.loggedIn !== "boolean") throw new Error("未收到检查结果");
+        rememberStatus(domain, result.loggedIn);
+        checked += 1;
+      } catch (err) {
+        if (!active.has(domain)) continue;
+        if (err instanceof VaultScopeChanged) {
+          setFeedback(err.message);
+          break;
+        }
         // 单站失败保留旧缓存，不把浏览器/网络故障冒充“需重登”。
         failed += 1;
+      } finally {
+        setRefreshProgress({ done: index + 1, total: sessions.length });
       }
-      setRefreshProgress({ done: index + 1, total: sessions.length });
     }
+    refreshingDomains.current = null;
     setRefreshProgress(null);
-    setFeedback(
+    // 较早发起的刷新不得冲掉随后完成的移除或取消回执。
+    setFeedback(current => current ?? (
       failed === 0
-        ? `已检查 ${sessions.length} 个网站，结果已保存在本机。`
-        : `已检查 ${sessions.length} 个网站，其中 ${failed} 个检查失败，已保留它们上次的状态。`,
-    );
-  }, [refreshProgress, rememberStatus, sessions]);
+        ? `已检查 ${checked} 个网站。`
+        : `已检查 ${checked + failed} 个网站，其中 ${failed} 个检查失败，已保留它们上次的状态。`
+    ));
+  }, [callWebSession, pendingLogin?.domain, refreshProgress, rememberStatus, rowBusy, sessions]);
 
   // [T-221] 开窗登录:开窗即返(独立浏览器保持打开),等用户在窗口里登好后点「我登好了」。
   //   不再赌 cookie 名自动关(治「浏览器秒关」)。
   const openLogin = React.useCallback(
     async (url: string) => {
-      if (!url || busy !== "idle" || pendingLogin) return;
+      if (!loaded || !url || busy !== "idle" || pendingLogin) return;
       setBusy("loggingIn");
       setFeedback(null);
       try {
@@ -214,8 +296,9 @@ export function WebSessionVaultCard() {
           domain?: string;
           pending?: boolean;
         };
-        if (res.pending && res.domain) {
-          setPendingLogin({ domain: res.domain, confirming: false });
+        if (res?.pending === true && typeof res.domain === "string" && res.domain) {
+          refreshingDomains.current?.delete(res.domain);
+          setPendingLogin({ domain: res.domain });
           setFeedback(
             `已打开 ${res.domain} 的登录窗口。请在弹出的浏览器里登录（账号密码或扫码都可以），完成后回到这里点「我登好了」。`,
           );
@@ -228,7 +311,7 @@ export function WebSessionVaultCard() {
         setBusy("idle");
       }
     },
-    [busy, pendingLogin],
+    [loaded, busy, pendingLogin, callWebSession],
   );
 
   const login = React.useCallback(async () => {
@@ -244,14 +327,16 @@ export function WebSessionVaultCard() {
 
   // [T-221] 用户点「我登好了」:关登录窗 + 持久化登录态,刷新徽标。
   const confirmLogin = React.useCallback(async () => {
-    if (!pendingLogin || pendingLogin.confirming) return;
+    if (!pendingLogin || pendingLogin.operation || rowBusy[pendingLogin.domain]) return;
     const domain = pendingLogin.domain;
-    setPendingLogin({ domain, confirming: true });
+    setPendingLogin({ domain, operation:"confirm" });
     try {
       const res = (await callWebSession({
         action: "loginConfirm",
         domain,
       })) as { loggedIn?: boolean };
+      if (typeof res?.loggedIn !== "boolean") throw new Error("未收到登录确认结果，请重试。");
+      refreshingDomains.current?.delete(domain);
       if (res.loggedIn) {
         rememberStatus(domain, true);
         setFeedback(`已登录 ${domain}。`);
@@ -263,47 +348,58 @@ export function WebSessionVaultCard() {
       setPendingLogin(null);
       await refresh();
     } catch (err) {
-      setPendingLogin({ domain, confirming: false });
+      setPendingLogin({ domain });
       setFeedback(err instanceof Error ? err.message : "确认登录失败,请重试。");
     }
-  }, [pendingLogin, refresh, rememberStatus]);
+  }, [callWebSession, pendingLogin, refresh, rememberStatus, rowBusy]);
 
   // [T-221] 用户点「取消」:关登录窗,不留登录承诺。
   const cancelLogin = React.useCallback(async () => {
-    if (!pendingLogin) return;
+    if (!pendingLogin || pendingLogin.operation || rowBusy[pendingLogin.domain]) return;
     const domain = pendingLogin.domain;
-    setPendingLogin(null);
-    setFeedback("已取消登录。");
+    setPendingLogin({domain, operation:"cancel"});
+    setFeedback(null);
     try {
-      await callWebSession({ action: "loginCancel", domain });
-    } catch {
-      /* 取消失败(窗口可能已关)不阻断 UI */
+      const result = await callWebSession({action:"loginCancel", domain}) as {cancelled?:boolean};
+      if (result?.cancelled !== true) throw new Error("未确认取消");
+      setPendingLogin(null);
+      setFeedback("已取消登录。");
+    } catch (err) {
+      setPendingLogin({domain});
+      setFeedback(err instanceof VaultScopeChanged ? err.message : "未能确认取消登录，窗口可能仍然打开，请重试。");
     }
-  }, [pendingLogin]);
+  }, [callWebSession, pendingLogin, rowBusy]);
 
   const remove = React.useCallback(
     async (domain: string) => {
+      const active = refreshingDomains.current;
+      const wasActive = active?.delete(domain);
+      let removed = false;
       setRowBusy((p) => ({ ...p, [domain]: true }));
       try {
         const result = await callWebSession({ action: "remove", domain }) as { removed?: boolean } | null;
         // 请求完成时服务端仍可能拒绝路径或找不到记录，只有明确移除才能清掉本地状态。
         if (result?.removed !== true) {
-          setFeedback(`未能确认移除 ${domain} 的登录信息，请刷新页面后重试。`);
+          setFeedback(`未能确认移除 ${domain} 的登录信息，请重新加载网站列表后重试。`);
+          setReloadReason(reason => reason ?? "remove");
           return;
         }
+        removed = true;
+        removedDuringList.current?.add(domain);
         setPendingLogin((pending) => pending?.domain === domain ? null : pending);
         setSessions((prev) => prev.filter((p) => p.domain !== domain));
-        const cache = readStatusCache();
+        const cache = readStatusCache(view.current);
         delete cache[domain];
-        writeStatusCache(cache);
+        writeStatusCache(view.current, cache);
         setFeedback(`已移除 ${domain} 的登录信息。`);
       } catch (err) {
         setFeedback(err instanceof Error ? err.message : "移除失败。");
       } finally {
+        if (!removed && wasActive && active === refreshingDomains.current) active?.add(domain);
         setRowBusy((p) => ({ ...p, [domain]: false }));
       }
     },
-    [],
+    [callWebSession],
   );
 
   const connectedCount = sessions.filter((s) => s.loggedIn === true).length;
@@ -313,12 +409,34 @@ export function WebSessionVaultCard() {
     setExpanded((current) => !current);
   }, []);
 
+  const listError = loaded ? "网站列表未更新，已保留之前的列表。" : "未能加载网站列表，请重新加载或刷新页面后重试。";
+  const loading = readingList && !needsNewView;
+  const recovery = reloadReason ? (
+    <div className="flex flex-wrap items-center gap-2" role="status">
+      {reloadReason !== "remove" ? (
+        <span className="text-xs text-muted-foreground">
+          {needsNewView ? SCOPE_CHANGED_MESSAGE : listError}
+        </span>
+      ) : null}
+      <button
+        type="button"
+        data-slot="web-session-reload-list"
+        disabled={loading}
+        onClick={() => {
+          if (needsNewView) return resetView();
+          setFeedback(null);
+          void refresh();
+        }}
+        className="inline-flex h-8 shrink-0 items-center rounded-control border border-border px-3 text-xs font-medium hover:bg-surface disabled:opacity-50"
+      >
+        {loading ? "正在加载…" : "重新加载网站列表"}
+      </button>
+    </div>
+  ) : null;
+  if (reloadReason === "rejected") return recovery;
+
   return (
-    <SectionCard
-      title="网站登录保管库"
-      description="在这里登录一次网站，编导就能读取你登录后才能看到的内容（如 ChatGPT 分享、知乎、公众号）。登录信息只保存在本机，不会上传。"
-    >
-      <div data-slot="web-session-vault" className="flex flex-col gap-3">
+    <>
         {loaded && sessions.length === 0 ? (
           <p className="text-xs text-muted-foreground">
             还没有登录任何网站。粘贴一个网站链接登录一次，之后编导读取这个网站时就能看到登录后的内容。
@@ -446,7 +564,7 @@ export function WebSessionVaultCard() {
                       <button
                         type="button"
                         data-slot="web-session-remove"
-                        disabled={rowBusy[s.domain]}
+                        disabled={rowBusy[s.domain] || (pendingLogin?.domain === s.domain && !!pendingLogin.operation)}
                         onClick={() => void remove(s.domain)}
                         className="inline-flex h-7 shrink-0 items-center rounded-control border border-destructive/40 px-2 text-xs font-medium text-destructive hover:bg-destructive/5 disabled:opacity-50"
                       >
@@ -477,7 +595,7 @@ export function WebSessionVaultCard() {
           <button
             type="button"
             data-slot="web-session-login"
-            disabled={busy !== "idle" || pendingLogin !== null || !urlInput.trim()}
+            disabled={!loaded || busy !== "idle" || pendingLogin !== null || !urlInput.trim()}
             onClick={() => void login()}
             className="inline-flex h-8 shrink-0 items-center rounded-control bg-brand px-3 text-xs font-medium text-brand-foreground hover:bg-brand/90 disabled:opacity-50"
           >
@@ -498,25 +616,25 @@ export function WebSessionVaultCard() {
             <button
               type="button"
               data-slot="web-session-login-confirm-btn"
-              disabled={pendingLogin.confirming}
+              disabled={!!pendingLogin.operation || rowBusy[pendingLogin.domain]}
               onClick={() => void confirmLogin()}
               className="inline-flex h-7 shrink-0 items-center rounded-control bg-brand px-3 text-xs font-medium text-brand-foreground hover:bg-brand/90 disabled:opacity-50"
             >
-              {pendingLogin.confirming ? "确认中…" : "我登好了"}
+              {pendingLogin.operation === "confirm" ? "确认中…" : "我登好了"}
             </button>
             <button
               type="button"
               data-slot="web-session-login-cancel-btn"
-              disabled={pendingLogin.confirming}
+              disabled={!!pendingLogin.operation || rowBusy[pendingLogin.domain]}
               onClick={() => void cancelLogin()}
               className="inline-flex h-7 shrink-0 items-center rounded-control border border-border px-2 text-xs font-medium text-foreground hover:bg-surface disabled:opacity-50"
             >
-              取消
+              {pendingLogin.operation === "cancel" ? "取消中…" : "取消"}
             </button>
           </div>
         ) : null}
 
-        {feedback ? (
+        {feedback && !needsNewView ? (
           <p
             data-slot="web-session-feedback"
             className="text-xs text-muted-foreground"
@@ -524,7 +642,7 @@ export function WebSessionVaultCard() {
             {feedback}
           </p>
         ) : null}
-      </div>
-    </SectionCard>
+        {recovery}
+    </>
   );
 }

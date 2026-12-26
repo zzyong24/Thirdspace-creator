@@ -12,7 +12,7 @@
  * 之前设好 —— bundle 是进程级单例,故本文件在 import 后、任何 runtime 调用前设置 env。
  */
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from "vitest";
-import { mkdtemp, mkdir, writeFile, symlink, rm, stat } from "node:fs/promises";
+import { mkdtemp, mkdir, writeFile, symlink, rm, stat, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import nodePath from "node:path";
 import {
@@ -25,9 +25,12 @@ import { DEFAULT_LAUNCH_TIMEOUT_MS, guardedLaunch } from "@/server/ingestion/chr
 
 const ports = vi.hoisted(() => ({
   open: vi.fn<NonNullable<WebSessionDeps["openContext"]>>(),
+  listDomains: vi.fn(async (_ctx: RequestContext): Promise<Array<{domain:string; updatedAt:string}>> => []),
+  getState: vi.fn(async (_ctx: RequestContext, _domain: string): Promise<string | null> => null),
   removeState: vi.fn(async (_ctx: RequestContext, _domain: string) => false),
   saveState: vi.fn(async (_ctx: RequestContext, _domain: string, _json: string) => {}),
-  saveStateVersioned: vi.fn(async () => ({saved: true, revision: "fixture"})),
+  saveStateVersioned: vi.fn(async (_ctx: RequestContext, _domain: string, _json: string, _revision: string | null) =>
+    ({saved: true, revision: "fixture"})),
   blockedPath: "",
 }));
 vi.mock("node:fs/promises", async load => {
@@ -42,7 +45,7 @@ vi.mock("node:fs/promises", async load => {
 vi.mock("@creatoros/backend/modules/browser-sessions", async load => ({
   ...await load<typeof import("@creatoros/backend/modules/browser-sessions")>(),
   createBrowserSessionsService: () => ({
-    listDomains: async () => [], getState: async () => null,
+    listDomains: ports.listDomains, getState: ports.getState,
     removeState: ports.removeState, saveState: ports.saveState,
     saveStateVersioned: ports.saveStateVersioned,
   }),
@@ -108,6 +111,8 @@ beforeAll(async () => {
 beforeEach(() => {
   ports.blockedPath = "";
   ports.open.mockReset().mockImplementation(async () => fakeContext());
+  ports.listDomains.mockReset();
+  ports.getState.mockReset();
   ports.saveState.mockReset();
   ports.saveStateVersioned.mockReset();
   ports.removeState.mockReset();
@@ -120,6 +125,87 @@ afterAll(async () => {
 });
 
 describe("[T-1506] 登录确认、状态和移除共享用户归属", () => {
+  it("数据库暂不可读时不把网站列表伪装成空，也不向界面泄漏读取详情", async () => {
+    ports.listDomains.mockRejectedValueOnce(new Error("private database location"));
+    await expect(runtime.listSessions(ctx)).rejects.toThrow(/^暂时无法读取网站列表，请重新加载。$/);
+    expect(ports.open).not.toHaveBeenCalled();
+    const updatedAt="2026-12-26T00:00:00.000Z";
+    ports.listDomains.mockResolvedValueOnce([{domain:"retry.example.org",updatedAt}]);
+    expect(await runtime.listSessions(ctx)).toContainEqual({domain:"retry.example.org",lastLoginAt:updatedAt});
+  });
+
+  it("批量刷新停在 A 时移除 B，迟到的 B 状态检查不启动、不重建、不重新列出档案", async () => {
+    const a = "refresh-a.example.org", b = "refresh-b.example.org";
+    const started = deferred(), resume = deferred();
+    for (const domain of [a, b]) await mkdir(nodePath.join(base, domain));
+    ports.open.mockImplementation(async authDir => {
+      // 模拟真实 Chromium 启动时创建持久目录，测试只操作本文件的临时保管库。
+      await mkdir(authDir, {recursive:true});
+      if (nodePath.basename(authDir) === a) { started.resolve(); await resume.promise; }
+      return {...fakeContext(), cookies: async () => []};
+    });
+    const refresh = runtime.sessionStatus(ctx, a).then(() => runtime.sessionStatus(ctx, b));
+    await started.promise;
+    try {
+      expect(await runtime.removeSession(ctx, b)).toEqual({removed:true});
+    } finally { resume.resolve(); }
+    expect(await refresh).toEqual({domain:b, loggedIn:false});
+    expect({
+      opened: ports.open.mock.calls.map(([dir]) => nodePath.basename(dir)),
+      recreated: await exists(nodePath.join(base, b)),
+      listed: (await runtime.listSessions(ctx)).some(site => site.domain === b),
+    }).toEqual({opened:[a], recreated:false, listed:false});
+    expect(ports.saveStateVersioned).not.toHaveBeenCalled();
+  });
+
+  it("已排在移除之后的同域状态检查只读移除后的记录", async () => {
+    const domain = "queued-remove.example.org";
+    let state: string | null = JSON.stringify(await fakeContext().storageState());
+    const removing = deferred(), resume = deferred();
+    ports.getState.mockImplementation(async () => state);
+    ports.removeState.mockImplementationOnce(async () => {
+      removing.resolve();
+      await resume.promise;
+      state = null;
+      return true;
+    });
+    const remove = runtime.removeSession(ctx, domain);
+    await removing.promise;
+    const status = runtime.sessionStatus(ctx, domain);
+    resume.resolve();
+    expect(await remove).toEqual({removed:true});
+    expect(await status).toEqual({domain, loggedIn:false});
+    expect(ports.getState).toHaveBeenCalledExactlyOnceWith(ctx, domain);
+    expect(ports.open).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])("只有数据库记录时仍回灌并按浏览器读回的 cookie 判断登录态 %s", async loggedIn => {
+    const domain = "db-only.example.org";
+    const cookies = await fakeContext().cookies();
+    const addCookies = vi.fn(async (_cookies: unknown[]) => {});
+    ports.getState.mockResolvedValueOnce(JSON.stringify({cookies, origins:[]}));
+    ports.open.mockResolvedValueOnce({...fakeContext(), addCookies, cookies: async () => loggedIn ? cookies : []});
+    expect(await runtime.sessionStatus(ctx, domain)).toEqual({domain, loggedIn});
+    expect(ports.getState).toHaveBeenCalledExactlyOnceWith(ctx, domain);
+    expect(addCookies).toHaveBeenCalledExactlyOnceWith(cookies);
+    expect(ports.open).toHaveBeenCalledOnce();
+    expect(ports.saveStateVersioned).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])("读取失败时明确返回错误，不能启动探针或导入旧档案，目录存在 %s", async legacy => {
+    const domain = legacy ? "unreadable-legacy.example.org" : "unreadable.example.org";
+    const dir = nodePath.join(base, domain);
+    if (legacy) {
+      await mkdir(dir);
+      await writeFile(nodePath.join(dir, "marker"), "fixture");
+    }
+    ports.getState.mockRejectedValueOnce(new Error("数据库不可用 " + base));
+    await expect(runtime.sessionStatus(ctx, domain)).rejects.toThrow(/^读取网站登录状态失败，请稍后重试。$/);
+    expect(ports.open).not.toHaveBeenCalled();
+    expect(ports.saveStateVersioned).not.toHaveBeenCalled();
+    expect(await exists(dir)).toBe(legacy);
+  });
+
   it("确认正在关窗时移除必须等保存结束，旧确认不能再写回", async () => {
     const domain = "confirm-order.example.org";
     const started = deferred(), pending = deferred(), trace: string[] = [];
@@ -259,6 +345,50 @@ describe("[T-1506] 登录确认、状态和移除共享用户归属", () => {
     }
   });
 
+  it("没有回查和移除能力的子域目录不冒充主域，目录原样保留", async () => {
+    const unknown = nodePath.join(base, "m.douyin.com");
+    await mkdir(unknown);
+    await writeFile(nodePath.join(unknown, "marker"), "fixture");
+    expect((await runtime.listSessions(ctx)).map(site => site.domain)).not.toContain("douyin.com");
+    expect(await runtime.removeSession(ctx, "douyin.com")).toEqual({removed:false});
+    expect(await exists(nodePath.join(unknown, "marker"))).toBe(true);
+    expect(ports.open).not.toHaveBeenCalled();
+    expect(ports.saveStateVersioned).not.toHaveBeenCalled();
+  });
+
+  it("仅有 www.iesdouyin.com 旧目录时仍能导入，保存到主域一次后归档", async () => {
+    const alias = "www.iesdouyin.com", domain = "douyin.com";
+    const dir = nodePath.join(base, alias);
+    await mkdir(dir);
+    await writeFile(nodePath.join(dir, "marker"), "fixture");
+    expect(await runtime.sessionStatus(ctx, domain)).toEqual({domain, loggedIn:true});
+    expect(ports.saveStateVersioned).toHaveBeenCalledExactlyOnceWith(
+      ctx, domain, JSON.stringify(await fakeContext().storageState()), null,
+    );
+    expect(await exists(dir)).toBe(false);
+    expect(ports.open).toHaveBeenCalledTimes(2);
+  });
+
+  it("数据库只合并可回查的历史键，未知子域不能覆盖 www.iesdouyin.com 的登录时间", async () => {
+    const updatedAt = "2026-01-01T00:00:00.000Z";
+    ports.listDomains.mockResolvedValueOnce([
+      {domain:"www.iesdouyin.com", updatedAt},
+      {domain:"m.douyin.com", updatedAt:"2026-02-01T00:00:00.000Z"},
+    ]);
+    const rows = await runtime.listSessions(ctx);
+    expect(rows.filter(site => site.domain.endsWith("douyin.com"))).toEqual([
+      {domain:"douyin.com", lastLoginAt:updatedAt},
+    ]);
+    expect(ports.getState).not.toHaveBeenCalled();
+  });
+
+  it("大小写不同的旧目录仅在本机按规范键确实能管理时展示", async () => {
+    const domain = "mixed-case.example.org";
+    await mkdir(nodePath.join(base, domain.toUpperCase()));
+    const listed = (await runtime.listSessions(ctx)).some(site => site.domain === domain);
+    expect(listed).toBe((await runtime.removeSession(ctx, domain)).removed);
+  });
+
   it("待确认窗口保持原 15 分钟自动回收期限，过期后不保存", async () => {
     const domain = "expired.example.org", opened = fakeContext();
     ports.open.mockResolvedValueOnce(opened);
@@ -328,6 +458,8 @@ describe("[T-1506] 关窗未确认", () => {
     await expect(runtime.removeSession(ctx, domain)).rejects.toThrow(/^移除网站登录失败，请稍后重试。$/);
     expect(await exists(dir)).toBe(true);
     expect(ports.removeState).not.toHaveBeenCalled();
+    // 两个独立的探针都明确有数据库记录，仍应各自启动，不受待补关窗口影响。
+    ports.getState.mockResolvedValue(JSON.stringify(await fakeContext().storageState()));
     await runtime.sessionStatus({...ctx, userId:"another-owner"}, domain);
     await runtime.sessionStatus(ctx, "different.example.org");
     expect(close).toHaveBeenCalledOnce();
@@ -489,7 +621,8 @@ describe("[T-1506] 迟到的启动仍然占用登录目录", () => {
     const main = nodePath.join(base, "douyin.com"), alias = nodePath.join(base, "v.douyin.com");
     for (const dir of [main,alias]) await mkdir(dir, {recursive:true});
     const close = vi.fn(async () => {});
-    const borrowed = await guardedLaunch(alias, async () => ({close}), {}, fakeGuard);
+    // 与生产 profiles() 使用同一个实际目录键，兼容 macOS 临时目录的 /var 别名。
+    const borrowed = await guardedLaunch(await realpath(alias), async () => ({close}), {}, fakeGuard);
     try {
       await expect(runtime.removeSession(ctx,"douyin.com")).rejects.toThrow("移除网站登录失败");
       expect(ports.removeState).not.toHaveBeenCalled();

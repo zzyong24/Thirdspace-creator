@@ -1744,13 +1744,18 @@ async function buildPersistence(): Promise<PersistenceBundle> {
       const listedDomain = (domain: string) => {
         if (!isSafeWebDomain(domain)) return;
         try {
-          return webSessionLookupDomains(domain)[0];
+          // 链接可能归入主域，但保管库只能管理回查和移除共同覆盖的实际键。
+          const lookup = webSessionLookupDomains(domain);
+          return lookup.includes(domain) ? lookup[0] : undefined;
         } catch {
           // 个别旧档案名虽符合字符白名单，仍无法被 URL 解析为主机名。
           return;
         }
       };
-      const dbRows = await browserSessionsService.listDomains(ctx).catch(() => []);
+      const dbRows = await browserSessionsService.listDomains(ctx).catch(() => {
+        // 读取失败不代表用户没有登录，不能让旧档案或空列表覆盖完整的站点记录。
+        throw new Error("暂时无法读取网站列表，请重新加载。");
+      });
       // [T-378] DB 侧同样过滤脏行(增殖 bug 曾把 `x.migrated-<ts>` 当域名写进 browser_sessions;
       //   迁移 0048 删存量,这里兜底防旧库/慢迁移把归档名再列给设置页 → 再触发探针增殖)。
       for (const r of dbRows) {
@@ -1782,10 +1787,16 @@ async function buildPersistence(): Promise<PersistenceBundle> {
         }
         // [B-01] 白名单预检:磁盘上不合规的遗留目录名(旧版本产物/用户手放/归档后缀)跳过,
         //   不让 webAuthDirFor 的硬校验抛错炸穿整个列表(列表是读操作,宜宽容)。
-        const canonical = listedDomain(domain);
+        const key = domain.toLowerCase();
+        const canonical = listedDomain(key);
         if (!canonical || byDomain.has(canonical)) continue; // DB 已有 → 以 DB 为准
         try {
-          const s = await lstat(nodePath.join(root, domain));
+          // 大小写不同的旧目录只在该卷和档案守卫确实允许以规范键访问时展示。
+          if (key !== domain) {
+            const [profile] = await webDirectories.profiles(ctx.userId, [key]);
+            if (!profile?.exists) continue;
+          }
+          const s = await lstat(nodePath.join(root, key));
           if (!s.isDirectory()) continue;
           byDomain.set(canonical, s.mtime.toISOString()); // profile 目录 mtime ≈ 上次登录/使用时间
         } catch {
@@ -1872,14 +1883,20 @@ async function buildPersistence(): Promise<PersistenceBundle> {
         // 用户仍在登录。探针不能占住维护队列等待同一窗口关闭，阻断确认或取消。
         if (pendingWebLogins.has(webSessionKey(ctx, d))) return {domain:d, loggedIn:false};
         const profiles = await webDirectories.profiles(ctx.userId, webSessionLookupDomains(d));
+        const profile = profiles.find(item => item.exists);
+        // 刷新请求到达前可能已经移除。队列内只读一次，禁止空探针重新创建持久目录。
+        const stateJson = await readOrMigrateWebState(ctx, d).catch(() => {
+          throw new Error("读取网站登录状态失败，请稍后重试。");
+        });
+        if (!profile && !stateJson) return {domain:d, loggedIn:false};
         const { loggedIn } = await checkWebSessionStatus(
           {
-            authDir: (profiles.find(item => item.exists) ?? profiles[0]!).authDir,
+            authDir: (profile ?? profiles[0]!).authDir,
             domain: d,
           },
           {
             onClosePending,
-            getState: (dom) => readOrMigrateWebState(ctx, dom),
+            getState: async () => stateJson,
             saveState: async (dom, stateJson) => {
               const saved = await browserSessionsService.saveStateVersioned(ctx, dom, stateJson, null);
               if (!saved.saved) throw new Error("网站登录已更新，保留旧目录");

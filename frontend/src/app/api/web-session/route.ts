@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 
 import { getWebSessionRuntime } from "@/server/persistence-client";
@@ -22,6 +23,7 @@ import { isSafeWebDomain } from "@/lib/web-domain";
 // RequestContext,单机免登录直通)——虽是 per-machine 全局能力,仍要求已鉴权会话才准操作。
 
 export const dynamic = "force-dynamic";
+const scopeHeader = "X-CreatorOS-Vault-Scope";
 
 interface WebSessionBody {
   action?: "list" | "login" | "loginConfirm" | "loginCancel" | "status" | "remove";
@@ -68,12 +70,20 @@ export async function POST(req: Request): Promise<Response> {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
+  // 标记只给本机徽标分区和防止旧页面误操作。鉴权仍只用上方的会话。
+  const scope = createHash("sha256").update("creatoros:web-session:v2:").update(ctx.userId).digest("hex");
+  const expectedScope = req.headers.get(scopeHeader);
+  if (expectedScope !== null && expectedScope !== scope) {
+    return NextResponse.json({ error: "当前用户已变化，请刷新设置页后重试。" }, { status: 409 });
+  }
+  const success = (data: unknown) =>
+    NextResponse.json(data, { headers: { [scopeHeader]: scope } });
   const runtime = await getWebSessionRuntime();
   try {
     switch (body.action) {
       case "list": {
         const sessions = await runtime.listSessions(ctx);
-        return NextResponse.json({ sessions });
+        return success({ sessions });
       }
       case "login": {
         const url = typeof body.url === "string" ? body.url.trim() : "";
@@ -86,7 +96,7 @@ export async function POST(req: Request): Promise<Response> {
         // [T-221] 开窗即返(不阻塞、不赌 cookie 自动关):弹独立 Chromium 让用户自己登,返回
         //   { domain, pending:true }。登好由前端触发 loginConfirm 才关窗持久化。非法 URL → 抛 → 400。
         const result = await runtime.loginSession(ctx, url);
-        return NextResponse.json(result);
+        return success(result);
       }
       case "loginConfirm": {
         // [T-221] 用户显式「我登好了」→ 关登录窗 + 持久化 profile,认可成功。
@@ -94,7 +104,7 @@ export async function POST(req: Request): Promise<Response> {
         const bad = rejectBadDomain(domain);
         if (bad) return bad;
         const result = await runtime.confirmSession(domain, ctx);
-        return NextResponse.json(result);
+        return success(result);
       }
       case "loginCancel": {
         // [T-221] 用户「取消」→ 关登录窗,不留登录承诺。
@@ -102,21 +112,21 @@ export async function POST(req: Request): Promise<Response> {
         const bad = rejectBadDomain(domain);
         if (bad) return bad;
         const result = await runtime.cancelSession(domain, ctx);
-        return NextResponse.json(result);
+        return success(result);
       }
       case "status": {
         const domain = typeof body.domain === "string" ? body.domain.trim() : "";
         const bad = rejectBadDomain(domain);
         if (bad) return bad;
         const result = await runtime.sessionStatus(ctx, domain);
-        return NextResponse.json(result);
+        return success(result);
       }
       case "remove": {
         const domain = typeof body.domain === "string" ? body.domain.trim() : "";
         const bad = rejectBadDomain(domain);
         if (bad) return bad;
         const result = await runtime.removeSession(ctx, domain);
-        return NextResponse.json(result);
+        return success(result);
       }
       default:
         return NextResponse.json(
