@@ -1,6 +1,7 @@
 // 同一 Ego Lite 任务内的配对。每次从新打开的项目索引点击，保留页面未就绪、错误和丢帧。
 import assert from "node:assert/strict";
 import { appendFile, readFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
 const round = (x) => Number(x.toFixed(3));
 
 export async function galleryClick(p, fixture, { limit = 170000, search = false } = {}) {
@@ -39,6 +40,13 @@ export async function galleryClick(p, fixture, { limit = 170000, search = false 
   const selector = search ? "#assets-search" : 'a[href="/assets"]';
   await p.snapshot();
   if (search) await p.fill(selector, q);
+  // 采样均在点击窗口之外。CPU 为对应渲染器近似值，不能据此推算桌面总占用。
+  const renderer = async () =>
+    Object.fromEntries(
+      (await p.cdp("Performance.getMetrics")).metrics.map(({ name, value }) => [name, value]),
+    );
+  await p.cdp("Performance.enable");
+  const baseline = await renderer();
   const ready = await p.evaluate(
     ({ file, selector, q, search, limit, group }) => {
       const trigger = document.querySelector(selector);
@@ -49,11 +57,15 @@ export async function galleryClick(p, fixture, { limit = 170000, search = false 
         maxGap: 0,
         gaps50: 0,
         overBudget: 0,
+        supportsLongTask: PerformanceObserver.supportedEntryTypes.includes("longtask"),
         long: 0,
         longTotal: 0,
         longMax: 0,
         errors: 0,
       };
+      state.earlierRouteCount = performance
+        .getEntriesByType("resource")
+        .filter((e) => new URL(e.name).pathname === "/assets").length;
       const w = window;
       w.__galleryMeasure = state;
       const resourceBuffer = performance.getEntriesByType("resource").length;
@@ -158,11 +170,15 @@ export async function galleryClick(p, fixture, { limit = 170000, search = false 
   if (search) await p.keyboard.press("Enter");
   else await p.click(selector);
   await until(() => window.__galleryMeasure?.done);
+  const end = await renderer();
+  await p.cdp("Performance.disable");
   const out = await p.evaluate(
     ({ file, group }) => {
       const state = window.__galleryMeasure;
       window.__galleryCleanup();
-      const rows = performance.getEntriesByType("resource").filter((e) => e.startTime >= state.start);
+      const rows = performance
+        .getEntriesByType("resource")
+        .filter((e) => e.startTime >= state.start && e.startTime <= state.finish);
       const target = rows.filter((e) => new URL(e.name).pathname === "/assets");
       const bytes = (items) => items.reduce((n, row) => n + row.transferSize, 0);
       const [first] = target;
@@ -200,8 +216,71 @@ export async function galleryClick(p, fixture, { limit = 170000, search = false 
   const result = Object.fromEntries(
     Object.entries(out).map(([k, v]) => [k, typeof v === "number" ? round(v) : v]),
   );
+  if (!out.done || out.timedOut || !out.verified) return { ...result, valid: false };
+  // 主指标含事件排队和就绪后的下一个绘制机会。真实交互作为独立的可操作性断言。
+  result.visibleMs = round(result.inputDelay + result.frameAfter);
+  for (const metric of [
+    "LayoutDuration",
+    "RecalcStyleDuration",
+    "TaskDuration",
+    "ScriptDuration",
+    "ThreadTime",
+    "ProcessTime",
+  ]) {
+    if (Number.isFinite(end[metric]) && end[metric] >= baseline[metric])
+      result[metric + "Ms"] = round((end[metric] - baseline[metric]) * 1000);
+  }
+  result.heapStart = baseline.JSHeapUsedSize;
+  result.heapEnd = end.JSHeapUsedSize;
+  result.interactive = false;
+  if (result.verified && !result.timedOut) {
+    // 在同一页面继续用真实输入确认操作成功，另计从第二次输入到结果的时间。
+    // 两次操作间的快照、驱动开销和用户思考时间不计入任一段。
+    await p.snapshot();
+    const second = name(expected - 1);
+    const target = search
+      ? "#assets-search"
+      : 'button[data-slot=asset-card-button][aria-label="' + second + '"]';
+    const armed = await p.evaluate(
+      ({ target, second, search }) => {
+        const node = document.querySelector(target);
+        if (!node?.offsetWidth) return false;
+        node.addEventListener(
+          search ? "keydown" : "click",
+          (e) => {
+            if (!e.isTrusted || (search && e.key !== "Home")) return;
+            const tick = () => {
+              const delta = performance.now() - e.timeStamp;
+              if (delta > 5000) return;
+              const success = search
+                ? document.activeElement === node && node.selectionStart === 0 && node.selectionEnd === 0
+                : document
+                    .querySelector("[data-slot=asset-detail-heading]")
+                    ?.innerText.includes(second) &&
+                  document.querySelector("button[data-slot=asset-card-button][aria-pressed=true]")
+                    ?.ariaLabel === second;
+              if (success) window.__galleryMeasure.actionMs = delta;
+              else requestAnimationFrame(tick);
+            };
+            requestAnimationFrame(tick);
+          },
+          { capture: true, once: true },
+        );
+        return true;
+      },
+      { target, second, search },
+    );
+    assert(armed, "缺少操作目标");
+    await p.click(target);
+    if (search) await p.keyboard.press("Home");
+    await until(() => window.__galleryMeasure.actionMs >= 0, null, 5500);
+    result.actionMs = round(await p.evaluate(() => window.__galleryMeasure.actionMs));
+    result.interactive = true;
+  }
   result.valid = Boolean(
-    result.trusted &&
+    result.interactive &&
+      result.visibleMs > 0 &&
+      result.trusted &&
       result.verified &&
       result.done &&
       result.ms &&
@@ -229,8 +308,26 @@ export async function galleryPairs(
   assert.match(out, /\.jsonl$/);
   assert(Number.isInteger(pairs) && pairs > 0);
   const data = {};
-  for (const [key, fixture] of Object.entries(fixtures))
-    data[key] = { ...fixture, seed: JSON.parse(await readFile(fixture.file, "utf8")) };
+  for (const key of ["A", "B"]) {
+    const fixture = fixtures[key];
+    assert.match(fixture.origin, /^http:\/\/127\.0\.0\.1:\d+$/);
+    assert(fixture.build && fixture.snapshot && fixture.revision);
+    const raw = await readFile(fixture.file);
+    data[key] = {
+      ...fixture,
+      seed: JSON.parse(raw),
+      seedHash: createHash("sha256").update(raw).digest("hex"),
+    };
+  }
+  assert.notEqual(data.A.origin, data.B.origin);
+  assert.notEqual(data.A.build, data.B.build);
+  assert.notEqual(data.A.revision, data.B.revision);
+  assert.equal(data.A.seedHash, data.B.seedHash);
+  assert.equal(data.A.snapshot, data.B.snapshot);
+  assert(["darwin", "win32"].includes(data.A.platform));
+  assert.equal(data.A.platform, data.B.platform);
+  assert.equal(data.A.seed.assets, 20000);
+  assert(data.A.seed.fileVerified);
   await p.cdp("Emulation.setDeviceMetricsOverride", {
     width,
     height,
@@ -242,7 +339,23 @@ export async function galleryPairs(
       const order = pair % 2 ? "BA" : "AB";
       for (const key of order) {
         for (const search of withSearch ? [false, true] : [false]) {
-          const row = { key, pair, launch, phase, search, order, at: new Date().toISOString() };
+          const { build, revision, snapshot, seedHash, origin, platform } = data[key];
+          const row = {
+            key,
+            pair,
+            launch,
+            phase,
+            search,
+            order,
+            build,
+            revision,
+            snapshot,
+            seedHash,
+            origin,
+            platform,
+            renderer: process.platform,
+            at: new Date().toISOString(),
+          };
           try {
             row.data = await galleryClick(p, data[key], { search });
           } catch (error) {
@@ -266,6 +379,7 @@ export async function galleryPairs(
       }
     }
   } finally {
+    await p.cdp("Performance.disable").catch(() => {});
     await p.cdp("Emulation.clearDeviceMetricsOverride");
   }
 }

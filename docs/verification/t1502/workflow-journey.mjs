@@ -459,15 +459,18 @@ export async function checkWorkflow(
     );
     await ensure();
     const labels = await readLines(["沿河画布", "画布库", "已保存"]);
-    // 观察一个完整轮询周期，不能用初始的加载请求冒充定时刷新。
+    // 先确认真正读了任务，再独立观察一个完整轮询周期。
+    const taskReads = async () => (await operations()).filter((x) => x.op === "canvas.node.tasks").length;
+    const initial = await taskReads();
+    assert.equal(initial, 1, "空画布首次任务读取次数 " + initial);
     const stamp = await p.evaluate(() => performance.now());
     await until(
       ({ stamp, quietMs }) => performance.now() - stamp >= quietMs,
       { stamp, quietMs },
       quietMs + 10000,
     );
-    const polls = (await operations()).filter((x) => x.op === "canvas.node.tasks").length;
-    assert(polls <= 1, "空画布出现多次任务轮询 " + polls);
+    const polls = await taskReads();
+    assert.equal(polls, 0, "空画布出现多余任务轮询 " + polls);
     await click('loc=role:button[name="画布库"]');
     await until(() =>
       document.querySelector("[data-page=canvas-library]")?.innerText.includes("沿河画布"),

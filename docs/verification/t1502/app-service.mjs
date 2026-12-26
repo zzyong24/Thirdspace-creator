@@ -15,10 +15,10 @@ import {
   realpathSync,
 } from "node:fs";
 import { createServer, request } from "node:http";
-import { basename, join, resolve, relative } from "node:path";
+import { basename, join, resolve, relative, isAbsolute, dirname } from "node:path";
 import { pathToFileURL } from "node:url";
 
-const start = Date.now();
+const preparing = Date.now();
 const [base, location, trial, portArg = "0"] = process.argv.slice(2);
 assert(base && location && /^[\w-]+$/.test(trial));
 const root = realpathSync(base),
@@ -28,7 +28,11 @@ const web = join(root, "frontend"),
   entry = join(bundle, "frontend");
 assert.match(basename(root), /^prod-[ab]\d*$/);
 assert.match(basename(rt), /^test-[a-z0-9_-]+$/);
-assert(!relative(resolve(root, ".."), rt).startsWith(".."));
+const parent = realpathSync(dirname(rt));
+const rel = relative(dirname(root), join(parent, basename(rt)));
+assert(rel && !isAbsolute(rel) && !rel.startsWith("..") && !rel.startsWith("prod-"));
+if (existsSync(rt)) assert.equal(realpathSync(rt), join(parent, basename(rt)));
+assert(!existsSync(join(rt, trial + ".stop")));
 assert(!existsSync(join(rt, trial + ".json")));
 const control = join(rt, "isolated-creatoros-1502");
 if (!existsSync(rt)) {
@@ -96,6 +100,7 @@ Object.assign(env, {
   CODEX_HOME: join(rt, "codex"),
   NEXT_TELEMETRY_DISABLED: "1",
   T1502_WITNESS_PID: String(process.pid),
+  T1502_TRIAL: trial,
   CREATOROS_APP_DATA_DIR: rt,
   CREATOROS_STORAGE_ROOT: join(rt, "files"),
   CREATOROS_DISABLE_BACKGROUND_DRIVERS: "1",
@@ -115,6 +120,8 @@ const cleanup = () => {
   if (existsSync(publicPath) && readFileSync(publicPath, "utf8") === baked) rmSync(publicPath);
 };
 process.once("exit", cleanup);
+// 排除首轮装配资源和准备独立测试环境的耗时，两侧均从创建应用进程开始计时。
+const start = Date.now();
 const child = spawn(
   process.execPath,
   ["--import", new URL("./app-usage.mjs", import.meta.url).href, "server.js"],
@@ -139,10 +146,20 @@ const consume = (part) => {
 child.stdout.on("data", consume);
 child.stderr.on("data", consume);
 let gate;
+let stopping = false;
 const stop = () => {
   gate?.close();
   gate?.closeAllConnections();
-  if (child.exitCode === null && !child.killed) child.kill("SIGTERM");
+  if (stopping || child.exitCode !== null || child.signalCode) return;
+  stopping = true;
+  // 复用桌面壳的退出协议。Windows 上直接 kill 不会让数据库有机会正常关闭。
+  if (process.platform === "win32") child.stdin.end("__CREATOROS_SHUTDOWN__\n");
+  else child.kill("SIGTERM");
+  const timeout = setTimeout(() => {
+    if (child.exitCode === null && !child.signalCode) child.kill("SIGKILL");
+  }, 130000);
+  timeout.unref();
+  child.once("close", () => clearTimeout(timeout));
 };
 for (const sig of ["SIGINT", "SIGTERM"]) process.once(sig, stop);
 try {
@@ -226,6 +243,7 @@ try {
     platform: process.platform,
     node: process.version,
     started: new Date(start).toISOString(),
+    assemblyMs: start - preparing,
     startupMs: Date.now() - start,
     missing,
     pass,
