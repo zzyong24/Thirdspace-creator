@@ -1,8 +1,74 @@
 import {afterEach,it,expect,vi} from 'vitest';
-import {guardedLaunch,liveContextCount,retryBrowserProfileCleanup} from './chromium-guard';
+import {ensureChromiumLaunchable,guardedLaunch,liveContextCount,retryBrowserProfileCleanup} from './chromium-guard';
+const execFile = vi.hoisted(() => vi.fn());
+vi.mock("node:child_process", () => ({ execFile }));
 const deps={listProfileProcesses:async()=>[],killPid:async()=>{},removeFile:async()=>{}};
 function deferred<T>(){let resolve!:(value:T)=>void;const promise=new Promise<T>(r=>{resolve=r;});return {promise,resolve};}
 afterEach(()=>vi.useRealTimers());
+// 仅伪造 pgrep/ps 回执，关闭和删锁均为替身；Windows 也使用相同 POSIX 夹具。
+async function preflight(rows: string[], profile: string) {
+  const kill = vi.fn(async (_pid: number) => {}), remove = vi.fn(async (_path: string) => {});
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  vi.stubGlobal("process", Object.create(process, {
+    platform: {value: "darwin"}, pid: {value: 70}, getuid: {value: () => 501},
+  }));
+  execFile.mockImplementation((file: string, args: string[], done: (err: null, out: {stdout: string}) => void) => {
+    const stdout = file === "pgrep" ? rows.map((_, i) => 100 + i).join("\n")
+      : rows[Number(args[args.indexOf("-p") + 1]) - 100] ?? "";
+    done(null, {stdout: stdout + "\n"});
+  });
+  try {
+    await ensureChromiumLaunchable(profile, {killPid: kill, removeFile: remove});
+    expect(execFile).toHaveBeenCalledTimes(rows.length + 1);
+    return kill.mock.calls.map(([pid]) => pid);
+  } finally {
+    execFile.mockReset();
+    vi.unstubAllGlobals();
+    warn.mockRestore();
+  }
+}
+const profileDir = "/isolated/Creator OS (测试)+/p1";
+const chrome = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+const profileArgs = (dir: string) => `--user-data-dir=${dir} --remote-debugging-pipe about:blank`;
+const row = (args: string, identity = "501 1 Google Chrome", executable = chrome) =>
+  `  ${identity}   ${executable} --headless ${args}`;
+it("T-1506 只清理完整档案参数绑定的本用户 Chromium 主进程，p1 不得命中 p10", async () => {
+  const exact = profileArgs(profileDir);
+  const pids = await preflight([
+    row(profileArgs(profileDir + "0")), row(profileArgs(profileDir + "/child")),
+    row(profileArgs(profileDir + " copy")), row(profileArgs(`"${profileDir} --literal"`)),
+    row(exact, "502 1 Google Chrome"), row(exact, "501 81 Google Chrome"),
+    row(exact, "501 1 node", "/usr/bin/node"), row(exact, "501 1 node", chrome),
+    row(exact, "501 1 Google Chrome", "/usr/bin/node"),
+    row("--type=renderer " + exact), row("-- " + exact),
+    row("--user-data-dir=/other " + exact), row("--log-file=" + profileDir),
+    row("--user-data-dir=" + profileDir), row("--note=" + exact),
+    row(exact),
+  ], profileDir);
+  expect(pids).toEqual([115]);
+});
+it("T-1506 允许本进程与孤儿浏览器恢复，支持带空格的系统 Chrome、随包 Chrome 和 Chromium", async () => {
+  const pids = await preflight([
+    row(profileArgs(profileDir), "501 70 Google Chrome"),
+    row(profileArgs(`"${profileDir}"`), "501 1 Google Chrome for Testing", "/Creator OS/Google Chrome for Testing"),
+    row(profileArgs(profileDir), "501 1 Chromium", "/Applications/Chromium.app/Contents/MacOS/Chromium"),
+    row(profileArgs(profileDir), "501 1 chrome", "/opt/chrome-linux/chrome"),
+    row(`--remote-debugging-port=0 --disable-gpu --user-data-dir=${profileDir}`),
+    row(`--remote-debugging-pipe --user-data-dir="${profileDir}" --no-proxy-server`),
+    row(`--user-data-dir=${profileDir} --headless=new --remote-debugging-port=9222`),
+    row(profileArgs(profileDir), "501 1 Google Chrome fo", "/Creator OS/Google Chrome for Testing"),
+    row(profileArgs(`'${profileDir}'`), "501 1 Google Chrome", `"${chrome}"`),
+  ], profileDir);
+  expect(pids).toEqual([100, 101, 102, 103, 104, 105, 106, 107, 108]);
+});
+it("T-1506 拒绝把其他参数的引号内容、尾空格或损坏的 ps 回执当作独立档案参数", async () => {
+  const exact = profileArgs(profileDir);
+  expect(await preflight([
+    row(`--note="text ${exact}"`), row(`--note='text ${exact}'`),
+    row(profileArgs(profileDir + " ")), row(exact) + "\n" + row(exact),
+    row(exact, "501 1 Google Chrome Helper"), row(exact, "Google Chrome"),
+  ], profileDir)).toEqual([]);
+});
 it('启动超时后，迟到浏览器关闭确认前不得清锁或放行后继',async()=>{
  vi.useFakeTimers();const close=deferred<void>(),closing=vi.fn(()=>close.promise),late={close:closing},launch=deferred<typeof late>(),next=vi.fn(async()=>({close:async()=>{}})),profile='/isolated/guard-late-close';
  const first=guardedLaunch(profile,()=>launch.promise,{timeoutMs:5},deps);const failure=expect(first).rejects.toThrow('启动超时');await vi.advanceTimersByTimeAsync(370_000);await failure;

@@ -60,7 +60,7 @@ export function chromiumSandboxOpts(): { chromiumSandbox?: boolean } {
 
 // ── 可注入端口(单测注 fake,不碰真进程/真文件系统)────────────────────────────
 export interface ChromiumGuardDeps {
-  /** 列出命令行包含该 profile 路径的**Chromium**进程 pid(默认 pgrep+ps 双验)。 */
+  /** 列出确认归属该档案的残留 Chromium 主进程 pid(默认 pgrep+ps 双验)。 */
   listProfileProcesses?: (profileDir: string) => Promise<number[]>;
   /** 杀单个 pid(默认 SIGKILL —— 对象只可能是残留僵尸,活 context 已被 ② 挡在预检外)。 */
   killPid?: (pid: number) => Promise<void>;
@@ -68,31 +68,63 @@ export interface ChromiumGuardDeps {
   removeFile?: (path: string) => Promise<void>;
 }
 
+const BROWSER_EXECUTABLES = [
+  "Google Chrome for Testing", "Google Chrome", "Chromium", "chrome", "chromium",
+  "google-chrome", "google-chrome-stable", "chromium-browser", "headless_shell", "chrome-headless-shell",
+];
+
+/** SEMANTIC_BOUNDARY_ALLOW: 仅按系统进程身份和启动参数确认清理归属，不从页面或命令行内容猜测。 */
+function matchesProfileBrowser(output: string, profileDir: string, uid: number): boolean {
+  const row = output.replace(/\r?\n$/, "");
+  if (/[\r\n\0]/.test(row) || !profileDir.startsWith("/") || profileDir === "/") return false;
+  // ps 将 argv 展平。只取开关前一个分隔符，保留档案路径的内部空格和尾空格。
+  const [header, ...args] = row.split(/ (?=--)/);
+  const identity = /^ *(\d+) +(\d+) +(.+)$/.exec(header ?? "");
+  if (!identity || Number(identity[1]) !== uid) return false;
+  const parent = Number(identity[2]);
+  if (parent !== process.pid && parent !== 1) return false; // 不接管别的存活宿主。
+  // ucomm 为内核进程名，部分系统只保留前 15/16 字符，仍须同时核对完整 argv[0]。
+  const names = identity[3]!;
+  const browser = BROWSER_EXECUTABLES.some(name => {
+    const kernelName = [name, name.slice(0, 15), name.slice(0, 16)].find(value => names.startsWith(value + " "));
+    if (!kernelName) return false;
+    const executable = names.slice(kernelName.length).trimStart().replace(/^(["'])(.*)\1$/, "$2");
+    return executable === name || (executable.startsWith("/") && executable.endsWith("/" + name));
+  });
+  if (!browser || args.some(arg => /^--(?:type(?:=| |$)| |$)/.test(arg))) return false;
+  // 若开关恰落在另一个参数的引号内，分段后引号不配对，无法确认独立参数。
+  if (args.some(arg => !arg.startsWith("--user-data-dir=") && !/^(?:[^"']|"[^"]*"|'[^']*')*$/.test(arg))) return false;
+  if (!args.some(arg => /^--remote-debugging-(?:pipe|port=\d+)(?: |$)/.test(arg))) return false;
+  const profiles = args.filter(arg => /^--user-data-dir(?:=| |$)/.test(arg));
+  if (profiles.length !== 1) return false;
+  return [profileDir, `"${profileDir}"`, `'${profileDir}'`].some(value => profiles[0] === "--user-data-dir=" + value);
+}
+
 async function realListProfileProcesses(profileDir: string): Promise<number[]> {
   if (process.platform === "win32") return []; // win 无 pgrep;锁清理仍生效,进程侧交 T-365 树杀
+  const uid = process.getuid?.();
+  if (uid === undefined) return [];
   const { execFile } = await import("node:child_process");
   const { promisify } = await import("node:util");
   const run = promisify(execFile);
-  // pgrep -f 是正则匹配 → 转义 profile 路径里的元字符,精确按路径命中。
+  // pgrep -f 只筛选候选，路径子串不能证明是目标档案。
   const pattern = profileDir.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   let pids: number[] = [];
   try {
     const { stdout } = await run("pgrep", ["-f", pattern]);
     pids = stdout
       .split("\n")
-      .map((s) => Number.parseInt(s.trim(), 10))
-      .filter((n) => Number.isFinite(n) && n > 0 && n !== process.pid);
+      .map((s) => Number(s.trim()))
+      .filter((n) => Number.isSafeInteger(n) && n > 1 && n !== process.pid);
   } catch {
     return []; // pgrep 无匹配退出码 1 → 无残留
   }
-  // 双验:ps 读回完整命令行,必须「像 Chromium」且真含该 profile 路径(带 user-data-dir),
-  // 才认定是我们自起的残留 —— 绝不误杀用户自己的 Chrome(其命令行不含我们的 .auth 目录)。
+  // 单次 ps 同时读取归属和完整命令行，字段不可用时不允许终止。
   const confirmed: number[] = [];
   for (const pid of pids) {
     try {
-      const { stdout } = await run("ps", ["-p", String(pid), "-o", "command="]);
-      const cmd = stdout.trim();
-      if (/chrom/i.test(cmd) && cmd.includes(profileDir)) confirmed.push(pid);
+      const { stdout } = await run("ps", ["-ww", "-p", String(pid), "-o", "uid=,ppid=,ucomm=,command="]);
+      if (matchesProfileBrowser(stdout, profileDir, uid)) confirmed.push(pid);
     } catch {
       // 进程已消失 → 跳过
     }
