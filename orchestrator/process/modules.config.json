@@ -48,6 +48,7 @@
         "backend/src/modules/execution/execution-call-ledger.service.test.ts",
         "contract/src/internal/execution-worker.ts",
         "contract/src/internal/execution-worker.test.ts",
+        "contract/vitest.config.ts",
         "contract/tests/provider-error-detail.test.ts",
         "frontend/src/server/ai-runtime/live-chat-session.consumer.test.tsx",
         "backend/src/modules/execution/execution-worker-outcome.service.ts",

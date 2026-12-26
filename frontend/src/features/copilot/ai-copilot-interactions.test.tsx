@@ -518,6 +518,50 @@ describe("AI Copilot composer behavior (useChat-driven, T-004)", () => {
     expect(screen.queryByTestId("submit-button")).toBeNull();
   });
 
+  it("[T-1508] 流式等待提示只随本轮执行状态更新，正文和提示变化不触发请求", () => {
+    mockCurrentTaskId = "current";
+    mockStatus = "streaming";
+    const reply = (status: string, text = "") => ({
+      id:"answer", role:"assistant" as const, metadata:{execution:{executionTaskId:"current",status}},
+      parts:text ? [{type:"text",text}] : [],
+    });
+    mockMessages = [reply("queued")];
+    const view = render(<AICopilotContent viewModel={VM} />);
+    const hint = () => view.container.querySelector('[data-slot="copilot-thinking"]')?.textContent;
+    expect(hint()).toBe("任务已排队，正在等待执行…");
+    const reads = listTasks.mock.calls.length;
+    for (const [status, text, label] of [
+      ["retry_wait","已完成部分内容","正在等待重试，到时会自动继续…"],
+      ["retry_wait","编导思考中…","正在等待重试，到时会自动继续…"],
+      ["running","任务已排队","正在处理本轮请求…"],
+      ["waiting_user","保留已有回复","编导思考中…"],
+    ] as const) {
+      mockMessages = [reply(status,text)];
+      view.rerender(<AICopilotContent viewModel={VM} />);
+      expect(hint()).toBe(label);
+      expect(screen.getByTestId("stop-button")).toBeEnabled();
+    }
+    expect(listTasks).toHaveBeenCalledTimes(reads);
+    expect(getTask).not.toHaveBeenCalled();
+    expect(observeHistory).not.toHaveBeenCalled();
+    expect(regenerate).not.toHaveBeenCalled();
+    expect(sendMessage).not.toHaveBeenCalled();
+    expect(commandExecutionTasks).not.toHaveBeenCalled();
+  });
+
+  it.each(["submitted","missing-header","old-reply","latest-user","missing-metadata"])("[T-1508] 流式等待提示不沿用历史状态 %s", mode => {
+    mockStatus = mode === "submitted" ? "submitted" : "streaming";
+    mockCurrentTaskId = mode === "missing-header" ? null : "current";
+    const metadata = {execution:{executionTaskId:"current",status:"retry_wait"}};
+    mockMessages = [{id:"previous",role:"assistant",parts:[],metadata}];
+    if (mode === "old-reply") mockMessages.push({id:"stale",role:"assistant",parts:[],metadata:{execution:{executionTaskId:"other",status:"queued"}}});
+    if (mode === "latest-user") mockMessages.push({id:"question",role:"user",parts:[{type:"text",text:"继续"}],metadata});
+    if (mode === "missing-metadata") mockMessages.push({id:"latest",role:"assistant",parts:[]});
+    const view = render(<AICopilotContent viewModel={VM} />);
+    expect(view.container.querySelector('[data-slot="copilot-thinking"]')?.textContent)
+      .toBe(mode === "submitted" ? "正在准备本轮对话，可停止等待" : "编导思考中…");
+  });
+
   it("renders assistant text parts + a topic.generate candidate card, and 采纳 calls candidates.create", async () => {
     const user = userEvent.setup();
     mockMessages = [

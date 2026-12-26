@@ -464,6 +464,15 @@ function checkedTaskStatus(status: string | null | undefined) {
   }
 }
 
+function streamingTaskHint(status: unknown) {
+  switch (status) {
+    case "queued": return "任务已排队，正在等待执行…";
+    case "retry_wait": return "正在等待重试，到时会自动继续…";
+    case "running": return "正在处理本轮请求…";
+    default: return "编导思考中…";
+  }
+}
+
 // ai_conversations 的一行(契约 aiConversationResource 的子集)—— 历史记录面板只需
 // id/title/createdAt。结构化 cast,与本 island 其它 list 调用一致(不引 contract 类型依赖)。
 interface WireConversation {
@@ -1657,6 +1666,10 @@ export function AICopilotContent({
   }, [taskCheck,check]);
   const verified = check?.state === "verified" ? check.turn : undefined;
   const latest = messages.at(-1);
+  // 等待提示和终态处理只信末条助手消息与当前响应头一致的执行回执。
+  const execution = (latest?.metadata as {execution?:{executionTaskId?:unknown;status?:unknown;attempt?:unknown}}|undefined)?.execution;
+  const currentExecution = currentTaskId && latest?.role === "assistant" && execution?.executionTaskId === currentTaskId
+    ? execution : undefined;
   const matchesLatest = (row:TurnReceipt) =>
     row.conversationId === conversationId && row.sourceId === latest?.id;
   const latestTurn = verified ?? (!streaming && !error && !composerLifecycleError && latest?.role === "user"
@@ -1791,11 +1804,7 @@ export function AICopilotContent({
       suggestOpenPositioning:false,suggestOpenEngine:human.suggestOpenEngine,
       suggestInspectTasks:true,suggestNewPositioningConversation:positioning,canRetry:false,autoRecover:false,
     };
-    // 只有最后一条助手消息与当前响应头回执匹配，才可停止断线重连。
-    const last = messages.at(-1);
-    const execution = (last?.metadata as {execution?:{executionTaskId?:unknown;status?:unknown;attempt?:unknown}}|undefined)?.execution;
-    const state = currentTaskId && last?.role==="assistant" && execution?.executionTaskId===currentTaskId
-      ? execution.status : undefined;
+    const state = currentExecution?.status;
     if (human?.code === "model_retry_paused") {
       const taskId = verified?.taskId ?? restoredPause?.taskId ??
         (state === "waiting_user" && liveSession.control.originalTask?.executionTaskId === currentTaskId
@@ -1806,7 +1815,7 @@ export function AICopilotContent({
         resumableTask:taskId ? {
           executionTaskId:taskId,status:"waiting_user",epoch:liveSession.epoch,history:restoredPause,
           errorCode:CHAT_MODEL_RETRY_PAUSED,
-          attempt:!verified && !restoredPause && typeof execution?.attempt==="number" ? execution.attempt : undefined,
+          attempt:!verified && !restoredPause && typeof currentExecution?.attempt==="number" ? currentExecution.attempt : undefined,
         } : undefined,
       };
     }
@@ -1893,7 +1902,7 @@ export function AICopilotContent({
       autoRecover,
     };
   }, [
-    stoppedObservation,liveSession,restoredStop,restoredPause,check,verified,
+    stoppedObservation,liveSession,restoredStop,restoredPause,check,verified,currentExecution,
     composerLifecycleError,
     historyTransitionError,
     currentSubmissionAttempt,
@@ -4089,7 +4098,7 @@ export function AICopilotContent({
                   className="flex items-center gap-1.5 self-start rounded-lg bg-surface-muted px-2.5 py-1.5 text-base text-muted-foreground"
                 >
                   <span className="size-3 animate-spin rounded-full border-2 border-brand border-t-transparent" />
-                  {status==="submitted"?"正在准备本轮对话，可停止等待":"编导思考中…"}
+                  {status==="submitted"?"正在准备本轮对话，可停止等待":streamingTaskHint(currentExecution?.status)}
                 </li>
               ) : null}
             </ol>
