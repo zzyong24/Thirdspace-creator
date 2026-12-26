@@ -1,7 +1,7 @@
 /** 素材中心由当前会话读取。URL 决定视图、筛选、项目、定位和页码，旧客户仍使用全量兼容入口。 */
 import { AssetsPage } from "@/features/assets/assets-page";
 import type { AssetsDataClient } from "@/features/assets/assets-data";
-import { buildAssetsViewModelReal } from "@/features/assets/assets-data";
+import { readAssetsPageData } from "@/features/assets/assets-data";
 import { resolveSession } from "@/lib/session.server";
 import { createServerClient } from "@/lib/contract-client.server";
 import { ZeroAccountGuidance } from "@/components/shell/zero-account-guidance";
@@ -51,12 +51,12 @@ export default async function AssetsRoutePage({
   const client = createServerClient(
     session.ctx,
   ) as unknown as AssetsDataClient;
-  const real = await buildAssetsViewModelReal(client,search);
+  const real = await readAssetsPageData(client,search);
   return (
     <AssetsPage
       {...search}
       viewModel={real.viewModel}
-      key={JSON.stringify([session.ctx.userId,session.ctx.groupId,session.ctx.accountId,search])}
+      key={JSON.stringify([session.ctx.userId,session.ctx.groupId,session.ctx.accountId,{...search,item:undefined}])}
       pageInfo={real.pageInfo}
       projects={real.projects}
       state={real.state}

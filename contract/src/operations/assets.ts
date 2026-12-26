@@ -37,6 +37,8 @@ export const assetsOperations = {
       projectId: id.optional(),
       unfiled: z.union([z.boolean(),z.enum(["true","false"])]).transform(v=>v===true || v==="true").optional(),
       itemId: id.optional(),
+      // 普通列表只需页内用料标题。项目视图始终返回完整目录（含空项目）。
+      projectList: z.enum(["all","used"]).optional(),
     }).strict(),
     response: z.object({
       items: z.array(assetResource),

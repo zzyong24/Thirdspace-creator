@@ -54,6 +54,25 @@ async function read(query:Record<string,unknown>={}, scope=ctx) {
   return op.response.parse((response as {data:unknown}).data);
 }
 
+it("普通画廊可以只投影本页用到的项目，保留文件夹中的空项目和完整计数", async () => {
+  const first = await read({projectList:"used"});
+  expect(first.projects).toEqual([{id:"p2",title:"p2"}]);
+  expect(first.usage.map(l=>l.id)).toEqual(["l3"]);
+  const empty = await read({projectList:"used",q:"找不到的项目"});
+  expect(empty.projects).toEqual([]);
+  const folders = await read({view:"byProject",projectList:"used"});
+  expect(Object.fromEntries(folders.projects.map(p=>[p.id,p.count]))).toEqual({empty:0,p1:1,p2:2});
+});
+
+it("旧列表和详情的错误文件指针不能带入其他素材的摘要与文本", async () => {
+  const transport = createAssetsTransport(()=>service);
+  const {data:rows} = await transport.request(ENDPOINTS.listAssets,{query:{page:1,pageSize:24}} as never,ctx) as {data:{id:string}[]};
+  const {data:item} = await transport.request(ENDPOINTS.getAsset,{params:{assetId:"a005"}} as never,ctx) as {data:unknown};
+  for (const row of [item,rows.find(r=>r.id==="a005")]) {
+    expect(row).toMatchObject({id:"a005",fileSize:null,mimeType:null,extractedText:null,materialSummary:null});
+  }
+});
+
 it("在授权全集中统计、定位和分页，过滤撤销与异主，文件须匹配素材",async()=>{
   const first=await read();
   expect(first.total).toBe(25);

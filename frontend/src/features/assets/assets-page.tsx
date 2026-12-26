@@ -66,7 +66,7 @@ import {
 } from "./assets-interactive-region";
 import { AssetUploadButton } from "./asset-upload-button";
 import { AssetsToolbarSearch } from "./assets-toolbar-search";
-import { buildAssetsViewModelReal } from "./assets-data";
+import { buildAssetsViewModelReal, type AssetsRouteViewModel } from "./assets-data";
 // [T-381] 统一「按新旧」排序(独立模块,client 岛也用,勿并回本文件 —— server-only 链)。
 import { sortAssetsByNewest } from "./assets-sort";
 
@@ -87,7 +87,7 @@ export interface AssetsPageProps extends GallerySearch {
    * `viewModel.assets` renders the honest 空态 gallery (a fresh account sees
    * its own emptiness, not another user's seed).
    */
-  readonly viewModel?: AssetsViewModel;
+  readonly viewModel?: AssetsRouteViewModel;
   /**
    * The 附到项目 picker source (real `projects.list`), passed by the route
    * alongside `viewModel`. When omitted (test seam), the picker is empty.
@@ -195,7 +195,7 @@ interface GalleryState {
 }
 
 function deriveGallery(
-  vm: AssetsViewModel,projects: readonly ProjectOption[],params:GallerySearch,info?:PageInfo,
+  vm: AssetsRouteViewModel,projects: readonly ProjectOption[],params:GallerySearch,info?:PageInfo,
 ): GalleryState {
   const request=galleryRequest(params);
   const {type,q:query,pageSize}=request;
@@ -262,7 +262,7 @@ export async function AssetsPage({
   // prop is also the test/fixture seam (deterministic SSR, F4). When NOTHING is
   // passed (e.g. no-session SSR/test direct render), we degrade to the singleton
   // client build — the fixture seam — so the page still renders.
-  let vm: AssetsViewModel;
+  let vm: AssetsRouteViewModel;
   let projects: ReadonlyArray<ProjectOption>;
   let resolvedState: "ready" | "error" = state;
   let resolvedError: ViewModelError | undefined = error;
@@ -326,10 +326,17 @@ export async function AssetsPage({
           />
           <details className={styles.storage}>
             <summary>存储空间</summary>
-            <StorageUsageCard storage={vm.storage} />
+            {vm.storage instanceof Promise ? (
+              <React.Suspense fallback={<span role="status">正在读取存储用量…</span>}>
+                <PendingStorageUsage storage={vm.storage} />
+              </React.Suspense>
+            ) : <StorageUsageCard storage={vm.storage} />}
           </details>
         </div>
-        <AssetsInteractiveRegion viewModel={vm} gallery={gallery} />
+        <AssetsInteractiveRegion
+          viewModel={{assets:vm.assets,trashedAssets:vm.trashedAssets,usageHistory:vm.usageHistory}}
+          gallery={gallery}
+        />
       </div>
     </main>
   );
@@ -660,6 +667,10 @@ function SidebarGlyph({ icon }: { icon: SidebarIcon }) {
 
 interface StorageUsageCardProps {
   readonly storage: StorageUsage;
+}
+
+async function PendingStorageUsage({storage}:{storage:Promise<StorageUsage>}) {
+  return <StorageUsageCard storage={await storage} />;
 }
 
 function StorageUsageCard({ storage }: StorageUsageCardProps) {

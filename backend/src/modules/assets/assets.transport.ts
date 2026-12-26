@@ -49,7 +49,9 @@ export const ASSET_OP_IDS = [
 // [T-061] file: the asset's CURRENT asset_file row (投影 mimeType/fileSize/尺寸/时长
 // 进 assetResource;此前 list 不带 → 前端 fixture 兜底显示 octet-stream/0B)。null =
 // headless row(无文件)→ 字段落 null,诚实不编。
-function toAssetResource(row: AssetRow, file: AssetFileRow | null, tags: Array<{id:string;name:string}>|null): AssetResource {
+function toAssetResource(row: AssetRow, candidate: AssetFileRow | null, tags: Array<{id:string;name:string}>|null): AssetResource {
+  // 兼容旧库中的损坏指针。只投影属于这件素材的当前文件。
+  const file = candidate?.assetId === row.id && candidate.id === row.currentFileId ? candidate : null;
   return {
     id: row.id,
     userId: row.userId,
@@ -183,7 +185,7 @@ export function createAssetsTransport(
           const {rows,files,labels,meta} = await service.gallery(ctx,ENDPOINTS.getAssetGallery.query.parse(query ?? {}));
           const items = rows.map(row => {
             const file = row.currentFileId ? files.get(row.currentFileId) : null;
-            return toAssetResource(row,file?.assetId === row.id ? file : null,labels.get(row.id) ?? []);
+            return toAssetResource(row,file ?? null,labels.get(row.id) ?? []);
           });
           return {data:{...meta,items},meta:{requestId:ctx.requestId}};
         }

@@ -25,7 +25,7 @@ import { describe, expect, it, vi } from "vitest";
 // fake client, so the default is never actually called).
 vi.mock("@/lib/contract-client.server", () => ({ client: {} }));
 
-import { buildAssetsViewModelReal } from "./assets-data";
+import { buildAssetsViewModelReal, readAssetsPageData } from "./assets-data";
 import type { AssetsDataClient } from "./assets-data";
 
 // A canonical asset id that exists in the fixture asset_files so the summary
@@ -90,6 +90,25 @@ it("画廊读取按 URL 条件直达，不重读全库或用料，保留完整�
   expect(result.pageInfo?.typeCounts.image).toBe(100);
   expect(list).not.toHaveBeenCalled();
   expect(usage).not.toHaveBeenCalled();
+});
+
+it("存储统计未完成时，首屏已能显示本页素材，展开的存储卡继续返回真实用量",async()=>{
+  const client=fakeClient({assets:"throw"});
+  let release!:()=>void;
+  const pending=new Promise<{usedBytes:number;totalBytes:number}>(resolve=>{
+    release=()=>resolve({usedBytes:123456,totalBytes:4000000});
+  });
+  const storage=client.getStorage=vi.fn(()=>pending);
+  const gallery=client.getAssetGallery=vi.fn().mockResolvedValue({
+    items:[firstAsset],projects:[],usage:[],total:1,pageSize:24,page:1,
+    typeCounts:{image:1,video:0,audio:0,document:0,subtitle:0},
+  });
+  const result=await readAssetsPageData(client,{});
+  expect(result.viewModel.assets[0]?.id).toBe(firstAsset.id);
+  expect(gallery).toHaveBeenCalledWith(expect.objectContaining({query:expect.objectContaining({projectList:"used"})}));
+  expect(storage).toHaveBeenCalledOnce();
+  release();
+  expect(await result.viewModel.storage).toMatchObject({usedBytes:123456,totalBytes:4000000});
 });
 
 it("切组失权或网络失败后不启动全量读取，不返回旧项目与旧素材",async()=>{

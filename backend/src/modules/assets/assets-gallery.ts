@@ -20,10 +20,11 @@ export function readAssetGallery(
     const folderIndex = folders && !query.projectId && !query.unfiled;
     const scope = and(eq(assets.userId,userId),readable,eq(assets.status,query.view === "trash" ? "deleted" : "active"));
     const linkScope = and(eq(materialLinks.userId,userId),workspaceFilter(materialLinks,workspace),eq(materialLinks.entityType,"asset"));
-    const options = await tx.select({id:projects.id,title:projects.title}).from(projects)
-      .where(and(eq(projects.userId,userId),workspaceFilter(projects,workspace)))
+    const pageProjectsOnly = !folders && query.projectList === "used";
+    const projectScope = and(eq(projects.userId,userId),workspaceFilter(projects,workspace));
+    const options = pageProjectsOnly ? [] : await tx.select({id:projects.id,title:projects.title}).from(projects)
+      .where(projectScope)
       .orderBy(asc(projects.createdAt),asc(projects.id));
-    const visibleProjects = new Set(options.map(p=>p.id));
     const labels = new Map<string,Label[]>();
     async function readLabels(ids?: string[]) {
       if (ids?.length === 0) return;
@@ -60,6 +61,7 @@ export function readAssetGallery(
     const counts = new Map<string,number>();
     let generalCount: number | undefined;
     if (folders) {
+      const visibleProjects = new Set(options.map(p=>p.id));
       const ids = new Set(matched.map(a=>a.id));
       const linked = new Set<string>();
       const selected = new Set<string>();
@@ -91,11 +93,20 @@ export function readAssetGallery(
     const files = new Map(records.flatMap(({file})=>file ? [[file.id,file] as const] : []));
     if (!needle) await readLabels(ids);
     const links = ids.length ? await tx.select({
-      id:materialLinks.id, entityId:materialLinks.entityId, projectId:materialLinks.projectId,
-      role:materialLinks.role, stage:materialLinks.stage, createdAt:materialLinks.createdAt,
-    }).from(materialLinks).where(and(linkScope,inArray(materialLinks.entityId,ids)))
+      link: {
+        id:materialLinks.id,entityId:materialLinks.entityId,projectId:materialLinks.projectId,
+        role:materialLinks.role,stage:materialLinks.stage,createdAt:materialLinks.createdAt,
+      },
+      title: projects.title,
+    }).from(materialLinks)
+      .innerJoin(projects,and(eq(projects.id,materialLinks.projectId),projectScope))
+      .where(and(linkScope,inArray(materialLinks.entityId,ids)))
       .orderBy(desc(materialLinks.createdAt),desc(materialLinks.id)) : [];
-    const usage = links.filter(link=>visibleProjects.has(link.projectId));
+    const usage = links.map(row=>row.link);
+    if (pageProjectsOnly) {
+      const used = new Map(links.map(({link,title})=>[link.projectId,title]));
+      for (const [id,title] of used) options.push({id,title});
+    }
     return {
       rows, files, labels,
       meta:{total,page,pageSize,typeCounts,generalCount,usage,

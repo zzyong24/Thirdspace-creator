@@ -78,7 +78,11 @@ export interface ProjectOptionDto {
   readonly title: string;
 }
 
-export interface AssetsRealData {
+export type AssetsRouteViewModel = Omit<AssetsViewModel,"storage"> & {
+  readonly storage:StorageUsage | Promise<StorageUsage>;
+};
+
+export interface AssetsRealData<Model extends AssetsRouteViewModel = AssetsViewModel> {
   readonly pageInfo?: PageInfo;
   /**
    * Tri-state read outcome of the gallery read (assets.list):
@@ -92,7 +96,7 @@ export interface AssetsRealData {
   /** The error payload when `state === "error"` (drives the page error state). */
   readonly error?: ViewModelError;
   /** The assembled REAL Assets Center ViewModel (empty placeholder on error). */
-  readonly viewModel: AssetsViewModel;
+  readonly viewModel: Model;
   /** The user's projects — the 附到项目 picker source (real `projects.list`). */
   readonly projects: ReadonlyArray<ProjectOptionDto>;
 }
@@ -238,12 +242,24 @@ export async function buildAssetsViewModelReal(
   client: AssetsDataClient = defaultClient as unknown as AssetsDataClient,
   search?: GallerySearch,
 ): Promise<AssetsRealData> {
+  const result = await readAssetsPageData(client,search);
+  return {...result,viewModel:{...result.viewModel,storage:await result.viewModel.storage}};
+}
+
+/** 页面只等待素材及用料到齐。存储卡在独立边界继续读取，完整模型的旧调用者仍等它完成。 */
+export async function readAssetsPageData(
+  client: AssetsDataClient,
+  search?: GallerySearch,
+):Promise<AssetsRealData<AssetsRouteViewModel>> {
   if (client.getAssetGallery && search) {
     const query = galleryRequest(search);
     // 老链接可以自定超过批量端口的页容量，仍能通过全量兼容路径读取。
     if (query.pageSize <= 200) {
       try {
-        const {items,projects,usage,...pageInfo} = await client.getAssetGallery({params:undefined,query,body:undefined});
+        const {items,projects,usage,...pageInfo} = await client.getAssetGallery({
+          params:undefined,body:undefined,
+          query:query.view === "byProject" ? query : {...query,projectList:"used"},
+        });
         const titles = new Map(projects.map(p=>[p.id,p.title]));
         const summaries = buildAssetSummariesFromResources(items);
         const usageHistory = usage.map(link=>({
@@ -251,11 +267,11 @@ export async function buildAssetsViewModelReal(
           projectTitle:titles.get(link.projectId) ?? "未关联项目",
           note:[link.role,link.stage].filter(Boolean).join(" · "),dateLabel:isoDay(link.createdAt),
         }));
-        const viewModel:AssetsViewModel = {
+        const viewModel:AssetsRouteViewModel = {
           assets:query.view === "trash" ? [] : summaries,
           trashedAssets:query.view === "trash" ? summaries : [],
           typeCounts:ASSET_TYPES.map(type=>({type,label:TYPE_LABEL[type],count:pageInfo.typeCounts[type],tone:"neutral"})),
-          usageHistory,storage:await assembleStorage(client),
+          usageHistory,storage:assembleStorage(client),
         };
         return {state:"ready",viewModel,projects,pageInfo};
       } catch (err) {

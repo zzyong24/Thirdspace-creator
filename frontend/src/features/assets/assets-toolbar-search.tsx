@@ -1,17 +1,7 @@
 "use client";
 import { Search } from "lucide-react";
 
-/**
- * `AssetsToolbarSearch` — Plan D1 wired search box for the Assets Center
- * toolbar. Submitting (Enter) navigates `/assets?q=<term>` (preserving the
- * active `?type=`), the Server Component re-reads `assets.list` and re-derives
- * the gallery, and the `?q=` substring filter is applied over the read page.
- *
- * `assets.list` has no server-side search param (its query is the bare
- * `paginationQuery`), so the term filters name/description/tags over the loaded
- * page — an honest client-over-page fallback. This is wired (real URL state),
- * not decorative.
- */
+// 以地址栏保存已提交的筛选条件。后端在授权全集筛选名称、描述和标签后才切页。
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
