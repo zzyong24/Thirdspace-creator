@@ -331,6 +331,101 @@ describe("checkout 注入 + return 回写(§2.5)", () => {
     ],
   };
 
+  it.each(["取消", "写入失败"])("[T-1506] 写入部分登录态后%s，同域下次启动也先隔离残留", async reason => {
+    const controller = new AbortController();
+    const saveState = vi.fn(emptySession.saveState);
+    const first = makeFakeCtx();
+    let partial = false;
+    const trace: string[] = [];
+    first.addCookies = async () => {
+      partial = true;
+      if (reason === "取消") controller.abort();
+      else throw Error("注入失败");
+    };
+    first.close = async () => { trace.push("关闭"); };
+    const pool = createBrowserPool({
+      poolDir: "/tmp/pool", size: 1,
+      launch: vi.fn(async () => { trace.push("再次启动"); return makeFakeCtx(); }).mockResolvedValueOnce(first),
+      wipeMemberStorage: async () => { trace.push("隔离"); partial = false; },
+    });
+    const checkout = pool.checkout("a.com", {getState: async () => JSON.stringify(STATE), saveState}, {signal: controller.signal});
+    if (reason === "取消") await expect(checkout).rejects.toMatchObject({name: "AbortError"});
+    else await expect(checkout).rejects.toThrow("注入失败");
+    const next = await pool.checkout("a.com", emptySession);
+    expect(trace).toEqual(["关闭", "隔离", "再次启动"]);
+    expect(partial).toBe(false);
+    expect(first.initScripts).toEqual([]);
+    expect(saveState).not.toHaveBeenCalled();
+    await next.release();
+    expect(pool.stats()).toMatchObject({busy: 0, queued: 0});
+  });
+
+  it("[T-1506] 清 Cookie 失败后同域排队者等物理关闭确认再隔离，保留已回写会话", async () => {
+    const saveState = vi.fn(emptySession.saveState);
+    const wipe = vi.fn(async () => {});
+    const {pool} = makePool({ size: 1, wipe, stateOnReturn: STATE });
+    const first = await pool.checkout("a.com", {...emptySession, saveState});
+    first.context.clearCookies = async () => { throw Error("清理失败"); };
+    const close = vi.fn(async () => {}).mockRejectedValueOnce(Error("仍在退出"));
+    first.context.close = close;
+    const waiting = pool.checkout("a.com", emptySession);
+    await first.release();
+    const next = await waiting;
+    expect(close).toHaveBeenCalledTimes(2);
+    expect(wipe).toHaveBeenCalledOnce();
+    expect(wipe.mock.invocationCallOrder[0]).toBeGreaterThan(close.mock.invocationCallOrder[1]!);
+    expect(saveState).toHaveBeenCalledExactlyOnceWith("a.com", JSON.stringify(STATE));
+    await next.release();
+    await (await pool.checkout("a.com", emptySession)).release();
+    expect(wipe).toHaveBeenCalledOnce();
+  });
+
+  it("[T-1506] 同域存在未经清理的成员时优先用干净空位，不额外等待擦除", async () => {
+    const wipe = vi.fn(async () => {});
+    const {pool, launched} = makePool({ size: 2, wipe });
+    const first = await pool.checkout("a.com", emptySession);
+    first.context.clearCookies = async () => { throw Error("清理失败"); };
+    await first.release();
+    const next = await pool.checkout("a.com", emptySession);
+    expect(next.memberDir).not.toBe(first.memberDir);
+    expect(launched).toEqual([first.memberDir, next.memberDir]);
+    expect(wipe).not.toHaveBeenCalled();
+    await next.release();
+    expect(pool.stats()).toEqual({size: 2, busy: 0, queued: 0});
+  });
+
+  it("[T-1506] 残留擦除失败不启动，排队后继仍须独立确认擦除后才能复用", async () => {
+    const wipe = vi.fn(async () => {}).mockRejectedValueOnce(Error("擦除失败"));
+    const {pool, launched} = makePool({ size: 1, wipe });
+    const first = await pool.checkout("a.com", emptySession);
+    first.context.clearCookies = async () => { throw Error("清理失败"); };
+    const denied = expect(pool.checkout("a.com", emptySession)).rejects.toThrow("擦除失败");
+    const waiting = pool.checkout("a.com", emptySession);
+    await first.release();
+    await denied;
+    const next = await waiting;
+    expect(wipe).toHaveBeenCalledTimes(2);
+    expect(launched).toHaveLength(2);
+    await next.release();
+    expect(pool.stats()).toEqual({size: 1, busy: 0, queued: 0});
+  });
+
+  it("[T-1506] 残留成员无法擦除时换健康成员，不能带残留启动或卡住队列", async () => {
+    const wipe = vi.fn(async () => {}).mockRejectedValueOnce(Error("擦除失败"));
+    const {pool, launched} = makePool({ size: 2, wipe });
+    const first = await pool.checkout("a.com", emptySession);
+    const other = await pool.checkout("b.com", emptySession);
+    first.context.clearCookies = async () => { throw Error("清理失败"); };
+    await first.release();
+    await other.release();
+    const next = await pool.checkout("a.com", emptySession);
+    expect(next.memberDir).toBe(other.memberDir);
+    expect(wipe.mock.calls).toEqual([[first.memberDir], [other.memberDir]]);
+    expect(launched).toEqual([first.memberDir, other.memberDir, other.memberDir]);
+    await next.release();
+    expect(pool.stats()).toEqual({size: 2, busy: 0, queued: 0});
+  });
+
   it("DB 有该域 state → addCookies + addInitScript 回灌", async () => {
     const { pool, contexts } = makePool({ size: 1 });
     const session: PoolSessionPorts = {

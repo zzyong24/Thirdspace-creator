@@ -1,6 +1,6 @@
 import type {DouyinExportPhase, DouyinExportProgress} from "@creatoros/backend/application/collection/self";
 import { applyBrowserTimeoutPolicy } from "./browser-timeouts";
-import { completionWaitMs, executionTimeoutMs } from "@creatoros/contract/timeout-policy";
+import { completionWaitMs, executionTimeoutMs, remainingDeadlineMs } from "@creatoros/contract/timeout-policy";
 import {commentExternalId,type CommentRecord} from "@creatoros/backend/application/collection/comment-ingestion";
 import type {CommentReadDiagnostics,CommentReadReason} from '@creatoros/backend/application/collection/comment-read-diagnostics';
 import {commentHttpStatus,createCommentPageEvidence,finishCommentPageEvidence,observeCommentResponse} from './douyin-cdp-page-evidence';
@@ -700,6 +700,26 @@ export async function checkDouyinStatus(opts: {
   }
 }
 
+/** 只读首页可恢复一次，退避和再次导航共用首次导航的预算。 */
+async function openCreatorLoginPage(page: GotoCapablePage, signal?: AbortSignal) {
+  signal?.throwIfAborted();
+  const deadline = Date.now() + executionTimeoutMs();
+  try {
+    await page.goto(CREATOR_LOGIN_HOME, { waitUntil: "domcontentloaded" });
+  } catch (error) {
+    signal?.throwIfAborted();
+    const backoff = FIRST_SESSION_PROBE_GAP_SEC * 1000;
+    if (isPlaywrightTargetClosed(error) || (remainingDeadlineMs(deadline) ?? 0) <= backoff) {
+      throw error;
+    }
+    await page.waitForTimeout(backoff);
+    signal?.throwIfAborted();
+    const timeout = remainingDeadlineMs(deadline);
+    if (!timeout) throw error;
+    await page.goto(CREATOR_LOGIN_HOME, { waitUntil: "domcontentloaded", timeout });
+  }
+}
+
 /**
  * 登录:headed 弹 Chromium 窗口让用户扫码。成功条件必须是抖音服务端接受该会话，不能只看
  * 本地 sessionid 是否存在——失效 Cookie 仍会留在 profile，旧实现会第一轮就误判成功并关窗。
@@ -713,13 +733,14 @@ export async function loginDouyin(
   const timeoutSec = executionTimeoutMs((opts.timeoutSec ?? 240) * 1000) / 1000;
   const openCtx = deps.openContext ?? openContext;
   const ctx = await openCtx(opts.authDir, false, opts.signal);
+  const lifetime = bindAbortContext(opts.signal, () => ctx.close());
   try {
     opts.signal?.throwIfAborted();
     const page = ctx.pages()[0] ?? (await ctx.newPage());
+    opts.signal?.throwIfAborted();
     applyBrowserTimeoutPolicy(page);
-    await page
-      .goto(CREATOR_LOGIN_HOME, { waitUntil: "domcontentloaded" })
-      .catch(() => {});
+    let initialSession = await creatorSessionSignature(ctx);
+    await openCreatorLoginPage(page, opts.signal);
     let rejectedSessionCleared = false;
     // 读取本机 Cookie 不产生网络请求，可以每秒检查；向抖音确认会话会产生真实请求，
     // 同一会话按退避间隔确认，只有新会话出现时才立即确认，避免等待扫码期间频繁访问接口。
@@ -728,51 +749,59 @@ export async function loginDouyin(
     let probeGap = FIRST_SESSION_PROBE_GAP_SEC;
     for (let i = 0; i < timeoutSec; i++) {
       opts.signal?.throwIfAborted();
-      try {
-        const session = await creatorSessionSignature(ctx);
-        if (!session) {
+      const session = await creatorSessionSignature(ctx);
+      opts.signal?.throwIfAborted();
+      if (session !== initialSession) initialSession = null;
+      if (!session) {
+        probedSession = null;
+      } else if (session !== probedSession || i >= nextProbeAt) {
+        probeGap =
+          session === probedSession
+            ? Math.min(probeGap * 2, MAX_SESSION_PROBE_GAP_SEC)
+            : FIRST_SESSION_PROBE_GAP_SEC;
+        probedSession = session;
+        nextProbeAt = i + probeGap;
+        // 在创作者中心页面内请求同源账号资料，既验证服务端确实接受会话，也不会被
+        // BrowserContext.request 缺页面反爬上下文误判。扫码成功后即可自动关窗。
+        const acceptance = await probeCreatorSessionAcceptance(page);
+        opts.signal?.throwIfAborted();
+        // 只有页面正常响应但不确认旧会话时才重出二维码。网络或解析失败不说明会话失效。
+        const clearRejected = !rejectedSessionCleared && (
+          acceptance === "expired" ||
+          (acceptance === "unknown" && session === initialSession)
+        );
+        // 探针期间扫码可能已经换了 Cookie，旧结果既不能确认新会话，也不能删除它。
+        const applies = (acceptance === "active" || clearRejected) &&
+          session === (await creatorSessionSignature(ctx));
+        opts.signal?.throwIfAborted();
+        if (applies && acceptance === "active") return true;
+        if (applies && clearRejected) {
+          // 这是 CreatorOS 为该采集账号维护的专用 profile。只清抖音认证 Cookie，不碰
+          // 其它站点或浏览数据；否则旧 Cookie 会让登录页继续把失效会话当成已登录。
+          await ctx
+            .clearCookies({
+              name: /^(?:sessionid(?:_ss)?|sid_guard|sid_tt|sid_ucp_v1|ssid_ucp_v1|uid_tt(?:_ss)?|passport_csrf_token(?:_default)?|odin_tt)$/,
+            })
+            .catch(() => {});
+          opts.signal?.throwIfAborted();
+          rejectedSessionCleared = true;
           probedSession = null;
-        } else if (session !== probedSession || i >= nextProbeAt) {
-          probeGap =
-            session === probedSession
-              ? Math.min(probeGap * 2, MAX_SESSION_PROBE_GAP_SEC)
-              : FIRST_SESSION_PROBE_GAP_SEC;
-          probedSession = session;
-          nextProbeAt = i + probeGap;
-          // 在创作者中心页面内请求同源账号资料，既验证服务端确实接受会话，也不会被
-          // BrowserContext.request 缺页面反爬上下文误判。扫码成功后即可自动关窗。
-          const acceptance = await probeCreatorSessionAcceptance(page);
-          if (acceptance === "active") {opts.signal?.throwIfAborted();return true;}
-          // 打开窗口时就存在、但抖音没有确认的旧会话不会自行恢复（失效或被风控都可能返回
-          // 非标准结果），继续保留只会让页面不显示二维码。扫码后的新会话只在明确失效时清理。
-          if (!rejectedSessionCleared && (acceptance === "expired" || i === 0)) {
-            // 这是 CreatorOS 为该采集账号维护的专用 profile。只清抖音认证 Cookie，不碰
-            // 其它站点或浏览数据；否则旧 Cookie 会让登录页继续把失效会话当成已登录。
-            await ctx
-              .clearCookies({
-                name: /^(?:sessionid(?:_ss)?|sid_guard|sid_tt|sid_ucp_v1|ssid_ucp_v1|uid_tt(?:_ss)?|passport_csrf_token(?:_default)?|odin_tt)$/,
-              })
-              .catch(() => {});
-            rejectedSessionCleared = true;
-            probedSession = null;
-            await page
-              .goto(CREATOR_LOGIN_HOME, { waitUntil: "domcontentloaded" })
-              .catch(() => {});
-          }
+          await page.goto(CREATOR_LOGIN_HOME, { waitUntil: "domcontentloaded" });
+          opts.signal?.throwIfAborted();
         }
-        await page.waitForTimeout(1000);
-        opts.signal?.throwIfAborted();
-      } catch (error) {
-        // 用户主动关掉扫码窗口是一次正常取消，不应冒泡成 transport 400。
-        opts.signal?.throwIfAborted();
-        if (isPlaywrightTargetClosed(error)) return false;
-        throw error;
       }
+      await page.waitForTimeout(1000);
+      opts.signal?.throwIfAborted();
     }
     return false;
+  } catch (error) {
+    opts.signal?.throwIfAborted();
+    // 用户主动关掉扫码窗口是一次正常取消，不应冒泡成 transport 400。
+    if (isPlaywrightTargetClosed(error)) return false;
+    throw error;
   } finally {
-    if(opts.signal)await ctx.close(); // 新 run 不能吞停止失败；host guard close 等待真实 onStopped。
-    else await ctx.close().catch(() => {}); // 保留旧同步入口的关闭兼容
+    if (opts.signal) await lifetime.close(); // 停止失败不能伪装成已释放 profile。
+    else await lifetime.close().catch(() => {}); // 保留旧同步入口的关闭兼容
   }
 }
 
@@ -838,7 +867,7 @@ function classifyDouyinSessionProbe(result: {
  */
 async function probeCreatorSessionAcceptance(
   page: MetricsCapablePage,
-): Promise<DouyinSessionProbeResult> {
+): Promise<DouyinSessionProbeResult | "unavailable"> {
   const result = await page
     .evaluate<
       { statusCode: number | null; statusMessage: string } | null,
@@ -846,7 +875,9 @@ async function probeCreatorSessionAcceptance(
     >(async (url) => {
       try {
         const response = await fetch(url, { credentials: "include" });
+        if (!response.ok) return null;
         const json = (await response.json()) as Record<string, unknown>;
+        if (!json || typeof json !== "object" || Array.isArray(json)) return null;
         return {
           statusCode:
             typeof json.status_code === "number" ? json.status_code : null,
@@ -858,7 +889,7 @@ async function probeCreatorSessionAcceptance(
       }
     }, CREATOR_SESSION_PROBE)
     .catch(() => null);
-  return classifyDouyinSessionProbe(result);
+  return result === null ? "unavailable" : classifyDouyinSessionProbe(result);
 }
 
 /**

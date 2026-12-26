@@ -208,6 +208,75 @@ describe("DouyinRequestGateway (SPEC §5)", () => {
     expect(port.saveCount).toBe(1);
   });
 
+  it.each(["正常成功", "异常映射为成功"])("[T-1506] 新冷却到期后，较早请求的%s仍不可重置退避", async kind => {
+    const h = makeClock(0), port = makeFakePort(), gw = makeGateway(h, port);
+    const {baseCooldownMs, factor} = CONFIG[CC].backoff;
+    let finish!: () => void;
+    const prior = withDouyinChannel(gw, CC, async () => {
+      await new Promise<void>(resolve => { finish = resolve; });
+      if (kind === "异常映射为成功") throw Error("暂无数据");
+      return "已完成";
+    }, () => ({kind: "ok"})).catch((error: Error) => error.message);
+    await h.flush();
+    const rejectAttempt = () => expect(withDouyinChannel(gw, CC, async () => {
+      throw Error("429");
+    }, () => ({kind: "http-429"}))).rejects.toThrow("429");
+    const limited = rejectAttempt();
+    await h.flush();
+    await h.advance(CONFIG[CC].pacing.minIntervalMs);
+    await limited;
+    await h.advance(baseCooldownMs + 1);
+    finish();
+    expect(await prior).toBe(kind === "异常映射为成功" ? "暂无数据" : "已完成");
+    expect(gw.getChannelStatus(CC)).toMatchObject({cooldownActive: false, consecutiveThrottles: 1});
+    expect(port.saveCount).toBe(1);
+    await rejectAttempt();
+    expect(gw.getChannelStatus(CC).cooldownEtaMs).toBe(baseCooldownMs * factor);
+    await h.advance(baseCooldownMs * factor);
+    await withDouyinChannel(gw, CC, async () => "恢复");
+    expect(gw.getChannelStatus(CC).consecutiveThrottles).toBe(0);
+    expect(port.saveCount).toBe(3);
+    expect(h.pendingCount()).toBe(0);
+  });
+
+  it("[T-1506] 新请求重置后再限流，即使计数回到原值也不能被更早的成功覆盖", async () => {
+    const h = makeClock(0);
+    const port = makeFakePort({[CC]: {consecutiveThrottles: 1, cooldownUntil: null, lastRequestAt: null}});
+    const gw = makeGateway(h, port);
+    let finish!: () => void;
+    const prior = withDouyinChannel(gw, CC, () => new Promise<void>(resolve => { finish = resolve; }));
+    await h.flush();
+    await h.advance(CONFIG[CC].pacing.minIntervalMs);
+    await withDouyinChannel(gw, CC, async () => "恢复");
+    await h.advance(CONFIG[CC].pacing.minIntervalMs);
+    await expect(withDouyinChannel(gw, CC, async () => { throw Error("429"); },
+      () => ({kind: "http-429"}))).rejects.toThrow("429");
+    await h.advance(CONFIG[CC].backoff.baseCooldownMs);
+    finish();
+    await prior;
+    expect(gw.getChannelStatus(CC).consecutiveThrottles).toBe(1);
+    expect(port.saveCount).toBe(2);
+  });
+
+  it("[T-1506] 旧端口仅提供冷却标记时仍允许正常成功，其他渠道计数互不干扰", async () => {
+    const reports: string[] = [];
+    const legacy = {
+      acquire: async () => {},
+      getChannelStatus: () => ({cooldownActive: false}),
+      report: (channel: DouyinChannel, outcome: string) => { reports.push(channel, outcome); },
+    };
+    await withDouyinChannel(legacy, CC, async () => "正常");
+    expect(reports).toEqual([CC, "ok"]);
+
+    const h = makeClock(0), gw = makeGateway(h, makeFakePort());
+    await gw.readyPromise;
+    await gw.report(CC, "throttled");
+    await h.advance(CONFIG[CC].backoff.baseCooldownMs);
+    await withDouyinChannel(gw, CC, async () => gw.report(IES, "throttled"));
+    expect(gw.getChannelStatus(CC).consecutiveThrottles).toBe(0);
+    expect(gw.getChannelStatus(IES).consecutiveThrottles).toBe(1);
+  });
+
   it("[T-1506] 等待中又收到限流时，剩余冷却与已等待时长共享原预算", async () => {
     const h = makeClock(0), gw = makeGateway(h, makeFakePort(), {maxAcquireWaitMs:250000});
     await gw.readyPromise;

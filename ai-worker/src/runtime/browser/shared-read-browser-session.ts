@@ -93,14 +93,17 @@ export function createSharedReadBrowserSessionPool(ports: SharedBrowserSessionPo
     });
     return work;
   }
-  function own(request: Request, page: Page) {
+  function trackPage(request: Request, page: Page) {
     if (request.pages.has(page))
-      return;
+      return false;
     request.pages.add(page);
     const popup = (next: Page) => own(request, next);
     request.listeners.set(page, popup);
     page.on('popup', popup);
-    if (request.closed) {
+    return true;
+  }
+  function own(request: Request, page: Page) {
+    if (trackPage(request, page) && request.closed) {
       const work = page.close();
       request.pageWork.add(work);
       void work.then(() => request.pageWork.delete(work), () => request.pageWork.delete(work));
@@ -130,12 +133,15 @@ export function createSharedReadBrowserSessionPool(ports: SharedBrowserSessionPo
       }
       catch { /* 没有返回ctx，不对别人的资源做清理。 */
       }
-      while (request.pageWork.size)
-        await Promise.allSettled([...request.pageWork]);
-      if ([...batch.members].every(row => row.closed))
+      // 最后一位退出时，newPage 可能只有在关闭真实上下文后才会结束。
+      // 还有其他读者时只清理本次借用的页，迟到的页由开页回调关闭。
+      if (batch.phase === 'closing') {
         await finish(batch);
-      else
+      } else {
+        while (request.pageWork.size && !batch.gone)
+          await Promise.allSettled([...request.pageWork]);
         await Promise.all([...request.pages].filter(page => !page.isClosed()).map(page => page.close()));
+      }
       batch.members.delete(request);
       if (!batch.members.size)
         await finish(batch);
@@ -162,11 +168,18 @@ export function createSharedReadBrowserSessionPool(ports: SharedBrowserSessionPo
             return Promise.reject(error);
           }
           const opening = ctx.newPage().then(async (page) => {
-            own(request, page);
-            if (request.closed) {
-              await page.close();
+            if (request.closed || batch.gone) {
+              if (!page.isClosed()) {
+                try {
+                  await page.close();
+                } catch {
+                  // 迟到页仍存活时保留页面及弹窗归属。归还阶段再关一次，仍失败则由 close() 报错。
+                  if (!batch.gone && !page.isClosed()) trackPage(request, page);
+                }
+              }
               throw stopped(request);
             }
+            own(request, page);
             return page;
           });
           request.pageWork.add(opening);

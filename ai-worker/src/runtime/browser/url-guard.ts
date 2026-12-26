@@ -199,15 +199,8 @@ function blockedHostnameReason(hostname: string): string | null {
 
 // ── 主入口 ──────────────────────────────────────────────────────────────────
 
-/**
- * 判一个 URL 是否允许服务端浏览器访问;不允许则抛 UrlBlockedError(message 人话)。
- * 判定顺序:URL 合法性 → 协议白名单 → IP 字面量直接判 → 域名黑名单 → DNS 解析逐地址判。
- * 浏览器默认容忍解析失败。要求验证 DNS 的调用方在解析失败或无地址时拒绝。
- */
-export async function assertUrlAllowed(
-  rawUrl: string,
-  opts: UrlGuardOptions = {},
-): Promise<void> {
+/** 仅校验候选链接的静态部分。发起请求前须使用包含 DNS 复检的 assertUrlAllowed。 */
+export function assertPublicUrlSyntax(rawUrl: string): URL {
   let u: URL;
   try {
     u = new URL(rawUrl.trim());
@@ -233,7 +226,7 @@ export async function assertUrlAllowed(
         `该链接指向「${host}」(${reason})——为防内网探测(SSRF)已阻止访问,只支持公网网页。`,
       );
     }
-    return; // 公网 IP 字面量放行
+    return u; // 公网 IP 字面量放行
   }
   const hostReason = blockedHostnameReason(host);
   if (hostReason) {
@@ -241,6 +234,16 @@ export async function assertUrlAllowed(
       `该链接指向「${host}」(${hostReason})——为防内网探测(SSRF)已阻止访问,只支持公网网页。`,
     );
   }
+  return u;
+}
+
+/** 判一个 URL 是否允许访问。浏览器默认容忍解析失败，要求验证 DNS 的调用方在解析失败或无地址时拒绝。 */
+export async function assertUrlAllowed(
+  rawUrl: string,
+  opts: UrlGuardOptions = {},
+): Promise<void> {
+  const {hostname: host} = assertPublicUrlSyntax(rawUrl);
+  if (host.startsWith("[") || isIP(host)) return; // 已检查过 IPv6 / IPv4 字面量
   const lookup = opts.lookup ?? realLookup;
   let addrs: { address: string }[] | undefined;
   try {

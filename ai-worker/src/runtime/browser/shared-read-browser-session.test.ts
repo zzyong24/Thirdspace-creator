@@ -198,6 +198,42 @@ it('取消期间迟到newPage被关闭，不影响其他借用方', async () => 
   expect(pb.isClosed()).toBe(false);
   await b.close();
 });
+it.each([
+  { name: '归还时重试关闭成功', failures: 1 },
+  { name: '持续关闭失败时归还拒绝且保留清理能力', failures: 2 },
+])('T-1506 取消后的迟到页首次关闭失败，$name，不影响其他读者', async ({ failures }) => {
+  const f = fixture(), controller = new AbortController();
+  const a = await f.pool.checkoutRead('a', controller.signal), b = await f.pool.checkoutRead('a');
+  const sibling = await b.newPage(), ctx = f.instances[0]!;
+  const pending = deferred<Page>(), late = new FakePage();
+  const close = vi.spyOn(late, 'close');
+  for (let i = 0; i < failures; i++) close.mockRejectedValueOnce(Error('页面关闭未确认'));
+  vi.mocked(ctx.raw.newPage).mockImplementationOnce(() => pending.promise);
+  const opening = a.newPage().catch(error => error);
+  controller.abort();
+  const closing = a.close();
+  expect(a.close()).toBe(closing);
+  pending.resolve(late as unknown as Page);
+  if (failures === 2) {
+    await expect(closing).rejects.toThrow('页面关闭未确认');
+    expect(close).toHaveBeenCalledTimes(2);
+    expect(late.closed).toBe(false);
+    await a.close(); // 上一轮失败已明确返回；显式再次归还才发起新的关闭。
+  } else {
+    await closing;
+  }
+  expect(late.closed).toBe(true);
+  expect(await opening).toMatchObject({ name: 'AbortError' });
+  await a.close();
+  expect(close).toHaveBeenCalledTimes(failures + 1);
+  expect(sibling.isClosed()).toBe(false);
+  expect(ctx.close).not.toHaveBeenCalled();
+  await b.close();
+  expect(ctx.close).toHaveBeenCalledOnce();
+  expect(close).toHaveBeenCalledTimes(failures + 1);
+  expect(late.listenerCount('popup')).toBe(0);
+});
+
 it('最后一个借用者取消时即使开页依赖关闭才能退出，也会放行已排队的独占登录', async () => {
   const f = fixture(), ctrl = new AbortController();
   const reader = await f.pool.checkoutRead('a', ctrl.signal);

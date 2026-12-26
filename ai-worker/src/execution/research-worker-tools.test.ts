@@ -222,6 +222,26 @@ it("[T-1506] 两个来源都无法读取 DOM 时如实失败，不把失败缓�
   } finally { await f.tools.close(); }
 });
 
+it("[T-1506] 两个搜索页都返回验证时如实结算，后续请求不重复打开验证页", async () => {
+  const f = searchFixture();
+  f.content.mockResolvedValueOnce("<main>人机验证</main>")
+    .mockResolvedValueOnce('<form id="challenge-form"><div class="anomaly-modal__description">Confirm this search</div></form>');
+  const call = vi.fn(async (port: string, input: unknown) => {
+    if (port === "prepareChatResearch") return {available: true, query: "测试", count: 10};
+    expect(port).toBe("settleChatResearch");
+    expect(input).toMatchObject({observation:{status:"blocked",error:{code:"captcha",retryable:false}}});
+    return outcome;
+  });
+  try {
+    await runChatResearchInWorker(f.scope.callId, f.scope.signal, call, f.tools);
+    expect(call).toHaveBeenCalledTimes(2);
+    await expect(f.search()).resolves.toMatchObject({status:"blocked",error:{code:"captcha",retryable:false}});
+    expect(f.goto).toHaveBeenCalledTimes(2);
+    expect(f.ctx.close).toHaveBeenCalledTimes(2);
+    expect(f.screenshot).not.toHaveBeenCalled();
+  } finally { await f.tools.close(); }
+});
+
 it("[T-1506] 读取 DOM 挂起期间取消，不截图或改走备用来源", async () => {
   const f = searchFixture();
   let release!: () => void;

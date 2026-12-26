@@ -23,7 +23,7 @@
 //
 // deps 全注入(fake launch/fs/session 端口)可单测,不起真浏览器、不碰真文件系统。
 
-import { injectStorageState, storageStateHasData } from "./web-session";
+import { injectStorageState, storageStateHasData, type StorageInjectableContext } from "./web-session";
 
 /** 池成员 context 的最小能力(真 BrowserContext 结构上满足;fake 只实现用到的)。 */
 export interface PoolCapableContext {
@@ -109,8 +109,9 @@ export async function wipeProfileStorage(memberDir: string): Promise<void> {
     let entries: string[];
     try {
       entries = await readdir(root);
-    } catch {
-      continue; // 布局无此层(或成员从未启动过)→ 跳过
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
+      throw error; // 目录不可读时无法确认已隔离，交给池换用其他成员。
     }
     for (const name of entries) {
       if (!isWipeTarget(name)) continue;
@@ -125,9 +126,12 @@ interface Member {
   dir: string;
   busy: boolean;
   lastDomain: string | null;
+  retryClose?: () => Promise<void>;
+  needsWipe?: boolean;
 }
 
 interface Waiter {
+  excluded: Set<string>;
   options: PoolAcquireOptions;
   cleanup: () => void;
   domain: string;
@@ -149,26 +153,43 @@ export function createBrowserPool<C extends PoolCapableContext>(
   }));
   const waiters: Waiter[] = [];
 
-  // 域亲和 sticky 选序(SPEC §2.4):同域 idle → 从未用过的 idle → 他域 idle(征用)。
+  // 保留正常同域亲和。待清理的成员不能让可用的新空位跟着等待。
   const pickIdle = (domain: string, excluded: Set<string>): Member | null => {
     const idle = members.filter((m) => !m.busy && !excluded.has(m.id));
     return (
-      idle.find((m) => m.lastDomain === domain) ??
+      idle.find((m) => m.lastDomain === domain && !m.needsWipe && !m.retryClose) ??
       idle.find((m) => m.lastDomain === null) ??
+      idle.find((m) => m.lastDomain === domain) ??
       idle[0] ??
       null
     );
   };
 
   const wakeNext = (): void => {
-    const w = waiters.shift(); // 严格 FIFO
-    if (!w) return;
+    // 每次申请只尝试每个成员一次。排队者可能已经拒用刚刚归还的成员。
+    const index = waiters.findIndex(w => members.some(m => !m.busy && !w.excluded.has(m.id)));
+    if (index < 0) return;
+    const w = waiters.splice(index, 1)[0]!;
     w.cleanup();
-    acquire(w.domain, w.session, w.options).then(w.resolve, (error) => {
+    acquire(w.domain, w.session, w.options, w.excluded).then(w.resolve, (error) => {
       w.reject(error);
       // 队首可能在 timer 执行前已过期，尚未取得成员便失败；不能让后续队列失去唤醒。
-      if (members.some((member) => !member.busy)) wakeNext();
+      wakeNext();
     });
+  };
+
+  const releaseMember = async (member: Member, ctx?: C): Promise<void> => {
+    if (ctx) {
+      try {
+        await ctx.close();
+      } catch {
+        // 不能确认物理退出，保留关闭能力。下一位只能先重试关闭，禁止直接擦除或复用。
+        member.retryClose = () => ctx.close();
+        console.warn(`[browser-pool] 成员 ${member.id} 关闭未确认，暂时隔离`);
+      }
+    }
+    member.busy = false;
+    wakeNext();
   };
 
   const makeHandle = (
@@ -177,14 +198,12 @@ export function createBrowserPool<C extends PoolCapableContext>(
     domain: string,
     session: PoolSessionPorts,
   ): PoolHandle<C> => {
-    let released = false;
+    let releasing: Promise<void> | undefined;
     return {
       context: ctx,
       domain,
       memberDir: member.dir,
-      release: async () => {
-        if (released) return;
-        released = true;
+      release: () => releasing ??= (async () => {
         try {
           // ① 回写:storageState 全量读 → DB(登录态更新不丢)。拒存(master-key 不可用)
           //   → warn(诚实 log,不阻断归还 —— DB 旧值仍在,下次登录可自愈)。
@@ -202,14 +221,15 @@ export function createBrowserPool<C extends PoolCapableContext>(
             }
           }
           // ② 清成员 cookie(persistent 落盘的也清)—— 成员归还后不携带上一个域的会话。
-          await ctx.clearCookies?.().catch(() => {});
+          try {
+            await ctx.clearCookies?.();
+          } catch {
+            member.needsWipe = true;
+          }
         } finally {
-          await ctx.close().catch(() => {});
-          member.busy = false;
-          member.lastDomain = domain;
-          wakeNext();
+          await releaseMember(member, ctx);
         }
-      },
+      })(),
     };
   };
 
@@ -217,23 +237,22 @@ export function createBrowserPool<C extends PoolCapableContext>(
     domain: string,
     session: PoolSessionPorts,
     options: PoolAcquireOptions = {},
+    excluded = new Set<string>(),
   ): Promise<PoolHandle<C>> => {
     const check = () => {
       options.signal?.throwIfAborted();
       if (options.deadlineAt !== undefined && Date.now() >= options.deadlineAt) throw new Error("浏览器等待已超时");
     };
-    check();
-    const excluded = new Set<string>(); // 本次 acquire 内擦除失败被拒用的成员
     for (;;) {
       check();
       const member = pickIdle(domain, excluded);
       if (!member) {
-        if (members.some((m) => m.busy)) {
+        if (members.some((m) => m.busy && !excluded.has(m.id))) {
           // 全 busy(或余下的都被拒用)→ FIFO 排队,等归还唤醒。
           return new Promise<PoolHandle<C>>((resolve, reject) => {
             let timer: ReturnType<typeof setTimeout> | undefined;
             const waiter: Waiter = {
-              domain, session, options,
+              domain, session, options, excluded,
               resolve: resolve as (h: PoolHandle) => void, reject,
               cleanup: () => { options.signal?.removeEventListener("abort", cancel); if (timer) clearTimeout(timer); },
             };
@@ -250,14 +269,32 @@ export function createBrowserPool<C extends PoolCapableContext>(
             if (options.signal?.aborted) cancel();
           });
         }
-        // 无 busy 成员却无可用成员 = 所有 idle 成员擦除都失败 → 诚实报错(不带脏注入)。
+        if (members.some(m => m.retryClose)) {
+          throw Object.assign(new Error("浏览器档案尚未完成关闭，请稍后重试"), {code:"BROWSER_PROFILE_BUSY"});
+        }
         throw new Error(
           "浏览器池没有可用成员:征用他域成员时存储擦除失败,拒绝带残留数据启动。请重启应用后再试。",
         );
       }
       member.busy = true; // 同步预留(先占后做异步事,防并发重复选中)
-      // 征用他域成员 → 目录级存储擦除;失败 → 拒用该成员(释放预留,保持其原 lastDomain),换下一个。
-      if (member.lastDomain !== null && member.lastDomain !== domain) {
+      if (member.retryClose) {
+        try {
+          await member.retryClose();
+          delete member.retryClose;
+        } catch {
+          excluded.add(member.id);
+          await releaseMember(member);
+          continue;
+        }
+        try {
+          check();
+        } catch (error) {
+          await releaseMember(member);
+          throw error;
+        }
+      }
+      // 未完成注入或清 Cookie 失败也可能留下半份会话。同域借用也须等关闭确认后再擦除。
+      if (member.needsWipe || (member.lastDomain !== null && member.lastDomain !== domain)) {
         try {
           await wipe(member.dir);
         } catch (err) {
@@ -265,29 +302,41 @@ export function createBrowserPool<C extends PoolCapableContext>(
             `[browser-pool] 成员 ${member.id} 存储擦除失败,拒用(换下一个):`,
             err instanceof Error ? err.message : String(err),
           );
-          member.busy = false;
           excluded.add(member.id);
+          await releaseMember(member);
           continue;
         }
         member.lastDomain = null; // 擦干净 = 如新
+        member.needsWipe = false;
       }
       let ctx: C | undefined;
       try {
         check();
         ctx = await deps.launch(member.dir);
+        member.lastDomain = domain; // 注入中途取消也要按已接触此域处理。
         check();
         // 注入(§2.5):DB 有该域 state → addCookies + localStorage init script 回灌;
         // 无/解密失败(getState 已 logged 返 null)→ 干净 context(读取会诚实撞登录墙)。
         const stateJson = await session.getState(domain).catch(() => null);
         check();
-        if (stateJson) await injectStorageState(ctx, stateJson);
+        if (stateJson) {
+          member.needsWipe = true;
+          // 写入 Cookie 期间可能已取消，不能再为这个未交付的成员安装脚本。
+          let target: StorageInjectableContext = ctx;
+          if (ctx.addInitScript && (options.signal || options.deadlineAt !== undefined)) {
+            const addScript = ctx.addInitScript.bind(ctx);
+            target = {
+              addCookies: ctx.addCookies?.bind(ctx),
+              addInitScript: script => { check(); return addScript(script); },
+            };
+          }
+          await injectStorageState(target, stateJson);
+        }
         check();
+        member.needsWipe = false;
         return makeHandle(member, ctx, domain, session);
       } catch (err) {
-        await ctx?.close().catch(() => {});
-        // launch/注入失败 → 释放预留 + 唤醒队列(别把成员卡成永久 busy),错误原样上抛。
-        member.busy = false;
-        wakeNext();
+        await releaseMember(member, ctx);
         throw err;
       }
     }
@@ -297,7 +346,7 @@ export function createBrowserPool<C extends PoolCapableContext>(
     checkout: (domain, session, options) => acquire(domain, session, options),
     stats: () => ({
       size,
-      busy: members.filter((m) => m.busy).length,
+      busy: members.filter((m) => m.busy || m.retryClose).length,
       queued: waiters.length,
     }),
   };

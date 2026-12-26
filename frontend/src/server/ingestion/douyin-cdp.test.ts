@@ -491,19 +491,18 @@ describe("[T-482] 抖音分享文本单条建档解析", () => {
 });
 
 describe("[T-469] Playwright CLI 确定性定位", () => {
-  it("从 cwd 父级的 pnpm 隔离目录找到 cli.js，不依赖 require.resolve", async () => {
-    const existing = new Set([
-      "/app/node_modules/.pnpm/playwright@1.60.0/node_modules/playwright/cli.js",
-    ]);
+  it.each(["posix", "win32"] as const)("%s 从 cwd 父级的 pnpm 隔离目录找到 cli.js，不依赖 require.resolve", async platform => {
+    const pathApi = (await import("node:path"))[platform];
+    const root = platform === "win32" ? "D:\\app" : "/app";
+    const pnpm = pathApi.join(root, "node_modules", ".pnpm");
+    const cli = pathApi.join(pnpm, "playwright@1.60.0", "node_modules", "playwright", "cli.js");
     await expect(
-      locatePlaywrightCli("/app/frontend", {
-        isFile: async (candidate) => existing.has(candidate),
-        readDir: async (dir) =>
-          dir === "/app/node_modules/.pnpm" ? ["playwright@1.60.0"] : [],
+      locatePlaywrightCli(pathApi.join(root, "frontend"), {
+        pathApi,
+        isFile: async candidate => candidate === cli,
+        readDir: async dir => dir === pnpm ? ["playwright@1.60.0"] : [],
       }),
-    ).resolves.toBe(
-      "/app/node_modules/.pnpm/playwright@1.60.0/node_modules/playwright/cli.js",
-    );
+    ).resolves.toBe(cli);
   });
 
   it("直连与 pnpm 路径都不存在时返回 null，交给调用方报可诊断错误", async () => {

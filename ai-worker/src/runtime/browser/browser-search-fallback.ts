@@ -18,7 +18,11 @@ export interface BrowserSearchAttempt {
 
 export interface BrowserSearchFallbackState {
   baiduLoginWallBlockedUntil: number;
+  duckduckgoLoginWallBlockedUntil?: number;
 }
+
+/** 所有可选来源都明确要求人工操作。与可重试的网络故障分开传递。 */
+export class BrowserSearchVerificationRequired extends Error {}
 
 export interface BrowserSearchFallbackRuntime {
   readonly state: BrowserSearchFallbackState;
@@ -73,15 +77,14 @@ export async function searchBundledBrowserWithFallback(
   const failures: string[] = [];
   let completedEngine = false;
   const now = runtime?.now ?? Date.now;
+  let blockedSources = 0;
   for (const engine of ENGINES) {
     options?.signal?.throwIfAborted();
-    if (
-      engine.name === "baidu" &&
-      runtime &&
-      runtime.state.baiduLoginWallBlockedUntil > now()
-    ) {
+    const cooldown = engine.name === "baidu" ? "baiduLoginWallBlockedUntil" : "duckduckgoLoginWallBlockedUntil";
+    if (runtime && (runtime.state[cooldown] ?? 0) > now()) {
+      blockedSources++;
       onAttempt?.({
-        engine: "baidu",
+        engine: engine.name,
         status: "skipped",
         resultCount: 0,
         durationMs: 0,
@@ -106,9 +109,9 @@ export async function searchBundledBrowserWithFallback(
       // 两个搜索源共用同一个浏览器。本机无法启动时，换搜索源也无法恢复。
       if (error instanceof BrowserRuntimeUnavailableError) throw error;
       const message = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
-      if (engine.name === "baidu" && runtime && isConfirmedLoginWall(error)) {
-        runtime.state.baiduLoginWallBlockedUntil =
-          now() + resolveLoginWallCooldownMs(runtime.loginWallCooldownMs);
+      if (isConfirmedLoginWall(error)) {
+        blockedSources++;
+        if (runtime) runtime.state[cooldown] = now() + resolveLoginWallCooldownMs(runtime.loginWallCooldownMs);
       }
       failures.push(`${engine.name}: ${message}`);
       onAttempt?.({
@@ -121,5 +124,6 @@ export async function searchBundledBrowserWithFallback(
     }
   }
   if (completedEngine) return [];
+  if (blockedSources === ENGINES.length) throw new BrowserSearchVerificationRequired("内置搜索来源当前均需登录或人工验证");
   throw new Error(`内置浏览器检索失败：${failures.join("；")}`);
 }

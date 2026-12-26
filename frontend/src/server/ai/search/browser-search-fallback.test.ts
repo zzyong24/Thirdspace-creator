@@ -2,10 +2,46 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   createBrowserSearchFallbackState,
+  BrowserSearchVerificationRequired,
   searchBundledBrowserWithFallback,
 } from "./browser-search-fallback";
 
 describe("内置浏览器检索双引擎降级", () => {
+  it("T-1506 备用来源也可独立冷却，不能阻断健康来源，期满后可重新查询", async () => {
+    let now = 0;
+    const runtime = {state:createBrowserSearchFallbackState(), now:() => now, loginWallCooldownMs:30_000};
+    const row = {title:"资料",url:"https://example.org",snippet:"公开内容"};
+    const run = vi.fn(async (baseUrl:string|null) => {
+      if (now >= 30_000 && !baseUrl) return [row];
+      if (now === 1 && baseUrl) return [row];
+      if (baseUrl) return [];
+      throw new Error("人机验证");
+    });
+    await expect(searchBundledBrowserWithFallback("一",undefined,run,undefined,runtime)).resolves.toEqual([]);
+    now++;
+    await expect(searchBundledBrowserWithFallback("二",undefined,run,undefined,runtime)).resolves.toEqual([row]);
+    now++;
+    await expect(searchBundledBrowserWithFallback("三",undefined,run,undefined,runtime)).resolves.toEqual([]);
+    expect(run).toHaveBeenCalledTimes(4);
+    now = 30_000;
+    await expect(searchBundledBrowserWithFallback("四",undefined,run,undefined,runtime)).resolves.toEqual([row]);
+    expect(run).toHaveBeenCalledTimes(6);
+  });
+
+  it("T-1506 只把全部来源的明确验证判为人工操作，单次网络错误不封禁", async () => {
+    let network = true;
+    const runtime = {state:createBrowserSearchFallbackState()};
+    const run = vi.fn(async (baseUrl:string|null) => {
+      if (baseUrl && network) throw new Error("暂时断开");
+      throw new Error("人机验证");
+    });
+    await expect(searchBundledBrowserWithFallback("一",undefined,run,undefined,runtime)).rejects.toThrow(/暂时断开/);
+    network = false;
+    await expect(searchBundledBrowserWithFallback("二",undefined,run,undefined,runtime)).rejects.toBeInstanceOf(BrowserSearchVerificationRequired);
+    await expect(searchBundledBrowserWithFallback("三",undefined,run,undefined,runtime)).rejects.toBeInstanceOf(BrowserSearchVerificationRequired);
+    expect(run).toHaveBeenCalledTimes(3);
+  });
+
   it("百度有结果时直接返回，不启动备用引擎", async () => {
     const run = vi.fn(async () => [
       { title: "国内来源", url: "https://example.cn/a", snippet: "摘要" },

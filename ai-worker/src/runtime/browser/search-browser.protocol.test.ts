@@ -26,6 +26,14 @@ function searchPage(html: string, baseUrl: string | null = baidu, finalUrl?: str
 }
 
 describe("[T-1506] 检索结果、验证页和实际存证", () => {
+  it("DuckDuckGo 的人工验证表单不是空结果，文档里的示例不触发验证", async () => {
+    const page = searchPage('<form id="challenge-form"><span class="anomaly-modal__description">Confirm this search</span></form>', null);
+    await expect(page.run()).rejects.toThrow("登录墙");
+    expect(page.screenshot).not.toHaveBeenCalled();
+    const success = searchPage('<script>const form=\'<form id="challenge-form">\'</script><div class="result"><a class="result__a" href="https://example.org/a">challenge-form</a></div>', null);
+    await expect(success.run()).resolves.toMatchObject([{url:"https://example.org/a"}]);
+  });
+
   it.each([
     {name: "百度", baseUrl: baidu, html: result("https://example.org/a", "关于<em>验证码</em>的文章")},
     {name: "DuckDuckGo", baseUrl: null, html: '<div class="result"><a class="result__a" href="https://example.org/a">文章</a><a class="result__snippet">扫码登录教程</a></div>'},

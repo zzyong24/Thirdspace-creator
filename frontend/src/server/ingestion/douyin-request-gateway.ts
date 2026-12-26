@@ -173,7 +173,9 @@ export interface ChannelStatus {
 // 只依赖这个**结构化窄端口**(DouyinRequestGateway 天然满足它)。runtime 注真单例;既有
 // 单测传「即时 no-op gateway」(acquire 立即 resolve、report 为 noop)→ 不真等、零回归。
 export interface DouyinChannelGate {
-  acquire(channel: DouyinChannel): Promise<void>;
+  acquire(channel: DouyinChannel, signal?: AbortSignal): Promise<void>;
+  getChannelStatus?(channel: DouyinChannel): Pick<ChannelStatus, "cooldownActive"> &
+    Partial<Pick<ChannelStatus, "lastRequestAt" | "consecutiveThrottles">>;
   // report 可同步或异步(DouyinRequestGateway.report 返 Promise;no-op 返 void);
   // withDouyinChannel 不 await 其结果(退避持久化是后台副作用,不阻塞调用方)。
   report(channel: DouyinChannel, outcome: DouyinOutcome): void | Promise<void>;
@@ -207,18 +209,33 @@ export async function withDouyinChannel<T>(
   signal?: AbortSignal,
 ): Promise<T> {
   signal?.throwIfAborted();
-  // 取消只撤回等待者；晚到许可没有继续执行网络动作的权力。
-  await new Promise<void>((resolve,reject)=>{
-    const abort=()=>reject(signal?.reason);
-    signal?.addEventListener('abort',abort,{once:true});
-    Promise.resolve().then(()=>{signal?.throwIfAborted();return gateway.acquire(channel);}).then(resolve,reject).finally(()=>signal?.removeEventListener('abort',abort));
+  // 旧端口可能不支持取消，调用方仍须立即返回。真实网关同时撤回排队许可。
+  await new Promise<void>((resolve, reject) => {
+    const abort = () => reject(signal?.reason);
+    signal?.addEventListener("abort", abort, { once: true });
+    Promise.resolve()
+      .then(() => {
+        signal?.throwIfAborted();
+        return gateway.acquire(channel, signal);
+      })
+      .then(resolve, reject)
+      .finally(() => signal?.removeEventListener("abort", abort));
   });
   signal?.throwIfAborted();
+  const granted = gateway.getChannelStatus?.(channel);
+  const report = (outcome: DouyinOutcome) => {
+    if (outcome === "ok") {
+      // 冷却到期只解除时间限制。仅当前许可的成功能重置退避，包含被映射为成功的业务结果。
+      const current = gateway.getChannelStatus?.(channel);
+      if (current?.cooldownActive || current?.lastRequestAt !== granted?.lastRequestAt ||
+          current?.consecutiveThrottles !== granted?.consecutiveThrottles) return;
+    }
+    void gateway.report(channel, outcome);
+  };
   try {
     const r = await fn();
     signal?.throwIfAborted();
-    // 成功:清退避(report 可能返 Promise,不 await —— 持久化是后台副作用)。
-    void gateway.report(channel, "ok");
+    report("ok");
     return r;
   } catch (e) {
     signal?.throwIfAborted();
@@ -226,7 +243,7 @@ export async function withDouyinChannel<T>(
     const input: ClassifyInput = mapErr
       ? mapErr(e)
       : { kind: "net-timeout", consecutiveTimeouts: 1 };
-    void gateway.report(channel, classifyDouyinOutcome(input));
+    report(classifyDouyinOutcome(input));
     throw e;
   }
 }
@@ -315,9 +332,11 @@ export class DouyinRequestGateway {
   //   ② 串行:等上一个 acquire 释放(每 channel 并发=1,promise 链)。
   //   ③ 距 lastRequestAt 不足 minInterval → 等差额(+jitter)。
   //   ④ 记 lastRequestAt = now,放行。
-  async acquire(channel: DouyinChannel): Promise<void> {
+  async acquire(channel: DouyinChannel, signal?: AbortSignal): Promise<void> {
     // ⓪ 恢复 barrier —— 必须在排队之前 await(恢复完才知道真 cooldown)。
+    signal?.throwIfAborted();
     await this.readyPromise;
+    signal?.throwIfAborted();
 
     const s = this.state[channel];
     // ② 串行:把本次 acquire 挂到链尾。用一个 gate promise 让「上一个释放」→「本次开始」。
@@ -337,42 +356,34 @@ export class DouyinRequestGateway {
     try {
       const cfg: DouyinChannelConfig = this.config[channel];
 
-      // ① cooldown:恢复出来或 report 设置的 cooldownUntil 未到 → 等到期(+jitter)。
-      //   循环 re-check:极端下 sleep 完仍未到(时钟/重设),再等一次。
-      // eslint-disable-next-line no-constant-condition
-      while (true) {
-        const cd = s.cooldownUntil;
-        if (cd === null) break;
-        const remain = cd - this.now();
-        if (remain <= 0) {
-          // 到期:清 cooldown(consecutive 不清——留给 report(ok) 清,cooldown 只是时间闸)。
-          s.cooldownUntil = null;
-          break;
+      // 同一许可只抽一次间隔抖动。每次等待后重检，期间前一请求可能刚报告 429。
+      const waitUntil = this.now() + this.maxAcquireWaitMs;
+      let paced = false;
+      for (;;) {
+        signal?.throwIfAborted();
+        const now = this.now();
+        if (s.cooldownUntil !== null && s.cooldownUntil > now) {
+          const remain = s.cooldownUntil - now;
+          // [T-176] 剩余冷却超出单次等待预算时快速失败，避免被 stale-sweep 标记。
+          const budget = waitUntil - now;
+          if (remain > budget) {
+            throw new DouyinCooldownActiveError(channel, remain);
+          }
+          await this.sleep(Math.min(budget, Math.max(1, this.jitter(remain, cfg.pacing.jitterRatio))));
+          continue;
         }
-        // [T-176] 防时序倒挂:cooldown 剩余超过单次 acquire 等待上限(< staleMs)→ **快速失败**,
-        //   不在这里 sleep 到被 stale-sweep 标 failed。抛出后 withDouyinChannel 不 report、原错向上
-        //   传播,本轮 job_run 干净结束;下一轮 cron 再来时 cooldown 已缩短到上限内则正常等待放行。
-        //   注:release() 在 finally 里执行,串行闸不会因本次抛出而卡死。
-        if (remain > this.maxAcquireWaitMs) {
-          throw new DouyinCooldownActiveError(channel, remain);
+        s.cooldownUntil = null;
+        if (!paced && s.lastRequestAt !== null) {
+          const deficit = cfg.pacing.minIntervalMs - (now - s.lastRequestAt);
+          if (deficit > 0) {
+            paced = true;
+            await this.sleep(this.jitter(deficit, cfg.pacing.jitterRatio));
+            continue;
+          }
         }
-        const waited = this.jitter(remain, cfg.pacing.jitterRatio);
-        await this.sleep(waited);
+        s.lastRequestAt = now;
+        return;
       }
-
-      // ③ 最小间隔:距 lastRequestAt 不足 minInterval → 等差额(+jitter)。
-      const last = s.lastRequestAt;
-      if (last !== null) {
-        const elapsed = this.now() - last;
-        const deficit = cfg.pacing.minIntervalMs - elapsed;
-        if (deficit > 0) {
-          const waited = this.jitter(deficit, cfg.pacing.jitterRatio);
-          await this.sleep(waited);
-        }
-      }
-
-      // ④ 记 lastRequestAt = now,放行。
-      s.lastRequestAt = this.now();
     } finally {
       // 放行:释放串行闸,让下一个 acquire 进入准入等待。
       release();

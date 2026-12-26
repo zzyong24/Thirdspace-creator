@@ -96,6 +96,8 @@ export interface CaptureCapablePage {
   url(): string;
   title(): Promise<string>;
   content(): Promise<string>;
+  /** 有页面执行能力时只读所需字段，避免经浏览器协议复制整页。 */
+  evaluate?<A, R>(work: (input: A) => R, input: A): Promise<R>;
   screenshot(opts?: { fullPage?: boolean; type?: "png" }): Promise<Uint8Array>;
 }
 export interface CaptureCapableContext {
@@ -171,7 +173,7 @@ const LOGIN_URL_HINTS = [
   "accounts.google.com",
   "passport.",
 ];
-const WALL_CONTENT_HINTS = [
+export const WALL_CONTENT_HINTS: readonly string[] = [
   "请先登录",
   "登录后查看",
   "扫码登录",

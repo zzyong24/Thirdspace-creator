@@ -5,7 +5,8 @@ import { browserActionPreparationSchema,agenticToolOutcomeSchema, type AgenticTo
 import {createResearchBrowserSessions} from "./research-browser-sessions";
 import {mergeBrowserLoginStates} from "./browser-login-state";
 import { createBrowserScrapeAdapter } from "../runtime/browser/search-browser";
-import { searchBundledBrowserWithFallback, createBrowserSearchFallbackState } from "../runtime/browser/browser-search-fallback";
+import { bindAbortContext } from "../runtime/browser/abort-context";
+import { BrowserSearchVerificationRequired, searchBundledBrowserWithFallback, createBrowserSearchFallbackState } from "../runtime/browser/browser-search-fallback";
 import { readUrl, WebReaderLoginRequiredError, type ReadResult } from "../runtime/browser/web-reader";
 import { assertUrlAllowed, collectRedirectChainUrls, UrlBlockedError } from "../runtime/browser/url-guard";
 import { GenerationFailure } from "./generation-error";
@@ -96,7 +97,7 @@ export function createResearchWorkerTools(deps: Dependencies) {
     const ctx = await connected.newContext({ serviceWorkers: "block", ...(storageState ? { storageState } : {}) });
     ctx.setDefaultTimeout?.(executionTimeoutMs());ctx.setDefaultNavigationTimeout?.(executionTimeoutMs());
     let closed: Promise<void> | undefined;
-    const onAbort = () => { void ctx.close().catch(() => {}); };
+    const lifetime = bindAbortContext(combined, () => ctx.close());
     const handle = { close: () => closed ??= (async () => {
       try {
         if (session && !combined.aborted) {
@@ -107,9 +108,9 @@ export function createResearchWorkerTools(deps: Dependencies) {
           }
         }
       } catch { /* 会话保存失败仍须释放浏览器 */ }
-      finally { combined.removeEventListener("abort", onAbort); await ctx.close().catch(() => {}); contexts.delete(handle); }
+      finally { await lifetime.close().catch(() => {}); contexts.delete(handle); }
     })() };
-    contexts.add(handle); combined.addEventListener("abort", onAbort, { once: true });
+    contexts.add(handle);
     try {
       combined.throwIfAborted();
       await ctx.route("**/*", async route => {
@@ -220,7 +221,7 @@ export function createResearchWorkerTools(deps: Dependencies) {
         }
         if (name === "web.search") {
           const params = searchParams.parse(input);
-          const adapter = createBrowserScrapeAdapter({ openContext: () => openContext(scope.callId, combined), saveScreenshot: async () => {} });
+          const adapter = createBrowserScrapeAdapter({ openContext: () => openContext(scope.callId, combined), saveScreenshot: false });
           const results = await searchBundledBrowserWithFallback(params.query, { count: params.count ?? 10, signal: combined },
             (baseUrl, query, options) => adapter.search({ provider: "browser", baseUrl, model: "", token: "" }, query, { count: options?.count ?? 10, timeoutMs: executionTimeoutMs(), signal: combined }), undefined, searchState);
           return agenticToolOutcomeSchema.parse({ status: "ok", summary: `联网检索到 ${results.length} 条`, evidence: results.map(row => ({ sourceUrl: row.url, title: row.title, text: row.snippet })), data: { results }, error: null, continuation: null, sideEffect: "none" });
@@ -234,6 +235,10 @@ export function createResearchWorkerTools(deps: Dependencies) {
         combined.throwIfAborted();
         if (error instanceof GenerationFailure) throw error;
         if (error instanceof ResearchReadBlockedError) return error.outcome;
+        if (error instanceof BrowserSearchVerificationRequired) {
+          return {status:"blocked", summary:error.message, evidence:[], error:{code:"captcha",retryable:false,
+            recovery:"请根据已有资料继续，标明未核实的内容。可稍后重试或提供公开链接。"}, continuation:null, sideEffect:"none"};
+        }
         if(error instanceof Error && ["BROWSER_LOGIN_STATE_CONFLICT","BROWSER_LOGIN_STATE_INVALID"].includes(error.message))return {status:"blocked",summary:"网站登录状态需要恢复",evidence:[],error:{code:"needs_login",retryable:false,recovery:"通过网站登录入口重新登录后恢复"},continuation:null,sideEffect:"none"};
         if (error instanceof BrowserRuntimeUnavailableError) return { status: "blocked", summary: "浏览器运行环境不可用", evidence: [], data: { recoveryState: "browser_runtime_unavailable" }, error: { code: "permission", retryable: false, recovery: "修复系统或随包浏览器后恢复" }, continuation: null, sideEffect: "none" };
         if (error instanceof WebReaderLoginRequiredError) {
@@ -255,7 +260,7 @@ export function createResearchWorkerTools(deps: Dependencies) {
       const params=browserSearchParams.parse(input),owner={...scope};
       return enqueue(async()=>{
         const combined=AbortSignal.any([signal,owner.signal]);combined.throwIfAborted();
-        const adapter=createBrowserScrapeAdapter({openContext:()=>openContext(owner.callId,combined),saveScreenshot:async()=>{}});
+        const adapter=createBrowserScrapeAdapter({openContext:()=>openContext(owner.callId,combined),saveScreenshot:false});
         const results=await adapter.search({provider:"browser",baseUrl:params.baseUrl,model:"",token:""},params.query,{count:params.count??10,timeoutMs:executionTimeoutMs(),signal:combined});
         combined.throwIfAborted();return results;
       });
