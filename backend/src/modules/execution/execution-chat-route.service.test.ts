@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { aiTasks, createDb, eq, executionTasks, type Db } from "@creatoros/backend";
 import { createExecutionRoute } from "@creatoros/contract/execution-worker";
 import { freezeSelectedModelRoutes } from "../ai-runtime/capability-model-routing";
-import { createAiService } from "../ai/ai.service";
+import { createChatFixtureService } from "./chat-submission.fixture";
 import { createChatTurnSubmissionService } from "../ai/chat-turn-submission.service";
 import { readFrozenChatExecutionEngine, readFrozenChatExecutionRuntime } from "./execution-chat-route.service";
 
@@ -18,7 +18,7 @@ afterAll(async () => close?.());
 
 async function fixture(executionEngine: "pi" | "codex" = "pi", chatModelMode?: "text" | "vision") {
   const ctx = { userId: "fixture", accountId: nextId("account"), requestId: "test", source: "user" as const };
-  const ai = createAiService({ db, now, nextId });
+  const ai = createChatFixtureService({ db, now, nextId });
   const conversation = await ai.createConversation(ctx, { title: "运行环境", projectId: null, scope: "global" });
   const message = await ai.createMessage(ctx, conversation.id, { content: "你好" });
   const executionRoute = chatModelMode && await freezeSelectedModelRoutes({
