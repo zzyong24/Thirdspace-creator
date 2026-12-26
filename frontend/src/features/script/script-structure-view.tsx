@@ -26,7 +26,7 @@ import { ErrorCode } from "@creatoros/contract";
 import { client } from "@/lib/contract-client";
 import { HttpTransportError } from "@/lib/http-transport";
 import { readScriptVersion } from "./script-version-read";
-import { ScriptViewSwitch, useScriptViewSwitch } from "./script-view-switch";
+import { ScriptViewSwitch, useScriptViewSwitch, type EditorSwitchGuard } from "./script-view-switch";
 import { ensureScriptArtifact } from "./ensure-script-artifact";
 import { plainTextFromSections } from "./script-editor-bridge";
 import type { ScriptSectionView } from "@/types/view-models";
@@ -157,21 +157,49 @@ function ScriptViews({
   const [view, setView] = React.useState<"edit" | "structure">(
     sections.length > 0 ? "structure" : "edit",
   );
-  const request = React.useRef<(() => void) | null>(null);
+  const scopeKey = creationScopeKey(useCreationScope());
+  const [originalScope] = React.useState(() => creationScopeKey(readCreationScope()));
+  // 首次水合的外部存储快照为 account:missing。仅当本机工作区确已改变才隐藏稿件。
+  const scopeChanged = originalScope !== scopeKey && creationScopeKey(readCreationScope()) !== originalScope;
+  const guard = React.useRef<EditorSwitchGuard | null>(null);
+  // RSC 的目标、版本和两种正文必须一起切换。保留原 children 才能留住 TipTap 的撤销栈。
+  const incoming = React.useMemo(() => ({ artifactId, currentVersionId, sections, children }),
+    [artifactId, currentVersionId, sections, children]);
+  const [owner, setOwner] = React.useState({ snapshot: incoming, generation: 0, held: false });
+  const active = owner.snapshot;
+  const targetChanged = active.artifactId !== artifactId;
+  if (!targetChanged && active !== incoming && !scopeChanged) {
+    setOwner({ snapshot: incoming, generation: owner.generation, held: false });
+  }
+  const openIncoming = React.useCallback(() => {
+    if (creationScopeKey(readCreationScope()) !== originalScope) return;
+    setOwner(previous => ({ snapshot: incoming, generation: previous.generation + 1, held: false }));
+    setView(incoming.sections.length ? "structure" : "edit");
+  }, [incoming, originalScope]);
   const port = React.useMemo(() => ({
-    register: (handler: () => void) => {
-      request.current = handler;
-      return () => { if (request.current === handler) request.current = null; };
+    register: (item: EditorSwitchGuard) => {
+      guard.current = item;
+      return () => { if (guard.current === item) guard.current = null; };
     },
     proceed: () => setView(view === "edit" ? "structure" : "edit"),
-  }), [view]);
-  // 首次保存时由空稿变为正式稿，保留正在输入的编辑器。既有稿件换目标时隔离编辑器。
-  const [owner, setOwner] = React.useState({ artifactId, generation: 0 });
-  if (owner.artifactId !== artifactId) {
-    setOwner({ artifactId, generation: owner.generation + (owner.artifactId ? 1 : 0) });
-  }
+    pendingTarget: targetChanged && owner.held ? openIncoming : null,
+  }), [view, targetChanged, owner.held, openIncoming]);
+  React.useLayoutEffect(() => {
+    if (!targetChanged || scopeChanged || owner.held) return;
+    const current = guard.current?.state();
+    // 本次首存产生的 ID 回填属于同一份稿，不重挂、不清除在途输入。
+    if (!active.artifactId && artifactId && current?.artifactId === artifactId) {
+      setOwner({ snapshot: incoming, generation: owner.generation, held: false });
+    } else if (current?.protected) {
+      setOwner({ ...owner, held: true });
+    } else {
+      openIncoming();
+    }
+  }, [active.artifactId, artifactId, incoming, openIncoming, owner, scopeChanged, targetChanged]);
   return (
-    <div className="flex flex-col gap-2">
+    <>
+    {scopeChanged ? <p role="status" className="text-sm text-muted-foreground">工作区已切换，请返回原工作区继续编辑。</p> : null}
+    <div hidden={scopeChanged} className={scopeChanged ? "hidden" : "flex flex-col gap-2"}>
       <div
         data-slot="script-view-switch"
         className="flex items-center gap-1 self-end"
@@ -187,9 +215,10 @@ function ScriptViews({
             type="button"
             data-slot={`script-view-${v.key}`}
             data-active={view === v.key}
+            disabled={targetChanged}
             onClick={() => {
               if (view === v.key) return;
-              if (request.current) request.current();
+              if (guard.current) guard.current.request();
               else port.proceed();
             }}
             className={
@@ -205,13 +234,13 @@ function ScriptViews({
       </div>
       <ScriptViewSwitch.Provider key={owner.generation} value={port}>
       {view === "edit" ? (
-        children
+        active.children
       ) : (
         <ScriptStructureEditor
-          sections={sections}
-          artifactId={artifactId}
+          sections={active.sections}
+          artifactId={active.artifactId}
           projectId={projectId}
-          currentVersionId={currentVersionId}
+          currentVersionId={active.currentVersionId}
           assetLabels={visibleLabels}
           assetLabelsPending={labelsPending}
           assetLabelsUnavailable={labelsUnavailable}
@@ -219,6 +248,7 @@ function ScriptViews({
       )}
       </ScriptViewSwitch.Provider>
     </div>
+    </>
   );
 }
 
@@ -260,7 +290,7 @@ function ScriptStructureEditor({
   React.useLayoutEffect(() => { localRef.current = local; }, [local]);
   const [saveError, setSaveError] = React.useState<string | null>(null);
   const [status, setStatus] = React.useState<SaveStatus>("saved");
-  useForegroundActivity(status==="saving"?"分镜脚本正在保存":"分镜脚本有未保存的修改",status!=="saved");
+  const [writing, setWriting] = React.useState(false);
   const statusRef = React.useRef<SaveStatus>("saved");
   const persistedAnchorRef = React.useRef<PersistedScriptAnchor | null>(
     artifactId && currentVersionId
@@ -274,8 +304,12 @@ function ScriptStructureEditor({
       savedVersion: () => persistedAnchorRef.current?.versionId ?? null,
       isDirty: () => statusRef.current !== "saved",
       isSaving: () => Boolean(pendingSaveRef.current),
-      save: () => persistCurrentSections(),
+      save: () => persistCurrentSections("结构编辑", false, true),
+      targetId: () => artifactIdRef.current,
+      status: writing ? "saving" : status,
     });
+  useForegroundActivity(writing ? "分镜脚本正在保存" : "分镜脚本有未保存的修改",
+    status !== "saved" || inputInProgress || writing);
   React.useEffect(() => {
     statusRef.current = status;
   }, [status]);
@@ -373,7 +407,7 @@ function ScriptStructureEditor({
     if (current.artifactId !== targetId) throw Error("脚本版本不属于原保存目标。");
     return current;
   }
-  const recoverIntent = React.useCallback(async () => {
+  const recoverIntent = React.useCallback(async (manualRetry = false) => {
     const intent = intentRef.current;
     if (!intent) return null;
     const check = () => {
@@ -390,6 +424,16 @@ function ScriptStructureEditor({
     // 此API没有按请求查回执的能力。没有响应ID时，即使新current同文，也不能证明是哪次写入。
     if (!intent.versionId) {
       await readExact(intent.artifactId, artifact.currentVersionId);
+      check();
+      // 仅手动保存可重试。仍持有原项目、原稿件和原指针，重试继续带相同 CAS。
+      // 若首个请求此时才成功，服务端会拒绝第二次写入。
+      const baseline = persistedAnchorRef.current;
+      if (manualRetry && intent.priorVersionId && artifact.currentVersionId === intent.priorVersionId &&
+          baseline?.artifactId === intent.artifactId && baseline.versionId === intent.priorVersionId &&
+          intentRef.current === intent) {
+        intentRef.current = null;
+        return null;
+      }
       throw Error("原保存结果未知且没有唯一版本回执；已保留原目标、正文与基点，未重复追加版本。");
     }
     if (intent.versionId === intent.priorVersionId || artifact.currentVersionId !== intent.versionId)
@@ -406,11 +450,13 @@ function ScriptStructureEditor({
   const persistCurrentSections = React.useCallback(async (
     changeSummary = "结构编辑",
     strict = false,
+    manualRetry = false,
   ): Promise<PersistedScriptAnchor | null> => {
     if (scopeKey !== draftScopeKey) throw Error("工作区已切换，请返回原工作区保存稿件。");
     if (composing.current) throw Error("请先完成中文输入，再保存稿件。");
     if (pendingSaveRef.current) return pendingSaveRef.current;
     setSaveError(null);
+    setWriting(true);
     const revision = editRevisionRef.current;
     const frozenOwner = { projectId, scopeKey };
     const checkOwner = () => {
@@ -429,11 +475,13 @@ function ScriptStructureEditor({
       }
       if (nonEmpty.length === 0) throw new Error("当前稿为空，请先填写内容。");
       if (intentRef.current) {
-        const recovered = await recoverIntent(); checkOwner();
-        if (!recovered || editorCanonical(recovered.body.contentData?.sections) !== editorCanonical(payloadSections(localRef.current)))
-          throw Error("原保存已确认，期间的新修改保留，请再次确认当前稿。");
-        statusRef.current = "saved"; setStatus("saved");
-        return recovered.anchor;
+        const recovered = await recoverIntent(manualRetry); checkOwner();
+        if (recovered) {
+          if (editorCanonical(recovered.body.contentData?.sections) !== editorCanonical(payloadSections(localRef.current)))
+            throw Error("原保存已确认，期间的新修改保留，请再次确认当前稿。");
+          statusRef.current = "saved"; setStatus("saved");
+          return recovered.anchor;
+        }
       }
       statusRef.current = "saving";
       setStatus("saving");
@@ -507,7 +555,9 @@ function ScriptStructureEditor({
     try {
       return await saving;
     } catch (error) {
-      if (mountedRef.current && ownerRef.current.projectId === frozenOwner.projectId && ownerRef.current.scopeKey === frozenOwner.scopeKey && creationScopeKey(readCreationScope()) === frozenOwner.scopeKey) {
+      // 即便切组，结束原编辑器的保存中状态。回执只留在原稿，回到原工作区才能核对。
+      if (mountedRef.current && ownerRef.current.projectId === frozenOwner.projectId &&
+          (!ownerRef.current.artifactId || ownerRef.current.artifactId === artifactIdRef.current)) {
         statusRef.current = "dirty";
         setStatus("dirty");
         setSaveError(error instanceof HttpTransportError && error.status === 409 && error.code === ErrorCode.ConflictError
@@ -518,6 +568,7 @@ function ScriptStructureEditor({
       throw error;
     } finally {
       pendingSaveRef.current = null;
+      setWriting(false);
     }
   }, [artifactId, projectId, scopeKey, draftScopeKey, nonEmpty, router, composing, recoverIntent]);
 
@@ -576,19 +627,27 @@ function ScriptStructureEditor({
     if (intent && intentRef.current === intent) intentRef.current = null;
     return { kind: "project_script", id: anchor.artifactId, versionId: anchor.versionId };
   }; }, [projectId, scopeKey, draftScopeKey, persistCurrentSections, composing, switchGeneration, recoverIntent]);
-  React.useEffect(() => registerScript({ readState: () => ({ generation: editRevisionRef.current,projectId,scopeKey,dirty:statusRef.current!=="saved",saving:statusRef.current==="saving",artifactId:artifactIdRef.current }), prepareForCreation: () => prepareRef.current() }), [registerScript, projectId, scopeKey]);
+  React.useEffect(() => registerScript({
+    readState: () => ({
+      generation: editRevisionRef.current, projectId, scopeKey: draftScopeKey,
+      dirty: scopeKey !== draftScopeKey || composing.current || statusRef.current !== "saved",
+      saving: Boolean(pendingSaveRef.current), artifactId: artifactIdRef.current,
+    }),
+    prepareForCreation: () => prepareRef.current(),
+  }), [registerScript, projectId, scopeKey, draftScopeKey, composing]);
 
   React.useEffect(() => {
     registerFlush(async () => {
+      if (composing.current) throw Error("请先完成中文输入，再保存稿件。");
       if (pendingSaveRef.current) await pendingSaveRef.current;
       if (statusRef.current === "dirty") await persistCurrentSections();
     });
     return () => registerFlush(null);
-  }, [registerFlush, persistCurrentSections]);
+  }, [registerFlush, persistCurrentSections, composing]);
 
   const handleSave = React.useCallback(async () => {
     try {
-      await persistCurrentSections();
+      await persistCurrentSections("结构编辑", false, true);
     } catch {
       // 原保存函数保留所属稿的状态/回执，迟到失败不能回写已切换或卸载的编辑器。
     }
@@ -632,6 +691,8 @@ function ScriptStructureEditor({
         data-slot="script-structure-empty"
         className="flex flex-col items-center gap-3 rounded-card border border-dashed border-border bg-surface-subtle/50 px-4 py-8 text-center text-sm text-muted-foreground"
       >
+        {prompt}
+        {saveError ? <p role="alert" className="text-xs text-destructive">{saveError}</p> : null}
         <p>
           脚本还没有结构化分段——在右侧让编导整稿起草会自动带分段,或在编辑视图用标题(H2/H3)分段后保存。
         </p>
@@ -699,7 +760,7 @@ function ScriptStructureEditor({
           type="button"
           data-slot="structure-save-button"
           onClick={() => void handleSave()}
-          disabled={inputInProgress || status !== "dirty" || nonEmpty.length === 0}
+          disabled={inputInProgress || writing || status !== "dirty" || nonEmpty.length === 0}
           className="ml-auto inline-flex h-7 items-center rounded-md border border-transparent bg-brand px-2.5 text-xs font-medium text-brand-foreground transition-colors hover:bg-brand/90 disabled:cursor-not-allowed disabled:opacity-50"
         >
           保存

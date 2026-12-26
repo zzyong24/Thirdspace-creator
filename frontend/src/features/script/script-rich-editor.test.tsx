@@ -38,6 +38,7 @@ const mockCreateArtifactVersion = vi.fn(
 );
 // [T-247] 偏好读(autosaveEnabled → 失焦自动保存)。缺省 false = 不自动保存。
 const mockGetArtifact=vi.fn(),mockListArtifactVersions=vi.fn();
+const mockReadVersion = vi.fn();
 const mockEnsureScript=vi.hoisted(()=>vi.fn());
 vi.mock('./ensure-script-artifact',()=>({ensureScriptArtifact:(...args:unknown[])=>mockEnsureScript(...args)}));
 const mockGetPreferences = vi.fn(
@@ -45,6 +46,7 @@ const mockGetPreferences = vi.fn(
 );
 vi.mock("@/lib/contract-client", () => ({
   client: {
+    get getArtifactVersion() { return mockReadVersion.getMockImplementation() ? mockReadVersion : undefined; },
     createArtifactVersion: (input: unknown) =>
       mockCreateArtifactVersion(input),
     getPreferences: () => mockGetPreferences(),
@@ -61,6 +63,9 @@ beforeEach(() => {
   mockCreateArtifactVersion.mockImplementation((input:unknown)=>Promise.resolve({id:"av-new",input}));
   mockGetPreferences.mockClear();
   mockEnsureScript.mockClear();
+  mockGetArtifact.mockReset();
+  mockListArtifactVersions.mockReset();
+  mockReadVersion.mockReset();
   mockGetPreferences.mockResolvedValue({ autosaveEnabled: false });
 });
 
@@ -455,10 +460,16 @@ describe("ScriptRichEditor (TipTap)", () => {
     expect(pm.textContent).toContain("旧稿");
 
     const { emitScriptWrite } = await import("./script-write-signal");
-    emitScriptWrite({
-      artifactId: null,
-      html: "<h2>新整稿标题</h2><p>新整稿口播正文</p>",
-    });
+    mockGetArtifact.mockResolvedValue({id:"art-1",projectId:"proj-1",currentVersionId:"formal-v2"});
+    mockListArtifactVersions.mockResolvedValue([{
+      id:"formal-v2",artifactId:"art-1",contentText:"新整稿口播正文",
+      contentData:{html:"<h2>新整稿标题</h2><p>新整稿口播正文</p>"},
+    }]);
+    emitScriptWrite({artifactId:null,projectId:"proj-1",html:"<p>没有作品编号的稿</p>"});
+    emitScriptWrite({artifactId:"other",projectId:"proj-1",html:"<p>其他作品的稿</p>"});
+    expect(pm.textContent).toContain("旧稿");
+    expect(mockGetArtifact).not.toHaveBeenCalled();
+    emitScriptWrite({artifactId:"art-1",projectId:"proj-1",html:"<p>尚未提交的候选内容</p>"});
 
     await waitFor(() => {
       expect(pm.textContent).toContain("新整稿标题");
@@ -473,11 +484,13 @@ describe("ScriptRichEditor (TipTap)", () => {
 type RichRequest = Parameters<typeof client.createArtifactVersion>[0];
 const strictFlush = vi.fn<ReturnType<typeof useDraftChatRequest>["flushSaveStrict"]>();
 const prepareScript = vi.fn<ReturnType<typeof useDraftChatRequest>["prepareScriptForCreation"]>();
+const captureAdoption = vi.fn<ReturnType<typeof useDraftChatRequest>["captureScriptAdoption"]>();
 function FlushProbe() {
   const port = useDraftChatRequest();
   React.useLayoutEffect(() => {
     strictFlush.mockImplementation(port.flushSaveStrict);
     prepareScript.mockImplementation(port.prepareScriptForCreation);
+    captureAdoption.mockImplementation(port.captureScriptAdoption);
   }, [port]);
   return null;
 }
@@ -519,6 +532,21 @@ describe("真实富文本编辑器严格保存", () => {
     act(() => { editor!.commands.undo(); });
     expect(editor!.getText()).toBe("原稿");
     expect(mockCreateArtifactVersion).not.toHaveBeenCalled();
+  });
+  it("组合输入及切到其他组时不能将原稿当作可采纳的稿面", async () => {
+    const props = {projectId:"p", artifactId:"a", currentVersionId:"v1"};
+    render(<DraftChatRequestProvider><FlushProbe/><ScriptStructureToggle sections={[]} {...props}>
+      <ScriptRichEditor {...props} initialHtml="<p>原稿</p>"/>
+    </ScriptStructureToggle></DraftChatRequestProvider>);
+    const pm = await findProseMirror();
+    const canApply = captureAdoption("p","account:missing");
+    expect(canApply()).toBe(true);
+    fireEvent.compositionStart(pm);
+    expect(canApply()).toBe(false);
+    expect(()=>captureAdoption("p","account:missing")).toThrow();
+    fireEvent.compositionEnd(pm);
+    act(()=>{localStorage.setItem("creatoros:current-group","另一个组");window.dispatchEvent(new Event("creatoros:accounts-changed"));});
+    expect(()=>captureAdoption("p","group:另一个组")).toThrow();
   });
   it("中文组合输入期间失焦不自动保存，跨项目采纳信号不能改写当前稿", async () => {
     mockGetPreferences.mockResolvedValue({ autosaveEnabled: true });
@@ -569,12 +597,167 @@ describe("真实富文本编辑器严格保存", () => {
     const page = render(view("v1"));
     const pm = await findProseMirror();
     const { emitScriptWrite } = await import("./script-write-signal");
-    act(() => emitScriptWrite({projectId:"p",artifactId:"a",html:"<p>新稿</p>"}));
-    expect(pm.textContent).toContain("新稿");
+    mockGetArtifact.mockResolvedValue({id:"a",projectId:"p",currentVersionId:"v2"});
+    mockListArtifactVersions.mockResolvedValue([{id:"v2",artifactId:"a",contentText:"新稿",contentData:{html:"<p>新稿</p>"}}]);
+    await act(async () => emitScriptWrite({projectId:"p",artifactId:"a",html:"<p>新稿</p>"}));
+    await waitFor(() => expect(pm.textContent).toContain("新稿"));
     fireEvent.click(screen.getByRole("button", {name:"分镜脚本"}));
     expect(pm).toBeVisible();
     page.rerender(view("v2"));
     expect(await screen.findByRole("button", {name:"从钩子开始加第一段"})).toBeVisible();
+    expect(mockCreateArtifactVersion).not.toHaveBeenCalled();
+  });
+  it("[T-727] 无正文通知只触发一次准确读回，完整正式长稿保留尾部唯一标记", async () => {
+    const sourceText = `${"原文段落。".repeat(1_000)}尾部唯一标记`;
+    mockGetArtifact.mockResolvedValue({id:"a",projectId:"p",currentVersionId:"v-confirmed"});
+    mockReadVersion.mockResolvedValue({
+      artifactId:"a",id:"v-confirmed",contentText:sourceText,
+      contentData:{sections:[{id:"section",heading:"正文",body:sourceText}]},
+    });
+    render(<ScriptRichEditor projectId="p" artifactId="a" currentVersionId="v1" initialHtml="<p>原稿</p>"/>);
+    const pm = await findProseMirror();
+    const { emitScriptWrite } = await import("./script-write-signal");
+    await act(async () => emitScriptWrite({projectId:"p",artifactId:"a",scopeKey:"account:missing"}));
+    await waitFor(() => expect(pm.textContent).toContain("尾部唯一标记"));
+    // 路由还在读新稿，此时用户打开后取消中文输入，不应重灌旧版本。
+    fireEvent.compositionStart(pm);
+    fireEvent.compositionEnd(pm);
+    expect(pm.textContent).toContain("尾部唯一标记");
+    expect(pm.textContent).toContain(sourceText);
+    expect(mockReadVersion).toHaveBeenCalledOnce();
+    expect(mockReadVersion).toHaveBeenCalledWith({params:{artifactId:"a",versionId:"v-confirmed"},query:{},body:undefined});
+    expect(mockListArtifactVersions).not.toHaveBeenCalled();
+    expect(mockCreateArtifactVersion).not.toHaveBeenCalled();
+  });
+
+  it("正式稿读回期间输入新字或切组，迟到的确认不能覆盖原稿", async () => {
+    let editor:Editor|null=null;
+    let release!:(value:unknown)=>void;
+    mockGetArtifact.mockResolvedValue({id:"a",projectId:"p",currentVersionId:"v2"});
+    mockReadVersion.mockImplementation(()=>new Promise(resolve=>{release=resolve;}));
+    render(<ScriptRichEditor projectId="p" artifactId="a" currentVersionId="v1" initialHtml="<p>原稿</p>"
+      onEditorReady={value=>{editor=value;}}/>);
+    const pm = await findProseMirror();
+    const { emitScriptWrite } = await import("./script-write-signal");
+    await act(async () => emitScriptWrite({projectId:"p",artifactId:"a",scopeKey:"group:other"}));
+    expect(mockGetArtifact).not.toHaveBeenCalled();
+    await act(async () => emitScriptWrite({projectId:"p",artifactId:"a"}));
+    await waitFor(()=>expect(mockReadVersion).toHaveBeenCalledOnce());
+    act(()=>{editor!.commands.insertContent("等待时编辑");});
+    await act(async()=>release({id:"v2",artifactId:"a",contentText:"别处的正文",contentData:{}}));
+    expect(pm.textContent).toContain("等待时编辑");
+    expect(pm.textContent).not.toContain("别处的正文");
+  });
+
+  it.each(["断网", "已保存"])("富文本在切组后才收到%s结果，原稿隐藏，回到原组时可重新核对保存", async outcome => {
+    let finish!: () => void;
+    mockCreateArtifactVersion.mockReturnValueOnce(new Promise((resolve, reject) => {
+      finish = () => outcome === "断网" ? reject(new Error("断网")) : resolve({id:"v2",artifactId:"a"});
+    }));
+    let editor:Editor|null=null;
+    const props = {projectId:"p",artifactId:"a",currentVersionId:"v1"};
+    render(<ScriptStructureToggle {...props} sections={[]}>
+      <ScriptRichEditor {...props} initialHtml="<p>原稿</p>" onEditorReady={value=>{editor=value;}}/>
+    </ScriptStructureToggle>);
+    const pm = await findProseMirror();
+    act(()=>{editor!.commands.insertContent("我的输入");});
+    fireEvent.click(screen.getByRole("button",{name:"保存"}));
+    act(()=>{localStorage.setItem("creatoros:current-group","另一个组");window.dispatchEvent(new Event("creatoros:accounts-changed"));});
+    await act(async()=>{finish();});
+    expect(pm).not.toBeVisible();
+    act(()=>{localStorage.removeItem("creatoros:current-group");window.dispatchEvent(new Event("creatoros:accounts-changed"));});
+    expect(pm).toBeVisible();
+    expect(pm.textContent).toContain("我的输入");
+    expect(screen.getByRole("button",{name:"保存"})).toBeEnabled();
+    expect(mockCreateArtifactVersion).toHaveBeenCalledOnce();
+    if (outcome === "已保存") {
+      const body = (mockCreateArtifactVersion.mock.calls[0]![0] as RichRequest).body;
+      mockGetArtifact.mockResolvedValue({id:"a",projectId:"p",currentVersionId:"v2"});
+      mockReadVersion.mockResolvedValue({id:"v2",artifactId:"a",...body});
+      fireEvent.click(screen.getByRole("button",{name:"保存"}));
+      await waitFor(()=>expect(mockRouter.refresh).toHaveBeenCalledOnce());
+      expect(mockReadVersion).toHaveBeenCalledOnce();
+      expect(mockCreateArtifactVersion).toHaveBeenCalledOnce();
+    }
+  });
+  it("富文本响应丢失后只有用户指定重试可沿原版本再写，失焦不重提", async () => {
+    mockGetPreferences.mockResolvedValue({autosaveEnabled:true});
+    mockGetArtifact.mockResolvedValue({id:"a",projectId:"p",currentVersionId:"v1"});
+    mockListArtifactVersions.mockResolvedValue([{id:"v1",artifactId:"a",contentText:"初稿",contentData:{html:"<p>初稿</p>"}}]);
+    mockCreateArtifactVersion.mockRejectedValueOnce(Error("断网"));
+    let editor:Editor|null=null;
+    render(<ScriptRichEditor projectId="p" artifactId="a" currentVersionId="v1" initialHtml="<p>初稿</p>"
+      onEditorReady={value=>{editor=value;}}/>);
+    await findProseMirror();
+    act(()=>{editor!.commands.insertContent("编辑");});
+    fireEvent.click(screen.getByRole("button",{name:"保存"}));
+    await screen.findByRole("alert");
+    await act(async()=>{editor!.emit("blur",{} as never);});
+    expect(mockCreateArtifactVersion).toHaveBeenCalledOnce();
+    expect(mockGetArtifact).not.toHaveBeenCalled();
+    act(()=>{editor!.commands.insertContent("再次编辑");});
+    fireEvent.click(screen.getByRole("button",{name:"保存"}));
+    await waitFor(()=>expect(mockCreateArtifactVersion).toHaveBeenCalledTimes(2));
+    expect(mockCreateArtifactVersion.mock.calls[1]?.[0]).toMatchObject({
+      params:{artifactId:"a"},body:{expectedCurrentVersionId:"v1",contentText:expect.stringContaining("再次编辑")},
+    });
+  });
+  it("响应未知后发现同文的新版本，保留草稿，不把他人版本当回执或重复追加", async () => {
+    let editor:Editor|null=null;
+    mockCreateArtifactVersion.mockRejectedValueOnce(Error("未收到响应"));
+    render(<ScriptRichEditor projectId="p" artifactId="a" currentVersionId="v1" initialHtml="<p>原稿</p>"
+      onEditorReady={value=>{editor=value;}}/>);
+    await findProseMirror();
+    act(()=>{editor!.commands.insertContent("我的内容");});
+    fireEvent.click(screen.getByRole("button",{name:"保存"}));
+    await screen.findByRole("alert");
+    const body = (mockCreateArtifactVersion.mock.calls[0]![0] as RichRequest).body;
+    mockGetArtifact.mockResolvedValue({id:"a",projectId:"p",currentVersionId:"v2"});
+    mockReadVersion.mockResolvedValue({id:"v2",artifactId:"a",...body});
+    fireEvent.click(screen.getByRole("button",{name:"保存"}));
+    await waitFor(()=>expect(mockReadVersion).toHaveBeenCalledOnce());
+    expect(mockCreateArtifactVersion).toHaveBeenCalledOnce();
+    expect(editor!.getText()).toContain("我的内容");
+    expect(screen.getByText("有未保存的修改")).toBeVisible();
+    expect(mockRouter.refresh).not.toHaveBeenCalled();
+  });
+  it("同项目初次出现正式分镜时保留旧主稿编辑器与撤销栈，明确放弃后再换目标", async () => {
+    let editor:Editor|null=null;
+    const view=(fresh:boolean)=>{
+      const props={projectId:"p",artifactId:fresh?"output":"master",currentVersionId:fresh?"v2":"v1"};
+      return <ScriptStructureToggle sections={[]} {...props}>
+        <ScriptRichEditor {...props} initialHtml={fresh?"<p>新目标</p>":"<p>主稿</p>"} onEditorReady={value=>{editor=value;}}/>
+      </ScriptStructureToggle>;
+    };
+    const page=render(view(false));
+    const pm=await findProseMirror();
+    act(()=>{editor!.commands.insertContent("我的修改");});
+    page.rerender(view(true));
+    expect(pm).toBeVisible();
+    fireEvent.click(screen.getByRole("button",{name:"继续编辑原稿"}));
+    expect(pm.textContent).toContain("我的修改");
+    act(()=>{editor!.commands.undo();});
+    expect(editor!.getText()).toBe("主稿");
+    fireEvent.click(screen.getByRole("button",{name:"放弃修改并打开新稿"}));
+    expect((await findProseMirror()).textContent).toBe("新目标");
+    expect(mockCreateArtifactVersion).not.toHaveBeenCalled();
+  });
+  it("空稿期间别处新建正式稿，当前保存失败原位说明且不借用别处锚点", async () => {
+    let editor:Editor|null=null;
+    mockEnsureScript.mockRejectedValueOnce(Error("已有正式稿"));
+    const view=(fresh:boolean)=>{
+      const props={projectId:"p",artifactId:fresh?"output":null,currentVersionId:fresh?"v2":null};
+      return <ScriptStructureToggle sections={[]} {...props}>
+        <ScriptRichEditor {...props} initialHtml={fresh?"<p>别处新建</p>":""} onEditorReady={value=>{editor=value;}}/>
+      </ScriptStructureToggle>;
+    };
+    const page=render(view(false));
+    const pm=await findProseMirror();
+    act(()=>{editor!.commands.insertContent("空稿输入");});
+    page.rerender(view(true));
+    fireEvent.click(screen.getByRole("button",{name:"保存"}));
+    expect(await screen.findByRole("alert")).toHaveTextContent("保留");
+    expect(pm.textContent).toContain("空稿输入");
     expect(mockCreateArtifactVersion).not.toHaveBeenCalled();
   });
   it("保存回执属于其他稿时保留输入，不报成功也不重复追加", async () => {

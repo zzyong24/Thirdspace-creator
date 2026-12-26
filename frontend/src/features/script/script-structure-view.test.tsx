@@ -680,9 +680,11 @@ it("结构视图严格 flush 未知不吞掉，保留编辑与原回执而不盲
 });
 
 const prepareStructure = vi.fn<ReturnType<typeof useDraftChatRequest>["prepareScriptForCreation"]>();
+const captureStructureAdoption = vi.fn<ReturnType<typeof useDraftChatRequest>["captureScriptAdoption"]>();
 function StructureCreationProbe() {
-  const { prepareScriptForCreation } = useDraftChatRequest();
+  const { prepareScriptForCreation, captureScriptAdoption } = useDraftChatRequest();
   useLayoutEffect(() => { prepareStructure.mockImplementation(prepareScriptForCreation); }, [prepareScriptForCreation]);
+  useLayoutEffect(() => { captureStructureAdoption.mockImplementation(captureScriptAdoption); }, [captureScriptAdoption]);
   return null;
 }
 function creationStructure(props: { artifactId?: string | null; sections?: ScriptSectionView[]; versionId?: string } = {}) {
@@ -731,6 +733,65 @@ describe("T-1070 默认分镜严格确认（真实Provider与原client边界）"
     expect(screen.queryByTestId("rich-view")).not.toBeInTheDocument();
     await act(async () => expect(await prepareStructure()).toEqual({ kind: "project_script", id: "structure-real", versionId: "version-before" }));
     expect(mockGetArtifact).toHaveBeenCalled(); expect(mockListArtifactVersions).toHaveBeenCalled();
+    expect(mockCreateArtifactVersion).not.toHaveBeenCalled();
+  });
+  it.each(["断网", "明确拒绝"])("首个请求%s后，原基点还在，用户手动重试可以保存当前分镜", async reason => {
+    structureBoundary();
+    render(creationStructure());
+    const change = (value: string) => fireEvent.change(screen.getByLabelText("第 1 段正文"), {target:{value}});
+    const save = () => fireEvent.click(screen.getByRole("button", {name:"保存"}));
+    mockCreateArtifactVersion.mockRejectedValueOnce(reason === "断网" ? Error(reason)
+      : new HttpTransportError(reason,{status:400,code:ErrorCode.ValidationError}));
+    change("第一稿"); save();
+    await screen.findByRole("alert");
+    expect(mockCreateArtifactVersion).toHaveBeenCalledOnce();
+    change("继续修改后的分镜");
+    save();
+    await screen.findByText("已保存");
+    expect(mockCreateArtifactVersion).toHaveBeenCalledTimes(2);
+    expect(mockCreateArtifactVersion.mock.calls[1]?.[0]).toMatchObject({
+      params:{artifactId:"structure-real"},
+      body:{expectedCurrentVersionId:"version-before",contentText:expect.stringContaining("继续修改后的分镜")},
+    });
+  });
+  it("旧主稿分镜保存中出现新目标，原稿继续输入、原目标回执与切换确认互相隔离", async () => {
+    const pending = structureDeferred<unknown>();
+    mockCreateArtifactVersion.mockReturnValueOnce(pending.promise);
+    const view = (fresh: boolean) => creationStructure({
+      artifactId:fresh?"other-script":"structure-real",versionId:fresh?"other-version":"version-before",
+      sections:fresh ? [{...SECTIONS[0]!,body:"新目标正式正文"}] : SECTIONS,
+    });
+    const page=render(view(false));
+    const body=screen.getByLabelText("第 1 段正文");
+    fireEvent.change(body,{target:{value:"主稿保存在途"}});
+    fireEvent.click(screen.getByRole("button",{name:"保存"}));
+    page.rerender(view(true));
+    expect(body).toBeVisible();
+    expect(screen.getByRole("alertdialog")).toBeVisible();
+    fireEvent.change(body,{target:{value:"继续输入的主稿"}});
+    await act(async()=>pending.resolve({id:"saved-a",artifactId:"structure-real"}));
+    expect(body).toHaveValue("继续输入的主稿");
+    fireEvent.click(screen.getByRole("button",{name:"放弃修改并打开新稿"}));
+    expect(screen.getByLabelText("第 1 段正文")).toHaveValue("新目标正式正文");
+    expect(mockCreateArtifactVersion).toHaveBeenCalledOnce();
+    expect(mockCreateArtifactVersion.mock.calls[0]?.[0]).toMatchObject({params:{artifactId:"structure-real"}});
+  });
+  it("分镜中文输入时收到新目标，完成组字前不可放弃或切换", async () => {
+    const page=render(creationStructure());
+    const body=screen.getByLabelText("第 1 段正文");
+    const canApply = captureStructureAdoption("structure-project","group:structure-group");
+    expect(canApply()).toBe(true);
+    fireEvent.compositionStart(body);
+    expect(canApply()).toBe(false);
+    expect(()=>captureStructureAdoption("structure-project","group:structure-group")).toThrow();
+    page.rerender(creationStructure({artifactId:"other",versionId:"v2"}));
+    expect(body).toBeVisible();
+    expect(screen.getByRole("alertdialog")).toBeVisible();
+    expect(screen.getByRole("button",{name:/打开新稿/})).toBeDisabled();
+    fireEvent.compositionEnd(body);
+    fireEvent.change(body,{target:{value:"最后一个字"}});
+    fireEvent.click(screen.getByRole("button",{name:"继续编辑原稿"}));
+    expect(body).toHaveValue("最后一个字");
     expect(mockCreateArtifactVersion).not.toHaveBeenCalled();
   });
   it("当前未保存稿保真实ID、类型、时间与完整visual，旧html不覆盖新sections", async () => {
@@ -896,7 +957,11 @@ describe("T-1070 默认分镜严格确认（真实Provider与原client边界）"
     act(() => { localStorage.setItem("creatoros:current-group", "other-group"); window.dispatchEvent(new Event("creatoros:accounts-changed")); });
     await act(async () => { pending.resolve({ id: "old-scope-known", artifactId: "structure-real" }); await failure; });
     expect(screen.getByLabelText("第 1 段正文")).toHaveValue("原工作区的稿");
+    expect(screen.getByLabelText("第 1 段正文")).not.toBeVisible();
     await act(async () => { await expect(prepareStructure()).rejects.toThrow(/工作区|切换/); });
+    act(() => { localStorage.setItem("creatoros:current-group", "structure-group"); window.dispatchEvent(new Event("creatoros:accounts-changed")); });
+    expect(screen.getByLabelText("第 1 段正文")).toBeVisible();
+    expect(screen.getByRole("button",{name:"保存"})).toBeEnabled();
     expect(mockCreateArtifactVersion).toHaveBeenCalledOnce();
   });
   it("真实外部props换版时generation使原读回失效，新稿完整保留", async () => {
