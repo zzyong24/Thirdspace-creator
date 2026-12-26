@@ -1,6 +1,8 @@
 import {strict as assert} from "node:assert";
 
 export async function prepare({base,require,size}) {
+  const n=size ?? 20000;
+  assert.ok(Number.isSafeInteger(n)&&n>=0,"素材数须为非负整数");
   const {createDb} = require("@creatoros/backend");
   const {createClient,ENDPOINTS} = require("@creatoros/contract");
   const {createAssetRepository} = require("./src/modules/assets/assets.repository.ts");
@@ -23,11 +25,8 @@ export async function prepare({base,require,size}) {
   const api=createClient(ENDPOINTS,createAssetsTransport(()=>service,{
     readAssetTags:(c,ids)=>taxonomy.listAssetTagSummaries(c,ids),
   }),ctx);
-  const n=size || 20000;
-  async function load(n){
-   assert.ok(Number.isInteger(n)&&n>0);
-   await client.exec(`delete from resource_access_grants;delete from asset_files;delete from assets;
-   insert into account_groups(id,user_id,name,created_at,updated_at) values ('g1','u','目标组','${now}','${now}'),('g2','u','来源组','${now}','${now}') on conflict do nothing;
+  // 0 时保留目标组和来源组，素材、文件和授权三张表实际为空。1 时唯一可见项来自共享。
+  const seed=n===0?"":`
    insert into assets(id,user_id,group_id,asset_type,name,description,created_at,updated_at)
    select 'a'||lpad(i::text,7,'0'),'u','g1','image','测试素材'||i,repeat('描述',16),'${now}','${now}' from generate_series(1,${n-1}) i;
    insert into assets(id,user_id,group_id,asset_type,name,status,created_at,updated_at) values
@@ -40,10 +39,11 @@ export async function prepare({base,require,size}) {
    ('revoked','u','g1','asset','blocked','g2','m','${now}','${now}');
    update assets set current_file_id='file'||id;
    insert into asset_files(id,asset_id,version_number,storage_key,mime_type,file_size,created_at)
-   select current_file_id,id,1,current_file_id,'image/png',32000,created_at from assets;
+   select current_file_id,id,1,current_file_id,'image/png',32000,created_at from assets;`;
+  await client.exec(`delete from resource_access_grants;delete from asset_files;delete from assets;
+   insert into account_groups(id,user_id,name,created_at,updated_at) values ('g1','u','目标组','${now}','${now}'),('g2','u','来源组','${now}','${now}') on conflict do nothing;
+   ${seed}
    analyze assets; analyze asset_files; analyze resource_access_grants;`);
-  }
-  await load(n);
   let calls=0,assetRows=0,fileRows=0,driverQueries=0;
   const instrument=target=>{
     const raw=target.query.bind(target);
@@ -82,16 +82,18 @@ export async function prepare({base,require,size}) {
       assert.equal(v.total,n);
       assert.equal(v.counts.image,n);
       assert.equal(v.items.length,Math.min(24,n));
-      assert.equal(v.items[0].id,"a0000001");
-      assert.deepEqual(v.items[0].tags,[]);
-      assert.equal(v.items[0].fileSize,32000);
+      if(n>0) {
+        assert.equal(v.items[0].id,n===1?"last":"a0000001");
+        assert.deepEqual(v.items[0].tags,[]);
+        assert.equal(v.items[0].fileSize,32000);
+      }
       assert.equal(fileRows,base?2*n:Math.min(n,24));
     },
   },{
     id:"assets-full-"+n,before,stats,run:all,check(rows){
       assert.equal(rows.length,n);
       assert.equal(new Set(rows.map(r=>r.id)).size,n);
-      assert.equal(rows.at(-1).id,"last");
+      assert.equal(rows.at(-1)?.id,n>0?"last":undefined);
       assert.equal(rows.some(x=>["other","trash","blocked"].includes(x.id)),false);
       assert.equal(fileRows,base?2*n:n);
     },

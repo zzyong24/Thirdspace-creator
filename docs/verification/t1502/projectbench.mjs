@@ -163,8 +163,8 @@ function wire(require, db, base, stats) {
 }
 
 export async function prepare({ root, require, base, size }) {
-  const n = size || 100;
-  assert.ok(Number.isSafeInteger(n) && n >= 3);
+  const n = size ?? 100;
+  assert.ok(Number.isSafeInteger(n) && n >= 3, "项目对照至少需要 3 个项目，用于更新时间与同名链接复核");
   const { createDb } = require("@creatoros/backend");
   const { db, client } = await createDb();
   try {

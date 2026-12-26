@@ -10,6 +10,8 @@ import {createHash} from "node:crypto";
 import assert from "node:assert/strict";
 const [repo,label="candidate",countArg="100"]=process.argv.slice(2);
 assert(repo,"用法 node delivery-components.mjs <仓根> <版本标识> [画布记录数]");
+assert(["base","baseline","A","candidate","B"].includes(label),"版本标识应为 base、baseline、A、candidate 或 B");
+const candidate=label==="candidate"||label==="B";
 const root=realpathSync(resolve(repo)),front=join(root,"frontend"),count=Number(countArg);
 assert(Number.isSafeInteger(count)&&count>=1&&count<=100);
 const slash=p=>p.replaceAll("\\","/");
@@ -280,8 +282,9 @@ try{
   throw run.error??Error("组件自检失败 "+run.status);
  }
  const rows=readFileSync(log,"utf8").trim().split(/\r?\n/).map(x=>JSON.parse(x));
- assert.equal(rows.length,5);
- if(label==="candidate"){
+ assert.deepEqual(rows.map(row=>row.id).sort(),
+  ["canvas-active","canvas-idle","estimate-100","estimate-105","history-linked-final"]);
+ if(candidate){
   const history=rows.find(row=>row.id==="history-linked-final");
   assert.equal(history.primaryWrites,0);
   assert.equal(history.guard.hit,false);
