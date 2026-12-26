@@ -59,3 +59,35 @@ it("轻量工作区保留按相同选择计算的趋势，不用总览空值覆�
   expect(scoped.performance.trend).toEqual(trend);
   expect(scoped.calendar.viewModel?.publications).toHaveLength(1);
 });
+
+describe("T-1505 发布列表和热门视频按平台使用真实单位", () => {
+  const mixed = [
+    { ...row("tweet", "p", "x", "x1"), metricValue: 310 },
+    { ...row("note", "p", "xiaohongshu", "x2"), metricValue: 0 },
+    { ...row("legacy", "p", "wechatOfficialAccount", "w1"), metricValue: 520 },
+    { ...row("article", "p", "wechatOfficial", "w2"), metricKind: "reads" as const, metricValue: 220 },
+    { ...row("short", "p", "kuaishou", "k1"), metricKind: "views" as const, metricValue: 38 },
+    { ...row("clip", "p", "douyin", "a2"), metricKind: "views" as const, metricValue: 125 },
+  ];
+  const scoped = () => scopeGroupPublishingProjection(projection(mixed) as never, {
+    workspace: { ...workspace, platform: null, accountId: null },
+  }).performance;
+
+  it("按发布记录查看时，每行和表头都区分播放、阅读和浏览，兼容未标单位的旧记录", () => {
+    render(<PublishingContentList rows={scoped().publications} />);
+    fireEvent.click(screen.getByRole("button", { name: "按发布记录" }));
+    for (const [id, value] of [
+      ["tweet", "310 浏览"], ["note", "0 浏览"], ["legacy", "520 阅读"],
+      ["article", "220 阅读"], ["short", "38 播放"], ["clip", "125 播放"],
+    ] as const) {
+      expect(screen.getByText("平台版本 " + id).closest("tr")).toHaveTextContent(value);
+    }
+    expect(screen.getByRole("columnheader", { name: /浏览/ })).toBeInTheDocument();
+  });
+
+  it("大额浏览、阅读不会挤进播放排行榜，正常视频按累计播放倒序", () => {
+    expect(scoped().topContent.map(({ id, views }) => [id, views])).toEqual([
+      ["clip", "125 播放"], ["short", "38 播放"],
+    ]);
+  });
+});
