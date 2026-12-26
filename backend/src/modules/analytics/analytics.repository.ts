@@ -340,11 +340,18 @@ export function createAnalyticsRepository(
 
     async getDailyPlayTrend(userId, accountId, publicationIds, days, endDate) {
       if(publicationIds?.length===0)return [];
+      // 采样日期和快照各绑定一次范围。PGlite 共 32767 个槽，扣除 LIMIT 和每份的用户、组、账号、截止日。
+      // 大名单用单个 JSON 参数做集合过滤，仍按全局采样日计算差分，重复 ID 不会放大结果。
+      const maxDirectIds = Math.floor((32_767 - 1) / 2) - 4;
+      const publications = !publicationIds ? undefined
+        : publicationIds.length <= maxDirectIds
+          ? inArray(metricSnapshots.publicationId, [...publicationIds])
+          : sql`${metricSnapshots.publicationId} IN (SELECT jsonb_array_elements_text(${JSON.stringify(publicationIds)}::jsonb))`;
       // SEMANTIC_BOUNDARY_ALLOW: 只按真实ID、来源和日历相邻快照做确定性差分，不推断内容效果。
       const scope = and(
         eq(metricSnapshots.userId, userId),
         factFilter(metricSnapshots, accountId),
-        publicationIds ? inArray(metricSnapshots.publicationId, [...publicationIds]) : undefined,
+        publications,
         // 在选采样日之前截断，保留首日的前一天供差分。与下方自然日使用同一时区。
         endDate ? sql`${metricSnapshots.capturedAt}::timestamptz < ((${endDate}::date + 1)::timestamp AT TIME ZONE 'Asia/Shanghai')` : undefined,
       );
