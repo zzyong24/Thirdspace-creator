@@ -530,6 +530,27 @@ it("T1502 按截止日读取大组的播放差分不超绑定上限，保留首�
       { publicationId: "other", groupId: "other-group", accountId: "a3", growth: 900 },
       { publicationId: "omitted", groupId: "g", accountId: ACCT, growth: 800 },
     ];
+    // 0108 的 stamp_metric_group 从原发布继承冻结组和平台，不能只给快照填 groupId。
+    const publishedAt = "2026-06-20T00:00:00.000Z";
+    await client.exec(`
+      insert into account_groups(id,user_id,name,created_at,updated_at) values
+        ('g','user-a','本组','${publishedAt}','${publishedAt}'),
+        ('other-group','user-a','异组','${publishedAt}','${publishedAt}');
+      insert into platform_accounts(id,user_id,platform,account_handle,created_at,updated_at) values
+        ('${ACCT}','user-a','douyin','甲','${publishedAt}','${publishedAt}'),
+        ('a2','user-a','douyin','乙','${publishedAt}','${publishedAt}'),
+        ('a3','user-a','douyin','丙','${publishedAt}','${publishedAt}');
+      insert into account_group_memberships(id,user_id,group_id,platform_account_id,joined_at)
+        select 'member-'||id,user_id,case when id='a3' then 'other-group' else 'g' end,id,created_at from platform_accounts;
+    `);
+    for (const { publicationId, groupId, accountId } of fixtures) {
+      await client.query(`insert into projects(id,user_id,group_id,title,creation_mode,status,current_stage,started_at,created_at,updated_at)
+        values ($1,'user-a',$2,$1,'free','active','script',$3,$3,$3)`, [publicationId, groupId, publishedAt]);
+      await client.query(`insert into content_outputs(id,project_id,title,content_type,status,created_at,updated_at)
+        values ($1,$1,$1,'video','published',$2,$2)`, [publicationId, publishedAt]);
+      await client.query(`insert into publications(id,user_id,group_id,account_id,content_output_id,platform,account_reference,status,published_at,created_at,updated_at)
+        values ($1,'user-a',$2,$3,$1,'douyin',$3,'published',$4,$4,$4)`, [publicationId, groupId, accountId, publishedAt]);
+    }
     await repo.seedSnapshots(fixtures.flatMap(({ growth, ...owner }) => [
       { capturedAt: "2026-06-20T12:00:00.000Z", views: 100 },
       { capturedAt: "2026-06-21T15:59:59.999Z", views: 100 + growth },
