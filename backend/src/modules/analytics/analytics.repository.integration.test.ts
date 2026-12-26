@@ -517,3 +517,48 @@ it("T987 历史快照增多时仅返回最近采样日每日最后值，保持�
     spy.mockRestore();
   } finally { await client.close(); }
 });
+
+it("T1502 按截止日读取大组的播放差分不超绑定上限，保留首尾、去重和账号隔离", async () => {
+  const { db, client } = await createDb();
+  try {
+    const repo = makeRepo(db);
+    const scope = { groupId: "g", accountId: null };
+    const end = "2026-06-21";
+    const fixtures = [
+      { publicationId: "first", groupId: "g", accountId: ACCT, growth: 25 },
+      { publicationId: "last", groupId: "g", accountId: "a2", growth: 8 },
+      { publicationId: "other", groupId: "other-group", accountId: "a3", growth: 900 },
+      { publicationId: "omitted", groupId: "g", accountId: ACCT, growth: 800 },
+    ];
+    await repo.seedSnapshots(fixtures.flatMap(({ growth, ...owner }) => [
+      { capturedAt: "2026-06-20T12:00:00.000Z", views: 100 },
+      { capturedAt: "2026-06-21T15:59:59.999Z", views: 100 + growth },
+      { capturedAt: "2026-06-21T16:00:00.000Z", views: 9999 },
+    ].map(({ capturedAt, views }, index) => snapshotRow({
+      ...owner, id: owner.publicationId + "-" + index, userId: "user-a",
+      capturedAt, rawMetrics: { views },
+    }))));
+
+    // 在进入真实驱动前拦截超限查询，防止协议错误影响同一进程中的后续用例。
+    const query = client.query.bind(client);
+    const counts: number[] = [];
+    client.query = (async (...args: Parameters<typeof client.query>) => {
+      const count = args[1]?.length ?? 0;
+      if (count > 32_767) throw Error("超过 PGlite 绑定参数上限，实际 " + count);
+      counts.push(count);
+      return query(...args);
+    }) as typeof client.query;
+
+    const expected = [{ day: end, plays: 33 }];
+    const ids = ["first", "other", "first", "last"];
+    expect(await repo.getDailyPlayTrend("user-a", scope, ids, 7, end)).toEqual(expected);
+    const many = ["first", "other", "first", ...Array.from({ length: 16_377 }, (_, i) => "p" + i), "last"];
+    expect(many).toHaveLength(16_381);
+    expect(await repo.getDailyPlayTrend("user-a", scope, many, 7, end)).toEqual(expected);
+    expect(await repo.getDailyPlayTrend("user-a", { ...scope, accountId: ACCT }, many, 7, end))
+      .toEqual([{ day: end, plays: 25 }]);
+    expect(counts).toHaveLength(3);
+  } finally {
+    await client.close();
+  }
+});
