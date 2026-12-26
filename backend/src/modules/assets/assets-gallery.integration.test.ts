@@ -80,6 +80,28 @@ it("旧库缺文件素材不拖垮同页、搜索和旧列表，不借用其他�
   expect(rows.find(row => row.id === "legacy-1")).toMatchObject(missing);
 });
 
+it("等价 Unicode 写法也有唯一稳定次序，跨首屏、次页和直达不会重漏", async () => {
+  const group = { ...ctx, userId: "accent-user", groupId: "accent-g" };
+  const decomposed = "e\u0301";
+  const single = "\u00e9";
+  await db.client.exec(`
+    insert into account_groups(id,user_id,name,created_at,updated_at) values
+      ('accent-g','accent-user','同音','${now}','${now}');
+    insert into assets(id,user_id,group_id,asset_type,name,current_file_id,created_at,updated_at)
+      select k,'accent-user','accent-g','image','同一时间','file-'||k,
+        case when k like 'older-%' then '2025-01-01T01:00:00Z' else '${now}' end, '${now}'
+      from unnest(array['older-2','older-4','${decomposed}','${single}','older-3','older-0','older-1']) as k;
+    insert into asset_files(id,asset_id,version_number,storage_key,mime_type,file_size,created_at)
+      select current_file_id,id,1,current_file_id,'image/png',422,created_at from assets where user_id='accent-user';
+  `);
+  const filter = { projectList: "used", pageSize: 1 };
+  const first = await read(filter, group);
+  const second = await read({ ...filter, page: 2 }, group);
+  expect([first.items[0]?.id, second.items[0]?.id]).toEqual([decomposed, single]);
+  expect((await read({ ...filter, itemId: decomposed }, group)).page).toBe(1);
+  expect((await read({ ...filter, itemId: single }, group)).page).toBe(2);
+});
+
 it("首屏只读取本页排序键及同时间的边界项，分类计数、大小写次序和授权不变", async () => {
   const group = { ...ctx, userId: "first-owner", groupId: "first-group" };
   await db.client.exec(`

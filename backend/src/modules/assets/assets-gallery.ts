@@ -154,7 +154,11 @@ export function readAssetGallery(
       // 只有排序键和 ID 参与全局次序。深链接优先定位真实素材，失效链接由界面明确提示。
       const total = knownTotal ?? candidates.length;
       if (!folderIndex)
-        candidates.sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id));
+        candidates.sort((a, b) =>
+          b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id) ||
+          // 组合字符和预组字符可能同序，最终按原 ID 区分，不能依赖数据库返回顺序。
+          (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+        );
       const index = !folderIndex && query.itemId ? candidates.findIndex((a) => a.id === query.itemId) : -1;
       const page = index >= 0 ? Math.floor(index / pageSize) + 1 : clampPage(projectTotal ?? total);
       const ids = folderIndex

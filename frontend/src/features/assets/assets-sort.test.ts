@@ -56,6 +56,14 @@ describe("[T-381] sortAssetsByNewest", () => {
     ]);
   });
 
+  it("不同 Unicode 编码在语言排序相同时也能稳定翻页", () => {
+    const at = "2026-08-06T08:00:00.000Z";
+    const a = summary("e\u0301", at, at);
+    const b = summary("\u00e9", at, at);
+    expect(sortAssetsByNewest([b, a])).toEqual([a, b]);
+    expect(sortAssetsByNewest([a, b])).toEqual([a, b]);
+  });
+
   it("createdAt 相同时固定按 id ASC，输入顺序变化也不抖动", () => {
     const same = "2026-08-06T08:00:00.000Z";
     const a = summary("asset-a", same, same);

@@ -13,6 +13,7 @@ export function sortAssetsByNewest(
     );
     // PostgreSQL 读侧同样以 id ASC 作为同一 createdAt 下的稳定次序。没有这个
     // tie-breaker 时，恢复/分页/客户端重取只要输入顺序变化，素材墙就会看起来“每次都乱”。
-    return byCreatedAt || a.id.localeCompare(b.id);
+    // 对语言排序等价但实际不同的 ID 使用与画廊分页一致的最终次序。
+    return byCreatedAt || a.id.localeCompare(b.id) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
   });
 }
