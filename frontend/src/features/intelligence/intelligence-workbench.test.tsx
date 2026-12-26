@@ -448,6 +448,77 @@ describe("T-1504 雷达最新意图", () => {
     expect(stub.getItem).not.toHaveBeenCalled();
   });
 
+  it.each(["刷新先到", "失败先到"])("同组刷新与排序失败交错（%s），回到默认页时总数、列表和详情一致", async sequence => {
+    const stub = api();
+    const sorted = Promise.withResolvers<Awaited<ReturnType<RadarApi["listItems"]>>>();
+    vi.mocked(stub.listItems).mockReturnValueOnce(sorted.promise);
+    const current = mount(stub);
+    const refreshDefault = () => current.rerender(<IntelligenceWorkbench groupId="current" api={stub}
+      workspace={workspace} items={[other, survivor]} initialDetail={secondDetail} />);
+    change("like_desc");
+    if (sequence === "刷新先到") {
+      refreshDefault();
+      expect(order()).toHaveValue("like_desc");
+      expect(screen.queryByText("第二条作品")).toBeNull();
+    }
+    await act(async () => sorted.reject(Error("排序读取失败")));
+    if (sequence === "失败先到") refreshDefault();
+    const checkDefault = () => {
+      expect(order()).toHaveValue("published_desc");
+      expect(screen.getByRole("button", { name: /全部内容/ })).toHaveTextContent("2");
+      expect(screen.getByText("2 条真实内容")).toBeVisible();
+      expect(screen.queryByText("真实作品")).toBeNull();
+      expect(screen.getAllByText("第二条作品")).toHaveLength(2);
+      expect(screen.getByText("保留作品")).toBeVisible();
+    };
+    checkDefault();
+    refreshDefault();
+    checkDefault();
+    expect(stub.listItems).toHaveBeenCalledOnce();
+    expect(stub.getItem).not.toHaveBeenCalled();
+  });
+
+  it("同组刷新跨越搜索防抖和请求，搜索失败只接收最后一份已清空的默认页", async () => {
+    vi.useFakeTimers();
+    const stub = api();
+    const pending = Promise.withResolvers<Awaited<ReturnType<RadarApi["listItems"]>>>();
+    vi.mocked(stub.listItems).mockReturnValueOnce(pending.promise);
+    const current = mount(stub);
+    const props = { groupId: "current", api: stub, workspace };
+    search("关键词");
+    current.rerender(<IntelligenceWorkbench {...props} items={[other]} initialDetail={secondDetail} />);
+    expect(stub.listItems).not.toHaveBeenCalled();
+    await waitForSearch();
+    current.rerender(<IntelligenceWorkbench {...props} items={[]} initialDetail={null} />);
+    await act(async () => pending.reject(Error("搜索读取失败")));
+    expect(screen.getByRole("textbox", { name: "搜索雷达内容" })).toHaveValue("");
+    expect(screen.getByRole("button", { name: /全部内容/ })).toHaveTextContent("0");
+    expect(screen.getByText("0 条真实内容")).toBeVisible();
+    expect(screen.queryByText("真实作品")).toBeNull();
+    expect(screen.queryByText("第二条作品")).toBeNull();
+    expect(stub.listItems).toHaveBeenCalledOnce();
+    expect(stub.getItem).not.toHaveBeenCalled();
+  });
+
+  it("同组刷新在排序失败前重送删除前的旧页，保留已核实的移除结果", async () => {
+    const stub = api();
+    const oldPage = () => <IntelligenceWorkbench groupId="current" workspace={removalWorkspace}
+      items={[row]} initialDetail={detail} api={stub} />;
+    const current = render(oldPage());
+    await removeSource();
+    expect(screen.getByText("0 条真实内容")).toBeVisible();
+    const sorted = Promise.withResolvers<Awaited<ReturnType<RadarApi["listItems"]>>>();
+    vi.mocked(stub.listItems).mockReturnValueOnce(sorted.promise);
+    change("like_desc");
+    current.rerender(oldPage());
+    await act(async () => sorted.reject(Error("排序读取失败")));
+    expect(screen.queryByText("真实作品")).toBeNull();
+    expect(screen.getByRole("button", { name: /全部内容/ })).toHaveTextContent("0");
+    expect(screen.getByText("0 条真实内容")).toBeVisible();
+    expect(stub.listItems).toHaveBeenCalledTimes(2);
+    expect(stub.getItem).not.toHaveBeenCalled();
+  });
+
   it("同组刷新不折叠已读后页，首页顺序改变时拒绝追加迟到的旧页", async () => {
     const stub = api();
     const later = Promise.withResolvers<Awaited<ReturnType<RadarApi["listItems"]>>>();
