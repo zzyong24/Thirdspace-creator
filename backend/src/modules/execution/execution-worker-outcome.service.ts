@@ -8,7 +8,7 @@ import { createExecutionLeaseService } from "./execution-lease.service";
 import { observeCommittedTaskSettlement } from "./persistent-task.service";
 import { ConflictError } from "./execution.errors";
 import {provenChatModelRetryTail} from "./model-call-recovery";
-import {piChatRetryPause} from "./pi-chat-retry";
+import {isPiChatTask,piChatRetryPause} from "./pi-chat-retry";
 import {preparationGenerationAttemptsExhausted} from './execution-preparation-parent';
 import {modelEngineUnavailableMessage} from './model-engine-error';
 
@@ -32,7 +32,9 @@ export function createExecutionWorkerOutcomeService(db: Db, deps: {now?:()=>stri
           }
         }
         let status:string=input.outcome;
-        let retryAt:string|null=null;
+        // 领取前已有的等待必已到期。备路转为待核对或等待用户时也保留本轮主路尚未到期的冷却。
+        const cooldown=task.retryAt && isPiChatTask(task) && task.retryAt>now() ? task.retryAt : null;
+        let retryAt=input.outcome==="unknown_result" || input.outcome==="waiting_user" ? cooldown : null;
         // 回放尚未到达原重试槽时，准备失败不能抹掉仍有完整物理证明的已授许可。
         let retryOfCallId:string|null=input.outcome==="unknown_result"&&task.retryOfCallId!==null&&
           provenChatModelRetryTail(task,calls)?.id===task.retryOfCallId?task.retryOfCallId:null;
@@ -40,7 +42,8 @@ export function createExecutionWorkerOutcomeService(db: Db, deps: {now?:()=>stri
           if(!last || !["rejected","superseded"].includes(last.status) || (last.status === "superseded" && last.kind !== "model"))throw new ConflictError("没有可安全续跑的模型失败事实，禁止自动重试");
           const budget=task.executionBudget === null ? null : executionBudgetSchema.parse(task.executionBudget);
           const delay=Math.max(input.retryAfterMs ?? 0,computeBackoffMs(last.sequence,deps.random));
-          const next=Date.parse(now())+delay;
+          // 先到的失败结算可能已经记录了主路更长的等待，后续任务回执不能缩短。
+          const next=Math.max(Date.parse(now())+delay, cooldown ? Date.parse(cooldown) : 0);
           if(!budget || preparationGenerationAttemptsExhausted(task) || (task.deadlineAt===null&&!isContinuousExecutionBudget(budget)) || (isContinuousExecutionBudget(budget)&&!executionAttemptAvailable(budget,task.attempt,task.maxAttempts)) || (budget.maxCalls !== null && last.sequence >= budget.maxCalls) || (task.deadlineAt !== null && next >= Date.parse(task.deadlineAt))) {
             status="failed";
           }else{

@@ -234,6 +234,10 @@ it.each([
     const errors: unknown[] = [];
     await streamText({ model, prompt: "问题", maxRetries: 0, onError: e => { errors.push(e.error); } }).consumeStream();
     expect(main.states).toEqual(["start", "rejected", "start", "superseded"]);
+    expect(main.ports.settle.mock.calls.map(([,value])=>value)).toMatchObject([
+      {status:"rejected",rejectionCode:"CHAT_MODEL_RETRYABLE_REJECTION",retryAfterMs:125_000},
+      {status:"superseded",retryAfterMs:expected},
+    ]);
     expect(main.provider.doStream).toHaveBeenCalledTimes(1);
     expect(backup.provider.doStream).toHaveBeenCalledTimes(1);
     expect(errors).toMatchObject([{ outcome: "retry_wait", retryAfterMs: expected }]);
@@ -250,6 +254,7 @@ it("流中 429 的 Retry-After 传给原任务，不切换备用模型", async (
   const errors: unknown[] = [];
   await streamText({ model, prompt: "问题", maxRetries: 0, onError: e => { errors.push(e.error); } }).consumeStream();
   expect(errors).toMatchObject([{ outcome: "retry_wait", retryAfterMs: 126_000 }]);
+  expect(f.ports.settle).toHaveBeenCalledWith("call",{status:"superseded",retryAfterMs:126_000});
   expect(f.states).toEqual(["start", "superseded"]);
   expect(fallbackModel).not.toHaveBeenCalled();
 });
@@ -292,8 +297,21 @@ it("主路限流后取消备路流，不受冷却影响，不再请求", async (
   expect((await reader.read()).value?.type).toBe("stream-start");
   await reader.cancel();
   expect(main.states).toEqual(["start", "rejected", "start", "unknown"]);
+  expect(main.ports.settle.mock.calls.at(-1)?.[1]).toEqual({status:"unknown"});
   expect(main.provider.doStream).toHaveBeenCalledTimes(1);
   expect(backup.provider.doStream).toHaveBeenCalledTimes(1);
+});
+
+it("等待开流时用户取消，迟到的 429 不切换备路也不设置冷却", async () => {
+  const f=fixture([]),controller=new AbortController(),fallbackModel=vi.fn(async()=>null);
+  vi.mocked(f.provider.doStream).mockImplementationOnce(async()=>{
+    controller.abort();
+    throw {statusCode:429,retryAfterMs:300000};
+  });
+  const model=createDurableStreamModel({model:f.provider,ports:f.ports,operationKey:"chat",fallbackModel,signal:controller.signal});
+  await expect(model.doStream({prompt:[]})).rejects.toMatchObject({outcome:"unknown_result",errorCode:"MODEL_CANCELLED"});
+  expect(f.ports.settle).toHaveBeenCalledWith("call",{status:"unknown"});
+  expect(fallbackModel).not.toHaveBeenCalled();
 });
 
 it("外层明确拒绝不能被嵌套的旧限流错误改成试用备路", async () => {
@@ -306,6 +324,7 @@ it("外层明确拒绝不能被嵌套的旧限流错误改成试用备路", asyn
   await expect(model.doStream({ prompt: [] })).rejects.toMatchObject({ outcome: "waiting_user", errorCode: "auth_401" });
   expect(fallbackModel).not.toHaveBeenCalled();
   expect(f.states).toEqual(["start", "rejected"]);
+  expect(f.ports.settle.mock.calls[0]?.[1]).not.toHaveProperty("retryAfterMs");
 });
 
 it("直接取消流只把已开始调用记未知，不发布工具调用或完成", async () => {

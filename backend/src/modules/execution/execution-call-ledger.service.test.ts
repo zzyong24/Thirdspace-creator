@@ -21,6 +21,14 @@ describe("T-915 持久调用账本", () => {
     const ledger = createExecutionCallLedgerService(db, {now, budget});
     return {ref, task, tasks, ledger, now};
   }
+  it("普通模型不能通过重试结算改变任务冷却，失败时回滚调用",async()=>{
+    const f=await fixture("not-pi");
+    const call=await f.ledger.reserve(f.ref,input);
+    await f.ledger.start(f.ref,call.id);
+    await expect(f.ledger.settle(f.ref,call.id,{status:"superseded",retryAfterMs:300000})).rejects.toThrow(/冷却/);
+    expect((await f.ledger.inspect(f.ref)).calls.at(-1)?.status).toBe("started");
+    expect((await f.tasks.get(ctx,f.task.id)).retryAt).toBeNull();
+  });
   it("聊天预算初始化和账本查询只锁取必要字段，控制状态只读，预留校验仍取完整冻结任务", async () => {
     const f = await fixture("budget-projection");
     const payload = {

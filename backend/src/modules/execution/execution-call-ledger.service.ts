@@ -1,12 +1,14 @@
 import {redactProviderErrorDetail} from "@creatoros/contract/provider-error-detail";
-import {executionBudgetSchema as budgetSchema, executionBudgetDeadline} from "@creatoros/contract/execution-worker";
+import {chatSettlementRetryAfterMsSchema,executionBudgetSchema as budgetSchema, executionBudgetDeadline} from "@creatoros/contract/execution-worker";
 import { isDeepStrictEqual } from "node:util";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { and, asc, eq, executionCalls, executionTasks, type Db } from "@creatoros/backend";
+import { WithSubquery } from "drizzle-orm";
+import { and, asc, eq, executionCalls, executionTasks, sql, type Db } from "@creatoros/backend";
 import { workerProviderReceiptSchema, workerUsageSchema, type ExecutionRef } from "@creatoros/contract/execution-worker";
 import { createExecutionLeaseService } from "./execution-lease.service";
 import { ConflictError,ExecutionBudgetError } from "./execution.errors";
+import {piChatSettlementStep} from "./pi-chat-retry";
 
 const count = z.number().int().nonnegative().max(2_000_000_000);
 
@@ -20,12 +22,36 @@ const reservationSchema = z.object({
 const settlementSchema = z.discriminatedUnion("status", [
   z.object({status: z.literal("settled"), usage: workerUsageSchema, resultRef: z.string().min(1).max(512).optional(), resultText: z.string().min(1).max(2_000_000).optional(), providerResult: workerProviderReceiptSchema.optional()}).strict(),
   z.object({status: z.literal("unknown")}).strict(),
-  z.object({status: z.literal("superseded")}).strict(),
-  z.object({status: z.literal("rejected"), rejectionCode: z.enum(["STRUCTURED_PROTOCOL_UNSUPPORTED","CHAT_MODEL_RETRYABLE_REJECTION","ASR_HTTP_400","ASR_HTTP_401","ASR_HTTP_402","ASR_HTTP_403","ASR_HTTP_404","ASR_HTTP_405","ASR_HTTP_413","ASR_HTTP_415","ASR_HTTP_422","ASR_HTTP_429"]).optional(),errorDetail:z.string().max(512).optional()}).strict(),
+  z.object({status: z.literal("superseded"),retryAfterMs:chatSettlementRetryAfterMsSchema.optional()}).strict(),
+  z.object({status: z.literal("rejected"), rejectionCode: z.enum(["STRUCTURED_PROTOCOL_UNSUPPORTED","CHAT_MODEL_RETRYABLE_REJECTION","ASR_HTTP_400","ASR_HTTP_401","ASR_HTTP_402","ASR_HTTP_403","ASR_HTTP_404","ASR_HTTP_405","ASR_HTTP_413","ASR_HTTP_415","ASR_HTTP_422","ASR_HTTP_429"]).optional(),errorDetail:z.string().max(512).optional(),retryAfterMs:chatSettlementRetryAfterMsSchema.optional()}).strict(),
 ]);
 type Call = typeof executionCalls.$inferSelect;
 type Budget = z.infer<typeof budgetSchema>;
 type Transaction = Parameters<Parameters<Db["transaction"]>[0]>[0];
+
+/** 与调用结算同一条 SQL，进程退出也不能丢失服务端冷却。只改时间，不写重试来源或授权。 */
+function settlementWriter(tx:Transaction,task:typeof executionTasks.$inferSelect,call:Call,input:z.infer<typeof settlementSchema>,stamp:string){
+  const delay=input.status==="superseded" || input.status==="rejected" ? input.retryAfterMs : undefined;
+  const success=input.status==="settled" && input.providerResult && task.retryAt && task.retryAt>stamp && call.status==="started";
+  if(delay===undefined && !success)return tx;
+  const step=piChatSettlementStep(task,call);
+  if(delay!==undefined && (!step || (input.status==="rejected" && input.rejectionCode!=="CHAT_MODEL_RETRYABLE_REJECTION"))){
+    throw new ConflictError("只有原 Pi 聊天根模型可恢复失败可以设置冷却");
+  }
+  if(!step || !["running","pause_requested","paused"].includes(task.status))return tx;
+  const retryAt=delay===undefined ? null : new Date(Date.parse(stamp)+delay).toISOString();
+  if(retryAt && task.retryAt && task.retryAt>=retryAt)return tx;
+  if(success && !step.fallback)return tx;
+  // 当前租约已通过领取时间检查。只有同一步且同轮的备用成功能消除主路失败刚写入的等待。
+  const sameRound=success ? sql`exists (select 1 from ${executionCalls} where
+    ${executionCalls.executionTaskId}=${task.id} and ${executionCalls.operationKey}=${step.key}
+    and ${executionCalls.kind}='model' and ${executionCalls.parentCallId} is null
+    and ${executionCalls.startedAttempt}=${task.attempt} and ${executionCalls.sequence}<${call.sequence}
+    and ${executionCalls.status}='rejected' and ${executionCalls.rejectionCode}='CHAT_MODEL_RETRYABLE_REJECTION')` : undefined;
+  // 当前 Drizzle 的 $with().as() 仅接收 SELECT，这个写入不需要返回行。
+  const cooldown=tx.update(executionTasks).set({retryAt}).where(and(eq(executionTasks.id,task.id),sameRound));
+  return tx.with(new WithSubquery(cooldown.getSQL(),{},"pi_chat_cooldown",true));
+}
 
 /** 只允许顶层工具拥有模型子调用；业务授权由命名端口另行核验。 */
 function assertParent(calls: Call[], child: {kind:string;parentCallId?:string|null}, attempt?:number) {
@@ -235,8 +261,9 @@ export function createExecutionCallLedgerService(db: Db, deps: {now?: () => stri
         // SDK total/input 已包含缓存分项，不能再次相加；缺计量保持未知，不记作零。
         const totalTokens = usage ? usage.totalTokens ?? (usage.inputTokens != null && usage.outputTokens != null ? usage.inputTokens + usage.outputTokens : null) : null;
         if (totalTokens !== null) count.parse(totalTokens);
-        const [settled] = await tx.update(executionCalls).set({
-          status: input.status, usage, totalTokens, rejectionCode: input.status === "rejected" ? input.rejectionCode ?? null : null, providerResult: input.status === "settled" ? input.providerResult ?? call.providerResult : null, resultText: input.status === "settled" ? input.resultText ?? call.resultText : input.status === "rejected" ? (input.errorDetail ? redactProviderErrorDetail(input.errorDetail) : call.resultText) : null, resultRef: input.status === "settled" ? input.resultRef ?? call.resultRef : null, updatedAt: now(),
+        const stamp=now();
+        const [settled] = await settlementWriter(tx,task,call,input,stamp).update(executionCalls).set({
+          status: input.status, usage, totalTokens, rejectionCode: input.status === "rejected" ? input.rejectionCode ?? null : null, providerResult: input.status === "settled" ? input.providerResult ?? call.providerResult : null, resultText: input.status === "settled" ? input.resultText ?? call.resultText : input.status === "rejected" ? (input.errorDetail ? redactProviderErrorDetail(input.errorDetail) : call.resultText) : null, resultRef: input.status === "settled" ? input.resultRef ?? call.resultRef : null, updatedAt: stamp,
         }).where(eq(executionCalls.id, callId)).returning();
         return settled!;
       });

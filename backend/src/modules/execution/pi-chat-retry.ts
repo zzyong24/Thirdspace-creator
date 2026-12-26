@@ -1,4 +1,5 @@
 import type {executionCalls,executionTasks} from "@creatoros/backend";
+import {chatWorkerInputSchema} from "@creatoros/contract/execution-worker";
 import {CHAT_MODEL_RETRY_PAUSED,CHAT_MODEL_RETRY_PAUSED_MESSAGE} from "@creatoros/contract/provider-error-detail";
 import {chatFallbackParent,isChatModelOperation} from "./execution-chat-fallback.service";
 
@@ -8,10 +9,29 @@ type Call=Pick<typeof executionCalls.$inferSelect,
   "id"|"executionTaskId"|"sequence"|"kind"|"operationKey"|"parentCallId"|"startedAttempt"|"status"|"rejectionCode"|"providerJob">;
 const failureLimit=3;
 
-export function mayNeedPiRetryCheck(task:Task){
-  if(task.kind!=="ai_task" || task.ownerType!=="ai_task" || task.attempt<failureLimit)return false;
+/** 仅在收到冷却或需要清除同轮主路冷却时核对。预留端口另行验证主备调用链与摘要。 */
+export function piChatSettlementStep(task:Task,call:Call & Pick<typeof executionCalls.$inferSelect,"accountingBasis"|"toolExecutionClaimId">){
+  if(task.kind!=="ai_task" || task.ownerType!=="ai_task" || call.executionTaskId!==task.id ||
+    call.kind!=="model" || call.parentCallId!==null || call.providerJob!==null || call.toolExecutionClaimId!==null ||
+    call.accountingBasis!=="tokens" || call.status!=="started" || call.startedAttempt!==task.attempt)return null;
+  const payload=task.payload as Record<string,unknown>|null;
+  const input=chatWorkerInputSchema.safeParse(payload?.modelInput);
+  if(!input.success || input.data.executionEngine!=="pi" || payload?.aiTaskId!==task.ownerId ||
+     input.data.userId!==task.userId || input.data.accountId!==task.accountId || (input.data.groupId??null)!==task.groupId)return null;
+  const root=input.data.operationKey;
+  if(isChatModelOperation(root,call.operationKey))return {key:call.operationKey,fallback:false};
+  const parent=chatFallbackParent(root,call.operationKey);
+  return parent && payload.chatFallbackModelIdentity ? {key:parent,fallback:true} : null;
+}
+
+export function isPiChatTask(task:Task){
+  if(task.kind!=="ai_task" || task.ownerType!=="ai_task")return false;
   const input=(task.payload as {modelInput?:Record<string,unknown>}|null)?.modelInput;
   return input?.kind==="chat.run" && input.executionEngine==="pi";
+}
+
+export function mayNeedPiRetryCheck(task:Task){
+  return task.attempt>=failureLimit && isPiChatTask(task);
 }
 
 function failedRound(call:Call,attempt:number){

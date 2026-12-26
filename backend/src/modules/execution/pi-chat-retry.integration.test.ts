@@ -1,6 +1,6 @@
 import {chatWorkerInputSchema,createContinuousExecutionBudget,type ExecutionRef} from '@creatoros/contract/execution-worker';
 import {CHAT_MODEL_RETRY_PAUSED,CHAT_MODEL_RETRY_PAUSED_MESSAGE} from "@creatoros/contract/provider-error-detail";
-import { afterAll,beforeAll,describe,expect,it } from "vitest";
+import { afterAll,beforeAll,describe,expect,it,vi } from "vitest";
 import { createDb,executionCalls,executionTasks,eq,type Db } from "@creatoros/backend";
 import { createPersistentTaskService } from "./persistent-task.service";
 import { createExecutionCallLedgerService } from "./execution-call-ledger.service";
@@ -9,8 +9,11 @@ import { createExecutionGenerationPorts } from "./execution-generation-ports.ser
 import { createExecutionWorkerOutcomeService } from "./execution-worker-outcome.service";
 const ctx={userId:"retry-user",accountId:"retry-account",requestId:"test",source:"user" as const};
 describe("Pi 同一步连续失败的持久暂停",()=>{
-  let db:Db;let close:()=>Promise<void>;
-  beforeAll(async()=>{const c=await createDb();db=c.db;close=()=>c.client.close();});afterAll(async()=>close?.());
+  let db:Db;let client:Awaited<ReturnType<typeof createDb>>["client"];
+  beforeAll(async()=>{({db,client}=await createDb());});afterAll(async()=>client?.close());
+  const success={status:"settled" as const,usage:{totalTokens:2},providerResult:{
+    content:[{type:"text",text:"已完成"}],finishReason:{unified:"stop"},usage:{inputTokens:{total:1},outputTokens:{total:1}},warnings:[],
+  }};
   async function piFixture(id:string,limits:Parameters<typeof createContinuousExecutionBudget>[0]={}){
     let ms=Date.parse("2026-12-26T00:00:00.000Z");
     const now=()=>new Date(ms).toISOString(),budget=createContinuousExecutionBudget(limits);
@@ -33,9 +36,14 @@ describe("Pi 同一步连续失败的持久暂停",()=>{
       await ledger.start(ref,call.callId);
       return call.callId;
     }
+    async function enableBackup(ref:ExecutionRef){
+      await createExecutionChatFallbackService(db,{now,resolve:async()=>({
+        apiFormat:"openai_chat",baseUrl:"https://unused.invalid",model:"fixture",token:"unused",
+      })}).resolve(ref,key);
+    }
     const fail=(ref:ExecutionRef,errorCode:string)=>outcomes.recordFailure(ref,{outcome:"retry_wait",errorCode,
       retryAfterMs:120000,errorMessage:"private-provider-detail"});
-    return {now,tasks,task,claimArgs,claim,ledger,key,start,fail,advance:(delta=120000)=>{ms+=delta;}};
+    return {now,tasks,task,claimArgs,claim,ledger,key,start,fail,ports,outcomes,enableBackup,advance:(delta=120000)=>{ms+=delta;}};
   }
 
   it.each(["主模型","备用模型"])("Pi %s 同一步第三轮暂停，继续遵守冷却，第四轮再失败立即暂停",async route=>{
@@ -47,9 +55,7 @@ describe("Pi 同一步连续失败的持久暂停",()=>{
       if(backup&&round===1){
         const main=await f.start(ref);
         await f.ledger.settle(ref,main,{status:"rejected",rejectionCode:"CHAT_MODEL_RETRYABLE_REJECTION"});
-        await createExecutionChatFallbackService(db,{now:f.now,resolve:async()=>({
-          apiFormat:"openai_chat",baseUrl:"https://unused.invalid",model:"fixture",token:"unused",
-        })}).resolve(ref,f.key);
+        await f.enableBackup(ref);
       }
       const callId=await f.start(ref,backup?`${f.key}/fallback/model/1`:f.key);
       const refused=!backup&&round%2===1;
@@ -83,9 +89,7 @@ describe("Pi 同一步连续失败的持久暂停",()=>{
       f.advance();
     }
     const ref=await f.claim();
-    await f.ledger.settle(ref,await f.start(ref),{status:"settled",usage:{totalTokens:2},providerResult:{
-      content:[{type:"text",text:"已完成"}],finishReason:{unified:"stop"},usage:{inputTokens:{total:1},outputTokens:{total:1}},warnings:[],
-    }});
+    await f.ledger.settle(ref,await f.start(ref),success);
     await f.ledger.settle(ref,await f.start(ref,"pi-next/model/2"),{status:"superseded"});
     expect((await f.fail(ref,"MODEL_TIMEOUT")).status).toBe("retry_wait");
     await f.tasks.command(ctx,{taskIds:[f.task.id],command:"cancel",idempotencyKey:"finish-next"});
@@ -166,14 +170,12 @@ describe("Pi 同一步连续失败的持久暂停",()=>{
       const ref=await f.claim();
       if(mode==="backup" && round===1){
         await f.ledger.settle(ref,await f.start(ref),{status:"rejected",rejectionCode:"CHAT_MODEL_RETRYABLE_REJECTION"});
-        await createExecutionChatFallbackService(db,{now:f.now,resolve:async()=>({
-          apiFormat:"openai_chat",baseUrl:"https://unused.invalid",model:"fixture",token:"unused",
-        })}).resolve(ref,f.key);
+        await f.enableBackup(ref);
       }
       last=await f.start(ref,key);
-      await f.ledger.settle(ref,last,mode==="backup"?{status:"superseded"}:{
+      await f.ports.settleGenerationCall(ref,{callId:last,...(round===3?{retryAfterMs:300000}:{}),...(mode==="backup"?{status:"superseded"}:{
         status:"rejected",rejectionCode:"CHAT_MODEL_RETRYABLE_REJECTION",errorDetail:"HTTP 429",
-      });
+      })});
       if(round<3)await f.fail(ref,"http_429");
       f.advance();
     }
@@ -186,11 +188,92 @@ describe("Pi 同一步连续失败的持久暂停",()=>{
       expect(await restart.claimTask(f.claimArgs)).toBeNull();
       return;
     }
-    expect(row).toMatchObject({runtimeStatus:"waiting_user",errorCode:CHAT_MODEL_RETRY_PAUSED});
+    expect(row).toMatchObject({runtimeStatus:"waiting_user",errorCode:CHAT_MODEL_RETRY_PAUSED,
+      retryAt:new Date(Date.parse(f.now())+180000).toISOString()});
     await restart.command(ctx,{taskIds:[f.task.id],command:"resume",idempotencyKey:"continue-"+mode});
+    f.advance(179999);
+    expect(await restart.claimTask(f.claimArgs)).toBeNull();
+    f.advance(1);
     const ref=await f.claim();
     const next=await f.start(ref,key);
     expect((await f.ledger.inspect(ref)).calls.at(-1)).toMatchObject({id:next,retryOfCallId:last,startedAttempt:4});
+  });
+
+  it.each(["shorter","longer","success"] as const)("主路冷却与同轮备路结算（%s）只影响原步骤，重复回执不续期",async mode=>{
+    const f=await piFixture("settle-"+mode),ref=await f.claim();
+    const main=await f.start(ref);
+    const rejection={callId:main,status:"rejected",rejectionCode:"CHAT_MODEL_RETRYABLE_REJECTION",retryAfterMs:300000};
+    await f.ports.settleGenerationCall(ref,rejection);
+    const initial=new Date(Date.parse(f.now())+300000).toISOString();
+    expect((await f.tasks.get(ctx,f.task.id)).retryAt).toBe(initial);
+    f.advance(3000);
+    await f.ports.settleGenerationCall(ref,rejection);
+    expect((await f.tasks.get(ctx,f.task.id)).retryAt).toBe(initial);
+    await f.enableBackup(ref);
+    const callId=await f.start(ref,f.key+"/fallback/model/1");
+    if(mode==="success"){
+      await f.ports.settleGenerationCall(ref,{callId,...success});
+      expect((await f.tasks.get(ctx,f.task.id)).retryAt).toBeNull();
+      await f.ports.settleGenerationCall(ref,{callId:await f.start(ref,"settle-success/model/2"),status:"superseded",retryAfterMs:9000});
+    }else{
+      await f.ports.settleGenerationCall(ref,{callId,status:"superseded",retryAfterMs:mode==="longer"?360000:9000});
+    }
+    const retryAt=mode==="shorter"?initial:new Date(Date.parse(f.now())+(mode==="longer"?360000:9000)).toISOString();
+    expect((await f.tasks.get(ctx,f.task.id)).retryAt).toBe(retryAt);
+    expect(await f.outcomes.recordFailure(ref,{outcome:"retry_wait",errorCode:"http_429",retryAfterMs:9000}))
+      .toEqual({status:"retry_wait",retryAt});
+  });
+
+  it.each([false,true])("成功结算只需原任务锁、原调用读取和一次写入（备路 %s）",async backup=>{
+    const f=await piFixture("queries-"+backup),ref=await f.claim();
+    let callId=await f.start(ref);
+    if(backup){
+      await f.ports.settleGenerationCall(ref,{callId,status:"rejected",rejectionCode:"CHAT_MODEL_RETRYABLE_REJECTION",retryAfterMs:300000});
+      await f.enableBackup(ref);
+      callId=await f.start(ref,f.key+"/fallback/model/1");
+    }
+    const transaction=client.transaction.bind(client),statements:string[]=[];
+    const spy=vi.spyOn(client,"transaction").mockImplementation(callback=>transaction(async tx=>{
+      const query=tx.query.bind(tx);
+      tx.query=async <T>(...args:Parameters<typeof query>)=>{
+        statements.push(args[0]);
+        return query<T>(...args);
+      };
+      return callback(tx);
+    }));
+    try{await f.ports.settleGenerationCall(ref,{callId,...success});}finally{spy.mockRestore();}
+    expect(statements).toEqual([expect.stringMatching(/from "execution_tasks".*for update/i),
+      expect.stringMatching(/from "execution_calls"/i),expect.stringMatching(/update "execution_calls"/i)]);
+    expect((await f.tasks.get(ctx,f.task.id)).retryAt).toBeNull();
+  });
+
+  it.each(["starting","unknown_result","waiting_user","cancel"] as const)("主路拒绝后备路处于 %s，恢复不能提前出网或越过取消",async mode=>{
+    const f=await piFixture("interrupted-"+mode),ref=await f.claim();
+    const retryAt=new Date(Date.parse(f.now())+300000).toISOString();
+    await f.ports.settleGenerationCall(ref,{callId:await f.start(ref),status:"rejected",
+      rejectionCode:"CHAT_MODEL_RETRYABLE_REJECTION",retryAfterMs:300000});
+    await f.enableBackup(ref);
+    const callId=await f.start(ref,f.key+"/fallback/model/1");
+    if(mode==="unknown_result" || mode==="waiting_user"){
+      const unknown=mode==="unknown_result";
+      await f.ports.settleGenerationCall(ref,{callId,status:unknown?"unknown":"rejected"});
+      await f.outcomes.recordFailure(ref,{outcome:mode,errorCode:unknown?"MODEL_RESULT_UNKNOWN":"auth_401"});
+      if(!unknown)await f.tasks.command(ctx,{taskIds:[f.task.id],command:"resume",idempotencyKey:"resume-"+mode});
+    }else if(mode==="cancel"){
+      await f.tasks.command(ctx,{taskIds:[f.task.id],command:"cancel",idempotencyKey:"cancel-"+mode});
+      await f.ports.settleGenerationCall(ref,{callId,status:"superseded",retryAfterMs:500000});
+    }
+    f.advance();
+    const restart=createPersistentTaskService(db,{now:f.now});
+    await restart.recoverExpiredLeases({taskId:f.task.id,includeSafeUnknownResults:true});
+    expect((await restart.get(ctx,f.task.id)).retryAt).toBe(retryAt);
+    f.advance(179999);
+    expect(await restart.claimTask(f.claimArgs)).toBeNull();
+    f.advance(1);
+    if(mode==="cancel"){
+      expect((await restart.get(ctx,f.task.id)).status).toBe("cancelled");
+      expect(await restart.claimTask(f.claimArgs)).toBeNull();
+    }else expect((await restart.claimTask(f.claimArgs))?.lease.attempt).toBe(2);
   });
 
   it("调用方不能预先声明用户已经继续",async()=>{

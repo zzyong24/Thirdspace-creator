@@ -15,6 +15,12 @@
 
 原调度路径的重试权限保持原样。若进程在结算后退出，只能在原模型输入、逻辑顺序、连贯的重试链和历史回执都可证明时进入手动暂停。无法核对的记录保留为结果未确认。
 
+## 结算与断线
+
+服务端指定的最短等待必须跟随可恢复调用的结算一起保存。内部工作进程回执允许附带有界的等待时长，旧回执仍可读取。只有已校验的 Pi 聊天根模型的失败结算能延长该任务的冷却，不能缩短等待、授权新调用或改变其他任务。覆盖主备重试，以及结算后到任务状态提交前进程退出且剩余租约短于服务端等待的情形。
+
+普通对话核对原任务使用原会话的只读入口。读取失败可重新查询，不能进入自动重新生成，不能跳转到与原任务无关的定时作业页。
+
 ## 验收
 
 先复现再修。两端使用隔离用户、本地固定模型和真实聊天提交、调度、工作进程和数据库，分别记录上游次数、模型账本、重启、取消、手动继续和冷却。用受控时间补齐重放、回执、切换步骤、失租、主备、限额、信号与并发边界。保留已完成结果和原有成功调用。页面在正式路由和隔离数据下点击发送，核对暂停、刷新、手动继续与结果，真实浏览器操作限 Ego Lite 原任务空间。计时对照不混入注入故障、假时间或暂停等待。
@@ -31,6 +37,11 @@
     "backend/src/modules/execution/pi-chat-retry.ts",
     "backend/src/modules/execution/pi-chat-retry.test.ts",
     "backend/src/modules/execution/pi-chat-retry.integration.test.ts",
+    "backend/src/modules/execution/execution-call-ledger.service.ts",
+    "backend/src/modules/execution/execution-call-ledger.service.test.ts",
+    "contract/src/internal/execution-worker.ts",
+    "contract/src/internal/execution-worker.test.ts",
+    "frontend/src/server/ai-runtime/live-chat-session.consumer.test.tsx",
     "backend/src/modules/execution/execution-worker-outcome.service.ts",
     "backend/src/modules/execution/persistent-task.service.ts",
     "backend/src/modules/execution/execution-generation-ports.service.ts",
@@ -44,6 +55,8 @@
     "frontend/src/server/chat-execution-stream.ts",
     "frontend/src/server/chat-execution-stream.test.ts",
     "frontend/src/features/copilot/ai-copilot-content.tsx",
+    "frontend/src/features/copilot/chat-task-control.ts",
+    "frontend/src/features/copilot/chat-task-control.test.ts",
     "frontend/src/components/ai/task-runtime-actions.tsx",
     "frontend/src/components/ai/task-runtime-actions.test.tsx",
     "frontend/src/features/copilot/ai-copilot-interactions.test.tsx",

@@ -205,6 +205,15 @@ const generationSettlementSchema=z.discriminatedUnion("status", [
  z.object({callId:operationKeySchema,status:z.literal("superseded")}).strict(),
  z.object({callId:operationKeySchema,status:z.literal("unknown")}).strict(),
 ]);
+// 仅聊天根模型可在失败结算中附带等待时间。保持秒级 Retry-After 的 32 位范围，落库使用毫秒。
+export const chatSettlementRetryAfterMsSchema=z.number().int().positive().max(2_147_483_647 * 1000);
+const rootGenerationSettlementSchema=z.discriminatedUnion("status", [
+  generationSettlementSchema.options[0],
+  generationSettlementSchema.options[1].extend({retryAfterMs:chatSettlementRetryAfterMsSchema.optional()}),
+  generationSettlementSchema.options[2].extend({retryAfterMs:chatSettlementRetryAfterMsSchema.optional()}),
+  generationSettlementSchema.options[3],
+]).refine(value=>value.status!=="rejected" || value.retryAfterMs===undefined || value.rejectionCode==="CHAT_MODEL_RETRYABLE_REJECTION",
+  "仅聊天模型可恢复拒绝允许附带冷却");
 
 const publicSearchUrl=z.string().url().refine(value=>{const url=new URL(value);return ["http:","https:"].includes(url.protocol) && !url.username && !url.password;},"搜索结果必须为公开网页地址");
 export const chatResearchObservationSchema=z.discriminatedUnion("status",[
@@ -328,7 +337,7 @@ export const workerPortInputSchemas = {
   resolveModelCredential: z.object({capability: z.string().min(1).max(128)}).strict(),
   reserveCall: z.object({operationKey: operationKeySchema, maxOutputTokens: z.number().int().positive().max(65536)}).strict(),
   reserveGenerationCall: z.object({operationKey:operationKeySchema,request:z.record(z.string(),z.json()).refine(value=>JSON.stringify(value).length<=46_000_000)}).strict(),
-  settleGenerationCall: generationSettlementSchema,
+  settleGenerationCall: rootGenerationSettlementSchema,
   saveGenerationResult:z.object({callId:operationKeySchema,text:z.string().min(1).max(2_000_000)}).strict(),
   startAgenticTool: z.object({callId: operationKeySchema}).strict(),
   startCall: z.object({callId: operationKeySchema}).strict(),

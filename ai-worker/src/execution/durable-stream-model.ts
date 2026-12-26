@@ -96,6 +96,14 @@ function streamFailure(error: unknown, hasOutput: boolean, primaryRetryAt?: numb
     : failure;
 }
 
+/** 先把可恢复失败的等待时间交给账本。后续任务状态回执可能因进程退出而丢失。 */
+function settlementCooldown(failure: GenerationFailure) {
+  const delay = failure.retryAfterMs;
+  return failure.outcome === "retry_wait" && delay !== undefined && delay > 0
+    ? { retryAfterMs: Math.ceil(delay) }
+    : {};
+}
+
 type DurableStreamInput = {
   model: LanguageModel;
   operationKey: string;
@@ -196,7 +204,9 @@ function durableStreamModel(input: DurableStreamInput, primaryRetryAt?: number):
           params.abortSignal?.throwIfAborted();
           result = await doStream();
         } catch (error) {
-          const failure = streamFailure(error, false, primaryRetryAt);
+          const failure = params.abortSignal?.aborted
+            ? new GenerationFailure("unknown_result","MODEL_CANCELLED")
+            : streamFailure(error, false, primaryRetryAt);
           const fallbackEligible=failure.outcome==="retry_wait" && Boolean(input.fallbackModel);
           // 只在本轮主备之间传递截止时间，切换线路和读取流已消耗的等待不重复计算。
           const retryAt = fallbackEligible && failure.retryAfterMs ? Date.now() + failure.retryAfterMs : undefined;
@@ -206,8 +216,9 @@ function durableStreamModel(input: DurableStreamInput, primaryRetryAt?: number):
               failure.outcome === "unknown_result"
                 ? { status: "unknown" }
                 : failure.outcome === "retry_wait" && !fallbackEligible
-                  ? {status:"superseded"}
-                : { status: "rejected",...(failure.errorMessage?{errorDetail:failure.errorMessage}:{}),...(fallbackEligible?{rejectionCode:"CHAT_MODEL_RETRYABLE_REJECTION" as const}:{}) },
+                  ? { status: "superseded", ...settlementCooldown(failure) }
+                  : { status: "rejected", ...(failure.errorMessage ? {errorDetail:failure.errorMessage} : {}),
+                      ...(fallbackEligible ? {rejectionCode:"CHAT_MODEL_RETRYABLE_REJECTION" as const, ...settlementCooldown(failure)} : {}) },
             );
           } catch {
             throw new GenerationFailure(
@@ -232,12 +243,14 @@ function durableStreamModel(input: DurableStreamInput, primaryRetryAt?: number):
           stopped = false,
           defer = false,
           cancelled = false;
-        const stop = async (status:"unknown"|"superseded") => {
+        const stop = async (failure?:GenerationFailure) => {
           if (settled || settling || stopped) return;
           stopped = true;
           await events?.close().catch(()=>{});
           await input.ports
-            .settle(reservation.callId, { status })
+            .settle(reservation.callId, failure?.outcome==="retry_wait"
+              ? { status:"superseded", ...settlementCooldown(failure) }
+              : { status:"unknown" })
             .catch(() => {});
         };
         const accept = (part: LanguageModelV4StreamPart) => {
@@ -377,7 +390,7 @@ function durableStreamModel(input: DurableStreamInput, primaryRetryAt?: number):
               } catch (error) {
                 const aborted=params.abortSignal?.aborted || cancelled;
                 const failure = streamFailure(error, parts.length > 0, primaryRetryAt, errorPart);
-                await stop(!aborted && failure.outcome==="retry_wait" ? "superseded" : "unknown");
+                await stop(aborted ? undefined : failure);
                 await reader.cancel().catch(() => {});
                 if (!cancelled) {
                   controller.enqueue({
@@ -390,7 +403,7 @@ function durableStreamModel(input: DurableStreamInput, primaryRetryAt?: number):
             },
             async cancel() {
               cancelled = true;
-              await stop("unknown");
+              await stop();
               await reader.cancel().catch(() => {});
             },
           }),

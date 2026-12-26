@@ -1,7 +1,24 @@
 import { expect, it } from 'vitest';
-import { hostMessageSchema, workerMessageSchema, workerCallRequestId, intelligenceRewriteInputSchema, structuredGenerationInputSchema, workerTaskInputSchema } from './execution-worker';
+import { hostMessageSchema, workerMessageSchema, workerCallRequestId, intelligenceRewriteInputSchema, structuredGenerationInputSchema, workerTaskInputSchema, workerPortInputSchemas } from './execution-worker';
 const execution={executionTaskId:'synthetic',attempt:1,fenceToken:'owned'};
 const envelope={version:1,requestId:'one'};
+it('根模型的可恢复失败可附带有界冷却，不改变旧回执和其他端口',()=>{
+  const root=workerPortInputSchemas.settleGenerationCall;
+  for(const legacy of [{callId:'c',status:'rejected',rejectionCode:'CHAT_MODEL_RETRYABLE_REJECTION'},{callId:'c',status:'superseded'}]){
+    expect(root.parse(legacy)).toEqual(legacy);
+    const receipt={...legacy,retryAfterMs:300000};
+    expect(root.parse(receipt)).toEqual(receipt);
+    for(const port of [workerPortInputSchemas.settleCoverModel,workerPortInputSchemas.settleChatGenerationModel]){
+      expect(port.safeParse(receipt).success).toBe(false);
+    }
+    for(const retryAfterMs of [-1,0,0.1,Number.MAX_SAFE_INTEGER,Infinity]){
+      expect(root.safeParse({...legacy,retryAfterMs}).success).toBe(false);
+    }
+  }
+  for(const data of [{status:'unknown'},{status:'rejected'},{status:'rejected',rejectionCode:'STRUCTURED_PROTOCOL_UNSUPPORTED'}]){
+    expect(root.safeParse({callId:'c',...data,retryAfterMs:1000}).success).toBe(false);
+  }
+});
 it('旧私有运行和回复协议仍可解析，新协议仅追加协商字段与消费确认',()=>{
   expect(hostMessageSchema.parse({...envelope,type:'run',execution,deadlineAt:null})).not.toHaveProperty('receiptProtocol');
   expect(hostMessageSchema.parse({...envelope,type:'reply',ok:true,data:{}})).not.toHaveProperty('callSeq');
