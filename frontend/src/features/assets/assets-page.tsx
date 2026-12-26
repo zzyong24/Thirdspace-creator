@@ -65,7 +65,7 @@ import {
   type ProjectOption,
 } from "./assets-interactive-region";
 import { AssetUploadButton } from "./asset-upload-button";
-import { AssetsToolbarSearch } from "./assets-toolbar-search";
+import { AssetsToolbarSearch, CurrentAssetTypeLink } from "./assets-toolbar-search";
 import { buildAssetsViewModelReal, type AssetsRouteViewModel } from "./assets-data";
 // [T-381] 统一「按新旧」排序(独立模块,client 岛也用,勿并回本文件 —— server-only 链)。
 import { sortAssetsByNewest } from "./assets-sort";
@@ -477,9 +477,10 @@ function AssetTypeSidebar({
         <ul data-slot="asset-type-list" className="flex flex-col gap-0.5">
           {entries.map((entry) => {
             const active = entry.type === activeType;
+            const TypeLink = active ? CurrentAssetTypeLink : Link;
             return (
               <li key={entry.id}>
-                <Link
+                <TypeLink
                   prefetch={false}
                   href={hrefFor(entry.type)}
                   data-asset-type={entry.id}
@@ -500,7 +501,7 @@ function AssetTypeSidebar({
                   <span className="shrink-0 font-mono tabular-nums text-[11px] text-muted-foreground">
                     {entry.count.toLocaleString("en-US")}
                   </span>
-                </Link>
+                </TypeLink>
               </li>
             );
           })}

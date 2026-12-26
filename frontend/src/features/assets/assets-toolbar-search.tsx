@@ -4,10 +4,25 @@ import { Search } from "lucide-react";
 // 以地址栏保存已提交的筛选条件。后端在授权全集筛选名称、描述和标签后才切页。
 
 import * as React from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 import {buildAssetsHref,type GalleryScope} from "./assets-gallery";
 import type { AssetType } from "@/types/domain";
+
+// 保留真实链接供复制和在新标签页打开。普通点击当前类型时保持手选素材及页码。
+export function CurrentAssetTypeLink(props: React.ComponentPropsWithoutRef<typeof Link>) {
+  return (
+    <Link
+      {...props}
+      onClick={(event) => {
+        if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
+          event.preventDefault();
+        }
+      }}
+    />
+  );
+}
 
 export function AssetsToolbarSearch({
   query,
@@ -21,22 +36,26 @@ export function AssetsToolbarSearch({
 }) {
   const router = useRouter();
   const [value, setValue] = React.useState(query);
+  const pending = React.useRef<{ target: string; value: string } | null>(null);
 
-  // Keep the input in sync if the URL-driven query changes underneath us
-  // (e.g. a type-filter navigation that preserves `q`).
+  // 本次提交返回时只同步未再编辑的输入。前进、后退等其他导航仍按地址栏恢复。
   React.useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- URL 是输入框的外部真相源，导航后需同步受控值
-    setValue(query);
+    const submitted = pending.current;
+    pending.current = null;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 按外部 URL 同步已提交的筛选
+    setValue(current => submitted?.target === query && current !== submitted.value ? current : query);
   }, [query]);
 
   const navigate = React.useCallback(
     (next: string) => {
+      const target = next.trim();
+      pending.current = target === query ? null : { target, value: next };
       router.push(buildAssetsHref({
         activeType, query:next, pageSize,
         scope:scope ? {...scope,returnPage:1,returnItem:undefined} : undefined,
       }));
     },
-    [router, activeType,scope,pageSize],
+    [router, activeType, scope, pageSize, query],
   );
 
   return (
@@ -63,8 +82,8 @@ export function AssetsToolbarSearch({
         onChange={(e) => {
           const next = e.target.value;
           setValue(next);
-          // A cleared search box restores the unfiltered list immediately.
-          if (next.length === 0 && query.length > 0) navigate("");
+          // 尚未返回的第一次检索也能被清空，已提交的清空不重复发起。
+          if (!next && (pending.current?.target ?? query)) navigate("");
         }}
         className="w-full bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
       />
