@@ -1,62 +1,63 @@
-import {eq,inArray,type Db,projects as projectsTable,knowledgeItems as knowledgeItemsTable,knowledgeRevisions as knowledgeRevisionsTable,assets as assetsTable,publications as publicationsTable,publicationRevisions as publicationRevisionsTable} from "../index";
-import {buildCanonicalSearchDocuments,rebuildSearchIndexSystem} from "../modules/search";
+import {
+  and, eq, sql, type Db,
+  projects, knowledgeItems, knowledgeRevisions, assets, publications, publicationRevisions,
+} from "../index";
+import { buildCanonicalSearchDocuments, rebuildSearchIndexSystem } from "../modules/search";
 
-/** 启动时按真实源实体的账号重建当前用户派生索引，不读取其它用户的修订正文。 */
-export async function rebuildOwnedSearchIndex(db:Db,userId:string,now:()=>string){
-    const [dbProjects, dbKnowledge, dbKRevisions, dbAssets, dbPubs, dbPubRevs] =
-      await Promise.all([
-        db.select().from(projectsTable).where(eq(projectsTable.userId, userId)),
-        db.select().from(knowledgeItemsTable).where(eq(knowledgeItemsTable.userId, userId)),
-        db.select().from(knowledgeRevisionsTable).where(inArray(knowledgeRevisionsTable.knowledgeItemId,db.select({id:knowledgeItemsTable.id}).from(knowledgeItemsTable).where(eq(knowledgeItemsTable.userId,userId)))),
-        db.select().from(assetsTable).where(eq(assetsTable.userId, userId)),
-        db.select().from(publicationsTable).where(eq(publicationsTable.userId, userId)),
-        db.select().from(publicationRevisionsTable).where(inArray(publicationRevisionsTable.publicationId,db.select({id:publicationsTable.id}).from(publicationsTable).where(eq(publicationsTable.userId,userId)))),
-      ]);
-    const ownedKnowledgeIds = new Set(dbKnowledge.map((row) => row.id));
-    const ownedPublicationIds = new Set(dbPubs.map((row) => row.id));
-    const rebuildRows = buildCanonicalSearchDocuments(
-      {
-        user: { id: userId },
-        projects: dbProjects.map((p) => ({
-          id: p.id,
-          title: p.title,
-          brief: p.brief ?? "",
-          currentStage: p.currentStage,
-          progressPct: p.progressPct ?? 0,
-          accountId: p.accountId,
-          groupId: p.groupId, // [T-332 S2] 源行派生号
-        })),
-        knowledgeItems: dbKnowledge.map((k) => ({
-          id: k.id,
-          title: k.title,
-          currentRevisionId: k.currentRevisionId ?? "",
-          accountId: k.accountId,
-          groupId: k.groupId, // [T-332 S2] 源行派生号
-        })),
-        knowledgeRevisions: dbKRevisions.filter((r) => ownedKnowledgeIds.has(r.knowledgeItemId)).map((r) => ({
-          id: r.id,
-          knowledgeItemId: r.knowledgeItemId,
-          content: r.content ?? "",
-        })),
-        assets: dbAssets.filter(a=>a.status==="active").map((a) => ({
-          id: a.id,
-          name: a.name,
-          assetType: a.assetType,
-          accountId: a.accountId,
-          groupId: a.groupId, // [T-332 S2] 源行派生号
-        })),
-        publications: dbPubs.map((pub) => ({
-          id: pub.id,
-          platform: pub.platform,
-          currentRevisionId: pub.currentRevisionId ?? null,
-          accountId: pub.accountId, // [T-332 S2] 源行派生号
-        })),
-        publicationRevisions: dbPubRevs.filter((r) => ownedPublicationIds.has(r.publicationId)).map((r) => ({
-          id: r.id,
-          title: r.title ?? "",
-        })),
+/** 启动时只读取本用户的索引字段。父项与修订同语句读取，避免不同时间的指针和正文混用。 */
+export async function rebuildOwnedSearchIndex(db: Db, userId: string, now: () => string) {
+  // 仅空指针的旧知识条目沿用首版。按条目和版本号走已有索引，不读取其他修订的正文。
+  const firstRevision = db.select({ id: knowledgeRevisions.id })
+    .from(knowledgeRevisions)
+    .where(eq(knowledgeRevisions.knowledgeItemId, knowledgeItems.id))
+    .orderBy(knowledgeRevisions.revisionNumber, knowledgeRevisions.id)
+    .limit(1);
+  const targetRevision = sql<string>`coalesce(nullif(${knowledgeItems.currentRevisionId}, ''), ${firstRevision})`;
+
+  const [projectRows, knowledgeRows, assetRows, publicationRows] = await Promise.all([
+    db.select({
+      id: projects.id, title: projects.title, brief: projects.brief, currentStage: projects.currentStage,
+      progressPct: projects.progressPct, accountId: projects.accountId, groupId: projects.groupId,
+    }).from(projects).where(eq(projects.userId, userId)),
+    db.select({
+      item: {
+        id: knowledgeItems.id, title: knowledgeItems.title, currentRevisionId: knowledgeItems.currentRevisionId,
+        accountId: knowledgeItems.accountId, groupId: knowledgeItems.groupId,
       },
-      now(),
-    );
-    await rebuildSearchIndexSystem(db, userId, rebuildRows);
+      revision: {
+        id: knowledgeRevisions.id, knowledgeItemId: knowledgeRevisions.knowledgeItemId, content: knowledgeRevisions.content,
+      },
+    }).from(knowledgeItems).leftJoin(knowledgeRevisions, and(
+      eq(knowledgeRevisions.knowledgeItemId, knowledgeItems.id),
+      eq(knowledgeRevisions.id, targetRevision),
+    )).where(eq(knowledgeItems.userId, userId)),
+    db.select({
+      id: assets.id, name: assets.name, assetType: assets.assetType, accountId: assets.accountId, groupId: assets.groupId,
+    }).from(assets).where(and(eq(assets.userId, userId), eq(assets.status, "active"))),
+    db.select({
+      publication: {
+        id: publications.id, platform: publications.platform, currentRevisionId: publications.currentRevisionId,
+        accountId: publications.accountId, groupId: publications.groupId,
+      },
+      revision: {
+        id: publicationRevisions.id, userId: publicationRevisions.userId,
+        publicationId: publicationRevisions.publicationId, title: publicationRevisions.title,
+      },
+    }).from(publications).leftJoin(publicationRevisions, and(
+      eq(publicationRevisions.id, publications.currentRevisionId),
+      eq(publicationRevisions.publicationId, publications.id),
+      eq(publicationRevisions.userId, publications.userId),
+    )).where(eq(publications.userId, userId)),
+  ]);
+
+  const rows = buildCanonicalSearchDocuments({
+    user: { id: userId },
+    projects: projectRows,
+    knowledgeItems: knowledgeRows.map(row => row.item),
+    knowledgeRevisions: knowledgeRows.flatMap(row => row.revision ? [row.revision] : []),
+    assets: assetRows,
+    publications: publicationRows.map(row => row.publication),
+    publicationRevisions: publicationRows.flatMap(row => row.revision ? [row.revision] : []),
+  }, now());
+  await rebuildSearchIndexSystem(db, userId, rows);
 }

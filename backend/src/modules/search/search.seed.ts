@@ -25,11 +25,11 @@ interface CanonicalLike {
   projects: ReadonlyArray<{
     id: string; title: string; brief: string; currentStage: string; progressPct: number; accountId: string | null; groupId?: string | null;
   }>;
-  knowledgeItems: ReadonlyArray<{ id: string; title: string; currentRevisionId: string; accountId: string | null; groupId?: string | null }>;
+  knowledgeItems: ReadonlyArray<{ id: string; title: string; currentRevisionId?: string | null; accountId: string | null; groupId?: string | null }>;
   knowledgeRevisions: ReadonlyArray<{ id: string; knowledgeItemId: string; content?: string }>;
   assets: ReadonlyArray<{ id: string; name: string; assetType: string; accountId: string | null; groupId?: string | null }>;
   publications: ReadonlyArray<{ id: string; platform: string; currentRevisionId: string | null; accountId: string | null; groupId?: string | null }>;
-  publicationRevisions: ReadonlyArray<{ id: string; title?: string }>;
+  publicationRevisions: ReadonlyArray<{ id: string; title?: string; publicationId?: string; userId?: string }>;
 }
 
 function searchText(title: string, raw: string): string {
@@ -63,11 +63,16 @@ export function buildCanonicalSearchDocuments(
     });
   }
 
+  // 只有未记录指针的旧资料沿用首条修订。显式指针必须同时匹配知识条目和修订 ID。
+  const heads = new Map(data.knowledgeItems.map(item => [item.id, item.currentRevisionId ?? ""]));
+  const contents = new Map<string, string>();
+  for (const { knowledgeItemId, id, content } of data.knowledgeRevisions) {
+    const head = heads.get(knowledgeItemId);
+    if (head === undefined || (head && head !== id) || contents.has(knowledgeItemId)) continue;
+    contents.set(knowledgeItemId, content ?? "");
+  }
   for (const k of data.knowledgeItems) {
-    const revision = data.knowledgeRevisions.find(
-      (r) => r.knowledgeItemId === k.id,
-    );
-    const content = revision?.content ?? "";
+    const content = contents.get(k.id) ?? "";
     const excerpt = content.slice(0, 120);
     rows.push({
       id: `searchdoc-seed-knowledge-${k.id}`,
@@ -100,11 +105,14 @@ export function buildCanonicalSearchDocuments(
     });
   }
 
+  const revisions = new Map(data.publicationRevisions.map(row => [row.id, row]));
   for (const pub of data.publications) {
-    const revision = data.publicationRevisions.find(
-      (r) => r.id === pub.currentRevisionId,
-    );
-    const title = revision?.title ?? `${pub.platform} 内容`;
+    const revision = pub.currentRevisionId ? revisions.get(pub.currentRevisionId) : undefined;
+    // 旧投影只含 ID 和标题。数据库路径同时核对父发布记录与用户。
+    const matches = revision &&
+      (revision.publicationId === undefined || revision.publicationId === pub.id) &&
+      (revision.userId === undefined || revision.userId === userId);
+    const title = (matches ? revision.title : undefined) ?? `${pub.platform} 内容`;
     rows.push({
       id: `searchdoc-seed-video-${pub.id}`,
       userId,
