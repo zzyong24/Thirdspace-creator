@@ -1,7 +1,8 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, it, expect, vi } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
+import { executionTimeoutMs } from "@creatoros/contract/timeout-policy";
 
 import {
   createBrowserPool,
@@ -619,6 +620,250 @@ describe("checkout 注入 + return 回写(§2.5)", () => {
     } finally {
       warn.mockRestore();
     }
+  });
+});
+
+describe("T-1506 清理等待与真实占用", () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  function heldClose() {
+    let resolve!: () => void, reject!: (error: Error) => void;
+    const work = new Promise<void>((done, fail) => { resolve = done; reject = fail; });
+    return {close: vi.fn(() => work), resolve, reject};
+  }
+
+  function observe(work: Promise<unknown>) {
+    let result: unknown = "等待中";
+    void work.then(() => { result = "完成"; }, error => { result = error; });
+    return () => result;
+  }
+
+  it.each(["成功", "仍拒绝"])("有空位时，首次关窗失败只在下次借用时补关一次，结果%s都不能堵住空位", async outcome => {
+    const {pool} = makePool({size:2});
+    const first = await pool.checkout("a.com",emptySession), hold = heldClose();
+    const close = vi.fn(async()=>{}).mockRejectedValueOnce(Error("busy")).mockImplementationOnce(hold.close);
+    first.context.close = close;
+    await first.release();
+    expect(close).toHaveBeenCalledOnce();
+    const second = await pool.checkout("b.com",emptySession);
+    expect(second.memberDir).not.toBe(first.memberDir);
+    expect(close).toHaveBeenCalledTimes(2);
+    await second.release();
+    if (outcome === "成功") hold.resolve();
+    else hold.reject(Error("busy"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(pool.stats().busy).toBe(outcome === "成功" ? 0 : 1);
+    for (let i=0; i<5; i++) await (await pool.checkout("b.com",emptySession)).release();
+    expect(close).toHaveBeenCalledTimes(2);
+    const b = await pool.checkout("b.com",emptySession);
+    const a = await pool.checkout("a.com",emptySession);
+    expect(a.memberDir).toBe(first.memberDir);
+    expect(close).toHaveBeenCalledTimes(outcome === "成功" ? 2 : 3);
+    await a.release();
+    await b.release();
+    expect(pool.stats().busy).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it.each(["读状态", "清 Cookie", "保存登录"])("%s卡住也尝试关窗，迟到结果不得改动后续借用", async stage => {
+    const hold = heldClose(), wipe = vi.fn(async () => {});
+    const {pool} = makePool({size:1, wipe, stateOnReturn:{cookies:[{name:"k", value:"old"}]}});
+    const save = vi.fn(async () => { if (stage === "保存登录") await hold.close(); });
+    const first = await pool.checkout("a.com", {...emptySession, saveState:save});
+    const close = vi.fn(async () => {});
+    first.context.close = close;
+    if (stage === "读状态") first.context.storageState = async () => {
+      await hold.close();
+      return {cookies:[{name:"k", value:"old"}]};
+    };
+    const clear = vi.fn(async () => { if (stage === "清 Cookie") await hold.close(); });
+    first.context.clearCookies = clear;
+    const result = observe(first.release());
+    await vi.advanceTimersByTimeAsync(executionTimeoutMs() - 1);
+    expect(close).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(result()).toMatchObject({message:"浏览器等待已超时"});
+    expect(close).toHaveBeenCalledOnce();
+    if (stage === "保存登录") {
+      // 已送出的写入没有回执时，先关窗但保持占用，不能让后来的保存越过它。
+      await expect(pool.checkout("b.com", emptySession)).rejects.toMatchObject({code:"BROWSER_PROFILE_BUSY"});
+      hold.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+    }
+    const next = await pool.checkout("a.com", emptySession);
+    expect(wipe).toHaveBeenCalledOnce();
+    hold.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(save).toHaveBeenCalledTimes(stage === "读状态" ? 0 : 1);
+    expect(clear).toHaveBeenCalledTimes(stage === "清 Cookie" ? 1 : 0);
+    expect(close).toHaveBeenCalledOnce();
+    expect(pool.stats().busy).toBe(1);
+    await next.release();
+    expect(pool.stats()).toEqual({size:1,busy:0,queued:0});
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it.each(["取消", "原截止时间"])("%s结束归还等待，迟到的物理关闭只放行一次", async cause => {
+    const wipe = vi.fn(async () => {});
+    const {pool, launched} = makePool({size:1, wipe});
+    const controller = new AbortController(), held = heldClose();
+    const options = cause === "取消" ? {signal:controller.signal} : {deadlineAt:Date.now()+90};
+    const handle = await pool.checkout("a.com", emptySession, options);
+    handle.context.close = held.close;
+    await vi.advanceTimersByTimeAsync(70);
+    const release = handle.release(), outcome = observe(release);
+    expect(handle.release()).toBe(release);
+    const queued = pool.checkout("b.com", emptySession);
+    await vi.advanceTimersByTimeAsync(19);
+    expect(outcome()).toBe("等待中");
+    controller.abort();
+    await vi.advanceTimersByTimeAsync(1);
+    if (cause === "取消") expect(outcome()).toBe(controller.signal.reason);
+    else expect(outcome()).toMatchObject({message:"浏览器等待已超时"});
+    expect(pool.stats()).toMatchObject({busy:1, queued:1});
+    expect(wipe).not.toHaveBeenCalled();
+    expect(launched).toHaveLength(1);
+    held.resolve();
+    const next = await queued;
+    expect(held.close).toHaveBeenCalledOnce();
+    expect(wipe).toHaveBeenCalledOnce();
+    await next.release();
+    expect(pool.stats()).toMatchObject({busy:0, queued:0});
+  });
+
+  it.each(["取消", "原截止时间"])("%s结束补关等待，依据迟到的实际结果决定是否仍需补关", async cause => {
+    const wipe = vi.fn(async () => {});
+    const {pool, launched} = makePool({size:1, wipe});
+    const h = await pool.checkout("a.com", emptySession), held = heldClose();
+    const close = vi.fn(async () => {}).mockRejectedValueOnce(Error("still live")).mockImplementationOnce(held.close);
+    h.context.close = close;
+    await h.release();
+    const controller = new AbortController();
+    const options = cause === "取消" ? {signal:controller.signal} : {deadlineAt:Date.now()+60};
+    const outcome = observe(pool.checkout("b.com", emptySession, options));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(close).toHaveBeenCalledTimes(2);
+    controller.abort();
+    await vi.advanceTimersByTimeAsync(60);
+    if (cause === "取消") expect(outcome()).toBe(controller.signal.reason);
+    else expect(outcome()).toMatchObject({message:"浏览器等待已超时"});
+    expect(launched).toHaveLength(1);
+    expect(wipe).not.toHaveBeenCalled();
+    expect(pool.stats().busy).toBe(1);
+    if (cause === "取消") held.resolve();
+    else held.reject(Error("still live"));
+    await vi.advanceTimersByTimeAsync(0);
+    const next = await pool.checkout("c.com", emptySession);
+    expect(close).toHaveBeenCalledTimes(cause === "取消" ? 2 : 3);
+    expect(wipe).toHaveBeenCalledOnce();
+    await next.release();
+    expect(pool.stats().busy).toBe(0);
+  });
+
+  it("注入失败后收尾挂起，取消等待时保留原错误，档案仍被隔离", async () => {
+    const controller = new AbortController(), held = heldClose();
+    const failure = Error("注入失败"), wipe = vi.fn(async () => {});
+    const broken = makeFakeCtx();
+    broken.close = held.close;
+    broken.addCookies = async () => { throw failure; };
+    const launch = vi.fn(async () => makeFakeCtx()).mockResolvedValueOnce(broken);
+    const pool = createBrowserPool({poolDir:"memory", size:1, wipeMemberStorage:wipe, launch});
+    const outcome = observe(pool.checkout("a.com", {
+      ...emptySession, getState: async () => JSON.stringify({cookies:[{name:"fixture", value:"a"}]}),
+    }, {signal:controller.signal}));
+    await vi.advanceTimersByTimeAsync(0);
+    controller.abort();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(outcome()).toBe(failure);
+    expect(held.close).toHaveBeenCalledOnce();
+    expect(pool.stats().busy).toBe(1);
+    expect(wipe).not.toHaveBeenCalled();
+    held.resolve();
+    await (await pool.checkout("a.com", emptySession)).release();
+    expect(held.close).toHaveBeenCalledOnce();
+    expect(wipe).toHaveBeenCalledOnce();
+  });
+
+  it("重登导致旧上下文失效，关窗期间取消不会二次关闭或重启", async () => {
+    const held = heldClose(), controller = new AbortController(), stale = makeFakeCtx();
+    const state = {cookies:[{name:"fixture", value:"a"}]};
+    const current = {stateJson:JSON.stringify(state), revision:"1"};
+    const owner = {
+      userId:"fixture", getStateVersioned:async () => ({...current}),
+      saveStateVersioned:async () => ({saved:true, revision:current.revision}),
+    };
+    stale.close = held.close;
+    const launch = vi.fn(async () => makeFakeCtx(state)).mockResolvedValueOnce(makeFakeCtx(state))
+      .mockImplementationOnce(async () => { current.revision = "2"; return stale; });
+    const wipe = vi.fn(async () => {});
+    const pool = createBrowserPool({poolDir:"memory", size:1, wipeMemberStorage:wipe, launch});
+    await (await pool.checkout("a.com", owner)).release();
+    const outcome = observe(pool.checkout("a.com", owner, {signal:controller.signal}));
+    await vi.advanceTimersByTimeAsync(0);
+    controller.abort();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(outcome()).toBe(controller.signal.reason);
+    expect(held.close).toHaveBeenCalledOnce();
+    expect(pool.stats().busy).toBe(1);
+    expect(launch).toHaveBeenCalledTimes(2);
+    expect(wipe).toHaveBeenCalledOnce();
+    held.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(pool.stats().busy).toBe(0);
+    expect(held.close).toHaveBeenCalledOnce();
+    expect(launch).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(["默认", "仅传取消信号"])("%s没有截止时间时仅给清理计时，所有成员都收尾超时后通知已排队和新来的请求", async mode => {
+    const {pool, launched} = makePool({size:1});
+    const handle = await pool.checkout("a.com", emptySession), held = heldClose();
+    handle.context.close = held.close;
+    const options = mode === "默认" ? {} : {signal:new AbortController().signal};
+    const waiting = observe(pool.checkout("b.com", emptySession, options));
+    await vi.advanceTimersByTimeAsync(executionTimeoutMs() + 1);
+    expect(waiting()).toBe("等待中");
+    const released = observe(handle.release());
+    await vi.advanceTimersByTimeAsync(executionTimeoutMs() - 1);
+    expect(waiting()).toBe("等待中");
+    await vi.advanceTimersByTimeAsync(1);
+    expect(released()).toMatchObject({message:"浏览器等待已超时"});
+    expect(waiting()).toMatchObject({code:"BROWSER_PROFILE_BUSY"});
+    await expect(pool.checkout("c.com", emptySession, options)).rejects.toMatchObject({code:"BROWSER_PROFILE_BUSY"});
+    expect(pool.stats()).toMatchObject({busy:1, queued:0});
+    expect(launched).toHaveLength(1);
+    held.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    await (await pool.checkout("d.com", emptySession)).release();
+    expect(pool.stats()).toMatchObject({busy:0, queued:0});
+  });
+
+  it("调用者先取消，迟到清理超时只影响全被占用的队列，不阻断仍在正常使用的成员", async () => {
+    const {pool} = makePool({size:2});
+    const controller = new AbortController(), held = heldClose();
+    const first = await pool.checkout("a.com", emptySession, {signal:controller.signal});
+    const active = await pool.checkout("b.com", emptySession);
+    first.context.close = held.close;
+    const released = observe(first.release());
+    controller.abort();
+    const next = pool.checkout("c.com", emptySession);
+    const result = observe(next);
+    await vi.advanceTimersByTimeAsync(executionTimeoutMs());
+    expect(released()).toBe(controller.signal.reason);
+    expect(result()).toBe("等待中");
+    await active.release();
+    const last = await next;
+    expect(last.memberDir).toBe(active.memberDir);
+    const alsoHeld = heldClose();
+    last.context.close = alsoHeld.close;
+    const waiting = observe(pool.checkout("d.com", emptySession));
+    observe(last.release());
+    await vi.advanceTimersByTimeAsync(executionTimeoutMs());
+    expect(waiting()).toMatchObject({code:"BROWSER_PROFILE_BUSY"});
+    held.resolve(); alsoHeld.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(pool.stats()).toMatchObject({busy:0, queued:0});
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
 

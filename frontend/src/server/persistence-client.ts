@@ -1959,7 +1959,7 @@ async function buildPersistence(): Promise<PersistenceBundle> {
   const browserPool: BrowserPool = createBrowserPool({
     poolDir: browserPoolDir,
     launch: launchPoolMember,
-    async guardLaunch(memberDir, start, {signal}) {
+    async guardLaunch(memberDir, start, {signal, skipOccupied}) {
       const id = nodePath.relative(browserPoolDir, memberDir);
       if (!/^p[1-9]\d*$/.test(id)) throw new Error("浏览器池成员目录无效");
       // 使用已解析的实际目录作为守卫键和启动路径，禁止成员链接越界，也禁止池根误配到登录库。
@@ -1979,7 +1979,7 @@ async function buildPersistence(): Promise<PersistenceBundle> {
         }
       }
       const {guardedLaunch} = await import("@/server/ingestion/chromium-guard");
-      return guardedLaunch(authDir, () => start(authDir), {label: "网页读取浏览器", signal});
+      return guardedLaunch(authDir, () => start(authDir), {label: "网页读取浏览器", signal, skipOccupied});
     },
   });
 

@@ -185,13 +185,20 @@ type LaunchQueue = Promise<void> & {
   previous?: LaunchQueue;
   retryCleanup?: () => Promise<void>;
   retryLateClose?: () => Promise<void>;
+  /** 仅在已取消的启动仍等第一轮关闭时存在，多次让位合并为一次补关。 */
+  lateCloseRequested?: boolean;
   waitingSignal?: AbortSignal;
 };
 const launchQueues = new Map<string, LaunchQueue>();
+const occupancyCheck = (dir: string) => () => launchQueues.has(dir);
 /** 首次关窗失败和新请求入队的先后顺序不固定。只有仍在等候的后继才能触发补关。 */
-function retryLateCloseForWaiter(profileDir: string): void {
-  let waiting = false;
+function retryLateCloseForWaiter(profileDir: string, waiting = false): void {
+  const yielding = waiting;
   for (let lease = launchQueues.get(profileDir); lease; lease = lease.previous) {
+    if (yielding && lease.lateCloseRequested !== undefined) {
+      lease.lateCloseRequested = true;
+      return;
+    }
     if (waiting && lease.retryLateClose && !lease.retryCleanup) {
       // 仅限从未交付的迟到窗口。并发请求共用守卫的 closing，失败仍等真实退出或原排队期限。
       void lease.retryLateClose().catch(() => {});
@@ -262,6 +269,8 @@ interface Closable {
 }
 
 export interface GuardedLaunchOptions {
+  /** 仅供读取池在启动前换空位。传给池的是实时占用检查，不转交旧窗口或释放权。 */
+  skipOccupied?: (isOccupied: () => boolean) => boolean;
   /** 仅作用于当前宿主自建资源；测试可注入独立生命周期。 */
   shutdownScope?: BrowserShutdownScope;
   /** 宿主预先持有的资源租约：仅实际停止后释放；失败时保持本地占用，可重试。 */
@@ -396,12 +405,15 @@ async function runGuardedLaunch<T extends Closable>(profileDir:string|null,launc
     }catch(error){
       // 超时/取消先返回；队列仍由未确认启动或迟到 context 持有，直到实际退出。
       if (resourceUnresolved) {
+        if (ownLease) ownLease.lateCloseRequested = false;
         void launching.then(async ctx => {
           try { await ctx.close(); }
           catch {
             if (profileDir && ownLease && resourceUnresolved && !ownLease.retryCleanup) {
+              const requested = ownLease.lateCloseRequested;
+              delete ownLease.lateCloseRequested;
               ownLease.retryLateClose = () => ctx.close();
-              retryLateCloseForWaiter(profileDir);
+              retryLateCloseForWaiter(profileDir, requested);
             }
           }
         }, () => finishStopped()).catch(() => {});
@@ -428,6 +440,12 @@ async function runGuardedLaunch<T extends Closable>(profileDir:string|null,launc
     try { return await runGuarded(); }
     catch (error) { if (!resourceUnresolved) await finishStopped(); throw error; }
   }
+  if (launchQueues.has(profileDir) && opts.skipOccupied?.(occupancyCheck(profileDir))) {
+    // 不把请求排到故障成员后面。可以补关未交付的迟到窗口，不能清锁或接管已交付窗口。
+    retryLateCloseForWaiter(profileDir, true);
+    await finishStopped();
+    throw new BrowserLaunchError(`${label}的登录档案仍被占用。`, CHROMIUM_PROFILE_LOCKED_CODE);
+  }
   const previousLease=launchQueues.get(profileDir)??Promise.resolve();
   let resolveLease!:()=>void;
   const leaseOpen=new Promise<void>(resolve=>{resolveLease=resolve;});
@@ -447,6 +465,7 @@ async function runGuardedLaunch<T extends Closable>(profileDir:string|null,launc
     released=true;
     delete leaseTail.retryCleanup;
     delete leaseTail.retryLateClose;
+    delete leaseTail.lateCloseRequested;
     resolveLease();
   };
   let onAbort:(()=>void)|undefined;

@@ -6,6 +6,170 @@ vi.mock("node:child_process", () => ({ execFile }));
 const deps={listProfileProcesses:async()=>[],killPid:async()=>{},removeFile:async()=>{}};
 function deferred<T>(){let resolve!:(value:T)=>void;const promise=new Promise<T>(r=>{resolve=r;});return {promise,resolve};}
 afterEach(()=>vi.useRealTimers());
+it.each(["关闭不返回", "补关仍拒绝"])("T-1506 第一个成员的迟到窗口%s时，不挡住其他空位，也不碰原档案", async kind => {
+  vi.useFakeTimers();
+  const dir = "/isolated/blocked-" + kind;
+  const first = dir + "/p1", spare = dir + "/p2";
+  const open = deferred<void>(), pending = deferred<void>();
+  let allowClose = false;
+  const close = vi.fn(async () => {
+    if (allowClose) return;
+    if (kind === "补关仍拒绝") throw Error("busy");
+    await pending.promise;
+  });
+  const wipe = vi.fn(async (_dir: string) => {});
+  const launch = vi.fn(async (_dir: string) => ({close: async () => {}}))
+    .mockImplementationOnce(async () => { await open.promise; return {close}; });
+  const session = {
+    userId: "test",
+    getStateVersioned: async () => ({stateJson:null, revision:null}),
+    saveStateVersioned: async () => ({saved:false, revision:null})
+  };
+  const pool = createBrowserPool({
+    poolDir:dir, size:2, launch, wipeMemberStorage:wipe,
+    guardLaunch: (path,start,options) => guardedLaunch(path,start,options,deps),
+  });
+  const signal = new AbortController();
+  const aborted = expect(pool.checkout("a.com",session,{signal:signal.signal})).rejects.toMatchObject({name:"AbortError"});
+  await vi.advanceTimersByTimeAsync(0);
+  signal.abort();
+  await aborted;
+  open.resolve();
+  await vi.advanceTimersByTimeAsync(0);
+  const read = async (name: string) => {
+    const h = await pool.checkout(name,session);
+    await h.release();
+    return h.memberDir;
+  };
+  const next = read("b.com").then(() => read("c.com"), () => "失败");
+  try {
+    await vi.advanceTimersByTimeAsync(0);
+    expect(launch.mock.calls).toEqual([[first],[spare],[spare]]);
+    expect(wipe.mock.calls).toEqual([[first],[spare],[spare]]);
+    expect(await next).toBe(spare);
+    expect(liveContextCount(first)).toBe(1);
+    expect(pool.stats()).toEqual({size:2,busy:1,queued:0});
+    expect(close.mock.calls.length).toBeLessThanOrEqual(2);
+  } finally {
+    allowClose = true;
+    pending.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    await assertBrowserProfileIdle(first);
+    await next;
+  }
+  expect(liveContextCount(first)).toBe(0);
+  expect(pool.stats()).toEqual({size:2,busy:0,queued:0});
+});
+
+it("T-1506 先让位后才收到迟到窗口，首次关闭失败仍只补关一次", async () => {
+  vi.useFakeTimers();
+  const dir="/isolated/deferred-recovery", open=deferred<void>();
+  const close=vi.fn(async()=>{}).mockRejectedValueOnce(Error("busy"));
+  const launch=vi.fn(async()=>({close:async()=>{}}))
+    .mockImplementationOnce(async()=>{await open.promise;return {close};});
+  const pool=createBrowserPool({
+    poolDir:dir,size:2,launch,wipeMemberStorage:async()=>{},
+    guardLaunch:(path,start,options)=>guardedLaunch(path,start,options,deps),
+  });
+  const session={getState:async()=>null,saveState:async()=>{}};
+  const controller=new AbortController();
+  const aborted=expect(pool.checkout("a.com",session,{signal:controller.signal})).rejects.toMatchObject({name:"AbortError"});
+  await vi.advanceTimersByTimeAsync(0);
+  controller.abort();
+  await aborted;
+  const next=await pool.checkout("b.com",session);
+  expect(next.memberDir).toBe(dir+"/p2");
+  await next.release();
+  open.resolve();
+  await vi.advanceTimersByTimeAsync(0);
+  try {
+    expect(close).toHaveBeenCalledTimes(2);
+    expect(liveContextCount(dir+"/p1")).toBe(0);
+    const recovered=await pool.checkout("c.com",session);
+    expect(recovered.memberDir).toBe(dir+"/p1");
+    await recovered.release();
+  } finally { await assertBrowserProfileIdle(dir+"/p1"); }
+});
+
+it("T-1506 空位擦除失败后可使用刚刚恢复的原成员", async () => {
+  const dir="/isolated/recover-after-wipe", first=dir+"/p1", spare=dir+"/p2";
+  const owned=await guardedLaunch(first,async()=>({close:async()=>{}}),{},deps);
+  const launch=vi.fn(async (_path:string)=>({close:async()=>{}}));
+  const wipe=vi.fn(async(path:string)=>{
+    if(path===spare){await owned.close();throw new Error("locked");}
+  });
+  const pool=createBrowserPool({
+    poolDir:dir,size:2,launch,wipeMemberStorage:wipe,
+    guardLaunch:(path,start,options)=>guardedLaunch(path,start,options,deps),
+  });
+  try {
+    const h=await pool.checkout("a.com",{
+      userId:"test",getStateVersioned:async()=>({stateJson:null,revision:null}),
+      saveStateVersioned:async()=>({saved:false,revision:null}),
+    });
+    expect(h.memberDir).toBe(first);
+    await h.release();
+    expect(wipe.mock.calls).toEqual([[spare],[first]]);
+    expect(launch.mock.calls).toEqual([[first]]);
+  } finally { await owned.close(); }
+});
+
+it("T-1506 池已执行启动回调时，档案占用错误也不能再换成员启动", async () => {
+  const blocked = Object.assign(Error("busy"), { code:"CHROMIUM_PROFILE_LOCKED" });
+  const launch = vi.fn(async () => { throw blocked; });
+  const pool = createBrowserPool({
+    poolDir:"/isolated/no-replay", size:2, launch,
+    guardLaunch: (_dir,start) => start(),
+  });
+  await expect(pool.checkout("a.com", {getState:async()=>null,saveState:async()=>{}})).rejects.toBe(blocked);
+  expect(launch).toHaveBeenCalledTimes(1);
+});
+
+it("T-1506 没有其他成员且到达原截止时间时退出守卫队列，不抢占其他借用者", async () => {
+  vi.useFakeTimers();
+  const dir="/isolated/wait-deadline", close=vi.fn(async()=>{});
+  const owned=await guardedLaunch(dir+"/p1",async()=>({close}),{},deps);
+  const launch=vi.fn(async()=>({close:async()=>{}}));
+  const pool=createBrowserPool({
+    poolDir:dir,size:1,launch,
+    guardLaunch:(path,start,options)=>guardedLaunch(path,start,options,deps),
+  });
+  let result:unknown;
+  const pending=pool.checkout("a.com",{getState:async()=>null,saveState:async()=>{}},{deadlineAt:Date.now()+40})
+    .then(h=>h.release(),err=>{result=err;});
+  try {
+    await vi.advanceTimersByTimeAsync(39);
+    expect(result).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(result).toMatchObject({message:"浏览器等待已超时"});
+    expect(close).not.toHaveBeenCalled();
+    expect(pool.stats().queued).toBe(0);
+  } finally {
+    await owned.close();
+    await pending;
+  }
+  expect(launch).not.toHaveBeenCalled();
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it("T-1506 没有其他成员时按原预算排队，不抢占其他借用者", async () => {
+  vi.useFakeTimers();
+  const dir="/isolated/wait-single", a=vi.fn(async()=>{});
+  const owned=await guardedLaunch(dir+"/p1",async()=>({close:a}),{},deps);
+  const launch=vi.fn(async()=>({close:async()=>{}}));
+  const pool=createBrowserPool({
+    poolDir:dir,size:1,launch,
+    guardLaunch:(path,start,options)=>guardedLaunch(path,start,options,deps),
+  });
+  const next=pool.checkout("a.com",{getState:async()=>null,saveState:async()=>{}});
+  await vi.advanceTimersByTimeAsync(1);
+  expect(launch).not.toHaveBeenCalled();
+  expect(a).not.toHaveBeenCalled();
+  await owned.close();
+  await (await next).release();
+  expect(launch).toHaveBeenCalledTimes(1);
+});
+
 it.each(["已拒绝", "未返回"])("T-1506 网页池重新借用时迟到窗口首次关闭%s，补关成功才复用同一成员", async firstClose => {
   vi.useFakeTimers();
   const poolDir = "/isolated/pool-" + firstClose, profile = poolDir + "/p1";
