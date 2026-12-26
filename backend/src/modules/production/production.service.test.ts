@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import { createDb, type Db, projects, contentOutputs, productions, exportRecords, eq } from "@creatoros/backend";
 import { ENDPOINTS, createClient, type RequestContext } from "@creatoros/contract";
 import { createProductionTransport } from "./production.transport";
+import { createProjectRepository, createProjectsService } from "../projects";
 import {
   createProductionService,
   type ProductionService,
@@ -296,6 +297,7 @@ describe("production.service — export lifecycle (Step 3)", () => {
     expect(setPrimaryOutputAsset).toHaveBeenCalledWith(ctx, {
       outputId: "output-1",
       assetId: "asset-result-1",
+      expectedPrimaryAssetId: null,
     });
     expect(searchIndexAsset).toHaveBeenCalledTimes(1);
     expect(searchIndexAsset).toHaveBeenCalledWith(
@@ -303,6 +305,50 @@ describe("production.service — export lifecycle (Step 3)", () => {
       expect.objectContaining({ entityType: "asset", entityId: "asset-result-1" }),
     );
     expect(recordExportActivity).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([null, "previous"])("首次导出挂接迟到时保留另一个窗口的新成片，原值 %s", async (initial) => {
+    let seq = 0;
+    const repo = createProjectRepository(db);
+    const outputs = createProjectsService(repo, { now: () => NOW, nextId: prefix => prefix + "-link-" + ++seq });
+    const outputId = "output-1";
+    if (initial) await outputs.patchOutput(ctx, outputId, { primaryAssetId: initial });
+    const production = await service.getProduction(ctx, outputId);
+    const create = () => service.requestExport(ctx, production.id, { format: "mp4", resolution: "1080p", aspectRatio: "16:9" });
+    const first = await create();
+    const second = await create();
+    // 首次导出已提交 ready，实际挂接尚未执行。这时另一窗口可合法完成另一份导出。
+    let paused!: () => void, resume!: () => void;
+    const waiting = new Promise<void>(resolve => { paused = resolve; });
+    const release = new Promise<void>(resolve => { resume = resolve; });
+    setPrimaryOutputAsset.mockImplementation(async (actor: RequestContext, input: {
+      outputId: string; assetId: string; expectedPrimaryAssetId?: string | null;
+    }) => {
+      if (input.assetId === "first") { paused(); await release; }
+      return outputs.patchOutput(actor, input.outputId, {
+        primaryAssetId: input.assetId, expectedPrimaryAssetId: input.expectedPrimaryAssetId,
+      });
+    });
+    const pending = service.completeExport(ctx, first.id, { resultAssetId: "first" });
+    await waiting;
+    try {
+      const actor = { ...ctx, requestId: "second-window" };
+      const replay = await service.completeExport(actor, first.id, { resultAssetId: "first" });
+      expect(replay).toMatchObject({ status: "ready", primaryLinkNeedsCheck: true, resultAssetId: "first" });
+      const newer = await service.completeExport(actor, second.id, { resultAssetId: "second" });
+      expect(newer).not.toHaveProperty("primaryLinkNeedsCheck");
+      expect((await outputs.getOutput(actor, outputId)).primaryAssetId).toBe("second");
+    } finally {
+      resume();
+    }
+    const receipt = await pending;
+    expect((await outputs.getOutput(ctx, outputId)).primaryAssetId).toBe("second");
+    expect(receipt).toMatchObject({ status: "ready", primaryLinkNeedsCheck: true, resultAssetId: "first" });
+    expect(setPrimaryOutputAsset).toHaveBeenCalledTimes(2);
+    expect(searchIndexAsset).toHaveBeenCalledTimes(2);
+    expect(recordExportActivity).toHaveBeenCalledTimes(2);
+    const activity = await repo.listActivity(ctx, "proj-of-output-1");
+    expect(activity.filter(row => row.eventType === "output_primary_asset_set")).toHaveLength(initial ? 2 : 1);
   });
 
   it.each(["asset-result-2", "asset-result-1"])("并发完成同一导出只写入首份结果，迟到的 %s 不重复触发从属操作", async (lateAsset) => {

@@ -33,7 +33,9 @@ export type ExportRecordRow = typeof exportRecords.$inferSelect & {
   primaryLinkNeedsCheck?: true;
 };
 type CompleteExportInput = { resultAssetId: string; status: string };
-type ExportCompletion = { record: ExportRecordRow; applied: boolean };
+type ExportCompletion =
+  | { record: ExportRecordRow; applied: false }
+  | { record: ExportRecordRow; applied: true; outputId: string; expectedPrimaryAssetId: string | null };
 
 export interface RepoDeps {
   now: () => string; // ISO-8601 clock (injected for deterministic tests)
@@ -180,17 +182,26 @@ function productionRepository(db:Db,deps:RepoDeps,locked:boolean):ProductionRepo
     }
     // 父链锁已核对工作区、用户及导出归属。只有写入成功的事务能在提交后触发从属操作，
     // 同一结果素材的重复回执也不能靠比较素材 ID 判断本次是否是真正的完成者。
+    // 同一条写入取回受锁保护的原主成片，提交后只允许替换这一值。
     const [updated] = await db.update(exportRecords).set({
       resultAssetId: input.resultAssetId,
       status: input.status,
       completedAt: deps.now(),
-    }).where(and(
+    }).from(productions)
+    .innerJoin(contentOutputs, eq(contentOutputs.id, productions.contentOutputId))
+    .where(and(
       eq(exportRecords.id, exportId),
       eq(exportRecords.userId, userId),
+      eq(exportRecords.productionId, productions.id),
+      eq(productions.userId, userId),
       inArray(exportRecords.status, ["queued", "rendering"]),
-    )).returning();
+    )).returning({
+      record: exportRecords,
+      outputId: contentOutputs.id,
+      expectedPrimaryAssetId: contentOutputs.primaryAssetId,
+    });
     return updated
-      ? { record: updated, applied: true }
+      ? { ...updated, applied: true }
       : { record: await getExportRow(exportId), applied: false };
   }
 

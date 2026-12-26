@@ -71,7 +71,7 @@ const STATUS_ORDER = [
 // optional; a missing seam is simply skipped (best-effort, SPEC §11).
 export type SetPrimaryOutputAsset = (
   ctx: RequestContext,
-  input: { outputId: string; assetId: string },
+  input: { outputId: string; assetId: string; expectedPrimaryAssetId: string | null },
 ) => Promise<unknown>;
 export type SearchIndexAsset = (
   ctx: RequestContext,
@@ -606,29 +606,29 @@ export function createProductionService(deps: ServiceDeps): ProductionService {
       if(ctx.groupId&&!deps.assertAssetOwned)throw new OwnershipError("结果素材归属验证不可用");
       await deps.assertAssetOwned?.(ctx,body.resultAssetId);
       // 1. Durable main write — the export fact (status ready + resultAssetId).
-      const { record: completed, applied } = await repo.completeExportOnce(exportId, {
+      const completion = await repo.completeExportOnce(exportId, {
         resultAssetId: body.resultAssetId,
         status: "ready",
       });
       // 校验素材时另一路可能已提交或记录失败。以后端事务内的真实状态决定结果。
-      if (!applied) {
+      const completed = completion.record;
+      if (!completion.applied) {
         if (completed.status === "ready") return { ...completed, primaryLinkNeedsCheck: true };
         throw new ConflictError(`Export cannot complete from status: ${completed.status}`);
       }
 
-      // 2. Cross-module fan-out via PUBLIC service seams (no repo import). The
-      //    object file itself was staged through MockObjectStorage upstream
-      //    (SPEC §15: Production never touches S3). Resolve the owning output to
-      //    drive the ContentOutput active→ready primary-asset link.
-      const production = await repo.getProductionById(completed.productionId);
+      // 2. 用导出提交时的原值作为 Projects 服务的写入条件。若另一窗口已在此后
+      //    改选，不能用迟到的回执覆盖新选择，也不能在提交后重新读取得到错误的基点。
+      const { outputId, expectedPrimaryAssetId } = completion;
 
       // 3. 导出已提交。主素材关联单独确认，索引和活动失败不会改变关联状态。
       let primaryLinked = false;
       if (deps.setPrimaryOutputAsset) {
         try {
           await deps.setPrimaryOutputAsset(ctx, {
-            outputId: production.contentOutputId,
+            outputId,
             assetId: body.resultAssetId,
+            expectedPrimaryAssetId,
           });
           primaryLinked = true;
         } catch {
@@ -650,7 +650,7 @@ export function createProductionService(deps: ServiceDeps): ProductionService {
       if (deps.recordExportActivity) {
         try {
           await deps.recordExportActivity(ctx, {
-            outputId: production.contentOutputId,
+            outputId,
             exportId: completed.id,
             resultAssetId: body.resultAssetId,
           });
