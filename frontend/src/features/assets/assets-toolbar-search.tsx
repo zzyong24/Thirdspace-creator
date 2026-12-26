@@ -37,14 +37,18 @@ export function AssetsToolbarSearch({
   const router = useRouter();
   const [value, setValue] = React.useState(query);
   const pending = React.useRef<{ target: string; value: string } | null>(null);
+  const lastQuery = React.useRef(query);
 
-  // 本次提交返回时只同步未再编辑的输入。前进、后退等其他导航仍按地址栏恢复。
+  // 每次列表导航落地后，在途操作已完成或被取代。只切换类型或目录时保留输入。
   React.useEffect(() => {
     const submitted = pending.current;
     pending.current = null;
+    if (lastQuery.current === query) return;
+    lastQuery.current = query;
+    // 搜索返回时保留后续输入。前进、后退等其他导航按地址栏恢复。
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 按外部 URL 同步已提交的筛选
     setValue(current => submitted?.target === query && current !== submitted.value ? current : query);
-  }, [query]);
+  }, [query, activeType, scope, pageSize]);
 
   const navigate = React.useCallback(
     (next: string) => {
