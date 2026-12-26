@@ -21,7 +21,7 @@
       "files": [
         "frontend/src/server/persistence-client.ts"
       ],
-      "file_sha256": "85d0f8b0deca0979189f12e27828b4bab0b7accadcb45a9c46b04450c390459d",
+      "file_sha256": "3d40596a8a0d215353bb200b2b68c7c728b5798805556d2b3c1d3a2d73271ab2",
       "categories": [
         "credential_store",
         "language_toolchain",
@@ -53,7 +53,7 @@
       "files": [
         "backend/src/modules/intelligence/intelligence.service.ts"
       ],
-      "file_sha256": "5da027bd7fafb702cb6a2554a0b1c7c4f3ed4b30ca8c49eb45137ecf045b56b6",
+      "file_sha256": "8e1c83cdd3f4f35ec3b463d9ecdee69b7c92a77826fcddda25997e52e32c8498",
       "categories": [
         "ipc"
       ],

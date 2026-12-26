@@ -210,6 +210,18 @@ async function assembleStorage(client: AssetsDataClient): Promise<StorageUsage> 
   }
 }
 
+function galleryReadFailure(error:unknown):AssetsRealData {
+  return {
+    state: "error",
+    error: {
+      code: "assets_read_failed",
+      message: describeUserError(error, "素材库读取失败，请稍后重试。"),
+    },
+    viewModel: emptyAssetsViewModel(),
+    projects: [],
+  };
+}
+
 /**
  * Build the REAL Assets Center ViewModel + projects picker, tri-state.
  *
@@ -250,8 +262,7 @@ export async function buildAssetsViewModelReal(
         // 旧后端没有画廊端口时才走全量读取。授权失效和真实读取故障不能显示旧数据。
         if (!(err instanceof Error && (err.name === "UnsupportedOperationError" ||
             ("code" in err && err.code === "UnsupportedOperation")))) {
-          return {state:"error",projects:[],viewModel:emptyAssetsViewModel(),
-            error:{code:"assets_read_failed",message:describeUserError(err,"素材库读取失败，请稍后重试。")}};
+          return galleryReadFailure(err);
         }
       }
     }
@@ -260,7 +271,7 @@ export async function buildAssetsViewModelReal(
   let summaries: ReadonlyArray<AssetSummary>;
   try {
     const rows = await collectAllPages<AssetListRow>({
-      pageSize: 200,
+      pageSize: 100,
       getKey: (row) => row.id,
       fetchPage: async (page, pageSize) =>
         (await client.listAssets({
@@ -271,26 +282,15 @@ export async function buildAssetsViewModelReal(
     });
     summaries = buildAssetSummariesFromResources(rows);
   } catch (err) {
-    // Assets read FAILED → honest error tri-state. We do NOT fabricate a
-    // fixture gallery: the route renders an error state instead of fake data.
-    return {
-      state: "error",
-      error: {
-        code: "assets_read_failed",
-        message: describeUserError(err, "素材库读取失败，请稍后重试。"),
-      },
-      viewModel: emptyAssetsViewModel(),
-      projects: [],
-    };
+    return galleryReadFailure(err);
   }
 
   // --- 回收站 (REAL assets.list?status=deleted, T-248 批B) ------------------
-  // 已回收素材的读侧配套:没有它,素材进了回收站就再也看不见、无处还原。SECONDARY
-  // read:失败只降级为空回收站(画廊三态不受影响),绝不编造行。
+  // 回收站仅在其他视图是辅助数据。用户正在查看回收站时，读取失败需保留重试入口。
   let trashedAssets: ReadonlyArray<AssetSummary>;
   try {
     const trashedRows = await collectAllPages<AssetListRow>({
-      pageSize: 200,
+      pageSize: 100,
       getKey: (row) => row.id,
       fetchPage: async (page, pageSize) =>
         (await client.listAssets({
@@ -300,7 +300,8 @@ export async function buildAssetsViewModelReal(
         })) as ReadonlyArray<AssetListRow>,
     });
     trashedAssets = buildAssetSummariesFromResources(trashedRows);
-  } catch {
+  } catch (err) {
+    if (search?.view === "trash") return galleryReadFailure(err);
     trashedAssets = [];
   }
 
@@ -317,7 +318,8 @@ export async function buildAssetsViewModelReal(
           body: undefined,
         })) as ReadonlyArray<ProjectDto>,
     });
-  } catch {
+  } catch (err) {
+    if (search?.view === "byProject") return galleryReadFailure(err);
     projects = [];
   }
 
@@ -332,7 +334,8 @@ export async function buildAssetsViewModelReal(
       summaries.map((s) => s.id),
       projects,
     );
-  } catch {
+  } catch (err) {
+    if (search?.view === "byProject") return galleryReadFailure(err);
     usageHistory = [];
   }
 

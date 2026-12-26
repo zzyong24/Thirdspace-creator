@@ -17,7 +17,7 @@ export class AmbiguousProjectTitle extends Error {
 
 function mayBeLegacyTitle(param:string, error:unknown):boolean {
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/i.test(param) ||
-      /^project-(?:[a-f0-9]{8}|p)-\d+$/i.test(param)) return false;
+      /^project-(?:(?:[a-f0-9]{8}|p)-\d+|intake-[a-f0-9]{32})$/i.test(param)) return false;
   // 旧持久化端口对当前范围内不存在的 ID 返回 OwnershipError (404)。
   // 403、登录失效、连接错误和未知异常绝不能触发按标题猜测。
   if (typeof error !== 'object' || error === null) return false;

@@ -63,6 +63,7 @@ export const WORKSPACE_OPERATION_SCOPES = {
   "artifacts.get": "project-derived",
   "artifacts.versions.create": "project-derived",
   "artifacts.scriptPatches.apply": "project-derived",
+  "artifacts.versions.get": "project-derived",
   "artifacts.versions.list": "project-derived",
   "artifacts.restore": "project-derived",
   "artifacts.relations.create": "project-derived",
@@ -262,6 +263,7 @@ export const WORKSPACE_OPERATION_SCOPES = {
   "productions.segments.list": "project-derived",
   "productions.exports.create": "project-derived",
   "productions.exports.materials": "project-derived",
+  "productions.exports.materials.estimate": "project-derived",
   "exports.complete": "project-derived",
   // projects
   "projects.list": "group",

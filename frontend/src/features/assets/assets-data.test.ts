@@ -101,6 +101,20 @@ it("切组失权或网络失败后不启动全量读取，不返回旧项目与�
   expect(list).not.toHaveBeenCalled();
 });
 
+it.each(["byProject","trash"])("打开旧版 %s 时读取失败，不能把已关联素材列入通用素材或冒充空回收站",async view=>{
+  const client=fakeClient({assets:[firstAsset],usageReadFailure:true,trashedAssets:"throw"});
+  expect(await buildAssetsViewModelReal(client,{view})).toMatchObject({state:"error",viewModel:{assets:[]}});
+});
+it("旧版分页严格服从每次100条的上限，保留第101条",async()=>{
+  const client=fakeClient({assets:Array.from({length:101},(_,i)=>({...firstAsset,id:"a"+i}))});
+  const original=client.listAssets;
+  client.listAssets=input=>{
+    if(input.query.pageSize>100) throw new Error("受限");
+    return original(input);
+  };
+  expect((await buildAssetsViewModelReal(client,{})).viewModel.assets).toHaveLength(101);
+});
+
 function fakeClient(data: FakeData): AssetsDataClient {
   return {
     async listAssets({ query }) {

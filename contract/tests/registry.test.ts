@@ -122,6 +122,7 @@ const SPEC_13: ReadonlyArray<[string, string]> = [
   ["GET", "/artifacts/:artifactId"],
   ["POST", "/artifacts/:artifactId/versions"],
   ["GET", "/artifacts/:artifactId/versions"],
+  ["GET", "/artifacts/:artifactId/versions/:versionId"],
   ["POST", "/artifacts/:artifactId/restore"],
   // [T-716] 可信段落锚点局部改稿；只追加不可变版本，不让模型直接写领域实体。
   ["POST", "/artifacts/:artifactId/script-patches/apply"],
@@ -155,6 +156,7 @@ const SPEC_13: ReadonlyArray<[string, string]> = [
   ["GET", "/tags/:tagId/entities"],
   ["GET", "/assets"],
   ["GET", "/assets/search"],
+  ["GET", "/assets/gallery"],
   ["POST", "/assets/uploads"],
   ["POST", "/assets/uploads/:uploadId/complete"],
   ["GET", "/assets/:assetId"],
@@ -176,6 +178,7 @@ const SPEC_13: ReadonlyArray<[string, string]> = [
   ["POST", "/productions/:productionId/exports"],
   // [T-721] 素材包统一导出(本地 zip → 一次性对象存储产物 → 签名下载 URL)。
   ["POST", "/productions/:productionId/exports/materials"],
+  ["GET", "/projects/:projectId/exports/materials/estimate"],
   ["POST", "/exports/:exportId/complete"],
   ["GET", "/outputs/:outputId/publications"],
   ["POST", "/outputs/:outputId/publications"],

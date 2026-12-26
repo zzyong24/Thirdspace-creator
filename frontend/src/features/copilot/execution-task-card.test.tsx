@@ -74,6 +74,20 @@ beforeEach(() => {
 });
 
 describe("ExecutionTaskCard", () => {
+  it("授权处理完只重新开启一次轮询，恢复终态后停止",async()=>{
+    const request=vi.fn().mockResolvedValue({ok:true,json:async()=>({})});
+    vi.stubGlobal("fetch",request);
+    try {
+      getExecutionTask.mockResolvedValueOnce(makeTask({authorizationStatus:"awaiting_authorization"}))
+        .mockResolvedValue(makeTask({status:"succeeded",adoptedAssetIds:["a"]}));
+      render(<ExecutionTaskCard taskId="task-1"/>);
+      const button=await screen.findByRole("button",{name:"不使用浏览器继续"});
+      await userEvent.click(button);
+      await waitFor(()=>expect(getExecutionTask).toHaveBeenCalledTimes(2));
+      expect(request).toHaveBeenCalledOnce();
+      expect(screen.queryByRole("button",{name:"不使用浏览器继续"})).toBeNull();
+    } finally {vi.unstubAllGlobals();}
+  });
   it("父组件回调变化不会重读终态，旧请求晚到不通知新任务", async () => {
     const late=vi.fn(), latest=vi.fn();
     let settle!: (value: ReturnType<typeof makeTask>)=>void;

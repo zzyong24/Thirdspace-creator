@@ -525,7 +525,7 @@ function ExecutionTaskCardBody({
         </div>
       ) : null}
 
-      {["awaiting_authorization","authorized_pending"].includes(status) ? <BrowserTaskAuthorizationCard authorized={status === "authorized_pending"} taskId={taskId} suggestion={task?.spec.params.browserAuthorization} onSettled={async()=>{await refresh();setPollEpoch(value=>value+1);}}/> : null}
+      {["awaiting_authorization","authorized_pending"].includes(status) ? <BrowserTaskAuthorizationCard authorized={status === "authorized_pending"} taskId={taskId} suggestion={task?.spec.params.browserAuthorization} onSettled={async()=>{setPollEpoch(value=>value+1);}}/> : null}
       {actionError ? (
         <p
           data-slot="execution-task-action-error"

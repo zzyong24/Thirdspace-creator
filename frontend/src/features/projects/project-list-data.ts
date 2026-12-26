@@ -36,7 +36,9 @@ export function withProjectMetrics(rows:readonly ProjectListRow[],facts:readonly
   }
   for (const f of facts) {
     const prior = result.get(f.projectId);
-    const plays = f.platform === "wechatOfficial" ? null : measured(f.views) ?? measured(f.plays);
+    // 与工作区汇总一致，公众号阅读和小红书浏览不计入播放。
+    const plays = f.platform === "wechatOfficial" || f.platform === "xiaohongshu"
+      ? null : measured(f.views) ?? measured(f.plays);
     result.set(f.projectId, {
       plays:add(prior?.plays,plays),
       likes:add(prior?.likes,measured(f.likes)),

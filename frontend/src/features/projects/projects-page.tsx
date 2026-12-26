@@ -141,7 +141,7 @@ export async function ProjectsPage({
 }: ProjectsPageProps = {}) {
   // 支持旧版授权全集和分页服务，保留第 501 项以后项目的排序及统计。
   const all = viewModel ? [] : await collectAllPages<Project>({
-    pageSize:500, getKey:p => p.id,
+    pageSize:100, getKey:p => p.id,
     fetchPage:async (page,pageSize) => {
       const rows = await client.listProjects({params:undefined,query:{page,pageSize},body:undefined}) as unknown as readonly Project[];
       return {rows,hasNext:rows.length === pageSize};
@@ -817,9 +817,9 @@ async function resolveRowsMetrics(
     try {
       const outputs = await client.listOutputs({params:{projectId:row.id},query:undefined,body:undefined}) as unknown as readonly {id:string}[];
       for (const output of outputs) {
-        const pubs = await collectAllPages<{id:string}>({
+        const pubs = await collectAllPages<{id:string;platform?:string}>({
           pageSize:100, getKey:p=>p.id, fetchPage:(page,pageSize) =>
-            client.listPublications({params:{outputId:output.id},query:{page,pageSize},body:undefined}) as unknown as Promise<{id:string}[]>,
+            client.listPublications({params:{outputId:output.id},query:{page,pageSize},body:undefined}) as unknown as Promise<{id:string;platform?:string}[]>,
         });
         for (const pub of pubs) {
           const snapshots = await client.getPublicationAnalytics({
@@ -827,7 +827,7 @@ async function resolveRowsMetrics(
           }) as unknown as {capturedAt:string;rawMetrics?: Record<string,unknown>}[];
           const latest = snapshots.slice().sort((a,b)=>Date.parse(b.capturedAt)-Date.parse(a.capturedAt))[0];
           const raw = latest?.rawMetrics;
-          if (raw) group.push({projectId:row.id,platform:raw._platform,views:raw.views,plays:raw.plays,likes:raw.likes,comments:raw.comments});
+          if (raw) group.push({projectId:row.id,platform:pub.platform ?? raw._platform,views:raw.views,plays:raw.plays,likes:raw.likes,comments:raw.comments});
         }
       }
       facts.push(...group);

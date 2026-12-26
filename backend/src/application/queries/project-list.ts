@@ -21,13 +21,13 @@ export async function readProjectListMetricFacts(
 ) {
   const {projectByOutput, owned} = await readListPublications(ctx,projectIds,ports);
   if (!owned.length) return [];
-  const byPublication = new Map(owned.map(p => [p.id,projectByOutput.get(p.contentOutputId)!]));
+  const byPublication = new Map(owned.map(p => [p.id,{projectId:projectByOutput.get(p.contentOutputId)!,platform:p.platform}]));
   const snapshots = await ports.analytics.listLatestSnapshotsByPublicationIds(ctx,[...byPublication.keys()]);
   return snapshots.flatMap(s => {
-    const projectId = byPublication.get(s.publicationId);
-    if (!projectId) return [];
+    const pub = byPublication.get(s.publicationId);
+    if (!pub) return [];
     const raw = (s.rawMetrics ?? {}) as Record<string,unknown>;
-    return [{projectId,platform:s.nativePlatform ?? raw._platform,
+    return [{projectId:pub.projectId,platform:pub.platform ?? s.nativePlatform ?? raw._platform,
       views:raw.views,plays:raw.plays,likes:raw.likes,comments:raw.comments}];
   });
 }

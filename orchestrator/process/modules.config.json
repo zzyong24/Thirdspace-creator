@@ -272,7 +272,12 @@
         "frontend/src/components/shell/header-global-search.test.tsx",
         "frontend/src/types/view-models.ts",
         "frontend/src/features/copilot/chat-script-draft-card.tsx",
-        "frontend/src/features/copilot/chat-script-draft-card.test.tsx"
+        "frontend/src/features/copilot/chat-script-draft-card.test.tsx",
+        "contract/tests/endpoint-bootstrap.test.mjs",
+        "contract/tests/registry.test.ts",
+        "frontend/src/features/draft-workbench/blind-predict-row.test.tsx",
+        "frontend/src/features/copilot/execution-task-card.tsx",
+        "frontend/src/features/copilot/execution-task-card.test.tsx"
       ],
       "verify_commands": {
         "implementation": [
