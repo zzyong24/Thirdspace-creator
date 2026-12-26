@@ -540,6 +540,8 @@ export async function POST(req: Request): Promise<Response> {
             last.content === userText &&
             JSON.stringify(lastAttachmentIds) === JSON.stringify(attachmentIds)
           ) {
+            // 沿用已核对正文和附件的同一行。再次按文本查可能误绑并发追加的同文消息。
+            persistedUserMessageId = last.id;
             skipInsert = true;
           }
         } catch {
@@ -565,55 +567,6 @@ export async function POST(req: Request): Promise<Response> {
     return NextResponse.json({error:"消息保存失败，请重试。"},{status:500});
   }
 
-  // [T-791] 写稿资料引用只从已持久化消息与本轮已验归属/确定性抽取的附件建立。
-  // 浏览器传来的 UIMessage 正文只负责表达本轮对话，不再直接成为 script.draft 执行真值。
-  const trustedScriptSources: VerbatimSource[] = [];
-  if (conversationId) {
-    try {
-      if (!isExistingConversation && persistedUserMessageId && userText) {
-        trustedScriptSources.push({
-          ref: `message:${persistedUserMessageId}`,
-          label: "本轮用户消息",
-          text: userText,
-          truncated: false,
-          sourceType: "message",
-          sourceId: persistedUserMessageId,
-        });
-      } else {
-        const persistedMessages = await runtime.ai.listMessages(ctx, conversationId);
-        for (const message of persistedMessages
-          .filter((item) => item.role === "user" && item.content.trim())
-          .slice(-16)) {
-          trustedScriptSources.push({
-            ref: `message:${message.id}`,
-            label: `用户消息 ${message.createdAt}`,
-            text: message.content,
-            truncated: false,
-            sourceType: "message",
-            sourceId: message.id,
-          });
-        }
-      }
-      if (persistedUserMessageId) {
-        for (const attachment of attachments) {
-          if (!attachment.extractedText?.trim()) continue;
-          trustedScriptSources.push({
-            ref: `attachment:${attachment.assetId}`,
-            label: `文本附件：${attachment.name}`,
-            text: attachment.extractedText,
-            truncated: false,
-            sourceType: "attachment",
-            sourceId: attachment.assetId,
-          });
-        }
-      }
-    } catch (err) {
-      console.error("[api/chat] trusted script sources unavailable", {
-        errorName: err instanceof Error ? err.name : "UnknownError",
-      });
-    }
-  }
-
   let submissionPhase = "message_binding";
   try {
     if(!conversationId || !persistedUserMessageId)throw new Error("用户消息未保存，无法启动聊天执行");
@@ -632,8 +585,19 @@ export async function POST(req: Request): Promise<Response> {
       if(attachments.length && attached)source.parts=[{type:"text",text:snapshot.sourceMessage.content},...attached.parts.slice(lastUser?.parts.length??0)];
       const boundSources:VerbatimSource[]=[
         ...snapshot.messages.filter(message=>message.role==="user"&&message.content.trim()).slice(-16).map(message=>({ref:`message:${message.id}`,label:`用户消息 ${message.createdAt}`,text:message.content,truncated:false,sourceType:"message" as const,sourceId:message.id})),
-        ...trustedScriptSources.filter(source=>source.sourceType==="attachment"),
       ];
+      // [T-791] 消息原文只取提交快照，附件只取本轮已核对归属的提取结果。
+      for (const attachment of attachments) {
+        if (!attachment.extractedText?.trim()) continue;
+        boundSources.push({
+          ref: `attachment:${attachment.assetId}`,
+          label: `文本附件：${attachment.name}`,
+          text: attachment.extractedText,
+          truncated: false,
+          sourceType: "attachment",
+          sourceId: attachment.assetId,
+        });
+      }
       submissionPhase = "context_preparation";
       return prepareChatReply(runtime,owner,snapshot,{messages:trustedMessages,chatContext,trustedScriptSources:boundSources,abortSignal:req.signal,executionEngine:options.executionEngine});
     });

@@ -198,9 +198,9 @@ beforeEach(() => {
   prepareChatReply.mockResolvedValue({ capability: "copilot.assist", tools: [] });
   durableSubmit.mockReset();
   durableSubmit.mockImplementation(async (ctx, input, assemble) => {
-    const observedHistory = listMessages.mock.results.length
-      ? await listMessages.mock.results.at(-1)?.value
-      : [];
+    // 提交快照是另一笔读取。去重失败不能把已拒绝的 Promise 再塞给模拟事务。
+    const priorRead = listMessages.mock.settledResults.at(-1);
+    const observedHistory = priorRead?.type === "fulfilled" ? priorRead.value : [];
     const history = Array.isArray(observedHistory) ? observedHistory : [];
     const inserted = createMessage.mock.calls.at(-1)?.[2];
     const source = history.find((row: { id: string }) => row.id === input.sourceMessageId) ?? {
@@ -1109,6 +1109,25 @@ describe("[T-239c] POST /api/chat — 中断与恢复", () => {
 
 // ── [T-239f S6] regenerate 幂等:user 消息不重复落库 ────────────────────────────────
 describe("[T-239f] POST /api/chat — user 消息去重", () => {
+  it("续聊只做一次去重读取，写稿来源仍取提交快照的最近十六条用户原文", async () => {
+    const history = Array.from({length:500}, (_, i) => ({
+      id: `saved-${i}`, role: i%2 ? "assistant" : "user", content: `原文 ${i}`,
+      createdAt: "2026-09-20T00:00:00.000Z",
+    }));
+    listMessages.mockResolvedValue(history);
+    const response = await POST(chatReq({
+      messages:[userMessage("本轮输入")], conversationId:"conv-existing",
+    },"creatoros_session=tok"));
+    expect(response.status).toBe(200);
+    expect(listMessages).toHaveBeenCalledOnce();
+    expect(createMessage).toHaveBeenCalledOnce();
+    const input = preparedInput();
+    expect(input.messages).toHaveLength(501);
+    expect(input.trustedScriptSources.map((source:{text:string})=>source.text)).toEqual([
+      ...history.filter(item=>item.role==="user").slice(-15).map(item=>item.content),
+      "本轮输入",
+    ]);
+  });
   it("trigger='regenerate-message'(useChat regenerate 重发同一条 user)→ 不重复 insert,流式照跑", async () => {
     listMessages.mockResolvedValue([{ id: "m-original", role: "user", content: "hi", attachments: [], createdAt: "2026-09-20T00:00:00.000Z" }]);
     const res = await POST(
@@ -1124,6 +1143,7 @@ describe("[T-239f] POST /api/chat — user 消息去重", () => {
     );
     expect(res.status).toBe(200);
     expect(createMessage).not.toHaveBeenCalled();
+    expect(listMessages).toHaveBeenCalledOnce();
     expect(durableSubmit).toHaveBeenCalledWith(
       { userId: "u-1" },
       { conversationId: "conv-existing", sourceMessageId: "m-original" },
@@ -1168,6 +1188,8 @@ describe("[T-239f] POST /api/chat — user 消息去重", () => {
     );
     expect(createMessage).not.toHaveBeenCalled();
     expect(durableSubmit).toHaveBeenCalledTimes(1);
+    expect(listMessages).toHaveBeenCalledOnce();
+    expect(durableSubmit.mock.calls[0]?.[1].sourceMessageId).toBe("m-1");
   });
 
   it("兜底不误伤:最后一条是 assistant(正常新一轮,即使内容与更早 user 相同)→ 照常 insert", async () => {
@@ -1196,6 +1218,8 @@ describe("[T-239f] POST /api/chat — user 消息去重", () => {
     );
     expect(res.status).toBe(200);
     expect(createMessage).toHaveBeenCalledTimes(1);
+    expect(listMessages).toHaveBeenCalledOnce();
+    expect(preparedInput().messages.at(-1)?.parts).toEqual([{type:"text",text:"hi"}]);
     expect(durableSubmit).toHaveBeenCalledTimes(1);
   });
 
