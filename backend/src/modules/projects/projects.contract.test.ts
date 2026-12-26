@@ -163,6 +163,23 @@ describe("projects.transport — 17-op contract conformance", () => {
     expect(() => successEnvelope(projectResource).parse(archived)).not.toThrow();
   });
 
+  it("历史回补主成片时保留另一窗口刚选择的作品，条件与修改在同一事务校验",async()=>{
+    const project=await service.createProject(ctx,{title:"并发恢复"});
+    const {id:outputId}=await service.createOutput(ctx,project.id,{title:"人工成片"});
+    const params={outputId};
+    const body=ENDPOINTS.patchOutput.body!.parse({primaryAssetId:"older",expectedPrimaryAssetId:null});
+    await call("outputs.patch",{params,body:{primaryAssetId:"newer"}});
+    await expect(call("outputs.patch",{params,body})).rejects.toMatchObject({code:"ConflictError"});
+    await expect(call("outputs.patch",{params,body:{...body,primaryAssetId:"newer"}}))
+      .resolves.toMatchObject({data:{primaryAssetId:"newer"}});
+    await expect(call("outputs.patch",{params,body:{...body,primaryAssetId:"newer",title:"不应生效"}}))
+      .rejects.toMatchObject({code:"ConflictError"});
+    const read=await call("outputs.get",{params});
+    expect(read).toMatchObject({data:{title:"人工成片",primaryAssetId:"newer"}});
+    const swap=ENDPOINTS.patchOutput.body!.parse({...body,expectedPrimaryAssetId:"newer"});
+    await expect(call("outputs.patch",{params,body:swap})).resolves.toMatchObject({data:{primaryAssetId:"older"}});
+  });
+
   it("outputs: create / list / get / patch / stage.transition → ContentOutputResource", async () => {
     const created = await call("projects.create", { body: { title: "T" } });
     const projectId = (created as { data: { id: string } }).data.id;

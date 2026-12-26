@@ -419,6 +419,7 @@ export function createProjectsTransport(
             data: toOutput(
               await service.patchOutput(ctx, p.outputId ?? "", {
                 title: b.title as string | undefined,
+                expectedPrimaryAssetId: b.expectedPrimaryAssetId as string | null | undefined,
                 primaryAssetId:
                   "primaryAssetId" in b
                     ? (b.primaryAssetId as string | null)

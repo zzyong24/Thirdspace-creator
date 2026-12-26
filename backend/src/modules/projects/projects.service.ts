@@ -389,7 +389,7 @@ export interface ProjectsService {
   patchOutput(
     ctx: RequestContext,
     outputId: string,
-    patch: { title?: string; primaryAssetId?: string | null },
+    patch: { title?: string; primaryAssetId?: string | null; expectedPrimaryAssetId?: string | null },
   ): Promise<ContentOutputRow>;
   transitionOutputStage(
     ctx: RequestContext,
@@ -1598,6 +1598,10 @@ export function createProjectsService(
         const changedAsset = primaryAssetId !== undefined && primaryAssetId !== current.primaryAssetId;
         const changedTitle = title !== undefined && title !== current.title;
         if (!changedAsset && !changedTitle) return null;
+        // patchOutputFields 已持有项目和当前作品的写锁。同值回执无需重写或追加活动。
+        if (patch.expectedPrimaryAssetId !== undefined && patch.expectedPrimaryAssetId !== current.primaryAssetId) {
+          throw new OutputStateError("主成片已在其他窗口更改，请刷新后再确认。");
+        }
         return {
           set: {
             updatedAt: deps.now(),

@@ -293,6 +293,8 @@ export const projectsOperations = {
     body: z.object({
       title: z.string().optional(),
       primaryAssetId: id.nullable().optional(),
+      // 历史成片只允许补空值。未提供条件时保留原有交互式修改行为。
+      expectedPrimaryAssetId: id.nullable().optional(),
     }),
     response: contentOutputResource,
     fr: ["FR-OUTPUT-UPDATE"],
