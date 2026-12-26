@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, or, sql, type SQL } from "drizzle-orm";
 import { entityTags, materialLinks, projects, tags, type Db } from "@creatoros/backend";
 import type { ENDPOINTS } from "@creatoros/contract";
 import { workspaceFilter, type WorkspaceKey } from "../../workspace-scope";
@@ -47,18 +47,19 @@ export function readAssetGallery(
         ? await directory
         : await directory.limit(pageSize).offset((clampPage(projectTotal) - 1) * pageSize);
       const labels = new Map<string, Label[]>();
+      const labelOwner = and(eq(tags.id, entityTags.tagId), eq(tags.userId, userId));
+      const labelScope = and(eq(entityTags.userId, userId), eq(entityTags.entityType, "asset"));
       async function readLabels(ids?: string[]) {
         if (ids?.length === 0) return;
         const rows = await tx
           .select({ entityId: entityTags.entityId, id: tags.id, name: tags.name })
           .from(entityTags)
-          .innerJoin(tags, and(eq(tags.id, entityTags.tagId), eq(tags.userId, userId)))
+          .innerJoin(tags, labelOwner)
           .innerJoin(assets, eq(assets.id, entityTags.entityId))
           .where(
             and(
               scope,
-              eq(entityTags.userId, userId),
-              eq(entityTags.entityType, "asset"),
+              labelScope,
               ids ? inArray(entityTags.entityId, ids) : undefined,
             ),
           )
@@ -74,25 +75,45 @@ export function readAssetGallery(
       const typeCounts = { image: 0, video: 0, audio: 0, document: 0, subtitle: 0 };
       let knownTotal: number | undefined;
       let matched: { id: string; createdAt: string }[];
-      if (!folders && !query.itemId && !needle && query.page === 1) {
+      const firstPage = !folders && !query.itemId && !needle && query.page === 1;
+      // SEMANTIC_BOUNDARY_ALLOW: 仅做字面匹配。汉字、十进制数字和标点不受大小写转换影响，
+      // 且不会跨过字段间的空格。其它输入仍在 JS 对拼接后的全文做原有大小写处理。
+      const literal = /^[\p{Unified_Ideograph}\p{Decimal_Number}\p{Punctuation}]+$/u.test(needle);
+      if (firstPage || literal) {
         const totals = await tx
           .select({ type: assets.assetType, n: count() })
           .from(assets)
           .where(scope)
           .groupBy(assets.assetType);
-        knownTotal = 0;
+        let eligible = 0;
         for (const { type, n } of totals) {
           if (Object.hasOwn(typeCounts, type)) typeCounts[type as AssetType] = n;
-          if (!query.type || query.type === type) knownTotal += n;
+          if (!query.type || query.type === type) eligible += n;
         }
-        // UTC 时间戳按原字符串顺序取首屏。边界处的同时间项必须全部保留，
-        // 再由下方同一套 localeCompare 排 ID，避免大小写或中文 ID 跨页漏项。
-        const filtered = and(scope, query.type ? eq(assets.assetType, query.type) : undefined);
-        matched = knownTotal
+        if (firstPage) knownTotal = eligible;
+        const search = literal
+          ? or(
+              sql`strpos(${assets.name}, ${needle}) > 0`,
+              sql`strpos(${assets.description}, ${needle}) > 0`,
+              inArray(
+                assets.id,
+                tx.select({ id: entityTags.entityId })
+                  .from(entityTags)
+                  .innerJoin(tags, labelOwner)
+                  .where(and(labelScope, sql`strpos(${tags.name}, ${needle}) > 0`)),
+              ),
+            )
+          : undefined;
+        const filtered = and(scope, query.type ? eq(assets.assetType, query.type) : undefined, search);
+        // 无搜索首屏按 UTC 时间戳原字符串取值。同时间的边界项全部留下，再按 ID 精排。
+        // 搜索需要精确总数、跳页与定位，所以取回全部命中的键。
+        const limit = firstPage
+          ? sql`order by ${assets.createdAt} collate "C" desc fetch first ${pageSize} rows with ties`
+          : sql``;
+        matched = eligible
           ? (await tx.execute<{ id: string; createdAt: string }>(sql`
               select ${assets.id} as id, ${assets.createdAt} as "createdAt"
-              from ${assets} where ${filtered}
-              order by ${assets.createdAt} collate "C" desc fetch first ${pageSize} rows with ties
+              from ${assets} where ${filtered} ${limit}
             `)).rows
           : [];
       } else {
@@ -177,7 +198,7 @@ export function readAssetGallery(
       const byId = new Map(records.map((r) => [r.asset.id, r]));
       const rows = ids.map((id) => byId.get(id)!.asset);
       const files = new Map(records.flatMap(({ file }) => (file ? [[file.id, file] as const] : [])));
-      if (!needle) await readLabels(ids);
+      if (!needle || literal) await readLabels(ids);
       const links = ids.length
         ? await tx
             .select({

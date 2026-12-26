@@ -150,6 +150,11 @@ it("首屏只读取本页排序键及同时间的边界项，分类计数、大�
     expect(first).toMatchObject({ total: 107, typeCounts: { image: 107, document: 1 } });
     expect(first.items.map((a) => a.id)).toEqual(["new", ...tied.slice(0, 2)]);
     expect(Math.max(...returned)).toBeLessThanOrEqual(7);
+    returned.length = 0;
+    const hit = await read({ projectList: "used", q: "最新", pageSize: 3 }, group);
+    expect(hit).toMatchObject({ total: 1, typeCounts: { image: 107, document: 1 } });
+    expect(hit.items.map((a) => a.id)).toEqual(["new"]);
+    expect(Math.max(...returned)).toBeLessThanOrEqual(2);
     expect(
       (await read({ projectList: "used", type: "image", pageSize: 3, page: 2 }, group)).items.map(
         (a) => a.id,
@@ -277,6 +282,12 @@ it("保留字面搜索、跨字段空格、授权标签次序和过滤前计数"
   expect((await read({ q: "图片1 描述" })).items.map((a) => a.id)).toEqual(["a001"]);
   expect((await read({ q: "mark%" })).total).toBe(0);
   expect((await read({ q: "别人" })).total).toBe(0);
+  expect((await read({ q: "描述" })).total).toBe(24);
+  expect((await read({ q: "图片1" })).total).toBe(11);
+  expect((await read({ q: "_10%" })).items.map((a) => a.id)).toEqual(["last"]);
+  expect((await read({ q: "蓝色" })).items[0]?.tags?.map((t) => t.name)).toEqual(["MARK_10%", "蓝色"]);
+  expect((await read({ q: "蓝色", view: "byProject", projectId: "p2" })).total).toBe(1);
+  expect((await read({ q: "已撤回" })).total).toBe(0);
   expect((await read({ q: "蓝色", type: "image" })).total).toBe(0);
 });
 it("先按项目去重关联，再分页，保留空项目、通用素材和一件多用", async () => {
