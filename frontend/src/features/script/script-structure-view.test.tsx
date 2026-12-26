@@ -10,6 +10,8 @@
  *  - 空态:引导文案 + 「加第一段」起结构稿。
  */
 
+import { useLayoutEffect } from "react";
+import type { client } from "@/lib/contract-client";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -31,11 +33,11 @@ vi.mock("next/navigation", () => ({ useRouter: () => mockRouter }));
 const mockCreateArtifactVersion = vi.fn(
   (input: unknown): Promise<unknown> => Promise.resolve({ id: "av-new", input }),
 );
-const mockListArtifacts = vi.fn(
-  (_input: unknown): Promise<unknown> => Promise.resolve([]),
+const mockListArtifacts = vi.fn<(input: unknown) => Promise<unknown>>(
+  () => Promise.resolve([]),
 );
-const mockCreateArtifact = vi.fn(
-  (_input: unknown): Promise<unknown> => Promise.resolve({ id: "art-created" }),
+const mockCreateArtifact = vi.fn<(input: unknown) => Promise<unknown>>(
+  () => Promise.resolve({ id: "art-created", currentVersionId: "blank-1" }),
 );
 const mockGetArtifact = vi.fn();
 const mockListArtifactVersions = vi.fn();
@@ -106,6 +108,74 @@ function renderToggle(
     </ScriptStructureToggle>,
   );
 }
+
+it("未保存分镜切换前保留当前输入，可取消切换或明确放弃", () => {
+  renderToggle(SECTIONS, {artifactId:"art-1",currentVersionId:"version-1",projectId:"p"});
+  const body = screen.getByLabelText("第 1 段正文");
+  fireEvent.change(body, {target:{value:"我要保留这句新输入"}});
+  const switchView = () => fireEvent.click(screen.getByRole("button", {name:"纯文本稿"}));
+  switchView();
+  expect(screen.getByRole("alertdialog")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", {name:"继续编辑"}));
+  expect(screen.getByLabelText("第 1 段正文")).toHaveValue("我要保留这句新输入");
+  expect(screen.getByText("有未保存的修改")).toBeVisible();
+  switchView();
+  fireEvent.click(screen.getByRole("button", {name:"放弃修改并切换"}));
+  expect(screen.getByTestId("editor-stub")).toBeVisible();
+  expect(mockCreateArtifactVersion).not.toHaveBeenCalled();
+});
+
+it("中文拼音尚未上屏时，不能切换或保存半句", () => {
+  renderToggle(SECTIONS, {artifactId:"art-1",currentVersionId:"version-1"});
+  const body = screen.getByLabelText("第 1 段正文");
+  fireEvent.compositionStart(body);
+  fireEvent.change(body, {target:{value:"拼音 zhong"}});
+  fireEvent.click(screen.getByRole("button", {name:"纯文本稿"}));
+  expect(body).toBeVisible();
+  expect(screen.getByRole("button", {name:"保存"})).toBeDisabled();
+  fireEvent.compositionEnd(body);
+  fireEvent.change(body, {target:{value:"拼音中文"}});
+  expect(screen.getByRole("button", {name:"保存"})).toBeEnabled();
+  expect(mockCreateArtifactVersion).not.toHaveBeenCalled();
+});
+
+it("保存并切换要等页面读回对应版本；若保存期间继续输入，新修改留在原视图", async () => {
+  const pending = structureDeferred<unknown>();
+  mockCreateArtifactVersion.mockReturnValueOnce(pending.promise);
+  const view = (version: string) => <ScriptStructureToggle sections={SECTIONS} artifactId="art-1" currentVersionId={version} projectId="p">
+    <div data-testid="editor-stub">编辑器 {version}</div>
+  </ScriptStructureToggle>;
+  const mounted = render(view("v1"));
+  const change = (value: string) => fireEvent.change(screen.getByLabelText("第 1 段正文"), {target:{value}});
+  const switchAndSave = () => {
+    fireEvent.click(screen.getByRole("button",{name:"纯文本稿"}));
+    fireEvent.click(screen.getByRole("button",{name:"保存并切换"}));
+  };
+  change("第一笔"); switchAndSave(); change("又写了一笔");
+  await act(async () => pending.resolve({id:"v2", artifactId:"art-1"}));
+  mounted.rerender(view("v2"));
+  expect(screen.getByLabelText("第 1 段正文")).toHaveValue("又写了一笔");
+  expect(mockCreateArtifactVersion).toHaveBeenCalledOnce();
+  mockCreateArtifactVersion.mockResolvedValueOnce({id:"v3", artifactId:"art-1"});
+  switchAndSave();
+  await waitFor(() => expect(mockRouter.refresh).toHaveBeenCalled());
+  expect(mockCreateArtifactVersion.mock.calls[1]?.[0]).toMatchObject({body:{expectedCurrentVersionId:"v2", contentText:expect.stringContaining("又写了一笔")}});
+  expect(screen.queryByTestId("editor-stub")).toBeNull();
+  mounted.rerender(view("v3"));
+  await screen.findByText("编辑器 v3");
+});
+
+it("保存并切换遇到冲突保留当前稿和初始版本，不自动重试", async () => {
+  mockCreateArtifactVersion.mockRejectedValueOnce(new HttpTransportError("冲突",{status:409,code:ErrorCode.ConflictError}));
+  renderToggle(SECTIONS, {artifactId:"art-1",currentVersionId:"v1",projectId:"p"});
+  fireEvent.change(screen.getByLabelText("第 1 段正文"), {target:{value:"本机新稿"}});
+  fireEvent.click(screen.getByRole("button",{name:"纯文本稿"}));
+  fireEvent.click(screen.getByRole("button",{name:"保存并切换"}));
+  expect(await screen.findByRole("alert")).toHaveTextContent(/其他|冲突|更新/);
+  expect(screen.getByLabelText("第 1 段正文")).toHaveValue("本机新稿");
+  expect(mockCreateArtifactVersion).toHaveBeenCalledOnce();
+  expect(mockCreateArtifactVersion.mock.calls[0]?.[0]).toMatchObject({body:{expectedCurrentVersionId:"v1"}});
+});
 
 it('素材名称迟到只补标签，不重建结构编辑器或覆盖当前输入',async()=>{
   let finish!:(value:{labels:Readonly<Record<string,string>>})=>void;
@@ -365,6 +435,31 @@ describe("ScriptStructureEditor(保存)", () => {
       params: { artifactId: string };
     };
     expect(input.params.artifactId).toBe("art-created");
+    expect(input).toMatchObject({body:{expectedCurrentVersionId:"blank-1"}});
+  });
+
+  it("空白页首次保存复用项目级 AI 预留，但不能拿其他作品的预留当作基点", async () => {
+    mockListArtifacts.mockResolvedValueOnce([
+      {id:"video",contentOutputId:"other",stage:"script",artifactType:"output_script",currentVersionIsReserved:true,currentVersionId:"v-video"},
+      {id:"reserved",contentOutputId:null,stage:"script",artifactType:"output_script",currentVersionIsReserved:true,currentVersionId:"v-reserved"},
+    ]);
+    renderToggle(SECTIONS, {artifactId:null,projectId:"p"});
+    fireEvent.change(screen.getByLabelText("第 1 段正文"), {target:{value:"首份正式稿"}});
+    fireEvent.click(screen.getByRole("button", {name:"保存"}));
+    await screen.findByText("已保存");
+    expect(mockCreateArtifactVersion.mock.calls[0]?.[0]).toMatchObject({params:{artifactId:"reserved"},body:{expectedCurrentVersionId:"v-reserved"}});
+    expect(mockCreateArtifact).not.toHaveBeenCalled();
+  });
+
+  it("空白页打开后出现正式稿，即使正式稿为空也不能抢用其锚点", async () => {
+    mockListArtifacts.mockResolvedValueOnce([{id:"formal",stage:"script",artifactType:"master_script",currentVersionId:"empty"}]);
+    renderToggle(SECTIONS, {artifactId:null,projectId:"p"});
+    fireEvent.change(screen.getByLabelText("第 1 段正文"), {target:{value:"不要覆盖新正式稿"}});
+    fireEvent.click(screen.getByRole("button", {name:"保存"}));
+    await screen.findByRole("alert");
+    expect(mockCreateArtifactVersion).not.toHaveBeenCalled();
+    expect(mockCreateArtifact).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("第 1 段正文")).toHaveValue("不要覆盖新正式稿");
   });
 
   it("[T-732] 保存携带当前版本并发锚点，禁止旧稿覆盖刚写入的新整稿", async () => {
@@ -564,8 +659,12 @@ describe("ScriptStructureEditor(凝固分镜 visual)", () => {
   });
 });
 
-let strictStructureFlush: () => Promise<void>;
-function StructureFlushProbe() { strictStructureFlush = useDraftChatRequest().flushSaveStrict; return null; }
+const strictStructureFlush = vi.fn<ReturnType<typeof useDraftChatRequest>["flushSaveStrict"]>();
+function StructureFlushProbe() {
+  const { flushSaveStrict } = useDraftChatRequest();
+  useLayoutEffect(() => { strictStructureFlush.mockImplementation(flushSaveStrict); }, [flushSaveStrict]);
+  return null;
+}
 it("结构视图严格 flush 未知不吞掉，保留编辑与原回执而不盲append", async () => {
   mockGetArtifact.mockResolvedValue({ id: "a1", projectId: "p1", currentVersionId: "v1" });
   mockListArtifactVersions.mockResolvedValue([{ id: "v1", artifactId: "a1", contentText: "旧稿", contentData: { sections: SECTIONS } }]);
@@ -580,15 +679,16 @@ it("结构视图严格 flush 未知不吞掉，保留编辑与原回执而不盲
   expect(mockCreateArtifactVersion.mock.calls[0]?.[0]).toMatchObject({ body: { expectedCurrentVersionId: "v1", contentText: expect.stringContaining("当前新正文") } });
 });
 
-let prepareStructure: ReturnType<typeof useDraftChatRequest>["prepareScriptForCreation"];
+const prepareStructure = vi.fn<ReturnType<typeof useDraftChatRequest>["prepareScriptForCreation"]>();
 function StructureCreationProbe() {
-  prepareStructure = useDraftChatRequest().prepareScriptForCreation;
+  const { prepareScriptForCreation } = useDraftChatRequest();
+  useLayoutEffect(() => { prepareStructure.mockImplementation(prepareScriptForCreation); }, [prepareScriptForCreation]);
   return null;
 }
-function creationStructure(props: { artifactId?: string | null; sections?: ScriptSectionView[] } = {}) {
+function creationStructure(props: { artifactId?: string | null; sections?: ScriptSectionView[]; versionId?: string } = {}) {
   return <DraftChatRequestProvider><StructureCreationProbe />
     <ScriptStructureToggle sections={props.sections ?? SECTIONS} artifactId={props.artifactId === undefined ? "structure-real" : props.artifactId}
-      projectId="structure-project" currentVersionId={props.artifactId === null ? null : "version-before"}>
+      projectId="structure-project" currentVersionId={props.artifactId === null ? null : props.versionId ?? "version-before"}>
       <div data-testid="rich-view">纯文本视图</div>
     </ScriptStructureToggle>
   </DraftChatRequestProvider>;
@@ -596,13 +696,17 @@ function creationStructure(props: { artifactId?: string | null; sections?: Scrip
 function structurePayload(sections: ScriptSectionView[]) {
   return sections.map(s => ({ ...s, emphasis: s.type === "golden_quote" ? true : s.emphasis }));
 }
+type StructureRequest = Parameters<typeof client.createArtifactVersion>[0] & {
+  body: { contentData: { sections: ReturnType<typeof structurePayload> }; contentText: string };
+};
 function structureBoundary(sections = SECTIONS) {
   let current = "version-before";
   const first = structurePayload(sections);
   const versions = [{ id: current, artifactId: "structure-real", contentText: plainTextFromSections(first), contentData: { sections: first } }];
   mockGetArtifact.mockImplementation(async () => ({ id: "structure-real", projectId: "structure-project", currentVersionId: current }));
   mockListArtifactVersions.mockImplementation(async () => versions);
-  mockCreateArtifactVersion.mockImplementation(async (input: any) => {
+  mockCreateArtifactVersion.mockImplementation(async raw => {
+    const input = raw as StructureRequest;
     current = `version-created-${versions.length}`;
     const version = { id: current, artifactId: input.params.artifactId, contentText: input.body.contentText, contentData: input.body.contentData };
     versions.unshift(version);
@@ -638,20 +742,20 @@ describe("T-1070 默认分镜严格确认（真实Provider与原client边界）"
     await act(async () => expect(await prepareStructure()).toMatchObject({ id: "structure-real", versionId: "version-created-1" }));
     expect(mockCreateArtifactVersion).toHaveBeenCalledOnce();
     expect(mockCreateArtifactVersion.mock.calls[0]![0]).toMatchObject({ params: { artifactId: "structure-real" }, body: { expectedCurrentVersionId: "version-before", contentData: { sections: [{ ...structurePayload(sections)[0], body: "新正文🦊，完整保留。" }, ...structurePayload(sections).slice(1)] } } });
-    expect((mockCreateArtifactVersion.mock.calls[0]![0] as any).body.contentData).not.toHaveProperty("html");
+    expect((mockCreateArtifactVersion.mock.calls[0]![0] as StructureRequest).body.contentData).not.toHaveProperty("html");
   });
   it("首次ensure真实ID保留，两次明确编辑不再次ensure或猜其它脚本", async () => {
-    structureBoundary(); mockListArtifacts.mockResolvedValue([]); mockCreateArtifact.mockResolvedValue({ id: "structure-real" });
+    structureBoundary(); mockListArtifacts.mockResolvedValue([]); mockCreateArtifact.mockResolvedValue({ id: "structure-real", currentVersionId: "version-before" });
     render(creationStructure({ artifactId: null }));
     fireEvent.change(screen.getByLabelText("第 1 段正文"), { target: { value: "首次编辑" } });
     await act(async () => expect(await prepareStructure()).toMatchObject({ id: "structure-real", versionId: "version-created-1" }));
     fireEvent.change(screen.getByLabelText("第 1 段正文"), { target: { value: "二次编辑" } });
     await act(async () => expect(await prepareStructure()).toMatchObject({ id: "structure-real", versionId: "version-created-2" }));
     expect(mockCreateArtifact).toHaveBeenCalledOnce(); expect(mockListArtifacts).toHaveBeenCalledOnce();
-    expect((mockCreateArtifactVersion.mock.calls[1]![0] as any).body.expectedCurrentVersionId).toBe("version-created-1");
+    expect((mockCreateArtifactVersion.mock.calls[1]![0] as StructureRequest).body.expectedCurrentVersionId).toBe("version-created-1");
   });
   it("保存期间继续输入拒绝本次确认且保留新稿", async () => {
-    structureBoundary(); const pending = structureDeferred<any>(); mockCreateArtifactVersion.mockReturnValueOnce(pending.promise);
+    structureBoundary(); const pending = structureDeferred<unknown>(); mockCreateArtifactVersion.mockReturnValueOnce(pending.promise);
     render(creationStructure());
     fireEvent.change(screen.getByLabelText("第 1 段正文"), { target: { value: "正在保存的稿" } });
     let failure!: Promise<void>;
@@ -662,12 +766,15 @@ describe("T-1070 默认分镜严格确认（真实Provider与原client边界）"
     expect(screen.getByLabelText("第 1 段正文")).toHaveValue("保存途中新稿");
   });
   it("切纯文本视图注销token，迟到原保存不发旧source", async () => {
-    structureBoundary(); const pending = structureDeferred<any>(); mockCreateArtifactVersion.mockReturnValueOnce(pending.promise);
-    render(creationStructure()); fireEvent.change(screen.getByLabelText("第 1 段正文"), { target: { value: "当前结构稿" } });
+    structureBoundary(); const pending = structureDeferred<unknown>(); mockCreateArtifactVersion.mockReturnValueOnce(pending.promise);
+    const mounted = render(creationStructure()); fireEvent.change(screen.getByLabelText("第 1 段正文"), { target: { value: "当前结构稿" } });
     let failure!: Promise<void>; await act(async () => { failure = expect(prepareStructure()).rejects.toThrow(/改变|卸载|切换/); });
     await waitFor(() => expect(mockCreateArtifactVersion).toHaveBeenCalledOnce());
     fireEvent.click(screen.getByRole("button", { name: "纯文本稿" }));
+    expect(screen.getByLabelText("第 1 段正文")).toHaveValue("当前结构稿");
+    expect(screen.queryByTestId("rich-view")).toBeNull();
     await act(async () => { pending.resolve({ id: "late-known", artifactId: "structure-real" }); await failure; });
+    mounted.rerender(creationStructure({versionId:"late-known"}));
     expect(screen.getByTestId("rich-view")).toBeVisible();
     await expect(prepareStructure()).rejects.toThrow("脚本尚未准备好");
   });
@@ -685,11 +792,11 @@ describe("T-1070 默认分镜严格确认（真实Provider与原client边界）"
   it("原公共transport明确409 ConflictError后保dirty和原错误，用户再次确认可沿同base/body保存", async () => {
     structureBoundary(); render(creationStructure());
     fireEvent.change(screen.getByLabelText("第 1 段正文"), { target: { value: "未写入的当前稿🦊" } });
-    const dispatch = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => new Response(JSON.stringify({ error: {
+    const dispatch = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({ error: {
       code: ErrorCode.ConflictError, message: "内容已在其他页面更新，请刷新后基于当前版本重试", details: {},
     } }), { status: 409, headers: { "content-type": "application/json" } }));
     vi.stubGlobal("fetch", dispatch);
-    mockCreateArtifactVersion.mockImplementationOnce(input => createHttpTransport().request(ENDPOINTS.createArtifactVersion, input as any));
+    mockCreateArtifactVersion.mockImplementationOnce(input => createHttpTransport().request(ENDPOINTS.createArtifactVersion, input as StructureRequest));
     await act(async () => { await expect(prepareStructure()).rejects.toMatchObject({ status: 409, code: ErrorCode.ConflictError }); });
     expect(dispatch).toHaveBeenCalledOnce();
     expect(JSON.parse(dispatch.mock.calls[0]![1]!.body as string)).toMatchObject({ id: "artifacts.versions.create", input: { params: { artifactId: "structure-real" }, body: { expectedCurrentVersionId: "version-before" } } });
@@ -716,10 +823,10 @@ describe("T-1070 默认分镜严格确认（真实Provider与原client边界）"
     mockCreateArtifactVersion.mockRejectedValueOnce(new HttpTransportError("原CAS仍拒绝", { status: 409, code: ErrorCode.ConflictError }));
     fireEvent.click(screen.getByRole("button", { name: /^保存$/ }));
     await waitFor(() => expect(mockCreateArtifactVersion).toHaveBeenCalledTimes(2));
-    expect((mockCreateArtifactVersion.mock.calls[1]![0] as any).body.expectedCurrentVersionId).toBe("version-before");
+    expect((mockCreateArtifactVersion.mock.calls[1]![0] as StructureRequest).body.expectedCurrentVersionId).toBe("version-before");
   });
   it("首次ensure后明确CAS拒绝保真实ID和原prior，后续current变更不自动rebasing", async () => {
-    const server = structureBoundary(); mockListArtifacts.mockResolvedValue([]); mockCreateArtifact.mockResolvedValue({ id: "structure-real" });
+    const server = structureBoundary(); mockListArtifacts.mockResolvedValue([]); mockCreateArtifact.mockResolvedValue({ id: "structure-real", currentVersionId: "version-before" });
     render(creationStructure({ artifactId: null }));
     fireEvent.change(screen.getByLabelText("第 1 段正文"), { target: { value: "首份当前稿" } });
     mockCreateArtifactVersion.mockRejectedValueOnce(new HttpTransportError("首次CAS明确拒绝", { status: 409, code: ErrorCode.ConflictError }));
@@ -761,28 +868,28 @@ describe("T-1070 默认分镜严格确认（真实Provider与原client边界）"
     fireEvent.change(screen.getByLabelText("第 1 段正文"), { target: { value: "另一用户也可能写的稿" } });
     mockCreateArtifactVersion.mockRejectedValueOnce(Error("网络响应未知"));
     await act(async () => { await expect(prepareStructure()).rejects.toThrow("网络响应未知"); });
-    const body = (mockCreateArtifactVersion.mock.calls[0]![0] as any).body;
+    const body = (mockCreateArtifactVersion.mock.calls[0]![0] as StructureRequest).body;
     server.versions.unshift({ id: "another-same-text", artifactId: "structure-real", contentText: body.contentText, contentData: structuredClone(body.contentData) });
     server.setCurrent("another-same-text");
     await act(async () => { await expect(prepareStructure()).rejects.toThrow("没有唯一版本回执"); });
     expect(mockCreateArtifactVersion).toHaveBeenCalledOnce();
   });
   it("等待原手工保存超过旧10s仍不提前确认、不启动第二次save", async () => {
-    const server = structureBoundary(); const pending = structureDeferred<any>(); mockCreateArtifactVersion.mockReturnValueOnce(pending.promise);
+    const server = structureBoundary(); const pending = structureDeferred<unknown>(); mockCreateArtifactVersion.mockReturnValueOnce(pending.promise);
     render(creationStructure()); fireEvent.change(screen.getByLabelText("第 1 段正文"), { target: { value: "慢保存仍等完整回执" } });
     fireEvent.click(screen.getByRole("button", { name: /^保存$/ }));
     expect(mockCreateArtifactVersion).toHaveBeenCalledOnce();
     vi.useFakeTimers(); let settled = false; let prepared!: Promise<unknown>;
     await act(async () => { prepared = prepareStructure().then(value => { settled = true; return value; }); await vi.advanceTimersByTimeAsync(12_000); });
     expect(settled).toBe(false); expect(mockCreateArtifactVersion).toHaveBeenCalledOnce();
-    const body = (mockCreateArtifactVersion.mock.calls[0]![0] as any).body;
+    const body = (mockCreateArtifactVersion.mock.calls[0]![0] as StructureRequest).body;
     const saved = { id: "manual-known", artifactId: "structure-real", contentText: body.contentText, contentData: body.contentData };
     server.versions.unshift(saved); server.setCurrent(saved.id);
     await act(async () => { pending.resolve(saved); expect(await prepared).toEqual({ kind: "project_script", id: "structure-real", versionId: "manual-known" }); });
     expect(mockCreateArtifactVersion).toHaveBeenCalledOnce();
   });
   it("工作区切换或卸载后迟到保存只保原回执，不更新新scope或返回source", async () => {
-    structureBoundary(); const pending = structureDeferred<any>(); mockCreateArtifactVersion.mockReturnValueOnce(pending.promise);
+    structureBoundary(); const pending = structureDeferred<unknown>(); mockCreateArtifactVersion.mockReturnValueOnce(pending.promise);
     render(creationStructure()); fireEvent.change(screen.getByLabelText("第 1 段正文"), { target: { value: "原工作区的稿" } });
     let failure!: Promise<void>; await act(async () => { failure = expect(prepareStructure()).rejects.toThrow(/工作区|卸载|切换/); });
     await waitFor(() => expect(mockCreateArtifactVersion).toHaveBeenCalledOnce());
@@ -793,7 +900,7 @@ describe("T-1070 默认分镜严格确认（真实Provider与原client边界）"
     expect(mockCreateArtifactVersion).toHaveBeenCalledOnce();
   });
   it("真实外部props换版时generation使原读回失效，新稿完整保留", async () => {
-    const server = structureBoundary(); const pending = structureDeferred<any[]>(); mockListArtifactVersions.mockReturnValueOnce(pending.promise);
+    const server = structureBoundary(); const pending = structureDeferred<unknown[]>(); mockListArtifactVersions.mockReturnValueOnce(pending.promise);
     const view = render(creationStructure());
     let failure!: Promise<void>; await act(async () => { failure = expect(prepareStructure()).rejects.toThrow(/改变|修改/); });
     await waitFor(() => expect(mockListArtifactVersions).toHaveBeenCalledOnce());
@@ -816,6 +923,6 @@ describe("T-1070 默认分镜严格确认（真实Provider与原client边界）"
     render(creationStructure());
     await act(async () => expect(await prepareStructure()).toMatchObject({ versionId: "version-created-1" }));
     expect(mockCreateArtifactVersion).toHaveBeenCalledOnce();
-    expect((mockCreateArtifactVersion.mock.calls[0]![0] as any).body).toMatchObject({ expectedCurrentVersionId: "version-before", contentText: plainTextFromSections(structurePayload(SECTIONS)), contentData: { sections: structurePayload(SECTIONS) } });
+    expect((mockCreateArtifactVersion.mock.calls[0]![0] as StructureRequest).body).toMatchObject({ expectedCurrentVersionId: "version-before", contentText: plainTextFromSections(structurePayload(SECTIONS)), contentData: { sections: structurePayload(SECTIONS) } });
   });
 });

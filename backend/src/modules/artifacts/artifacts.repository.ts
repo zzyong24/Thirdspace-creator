@@ -2,7 +2,7 @@ import {consumeReconstructionSettlement,type ReconstructionTransaction,type Reco
 import {withWorkspaceParentWrite,type WorkspaceWriteParent} from '../../workspace-write';
 import {projects,contentOutputs} from '../../schema/projects';
 import {workspaceKey,workspaceFilter,workspaceStamp,assertWritableWorkspace} from "@creatoros/backend";
-import { and, asc, eq, desc, isNull, type Db } from "@creatoros/backend";
+import { and, asc, eq, desc, isNull, inArray, type Db } from "@creatoros/backend";
 import {
   artifacts,
   artifactVersions,
@@ -34,6 +34,10 @@ import { ConflictError, OwnershipError } from "./artifacts.errors";
 // 私有预留指针不出 repository；公开读侧只消费经真实版本验证的布尔投影。
 export type ArtifactRow = Omit<typeof artifacts.$inferSelect,"scriptDraftReservationVersionId"> & {currentVersionIsReserved?:boolean};
 export type ArtifactVersionRow = typeof artifactVersions.$inferSelect;
+export type ArtifactVersionSelection = { versionId: string; includeIndex?: boolean };
+export type ListedArtifactVersion = ArtifactVersionRow & {
+  versionIndex?: Pick<ArtifactVersionRow, "id" | "versionNumber" | "createdAt" | "changeSummary">[];
+};
 export type ArtifactRelationRow = typeof artifactRelations.$inferSelect;
 export type ScriptSectionRow = typeof scriptSections.$inferSelect;
 export type TimelineSegmentRow = typeof timelineSegments.$inferSelect;
@@ -82,6 +86,7 @@ export interface ArtifactRepository {
     artifactType: string;
     stage: string;
     contentOutputId?: string | null;
+    requireNoScript?: true;
     initialContentData?: Record<string, unknown>;
     initialContentText?: string;
     origin?: "user" | "reconstructed";
@@ -102,6 +107,7 @@ export interface ArtifactRepository {
     },
   ): Promise<ArtifactVersionRow>;
   listVersions(artifactId: string): Promise<ArtifactVersionRow[]>;
+  readVersion(artifactId: string, selection: ArtifactVersionSelection): Promise<ListedArtifactVersion>;
   getVersionByAdoptionKey(artifactId: string, adoptionKey: string): Promise<ArtifactVersionRow | null>;
   getVersion(versionId: string): Promise<ArtifactVersionRow>;
   restore(
@@ -185,16 +191,6 @@ function artifactRepository(db:Db,deps:RepoDeps,locked:boolean):ArtifactReposito
     return projectArtifact(row);
   }
 
-  // Allocate the next version number for an artifact (max+1, starting at 1).
-  async function nextVersionNumber(artifactId: string): Promise<number> {
-    const existing = await db
-      .select()
-      .from(artifactVersions)
-      .where(eq(artifactVersions.artifactId, artifactId))
-      .orderBy(desc(artifactVersions.versionNumber));
-    return (existing[0]?.versionNumber ?? 0) + 1;
-  }
-
   async function insertVersion(
     artifactId: string,
     versionNumber: number,
@@ -258,13 +254,25 @@ function artifactRepository(db:Db,deps:RepoDeps,locked:boolean):ArtifactReposito
     requireArtifact,
 
     async create(input, internal) {
-      if(!locked)return withWorkspaceParentWrite(db,writeCtx,projectParent,[input.projectId],async tx=>{
+      const parent: WorkspaceWriteParent = input.requireNoScript ? { ...projectParent, lock: "update" } : projectParent;
+      if(!locked)return withWorkspaceParentWrite(db,writeCtx,parent,[input.projectId],async tx=>{
         if(input.contentOutputId){const [output]=await tx.select({id:contentOutputs.id}).from(contentOutputs).where(and(eq(contentOutputs.id,input.contentOutputId),eq(contentOutputs.projectId,input.projectId))).for('share');if(!output)throw new OwnershipError('产出不属于当前项目');}
         return artifactRepository(tx as unknown as Db,deps,true).create(input,internal);
       });
       await writable();
       if(internal?.reserveScriptDraftInitialVersion && (input.artifactType!=="output_script" || input.stage!=="script" || input.initialContentText || Object.keys(input.initialContentData??{}).length))
         throw new ConflictError("只有新建空整稿目标可以预留初始版本");
+      if (input.requireNoScript) {
+        if (input.artifactType !== "output_script" || input.stage !== "script" || input.contentOutputId)
+          throw new ConflictError("首次保存保护只适用于项目脚本");
+        // 与 AI 首次预留持有相同的项目锁。锁内只查目标是否已出现，不读正文。
+        const [existing] = await db.select({ id: artifacts.id }).from(artifacts).where(and(
+          eq(artifacts.userId, userId), accountGate, eq(artifacts.projectId, input.projectId),
+          eq(artifacts.stage, "script"), inArray(artifacts.artifactType, ["output_script", "master_script"]),
+          isNull(artifacts.contentOutputId),
+        )).limit(1);
+        if (existing) throw new ConflictError("项目已有脚本，请核对后再保存");
+      }
       const now = deps.now();
       const artifactId = deps.nextId("artifact");
 
@@ -366,12 +374,14 @@ function artifactRepository(db:Db,deps:RepoDeps,locked:boolean):ArtifactReposito
           );
         }
 
-        const existing = await tx
-          .select()
+        // 父行已锁定。回滚只移动指针，下一版仍按完整历史的最高编号分配。
+        const [latest] = await tx
+          .select({ versionNumber: artifactVersions.versionNumber })
           .from(artifactVersions)
           .where(eq(artifactVersions.artifactId, artifactId))
-          .orderBy(desc(artifactVersions.versionNumber));
-        const versionNumber = (existing[0]?.versionNumber ?? 0) + 1;
+          .orderBy(desc(artifactVersions.versionNumber))
+          .limit(1);
+        const versionNumber = (latest?.versionNumber ?? 0) + 1;
         const now = deps.now();
         const versionId = deps.nextId("artifactversion");
         const inserted = await tx
@@ -423,6 +433,25 @@ function artifactRepository(db:Db,deps:RepoDeps,locked:boolean):ArtifactReposito
         }
         return version;
       });
+    },
+
+    async readVersion(artifactId, selection) {
+      await requireArtifact(artifactId);
+      const [version] = await db.select().from(artifactVersions).where(and(
+        eq(artifactVersions.artifactId, artifactId),
+        eq(artifactVersions.id, selection.versionId),
+      )).limit(1);
+      if (!version) throw new OwnershipError("Version not found");
+      if (!selection.includeIndex) return version;
+      const versionIndex = await db.select({
+        id: artifactVersions.id,
+        versionNumber: artifactVersions.versionNumber,
+        changeSummary: artifactVersions.changeSummary,
+        createdAt: artifactVersions.createdAt,
+      }).from(artifactVersions)
+        .where(eq(artifactVersions.artifactId, artifactId))
+        .orderBy(asc(artifactVersions.versionNumber));
+      return { ...version, versionIndex };
     },
 
     async listVersions(artifactId) {

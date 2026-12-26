@@ -18,7 +18,9 @@ export function createScriptDraftTargetService(deps:{now:()=>string;nextId:(pref
   const candidates=(await service.listProjectArtifacts(ctx,projectId)).filter(row=>row.stage==="script" && row.artifactType==="output_script" &&
    (outputId ? row.contentOutputId===outputId : !row.contentOutputId));
   for(const existing of candidates){
-   const current=(await service.listVersions(ctx,existing.id)).find(version=>version.id===existing.currentVersionId);
+   const current=existing.currentVersionId
+    ? await service.readVersion(ctx,existing.id,{versionId:existing.currentVersionId})
+    : null;
    if((current?.contentData as {purpose?:string}|null)?.purpose==='project_preparation_source')continue;
    return existing.id;
   }

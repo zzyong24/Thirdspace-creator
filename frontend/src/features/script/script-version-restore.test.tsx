@@ -5,14 +5,17 @@ import { ScriptVersionMenu } from "./script-version-restore";
 import { beginForegroundActivity } from "@/lib/foreground-activity";
 
 const refresh = vi.fn();
-const restoreArtifact = vi
-  .fn<(input: unknown) => Promise<{ ok: boolean }>>()
-  .mockResolvedValue({ ok: true });
+const getVersion = vi.fn();
+const restoreArtifact = vi.fn(async (input: unknown) => {
+  const { params, body } = input as { params: { artifactId: string }; body: { versionId: string } };
+  return { id: params.artifactId, currentVersionId: body.versionId };
+});
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 vi.mock("@/lib/contract-client", () => ({
   client: {
     restoreArtifact: (input: unknown) => restoreArtifact(input),
+    getArtifactVersion: (input: unknown) => getVersion(input),
   },
 }));
 
@@ -46,6 +49,7 @@ const versions = [
 afterEach(cleanup);
 beforeEach(() => {
   refresh.mockClear();
+  getVersion.mockReset();
   restoreArtifact.mockClear();
 });
 
@@ -84,10 +88,40 @@ describe("[T-716] ScriptVersionMenu", () => {
       expect(restoreArtifact).toHaveBeenCalledWith({
         params: { artifactId: "artifact-1" },
         query: undefined,
-        body: { versionId: "version-2" },
+        body: { versionId: "version-2", expectedCurrentVersionId: "version-3" },
       });
     });
     expect(refresh).toHaveBeenCalled();
+  });
+
+  it("选择后才取历史正文，换选后迟到的正文不会覆盖当前预览", async () => {
+    const history = versions.map(row => ({...row,previewText:undefined}));
+    let release!: (value: unknown) => void;
+    getVersion.mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
+    getVersion.mockResolvedValueOnce({
+      id: "version-2", artifactId: "artifact-1", contentText: "",
+      contentData: {sections: [{heading: "第二版标题", body: "第二版正文"}]},
+    });
+    render(<ScriptVersionMenu artifactId="artifact-1" currentVersionId="version-3" versions={history}/>);
+    expect(getVersion).not.toHaveBeenCalled();
+    const select = screen.getByLabelText("选择口播稿版本");
+    fireEvent.change(select, {target:{value:"version-1"}});
+    expect(getVersion).toHaveBeenCalledWith({params:{artifactId:"artifact-1",versionId:"version-1"},query:{},body:undefined});
+    fireEvent.change(select, {target:{value:"version-2"}});
+    await screen.findByText(/第二版正文/);
+    release({id:"version-1",artifactId:"artifact-1",contentText:"慢的第一版"});
+    await waitFor(() => expect(screen.getByRole("region")).toHaveTextContent("第二版正文"));
+    expect(screen.queryByText(/慢的第一版/)).toBeNull();
+    expect(restoreArtifact).not.toHaveBeenCalled();
+  });
+
+  it("恢复回执指向其他版本时不报成功", async () => {
+    restoreArtifact.mockResolvedValueOnce({ id: "artifact-1", currentVersionId: "version-3" });
+    render(<ScriptVersionMenu artifactId="artifact-1" currentVersionId="version-3" versions={versions} />);
+    fireEvent.change(screen.getByLabelText("选择口播稿版本"), {target:{value:"version-2"}});
+    fireEvent.click(screen.getByRole("button", {name:"恢复此版本"}));
+    expect(await screen.findByRole("alert")).toHaveTextContent("未确认");
+    expect(screen.queryByRole("status")).toBeNull();
   });
 
   it("B6（月明录屏 2026-11-10）：选旧版本能看到该版正文预览，恢复成功后明确提示「已恢复到 vN」", async () => {

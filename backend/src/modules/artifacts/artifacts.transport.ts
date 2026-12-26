@@ -1,4 +1,5 @@
 import type { Endpoint, RequestContext, Transport } from "@creatoros/contract";
+import { ENDPOINTS } from "@creatoros/contract";
 import {
   AuthenticationError,
   UnsupportedOperationError,
@@ -33,6 +34,7 @@ export const ARTIFACT_OP_IDS = [
   "artifacts.versions.create",
   "artifacts.scriptPatches.apply",
   "artifacts.versions.list",
+  "artifacts.versions.get",
   "artifacts.restore",
   "artifacts.relations.create",
 ] as const;
@@ -123,6 +125,7 @@ export function createArtifactsTransport(
             artifactType: string;
             stage: string;
             contentOutputId?: string | null;
+            requireNoScript?: true;
           };
           const row = await service.createArtifact(ctx, {
             projectId: p.projectId ?? "",
@@ -130,6 +133,7 @@ export function createArtifactsTransport(
             artifactType: b.artifactType,
             stage: b.stage,
             contentOutputId: b.contentOutputId ?? null,
+            ...(b.requireNoScript === true ? { requireNoScript: true } : {}),
           });
           return { data: toArtifactResource(row), meta: { requestId } };
         }
@@ -165,6 +169,15 @@ export function createArtifactsTransport(
               ...toVersionResource(row),
               previousVersionId: row.previousVersionId,
             },
+            meta: { requestId },
+          };
+        }
+        case "artifacts.versions.get": {
+          const { artifactId, versionId } = ENDPOINTS.getArtifactVersion.params.parse(params);
+          const { includeIndex } = ENDPOINTS.getArtifactVersion.query.parse(q);
+          const row = await service.readVersion(ctx, artifactId, { versionId, includeIndex });
+          return {
+            data: { ...toVersionResource(row), ...(row.versionIndex ? { versionIndex: row.versionIndex } : {}) },
             meta: { requestId },
           };
         }

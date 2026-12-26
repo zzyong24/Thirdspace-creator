@@ -4,8 +4,11 @@ async function seedOwnedProjects(db:FixtureDb){
  await db.insert(projects).values(rows).onConflictDoNothing();
 }
 import { describe, it, expect, beforeEach } from "vitest";
+import { drizzle } from "drizzle-orm/pglite";
 import { createDb, type Db } from "@creatoros/backend";
 import {
+  ENDPOINTS,
+  ErrorCode,
   successEnvelope,
   listEnvelope,
   type Endpoint,
@@ -38,9 +41,12 @@ const ep = (id: string, isList = false) =>
 
 let db: Db;
 let transport: Transport;
+const statements: string[] = [];
 
 beforeEach(async () => {
-  ({ db } = await createDb());
+  const { client } = await createDb();
+  statements.length = 0;
+  db = drizzle(client, { logger: { logQuery(sql) { statements.push(sql); } } }) as Db;
   await seedOwnedProjects(db);
   let seq = 0;
   const service = createArtifactsService({
@@ -63,7 +69,73 @@ async function makeArtifact(title = "脚本"): Promise<string> {
   return (res as { data: { id: string } }).data.id;
 }
 
-describe("artifacts.transport — 8-op contract conformance", () => {
+describe("artifacts.transport — contract conformance", () => {
+  it("两窗口同时首存只建立一份稿件，后来的空稿不能抢占。未请求保护的旧调用仍可新建", async () => {
+    const open = () => call("artifacts.create", {
+      params: { projectId: "project-1" },
+      body: { title: "分镜脚本", artifactType: "output_script", stage: "script", requireNoScript: true },
+    });
+    const results = await Promise.allSettled([open(), open()]);
+    expect(results.filter(result => result.status === "fulfilled")).toHaveLength(1);
+    expect(results.find(result => result.status === "rejected")).toMatchObject({ reason: { code: ErrorCode.ConflictError } });
+    expect(statements.filter(sql => /FROM "projects".*FOR UPDATE/i.test(sql)).length).toBeGreaterThanOrEqual(2);
+    const list = () => call("artifacts.list", {params:{projectId:"project-1"},query:{page:1,pageSize:100}}, true);
+    expect((await list() as {data:unknown[]}).data).toHaveLength(1);
+    await makeArtifact("旧调用的新稿");
+    expect((await list() as {data:unknown[]}).data).toHaveLength(2);
+  });
+
+  it("追加稿件时锁内仅读取历史最大版本号，不载入旧正文", async () => {
+    const artifactId = await makeArtifact();
+    statements.length = 0;
+    await call("artifacts.versions.create", { params: { artifactId }, body: { contentText: "新稿" } });
+    const select = statements.find(sql => sql.includes('from "artifact_versions"') && sql.includes('order by'));
+    expect(select).toMatch(/select "version_number" from "artifact_versions".*desc limit/i);
+    const lock = statements.findIndex(sql => sql.includes('from "artifacts"') && sql.includes("for update"));
+    expect(lock).toBeGreaterThanOrEqual(0);
+    expect(lock).toBeLessThan(statements.indexOf(select!));
+  });
+
+  it("旧版指针只载入指定正文，目录不带其他正文，拒绝跨稿件、跨账号及缺失版本", async () => {
+    const artifactId = await makeArtifact();
+    const params = { artifactId };
+    const second = successEnvelope(artifactVersionResource).parse(await call(
+      "artifacts.versions.create", { params, body: { contentText: "应当读到的旧稿", changeSummary: "更新" } },
+    )).data;
+    const third = successEnvelope(artifactVersionResource).parse(await call(
+      "artifacts.versions.create", { params, body: { contentText: "此版正文不应出现在目录" } },
+    )).data;
+    await call("artifacts.restore", { params, body: { versionId: second.id, expectedCurrentVersionId: third.id } });
+    const endpoint = ENDPOINTS.getArtifactVersion;
+    const query = { includeIndex: true };
+    const read = (id: string, versionId: string, accountId = ctx.accountId) => transport.request(
+      endpoint, { params: { artifactId: id, versionId }, query, body: undefined }, { ...ctx, accountId },
+    );
+    const selected = successEnvelope(endpoint.response).parse(await read(artifactId, second.id));
+    expect(selected.data).toMatchObject({ ...second, versionIndex: [
+      { id: expect.any(String), versionNumber: 1 },
+      { id: second.id, versionNumber: 2 },
+      { id: third.id, versionNumber: 3 },
+    ] });
+    const preview = await call(endpoint.id, { params: { artifactId, versionId: third.id }, query: {} });
+    expect(successEnvelope(endpoint.response).parse(preview).data).toEqual(third);
+    expect(JSON.stringify(selected)).not.toContain("此版正文不应出现在目录");
+    expect(endpoint.query.parse(query)).toEqual(query);
+    await expect(read(await makeArtifact("另一稿"), second.id)).rejects.toMatchObject({code: ErrorCode.OwnershipError});
+    await expect(read(artifactId, "不存在")).rejects.toMatchObject({code: ErrorCode.OwnershipError});
+    await expect(read(artifactId, second.id, "acct-2")).rejects.toMatchObject({code: ErrorCode.OwnershipError});
+    const oldRead = listEnvelope(artifactVersionResource).parse(await call("artifacts.versions.list", { params, query: { page: 1, pageSize: 1 } }, true));
+    expect(oldRead.data).toHaveLength(3);
+    expect(oldRead.data[2]).toEqual(third);
+    const appended = successEnvelope(artifactVersionResource).parse(await call(
+      "artifacts.versions.create", { params, body: { contentText: "恢复后新稿", expectedCurrentVersionId: second.id } },
+    )).data;
+    expect(appended.versionNumber).toBe(4);
+    await expect(call("artifacts.versions.create", {params, body: { expectedCurrentVersionId: second.id }})).rejects.toMatchObject({code: ErrorCode.ConflictError});
+    await expect(call("artifacts.restore", {params, body: { versionId: second.id, expectedCurrentVersionId: third.id }})).rejects.toMatchObject({code: ErrorCode.ConflictError});
+    const current = successEnvelope(artifactResource).parse(await call("artifacts.get", {params}));
+    expect(current.data.currentVersionId).toBe(appended.id);
+  });
   it("artifacts.create / get → artifactResource", async () => {
     const created = await call("artifacts.create", {
       params: { projectId: "project-1" },

@@ -35,6 +35,8 @@ export const artifactsOperations = {
       stage: artifactStage,
       // 将脚本/平台文案等 artifact 正式锚到 ContentOutput；省略表示项目级产物。
       contentOutputId: id.nullable().optional(),
+      // 仅项目空稿首次手存请求「若还没有稿件才创建」。旧调用仍可显式新建多份。
+      requireNoScript: z.literal(true).optional(),
     }),
     response: artifactResource,
     fr: ["FR-ARTIFACTS-CREATE"],
@@ -93,6 +95,20 @@ export const artifactsOperations = {
     query: paginationQuery,
     response: artifactVersionResource,
     isList: true,
+    fr: ["FR-ARTIFACTS-VERSION-LIST", "FR-014"],
+  }),
+  // 指定版本只取这份正文，编辑页可一并读取轻量目录。历史列表的形状与权限不变。
+  getArtifactVersion: defineEndpoint({
+    id: "artifacts.versions.get",
+    method: "GET",
+    path: "/artifacts/:artifactId/versions/:versionId",
+    params: artifactParams.extend({ versionId: id }),
+    query: z.object({ includeIndex: z.boolean().optional() }),
+    response: artifactVersionResource.extend({
+      versionIndex: z.array(artifactVersionResource.pick({
+        id: true, versionNumber: true, createdAt: true, changeSummary: true,
+      })).optional(),
+    }),
     fr: ["FR-ARTIFACTS-VERSION-LIST", "FR-014"],
   }),
   restoreArtifact: defineEndpoint({

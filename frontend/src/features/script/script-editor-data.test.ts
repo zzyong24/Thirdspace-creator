@@ -30,6 +30,29 @@ import {
 } from "./script-editor-data";
 import type { ScriptDataClient } from "./script-editor-data";
 
+it("按回滚指针精确读取正文，目录保留全部版本且不预载历史预览", async () => {
+  const versionIndex = [1, 2, 3].map(versionNumber => ({
+    id: "v" + versionNumber, versionNumber, changeSummary: "改稿", createdAt: "2026-12-25T10:00:00Z",
+  }));
+  const listArtifactVersions = vi.fn();
+  const getArtifactVersion = vi.fn(async () => ({
+    ...versionIndex[1], artifactId: "art", contentText: "恢复的旧稿", versionIndex,
+  }));
+  const data = await loadScriptEditorData("art", {
+    getArtifact: async () => ({currentVersionId:"v2"}), listArtifactVersions, getArtifactVersion,
+  });
+  expect(listArtifactVersions).not.toHaveBeenCalled();
+  expect(getArtifactVersion).toHaveBeenCalledWith({
+    params: { artifactId: "art", versionId: "v2" },
+    query: { includeIndex: true },
+    body: undefined,
+  });
+  expect(data?.versions.map(row => row.id)).toEqual(["v3","v2","v1"]);
+  expect(data?.versions[1]).toMatchObject({isCurrent:true,previewText:"恢复的旧稿"});
+  expect(data?.versions[0]?.previewText).toBeUndefined();
+  expect(data?.sections?.[0]?.body).toBe("恢复的旧稿");
+});
+
 interface FakeData {
   readonly artifacts?: ReadonlyArray<{ id: string; artifactType: string }>;
   readonly currentVersionId?: string;
@@ -39,6 +62,19 @@ interface FakeData {
     contentData?: Record<string, unknown>;
   }>;
 }
+
+it("旧服务明确不认识新操作时兼容历史列表，权限和指针错误不扩大读取", async () => {
+  const listArtifactVersions = vi.fn(async () => [{id:"v1",artifactId:"art",versionNumber:1,contentText:"历史正文"}]);
+  const getArtifactVersion = vi.fn();
+  const client = { getArtifact:async () => ({currentVersionId:"v1"}), getArtifactVersion, listArtifactVersions };
+  getArtifactVersion.mockRejectedValueOnce({status:404,code:null,message:"unknown operation: artifacts.versions.get"});
+  expect((await loadScriptEditorData("art", client))?.sections?.[0]?.body).toBe("历史正文");
+  getArtifactVersion.mockRejectedValueOnce({status:404,code:"NotFoundError",message:"无权读取"});
+  await expect(loadScriptEditorData("art", client)).rejects.toMatchObject({code:"NotFoundError"});
+  getArtifactVersion.mockResolvedValueOnce({id:"v1",artifactId:"other",versionIndex:[{id:"v1"}]});
+  await expect(loadScriptEditorData("art", client)).rejects.toThrow("不属于原保存目标");
+  expect(listArtifactVersions).toHaveBeenCalledTimes(1);
+});
 
 // A fake ScriptDataClient: lists artifacts, exposes the outline artifact's
 // currentVersionId, and returns its versions (so loadPlanningOutline can pick current).

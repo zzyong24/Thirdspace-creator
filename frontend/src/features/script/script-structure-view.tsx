@@ -11,8 +11,8 @@
  * 保存:组装 sections → createArtifactVersion(contentText=段落拼接,
  * contentData.sections 全量;与 chat-script-draft-card 的写入 shape 对齐,**不写
  * contentData.html**——让读侧 loadScriptEditorData 从新 sections 重拼编辑器 HTML,
- * 避免结构改动被 stale html 盖掉)→ router.refresh()。TipTap 侧靠外层
- * key=versionCount 重挂吃新版本(T-055c 机制,双向一致)。
+ * 避免结构改动被 stale html 盖掉)→ router.refresh()。切换前保留原编辑器，
+ * 保存后等页面读回对应版本才切换，避免版本回流时卸载仍在编辑的稿件。
  *
  * 默认视图:有 sections → 结构(用户目标形态);无 sections → 编辑 + 结构侧空态
  * 引导(可「添加第一段」从零起结构稿)。
@@ -25,6 +25,8 @@ import { ErrorCode } from "@creatoros/contract";
 
 import { client } from "@/lib/contract-client";
 import { HttpTransportError } from "@/lib/http-transport";
+import { readScriptVersion } from "./script-version-read";
+import { ScriptViewSwitch, useScriptViewSwitch } from "./script-view-switch";
 import { ensureScriptArtifact } from "./ensure-script-artifact";
 import { plainTextFromSections } from "./script-editor-bridge";
 import type { ScriptSectionView } from "@/types/view-models";
@@ -115,7 +117,11 @@ function seconds(v: number): string {
   return `${m}:${String(s).padStart(2, "0")}`;
 }
 
-export function ScriptStructureToggle({
+export function ScriptStructureToggle(props: React.ComponentProps<typeof ScriptViews>) {
+  return <ScriptViews key={props.projectId} {...props} />;
+}
+
+function ScriptViews({
   sections,
   artifactId = null,
   projectId = null,
@@ -151,6 +157,19 @@ export function ScriptStructureToggle({
   const [view, setView] = React.useState<"edit" | "structure">(
     sections.length > 0 ? "structure" : "edit",
   );
+  const request = React.useRef<(() => void) | null>(null);
+  const port = React.useMemo(() => ({
+    register: (handler: () => void) => {
+      request.current = handler;
+      return () => { if (request.current === handler) request.current = null; };
+    },
+    proceed: () => setView(view === "edit" ? "structure" : "edit"),
+  }), [view]);
+  // 首次保存时由空稿变为正式稿，保留正在输入的编辑器。既有稿件换目标时隔离编辑器。
+  const [owner, setOwner] = React.useState({ artifactId, generation: 0 });
+  if (owner.artifactId !== artifactId) {
+    setOwner({ artifactId, generation: owner.generation + (owner.artifactId ? 1 : 0) });
+  }
   return (
     <div className="flex flex-col gap-2">
       <div
@@ -168,7 +187,11 @@ export function ScriptStructureToggle({
             type="button"
             data-slot={`script-view-${v.key}`}
             data-active={view === v.key}
-            onClick={() => setView(v.key)}
+            onClick={() => {
+              if (view === v.key) return;
+              if (request.current) request.current();
+              else port.proceed();
+            }}
             className={
               "h-6 rounded-control px-2 text-xs transition-colors " +
               (view === v.key
@@ -180,6 +203,7 @@ export function ScriptStructureToggle({
           </button>
         ))}
       </div>
+      <ScriptViewSwitch.Provider key={owner.generation} value={port}>
       {view === "edit" ? (
         children
       ) : (
@@ -193,6 +217,7 @@ export function ScriptStructureToggle({
           assetLabelsUnavailable={labelsUnavailable}
         />
       )}
+      </ScriptViewSwitch.Provider>
     </div>
   );
 }
@@ -221,6 +246,7 @@ function ScriptStructureEditor({
   const router = useRouter();
   const { openChat, registerFlush, registerScript } = useDraftChatRequest();
   const scopeKey = creationScopeKey(useCreationScope());
+  const [draftScopeKey] = React.useState(() => creationScopeKey(readCreationScope()));
   const mountedRef = React.useRef(false);
   const artifactIdRef = React.useRef(artifactId);
   const intentRef = React.useRef<ScriptSaveIntent | null>(null);
@@ -232,6 +258,7 @@ function ScriptStructureEditor({
   );
   const localRef = React.useRef(local);
   React.useLayoutEffect(() => { localRef.current = local; }, [local]);
+  const [saveError, setSaveError] = React.useState<string | null>(null);
   const [status, setStatus] = React.useState<SaveStatus>("saved");
   useForegroundActivity(status==="saving"?"分镜脚本正在保存":"分镜脚本有未保存的修改",status!=="saved");
   const statusRef = React.useRef<SaveStatus>("saved");
@@ -240,6 +267,15 @@ function ScriptStructureEditor({
       ? { artifactId, versionId: currentVersionId }
       : null,
   );
+  const pendingSaveRef = React.useRef<Promise<PersistedScriptAnchor | null> | null>(null);
+  const { prompt, composing, compositionProps, inputInProgress, cancel: cancelSwitch, switchGeneration } =
+    useScriptViewSwitch({
+      currentVersionId,
+      savedVersion: () => persistedAnchorRef.current?.versionId ?? null,
+      isDirty: () => statusRef.current !== "saved",
+      isSaving: () => Boolean(pendingSaveRef.current),
+      save: () => persistCurrentSections(),
+    });
   React.useEffect(() => {
     statusRef.current = status;
   }, [status]);
@@ -249,12 +285,13 @@ function ScriptStructureEditor({
   // 版本与 sections 是一个不可拆的快照：只有真正重灌 local 后才消费 key 并切换锚点。
   // 若新快照在 dirty/saving 时到达，等状态恢复 saved 后本 effect 会再次执行，不能先把
   // key 标成已应用而永久留下“旧段落 + 新版本”的混合态。
-  const propsKey = JSON.stringify({ currentVersionId, sections });
+  const editRevisionRef = React.useRef(0);
+  const propsKey = React.useMemo(() => JSON.stringify({ currentVersionId, sections }), [currentVersionId, sections]);
   const appliedKeyRef = React.useRef(propsKey);
   React.useEffect(() => {
     if (appliedKeyRef.current === propsKey) return;
-    if (status !== "saved") return;
-    if(creationScopeKey(readCreationScope())!==scopeKey)return;
+    if (status !== "saved" || composing.current) return;
+    if (scopeKey !== draftScopeKey || creationScopeKey(readCreationScope()) !== scopeKey) return;
     const sameContent = editorCanonical(payloadSections(localRef.current)) === editorCanonical(payloadSections(toEditable(sections)));
     const sameAnchor = persistedAnchorRef.current?.artifactId === artifactId && persistedAnchorRef.current?.versionId === currentVersionId;
     // 自己保存的回流不改变generation；真正外部换版/正文变化必须使旧确认失效。
@@ -266,14 +303,15 @@ function ScriptStructureEditor({
       persistedAnchorRef.current = { artifactId, versionId: currentVersionId };
     }
     appliedKeyRef.current = propsKey;
-  }, [artifactId, currentVersionId, propsKey, sections, status,scopeKey]);
+  }, [artifactId, currentVersionId, propsKey, sections, status, scopeKey, draftScopeKey, composing, inputInProgress]);
 
-  const editRevisionRef = React.useRef(0);
   const markDirty = React.useCallback(() => {
     editRevisionRef.current += 1;
+    cancelSwitch();
+    setSaveError(null);
     statusRef.current = "dirty";
     setStatus("dirty");
-  }, []);
+  }, [cancelSwitch]);
 
   const updateSection = React.useCallback(
     (index: number, patch: Partial<EditableSection>) => {
@@ -330,21 +368,12 @@ function ScriptStructureEditor({
     (s) => s.heading.trim().length > 0 || s.body.trim().length > 0,
   );
 
-  const pendingSaveRef = React.useRef<Promise<PersistedScriptAnchor | null> | null>(null);
   async function readExact(targetId: string, versionId: string) {
-    for (let page = 1; page <= 20; page++) {
-      const response = await client.listArtifactVersions({ params: { artifactId: targetId }, query: { page, pageSize: 100 }, body: undefined });
-      const rows = (Array.isArray(response) ? response : []) as ScriptVersion[];
-      const exact = rows.find(row => row.id === versionId);
-      if (exact) {
-        if (exact.artifactId !== targetId) throw Error("脚本版本不属于原保存目标。");
-        return exact;
-      }
-      if (rows.length < 100) break;
-    }
-    throw Error("原脚本指定版本尚未读回，请保留输入并恢复原回执。");
+    const { current } = await readScriptVersion(client, targetId, versionId);
+    if (current.artifactId !== targetId) throw Error("脚本版本不属于原保存目标。");
+    return current;
   }
-  async function recoverIntent() {
+  const recoverIntent = React.useCallback(async () => {
     const intent = intentRef.current;
     if (!intent) return null;
     const check = () => {
@@ -373,12 +402,15 @@ function ScriptStructureEditor({
     persistedAnchorRef.current = anchor;
     intentRef.current = null;
     return { anchor, body: intent.body };
-  }
+  }, []);
   const persistCurrentSections = React.useCallback(async (
     changeSummary = "结构编辑",
     strict = false,
   ): Promise<PersistedScriptAnchor | null> => {
+    if (scopeKey !== draftScopeKey) throw Error("工作区已切换，请返回原工作区保存稿件。");
+    if (composing.current) throw Error("请先完成中文输入，再保存稿件。");
     if (pendingSaveRef.current) return pendingSaveRef.current;
+    setSaveError(null);
     const revision = editRevisionRef.current;
     const frozenOwner = { projectId, scopeKey };
     const checkOwner = () => {
@@ -391,6 +423,7 @@ function ScriptStructureEditor({
       checkOwner();
       if (!artifactId && !projectId) {
         // fixture-only 渲染(结构测试):不打契约,仅本地翻「已保存」。
+        statusRef.current = "saved";
         setStatus("saved");
         return null;
       }
@@ -407,8 +440,10 @@ function ScriptStructureEditor({
       // 真项目还没有脚本 artifact → 首存 getOrCreate(与 TipTap 保存同路径)。
       let targetId = artifactIdRef.current;
       if (!targetId && projectId) {
-        const ensured = await ensureScriptArtifact(projectId, null);
-        targetId = ensured.artifactId as string;
+        const ensured = await ensureScriptArtifact(projectId, null, "first-save");
+        targetId = ensured.artifactId;
+        if (!ensured.initialVersionId) throw Error("空稿的初始版本无法确认。");
+        persistedAnchorRef.current = { artifactId: targetId, versionId: ensured.initialVersionId };
         artifactIdRef.current = targetId;
       }
       checkOwner();
@@ -417,6 +452,7 @@ function ScriptStructureEditor({
         persistedAnchorRef.current?.artifactId === targetId
           ? persistedAnchorRef.current.versionId
           : undefined;
+      if (projectId && !expectedCurrentVersionId) throw Error("请先读取当前脚本版本，再保存修改。");
       if (strict) {
         const current = await client.getArtifact({ params: { artifactId: targetId }, query: undefined, body: undefined });
         checkOwner();
@@ -424,7 +460,7 @@ function ScriptStructureEditor({
         if (expectedCurrentVersionId && current.currentVersionId !== expectedCurrentVersionId) throw Error("脚本已并发更新，请核对当前版本后重试。");
         expectedCurrentVersionId = current.currentVersionId;
       }
-      if (revision !== editRevisionRef.current) throw Error("保存前稿件已有新修改，本次未确认。");
+      if (composing.current || revision !== editRevisionRef.current) throw Error("保存前稿件已有新修改，本次未确认。");
       const frozenSections = structuredClone(payloadSections(nonEmpty));
       const body: ScriptSaveBody = {
         ...(expectedCurrentVersionId ? { expectedCurrentVersionId } : {}),
@@ -433,7 +469,7 @@ function ScriptStructureEditor({
       };
       const intent: ScriptSaveIntent = { artifactId: targetId, projectId, scopeKey, priorVersionId: expectedCurrentVersionId ?? null, versionId: null, body };
       intentRef.current = intent;
-      let created: { id?: string };
+      let created: { id?: string; artifactId?: string };
       try {
         created = (await client.createArtifactVersion({
           params: { artifactId: targetId },
@@ -452,6 +488,7 @@ function ScriptStructureEditor({
         }
         throw error;
       }
+      if (created.artifactId && created.artifactId !== targetId) throw Error("脚本版本不属于原保存目标。");
       const versionId = created.id?.trim();
       if (!versionId) throw new Error("script version id missing after save");
       intent.versionId = versionId;
@@ -459,10 +496,10 @@ function ScriptStructureEditor({
       checkOwner();
       const anchor = { artifactId: targetId, versionId };
       persistedAnchorRef.current = anchor;
-      if (revision !== editRevisionRef.current) throw new Error("保存期间稿件有新修改，请重试诊断。");
+      if (!strict) intentRef.current = null;
+      if (composing.current || revision !== editRevisionRef.current) throw new Error("保存期间稿件有新修改，请重新保存。");
       statusRef.current = "saved";
       setStatus("saved");
-      if (!strict) intentRef.current = null;
       router.refresh();
       return anchor;
     })();
@@ -473,26 +510,31 @@ function ScriptStructureEditor({
       if (mountedRef.current && ownerRef.current.projectId === frozenOwner.projectId && ownerRef.current.scopeKey === frozenOwner.scopeKey && creationScopeKey(readCreationScope()) === frozenOwner.scopeKey) {
         statusRef.current = "dirty";
         setStatus("dirty");
+        setSaveError(error instanceof HttpTransportError && error.status === 409 && error.code === ErrorCode.ConflictError
+          ? "稿件已在其他位置更新。当前修改已保留，请先复制修改，再刷新核对。"
+          : revision !== editRevisionRef.current ? "还有新的修改，请再次保存。"
+          : "保存尚未确认，当前输入已保留。请核对后重试。");
       }
       throw error;
     } finally {
       pendingSaveRef.current = null;
     }
-  }, [artifactId, projectId, scopeKey, nonEmpty, router]);
+  }, [artifactId, projectId, scopeKey, draftScopeKey, nonEmpty, router, composing, recoverIntent]);
 
   const prepareRef = React.useRef<() => Promise<ScriptSourceRef>>(async () => { throw Error("脚本尚未准备好"); });
   React.useLayoutEffect(() => { prepareRef.current = async () => {
     if (!projectId) throw Error("请先打开项目脚本。");
     const revision = editRevisionRef.current;
+    const viewGeneration = switchGeneration.current;
     const frozen = structuredClone(payloadSections(localRef.current));
     if (frozen.length === 0) throw Error("请先填写并确认脚本。");
     const contentText = plainTextFromSections(frozen as ReadonlyArray<ScriptSectionView>);
     const check = () => {
-      if (!mountedRef.current || ownerRef.current.projectId !== projectId || creationScopeKey(readCreationScope()) !== scopeKey)
+      if (!mountedRef.current || scopeKey !== draftScopeKey || ownerRef.current.projectId !== projectId || creationScopeKey(readCreationScope()) !== scopeKey)
         throw Error("编辑器已卸载或工作区已切换，本次未生成。");
       if (ownerRef.current.artifactId && ownerRef.current.artifactId !== artifactIdRef.current)
         throw Error("当前脚本目标已改变，本次未生成。");
-      if (revision !== editRevisionRef.current || editorCanonical(payloadSections(localRef.current)) !== editorCanonical(frozen))
+      if (composing.current || viewGeneration !== switchGeneration.current || revision !== editRevisionRef.current || editorCanonical(payloadSections(localRef.current)) !== editorCanonical(frozen))
         throw Error("脚本在保存期间已改变，本次未生成。");
     };
     check();
@@ -533,7 +575,7 @@ function ScriptStructureEditor({
     if (statusRef.current !== "saved") throw Error("脚本有未保存修改，本次未生成。");
     if (intent && intentRef.current === intent) intentRef.current = null;
     return { kind: "project_script", id: anchor.artifactId, versionId: anchor.versionId };
-  }; }, [projectId, scopeKey, persistCurrentSections]);
+  }; }, [projectId, scopeKey, draftScopeKey, persistCurrentSections, composing, switchGeneration, recoverIntent]);
   React.useEffect(() => registerScript({ readState: () => ({ generation: editRevisionRef.current,projectId,scopeKey,dirty:statusRef.current!=="saved",saving:statusRef.current==="saving",artifactId:artifactIdRef.current }), prepareForCreation: () => prepareRef.current() }), [registerScript, projectId, scopeKey]);
 
   React.useEffect(() => {
@@ -607,7 +649,9 @@ function ScriptStructureEditor({
   }
 
   return (
-    <div data-slot="script-structure-editor" className="flex flex-col gap-2">
+    <div data-slot="script-structure-editor" className="flex flex-col gap-2" {...compositionProps}>
+      {prompt}
+      {saveError ? <p role="alert" className="text-xs text-destructive">{saveError}</p> : null}
       <ol data-slot="script-structure-view" className="flex flex-col gap-2">
         {local.map((s, i) => (
           <SectionCard
@@ -655,7 +699,7 @@ function ScriptStructureEditor({
           type="button"
           data-slot="structure-save-button"
           onClick={() => void handleSave()}
-          disabled={status !== "dirty" || nonEmpty.length === 0}
+          disabled={inputInProgress || status !== "dirty" || nonEmpty.length === 0}
           className="ml-auto inline-flex h-7 items-center rounded-md border border-transparent bg-brand px-2.5 text-xs font-medium text-brand-foreground transition-colors hover:bg-brand/90 disabled:cursor-not-allowed disabled:opacity-50"
         >
           保存

@@ -6,14 +6,17 @@
  * 事件**把新整稿 HTML 直接推给稿面编辑器 `setContent`,不重挂 route、不重渲整页。
  *
  * 契约极简:一个 window CustomEvent,detail 带新整稿的富文本 HTML(+ 可选 artifactId 供定位)。
- * 稿面只有一个 ScriptRichEditor,故不强制 artifactId 匹配(有则校验,无则直接应用)。稿面外
- * (全局 copilot / 选题页)没有编辑器监听 → 事件天然 no-op。SSR 安全(仅在浏览器 dispatch/subscribe)。
+ * 编辑器检查原任务的工作区、项目、稿件，不覆盖未保存或输入中的内容。
+ * 稿面外没有编辑器监听，SSR 安全（仅在浏览器 dispatch/subscribe）。
  */
 
 export const SCRIPT_WRITE_EVENT = "creatoros:script-written";
 
 export interface ScriptWriteSignalDetail {
-  /** 采纳落库的 output_script artifact id(编辑器 artifactId 匹配用;可空 → 直接应用)。 */
+  /** 原任务归属，避免迟到的采纳结果跨项目或工作区写到当前稿面。 */
+  projectId?: string;
+  scopeKey?: string;
+  /** 采纳落库的 output_script artifact id，可空，项目与工作区仍需匹配。 */
   artifactId: string | null;
   /** 新整稿的富文本 HTML(编辑器 setContent 直接吃,免整页 refresh)。 */
   html: string;

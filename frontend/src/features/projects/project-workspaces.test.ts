@@ -2,6 +2,14 @@ import { describe, expect, it } from "vitest";
 import { projectWorkspaces } from "./project-workspaces";
 
 describe("T-1051 真实作品工作台导航", () => {
+  it("正文按查询参数选择第二篇文章时，当前标签也指向该稿", () => {
+    const outputs = [{id:"a", contentType:"article"}, {id:"b", contentType:"article"}, {id:"other", contentType:"image"}];
+    const link = (selection?: string) => projectWorkspaces("p", "/projects/p/article", outputs, selection).find(tab => tab.id === "article")?.href;
+    expect(link("b")).toBe("/projects/p/article?outputId=b");
+    expect(link("other")).toBe("/projects/p/article");
+    expect(link("missing")).toBe("/projects/p/article");
+    expect(link()).toBe("/projects/p/article");
+  });
   it("文章项目不展示视频和图文", () => {
     expect(projectWorkspaces("project-a", "/projects/project-a/article", [{id: "article-a", contentType: "article"}]).map(item => item.id)).toEqual(["script", "article", "review"]);
   });

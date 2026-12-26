@@ -153,7 +153,7 @@ export function resolveRoute(
   // 灌进来)。项目路由下有真 {projectId,title} 时,标题优先用真值(fixture 里查不到真项目 → 原来
   // 退回中性「当前项目」)。非项目路由 / 无 override → 走原 fixture 逻辑,**不破坏现有 fixture 路由**。
   override?: CurrentProjectOverride | null,
-  selectedVideoId?:string|null,
+  selectedOutputId?: string | null,
 ): RouteResolution {
   if (pathname === "/overview") return {headerMode:"global",pageTitle:"创作者总览",pageDescription:"账号组的内容与多平台表现",contextualCardVariant:"assistant"};
   if (pathname === "/") {
@@ -288,7 +288,7 @@ export function resolveRoute(
       pageTitle: realTitle || undefined,
       contextualCardVariant: "assistant",
       project: identity,
-      projectStages: projectWorkspaces(identity?.projectId ?? projectId, pathname, overrideMatches ? override!.workOutputs ?? null : null,selectedVideoId),
+      projectStages: projectWorkspaces(identity?.projectId ?? projectId, pathname, overrideMatches ? override!.workOutputs ?? null : null, selectedOutputId),
       ...(primaryActionLabel ? { primaryActionLabel } : {}),
       // [T-209] 移除假「分享」按钮的 label 来源(该按钮无 onClick,已随 top-header 一并删除)。
       sidebarContext: {
@@ -401,7 +401,8 @@ function ShellRouterContents({
   const remembered=React.useSyncExternalStore(subscribeVideoSession,readVideoSession,readServerVideoSession);
   const scopeKey=creationScopeKey(useCreationScope());
   const selectedVideoId=/\/production(?:\/|$)/.test(pathname)&&queryOutputId?queryOutputId:remembered?.scopeKey===scopeKey&&remembered.projectId===projectOverride?.projectId?remembered.outputId:null;
-  const resolution = resolveRoute(pathname, projectOverride,selectedVideoId);
+  const resolution = resolveRoute(pathname, projectOverride,
+    /^\/projects\/[^/]+\/article(?:\/|$)/.test(pathname) ? queryOutputId : selectedVideoId);
 
   return (
     <AppShell

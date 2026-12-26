@@ -1,6 +1,6 @@
 import {isDeepStrictEqual} from "node:util";
 import {createHash} from "node:crypto";
-import {outputConversionContext,outputConversionSourceAnchor,type OutputConversionContext,type OutputConversionSourceAnchor,type RequestContext} from "@creatoros/contract";
+import {ErrorCode,outputConversionContext,outputConversionSourceAnchor,type OutputConversionContext,type OutputConversionSourceAnchor,type RequestContext} from "@creatoros/contract";
 import type {FrozenConversionSource} from "../creative-results/conversion-source.service";
 import type {ProjectsService} from "../projects";
 import type {ArtifactsService} from "../artifacts/artifacts.service";
@@ -18,7 +18,8 @@ export interface OutputScriptPorts{
   findGenerationByAttempt?: (ctx:RequestContext,attemptId:string)=>Promise<{id:string;inputData:Record<string,unknown>}|null>;
   assertOutputVersionSource?: (ctx:RequestContext,ref:OutputConversionSourceAnchor,projectId:string)=>Promise<void>;
   projects:Pick<ProjectsService,"getOutput"|"getProject">;
-  artifacts:Pick<ArtifactsService,"listProjectArtifacts"|"getArtifact"|"listVersions"|"createVersion"|"getVersionByAdoptionReceipt">;
+  artifacts:Pick<ArtifactsService,"listProjectArtifacts"|"getArtifact"|"listVersions"|"createVersion"|"getVersionByAdoptionReceipt">
+    & Partial<Pick<ArtifactsService,"readVersion">>;
   submitScriptDraft(ctx:RequestContext,input:{projectId:string;outputId:string;attemptId:string;topic:string;extraBrief?:string;
     instruction?:string;conversion?:OutputConversionContext;conversionConstraints?:FrozenConversionSource["constraints"];sourceSnapshots?:Array<{sourceType:"project_text";sourceId:string;label:string;order:0;
       charCount:number;sha256:string;body:string;complete:true}>}):Promise<{id:string}>;
@@ -32,6 +33,20 @@ export interface OutputScriptPorts{
 
 /** Output-scoped script candidates reuse the real script.draft worker, with owner-side CAS adoption. */
 export function createOutputScriptsService(deps:OutputScriptPorts){
+  async function findVersion(ctx:RequestContext,artifactId:string,versionId:string|null){
+    if(!versionId)return undefined;
+    // 兼容旧注入端口。新版只按已校验作品的稿件 ID 和不可变版本 ID 查询。
+    if(!deps.artifacts.readVersion)
+      return (await deps.artifacts.listVersions(ctx,artifactId)).find(row=>row.id===versionId);
+    try{
+      const version=await deps.artifacts.readVersion(ctx,artifactId,{versionId});
+      return version.id===versionId && version.artifactId===artifactId ? version : undefined;
+    }catch(error){
+      // 保持既有无此版本的公开错误码，存储异常不掩盖也不重读全部历史。
+      if((error as {code?:string}|null)?.code===ErrorCode.OwnershipError)return undefined;
+      throw error;
+    }
+  }
   async function read(ctx:RequestContext,taskId:string){
     const task=await deps.readTask(ctx,taskId);
     if(task.taskType!=="script.draft" || typeof task.inputData.outputId!=="string")fail("OUTPUT_NOT_OWNED","作品脚本候选不存在");
@@ -45,7 +60,7 @@ export function createOutputScriptsService(deps:OutputScriptPorts){
     const artifact=await deps.artifacts.getArtifact(ctx,artifactId);
     if(artifact.projectId!==output.projectId || artifact.contentOutputId!==outputId || artifact.artifactType!=="output_script")
       fail("OUTPUT_NOT_OWNED","作品脚本稿锚点不一致");
-    if(!(await deps.artifacts.listVersions(ctx,artifactId)).some(version=>version.id===baseVersionId))
+    if(!await findVersion(ctx,artifactId,baseVersionId))
       fail("CANDIDATE_NOT_READY","作品脚本候选基准版本不存在");
     const result=task.results.find(row=>row.resultType==="artifact_version" && row.artifactId===artifactId);
     const status:Status=task.status==="awaiting_confirmation" && result?"succeeded":
@@ -80,7 +95,7 @@ export function createOutputScriptsService(deps:OutputScriptPorts){
       if(artifact.projectId!==output.projectId || artifact.contentOutputId!==outputId || artifact.artifactType!=="output_script")
         fail("OUTPUT_NOT_OWNED","视频作品脚本归属不一致");
       const requestedVersionId=versionId??artifact.currentVersionId;
-      const version=(await deps.artifacts.listVersions(ctx,artifact.id)).find(row=>row.id===requestedVersionId);
+      const version=await findVersion(ctx,artifact.id,requestedVersionId);
       if(!version || version.artifactId!==artifact.id)fail("SOURCE_VERSION_UNAVAILABLE","视频作品的保存版本不存在");
       return {outputId:output.id,projectId:output.projectId,artifactId:artifact.id,currentVersionId:artifact.currentVersionId,
         versionId:version.id,contentText:version.contentText??"",contentData:structuredClone(version.contentData)};

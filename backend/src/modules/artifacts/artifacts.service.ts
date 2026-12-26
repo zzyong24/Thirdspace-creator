@@ -10,6 +10,8 @@ import {
   type ArtifactRepository,
   type ArtifactRow,
   type ArtifactVersionRow,
+  type ArtifactVersionSelection,
+  type ListedArtifactVersion,
   type ArtifactRelationRow,
   type ScriptSectionRow,
   type StructuredContent,
@@ -101,6 +103,7 @@ export interface ArtifactsService {
       artifactType: string;
       stage: string;
       contentOutputId?: string | null;
+      requireNoScript?: true;
       initialContentData?: Record<string, unknown>;
       initialContentText?: string;
       // F1 (T-030-D4, SPEC §4.5): provenance. Default 'user' (null); auto-fill
@@ -149,6 +152,11 @@ export interface ArtifactsService {
     ctx: RequestContext,
     artifactId: string,
   ): Promise<ArtifactVersionRow[]>;
+  readVersion(
+    ctx: RequestContext,
+    artifactId: string,
+    selection: ArtifactVersionSelection,
+  ): Promise<ListedArtifactVersion>;
   /** Account-scoped idempotency receipt for callers that must replay before revalidating mutable sources. */
   getVersionByAdoptionReceipt(
     ctx: RequestContext,
@@ -317,6 +325,10 @@ export function createArtifactsService(deps: ServiceDeps): ArtifactsService {
 
     async listVersions(ctx, artifactId) {
       return repoFor(ctx, "artifacts.listVersions").listVersions(artifactId);
+    },
+
+    async readVersion(ctx, artifactId, selection) {
+      return repoFor(ctx, "artifacts.readVersion").readVersion(artifactId, selection);
     },
 
     async getVersionByAdoptionReceipt(ctx, artifactId, adoptionKey, adoptionSourceDigest, expectedAiTaskId = null) {

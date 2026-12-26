@@ -1,4 +1,4 @@
-import {expect,it} from "vitest";
+import {expect,it,vi} from "vitest";
 import {createDb,type Db} from "@creatoros/backend";
 import type {RequestContext} from "@creatoros/contract";
 import {createProjectRepository,createProjectsService} from "../projects";
@@ -17,6 +17,7 @@ it("互转来源只读具体视频稿及不可变历史，不混同项目首稿�
  const service=createOutputScriptsService({projects,artifacts,
   submitScriptDraft:async()=>{throw Error("来源读取不提交模型");},readTask:async()=>{throw Error("来源读取不借任务候选");}});
  try{
+  const fullHistory=vi.spyOn(artifacts,"listVersions");
   const project=await projects.createProject(ctx(),{title:"同项目双视频"});
   const first=await projects.createOutput(ctx(),project.id,{title:"第一份",contentType:"video"});
   const second=await projects.createOutput(ctx(),project.id,{title:"第二份",contentType:"video"});
@@ -35,6 +36,7 @@ it("互转来源只读具体视频稿及不可变历史，不混同项目首稿�
    currentVersionId:fresh.id,contentText:"第二份正文 😀",contentData:{sections:[{sectionId:"s1",body:"第二份正文 😀"}]}});
   await expect(service.getSavedScript(ctx("other"),second.id,oldVersion)).rejects.toThrow();
   await expect(service.getSavedScript(ctx(),second.id,firstScript.currentVersionId!)).rejects.toMatchObject({code:"SOURCE_VERSION_UNAVAILABLE"});
+  expect(fullHistory).not.toHaveBeenCalled();
   await expect(service.getSavedScript(ctx(),image.id)).rejects.toMatchObject({code:"UNSUPPORTED_OUTPUT_TYPE"});
   await create(second.id,"重复绑定稿");
   await expect(service.getSavedScript(ctx(),second.id)).rejects.toMatchObject({code:"SOURCE_ANCHOR_CONFLICT"});

@@ -2,6 +2,29 @@ import {expect,it} from "vitest";
 import {createHash} from "node:crypto";
 import {createOutputScriptsService,type OutputScriptPorts} from "./output-scripts.service";
 
+it("候选基点只取指定版本，读取失败不回退整份历史",async()=>{
+ const reads:string[]=[];
+ const ctx={userId:"u",accountId:"a",requestId:"r",source:"user" as const};
+ const ports={
+   projects:{getOutput:async()=>({id:"video",projectId:"p",contentType:"video"})},
+   artifacts:{
+     getArtifact:async()=>({id:"script",projectId:"p",contentOutputId:"video",artifactType:"output_script",currentVersionId:"v2"}),
+     listVersions:async()=>{throw Error("不应取全部版本");},
+     readVersion:async(_ctx:unknown,artifactId:string,selection:{versionId:string})=>{
+       reads.push(selection.versionId);
+       if(reads.length>1)throw Error("本次读取失败");
+       return {id:selection.versionId,artifactId};
+     },
+   },
+   readTask:async()=>({id:"t",taskType:"script.draft",status:"running",projectId:"p",results:[],
+     inputData:{projectId:"p",outputId:"video",artifactId:"script",baseVersionId:"v1"}}),
+ } as unknown as OutputScriptPorts;
+ const service=createOutputScriptsService(ports);
+ await service.read(ctx,"t");
+ expect(reads).toEqual(["v1"]);
+ await expect(service.read(ctx,"t")).rejects.toThrow("本次读取失败");
+});
+
 it("作品互转脚本不伪装雷达来源；采用编辑稿仍保留严格历史来源",async()=>{
  const ctx={userId:"u",accountId:"a",requestId:"r",source:"user" as const};
  const sourceAnchor={kind:"output_version" as const,sourceOutputId:"image",artifactId:"graphic",versionId:"saved-image",

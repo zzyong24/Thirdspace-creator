@@ -11,6 +11,7 @@
 //       === restoreArtifact.response === artifactResource
 //   - createArtifactVersion.response === listArtifactVersions.response
 //       === artifactVersionResource
+//   - getArtifactVersion.response may also include the editor's version index.
 //   - createArtifactRelation.response === artifactRelationResource
 import { ENDPOINTS } from "@creatoros/contract";
 

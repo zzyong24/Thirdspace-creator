@@ -146,6 +146,9 @@ describe("resolveRoute", () => {
 it("T-1050 同项目刷新读到新作品后增加对应 Tab，过期其他项目数据不串入", () => {
   const identity = {routeParam: "p", projectId: "p", title: "项目", workOutputs: [{id: "a", contentType: "article"}]};
   expect(resolveRoute("/projects/p/article", identity).projectStages?.map(s => s.id)).toEqual(["script", "article", "review"]);
+  const multiple = { ...identity, workOutputs: [...identity.workOutputs, {id: "b", contentType: "article"}] };
+  expect(resolveRoute("/projects/p/article", multiple, "b").projectStages?.find(s => s.id === "article")?.href)
+    .toBe("/projects/p/article?outputId=b");
   expect(resolveRoute("/projects/p/article", {...identity, workOutputs: [...identity.workOutputs, {id: "i", contentType: "image"}]}).projectStages?.map(s => s.id)).toEqual(["script", "article", "image", "review"]);
   expect(resolveRoute("/projects/other/article", identity).projectStages?.map(s => s.id)).toEqual(["script", "article", "review"]);
 });

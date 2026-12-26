@@ -16,6 +16,8 @@ import { useRouter } from "next/navigation";
 
 import { client } from "@/lib/contract-client";
 import { listForegroundActivities } from "@/lib/foreground-activity";
+import { useCreationScope, creationScopeKey, readCreationScope } from "@/lib/creation-workspace-scope";
+import { readScriptVersion, scriptPreviewText } from "./script-version-read";
 import type { ScriptViewModel } from "@/types/view-models";
 
 function readableTime(value: string): string {
@@ -34,6 +36,20 @@ function versionLabel(version: ScriptViewModel["versions"][number]): string {
   return `v${version.versionNumber ?? version.label.match(/v(\d+)/)?.[1] ?? "?"}`;
 }
 
+function VersionPreview({ artifactId, versionId }: { artifactId: string; versionId: string }) {
+  const [text, setText] = React.useState("正在读取正文…");
+  React.useEffect(() => {
+    let active = true;
+    void readScriptVersion(client, artifactId, versionId).then(({ current }) => {
+      if (active) setText(scriptPreviewText(current) || "该版本没有可预览的正文");
+    }, () => {
+      if (active) setText("正文暂未读回，请重新选择该版本重试。");
+    });
+    return () => { active = false; };
+  }, [artifactId, versionId]);
+  return text;
+}
+
 /**
  * T-716：稿面的一等版本入口。选择旧版只做预览；用户再次确认后把 currentVersionId
  * 指向该既有不可变快照，不新增重复版本。原 ScriptVersionRestore 保留给旧版本记录条复用。
@@ -48,6 +64,9 @@ export function ScriptVersionMenu({
   versions: ScriptViewModel["versions"];
 }) {
   const router = useRouter();
+  const scopeKey = creationScopeKey(useCreationScope());
+  const owner = React.useRef({ artifactId, scopeKey });
+  React.useLayoutEffect(() => { owner.current = { artifactId, scopeKey }; }, [artifactId, scopeKey]);
   const orderedVersions = React.useMemo(
     () =>
       versions.slice().sort((a, b) => {
@@ -76,7 +95,10 @@ export function ScriptVersionMenu({
   );
 
   const restore = React.useCallback(() => {
-    if (!selected || !canRestore) return;
+    if (!selected || !canRestore || !currentVersionId || pending) return;
+    const stillCurrent = () => owner.current.artifactId === artifactId &&
+      owner.current.scopeKey === scopeKey && creationScopeKey(readCreationScope()) === scopeKey;
+    if (!stillCurrent()) return;
     setError(null);
     setRestoredLabel(null);
     // 稿面还有未保存/保存中的修改时，失焦自动保存会在恢复后再追加一版旧稿，把恢复盖掉。
@@ -87,18 +109,23 @@ export function ScriptVersionMenu({
     const label = versionLabel(selected);
     startTransition(async () => {
       try {
-        await client.restoreArtifact({
+        const result = await client.restoreArtifact({
           params: { artifactId },
           query: undefined,
-          body: { versionId: selected.id },
+          body: { versionId: selected.id, expectedCurrentVersionId: currentVersionId },
         });
+        if (!stillCurrent()) return;
+        if (result.id !== artifactId || result.currentVersionId !== selected.id) {
+          setError("恢复结果尚未确认，请刷新后核对当前版本。");
+          return;
+        }
         setRestoredLabel(label);
         router.refresh();
       } catch {
-        setError("恢复失败，当前稿件没有被修改，请稍后重试。");
+        if (stillCurrent()) setError("恢复未确认，请刷新后核对当前版本再重试。");
       }
     });
-  }, [artifactId, canRestore, router, selected]);
+  }, [artifactId, canRestore, currentVersionId, pending, router, scopeKey, selected]);
 
   if (versions.length === 0) return null;
 
@@ -111,7 +138,12 @@ export function ScriptVersionMenu({
         id="script-version-select"
         data-slot="script-version-select"
         value={selectedId}
-        onChange={(event) => setSelectedId(event.target.value)}
+        disabled={pending}
+        onChange={(event) => {
+          setSelectedId(event.target.value);
+          setError(null);
+          setRestoredLabel(null);
+        }}
         className="h-7 max-w-[210px] rounded-md border border-border bg-surface px-2 text-xs font-medium text-foreground outline-none focus:ring-2 focus:ring-ring/30"
       >
         {orderedVersions.map((version) => (
@@ -152,7 +184,9 @@ export function ScriptVersionMenu({
             {versionLabel(selected)} · 预览中，尚未恢复；点「恢复此版本」后编辑器才会换成这一版
           </p>
           <p className="max-h-48 overflow-auto whitespace-pre-wrap text-xs leading-5 text-foreground">
-            {selected.previewText || "该版本没有可预览的正文"}
+            {selected.previewText === undefined
+              ? <VersionPreview key={JSON.stringify([scopeKey, artifactId, selected.id])} artifactId={artifactId} versionId={selected.id} />
+              : selected.previewText || "该版本没有可预览的正文"}
           </p>
         </section>
       ) : null}

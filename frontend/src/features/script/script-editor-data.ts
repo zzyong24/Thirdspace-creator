@@ -1,5 +1,7 @@
 import "server-only";
 
+import { readScriptVersion, scriptPreviewText, type ScriptVersionReader } from "./script-version-read";
+
 import { client as defaultClient } from "@/lib/contract-client.server";
 import { canonicalizeScriptSectionRecords } from "@creatoros/backend/modules/artifacts";
 import { scriptVersionToEditorHtml } from "./script-editor-bridge";
@@ -10,20 +12,14 @@ import type {
 
 // Injectable client seam (mirrors the other *-workspace-data helpers): the Script
 // route passes a request-scoped, user-bound client so a logged-in user reads
-// their own ctx.userId artifacts (empty account → empty), while the default stays
-// the canonical singleton for SSR/tests. Only the read ops this module uses are
-// declared.
-export interface ScriptDataClient {
+// their own ctx.userId artifacts. The legacy client resolves the current session
+// for each request. Only the read operations used here are declared.
+export interface ScriptDataClient extends ScriptVersionReader {
   getArtifact(input: {
     params: { artifactId: string };
     query: undefined;
     body: undefined;
   }): Promise<{ currentVersionId?: unknown }>;
-  listArtifactVersions(input: {
-    params: { artifactId: string };
-    query: { page: number; pageSize: number };
-    body: undefined;
-  }): Promise<unknown>;
   // SEAM-02:脚本"大纲"区读策划的结构方案 —— 列项目 artifacts 找 content_outline。
   // Optional so existing callers / tests that omit it degrade to the script-derived outline.
   listArtifacts?(input: {
@@ -128,30 +124,17 @@ interface VersionRow {
   readonly contentData?: unknown;
 }
 
-// One versions fetch, shared by every Script read-side derivation (sections,
-// versions strip, outline, golden quotes). `artifacts.get` exposes only
-// `currentVersionId` (not the content), so we read the full version list once and
-// pick the CURRENT version from it. Returns null on any failure / missing artifact.
+// 当前正文只取一份。版本菜单额外需要目录，其他读侧只取正文。
 async function fetchVersionsAndCurrent(
   client: ScriptDataClient,
   artifactId: string,
-): Promise<{ rows: VersionRow[]; current: VersionRow } | null> {
+  includeIndex = false,
+): Promise<{ rows: VersionRow[]; current: VersionRow }> {
   const artifact = await client.getArtifact({
-    params: { artifactId },
-    query: undefined,
-    body: undefined,
+    params: { artifactId }, query: undefined, body: undefined,
   });
-  const versions = await client.listArtifactVersions({
-    params: { artifactId },
-    query: { page: 1, pageSize: 100 },
-    body: undefined,
-  });
-  const rows = (Array.isArray(versions) ? versions : []) as VersionRow[];
-  if (rows.length === 0) throw new Error("当前脚本保存版本不存在");
-  const current =
-    rows.find((v) => v.id === artifact.currentVersionId);
-  if (!current) throw new Error("当前脚本版本指针不可读取");
-  return { rows, current };
+  if (typeof artifact.currentVersionId !== "string") throw Error("当前脚本版本指针不可读取");
+  return readScriptVersion(client, artifactId, artifact.currentVersionId, includeIndex);
 }
 
 // Shape the CURRENT version's content into the editor's `sections`:
@@ -189,7 +172,6 @@ export async function loadScriptEditorSections(
   if (!artifactId) return null;
   try {
     const fetched = await fetchVersionsAndCurrent(client, artifactId);
-    if (!fetched) return null;
     return sectionsFromVersion(fetched.current);
   } catch {
     return null;
@@ -209,7 +191,7 @@ export interface ScriptEditorData {
    * (`<h2>` + `<p>`)。null = 无 artifact / 读失败,页面回退 fixture sections 的拼接。
    */
   readonly editorHtml: string | null;
-  /** REAL version history (newest-first) from artifacts.versions.list. */
+  /** 真实历史目录（新到旧），旧版正文在选中时读取。 */
   readonly versions: ScriptViewModel["versions"];
   /** 当前版本锚点：版本恢复/局部改稿必须据它做并发校验，不能只凭“共 N 版”。 */
   readonly currentVersionId: string;
@@ -221,7 +203,7 @@ export interface ScriptEditorData {
 
 /**
  * GAP-SCR-1 read-side做真: assemble the Script root VM's previously-fixture regions
- * (版本列表 / 大纲 / 金句) from ONE `artifacts.versions.list` fetch (shared with the
+ * (版本列表 / 大纲 / 金句) from one current-version read (shared with the
  * editor sections — no double read).
  *
  *   - 版本列表: every ArtifactVersion → {id, label "v<n>", changeSummary摘要, createdAt}.
@@ -229,8 +211,7 @@ export interface ScriptEditorData {
  *   - 金句:     the CURRENT version's emphasis sections (golden_quote / emphasis:true)
  *               → pull-quote candidates. Empty when none — the card owns its empty state.
  *
- * Returns null (caller keeps the fixture VM fields) when there is no artifact id or the
- * read fails. A real, persisted script NEVER renders a fixture桩 nor crashes.
+ * 只在没有稿件 ID 时返回空，读取失败交给页面错误边界，避免空白稿覆盖已保存内容。
  */
 export async function loadScriptEditorData(
   artifactId: string | null,
@@ -238,8 +219,7 @@ export async function loadScriptEditorData(
 ): Promise<ScriptEditorData | null> {
   if (!artifactId) return null;
   try {
-    const fetched = await fetchVersionsAndCurrent(client, artifactId);
-    if (!fetched) return null;
+    const fetched = await fetchVersionsAndCurrent(client, artifactId, true);
     const { rows, current } = fetched;
 
     const sections = sectionsFromVersion(current);
@@ -255,19 +235,9 @@ export async function loadScriptEditorData(
           typeof v.changeSummary === "string" && v.changeSummary.trim()
             ? v.changeSummary.trim()
             : "";
-        const contentText =
-          typeof v.contentText === "string" ? v.contentText.trim() : "";
-        const structured = coerceSavedSections(
-          (v.contentData as { sections?: unknown } | undefined)?.sections,
-        );
-        const previewText = (
-          contentText ||
-          (structured ?? [])
-            .map((section) => [section.heading, section.body].filter(Boolean).join("\n"))
-            .join("\n\n")
-        )
-          .replace(/\s+/g, " ")
-          .slice(0, 320);
+        const previewText = "contentText" in v || "contentData" in v
+          ? scriptPreviewText(v)
+          : undefined;
         return {
           id: v.id,
           label: `脚本 · v${v.versionNumber}${summary ? ` · ${summary}` : ""}`,

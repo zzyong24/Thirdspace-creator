@@ -38,7 +38,11 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+import { ErrorCode } from "@creatoros/contract";
 import { client } from "@/lib/contract-client";
+import { HttpTransportError } from "@/lib/http-transport";
+import { readScriptVersion } from "./script-version-read";
+import { useScriptViewSwitch } from "./script-view-switch";
 import {useCreationScope,creationScopeKey,readCreationScope} from "@/lib/creation-workspace-scope";
 import { useDraftChatRequest,editorCanonical } from "@/features/draft-workbench/draft-chat-request";
 import { ensureScriptArtifact } from "./ensure-script-artifact";
@@ -205,7 +209,22 @@ export function ScriptRichEditor({
   const { registerFlush,registerScript } = useDraftChatRequest();
   const artifactIdRef=React.useRef<string|null>(artifactId);
   const generationRef=React.useRef(0);
-  const savedVersionRef=React.useRef<string|null>(currentVersionId);
+  const savedVersionRef = React.useRef<string | null>(currentVersionId);
+  const [saveError, setSaveError] = React.useState<string | null>(null);
+  const [awaitingSnapshot, setAwaitingSnapshot] = React.useState(false);
+  const [hasReceipt, setHasReceipt] = React.useState(false);
+  const [draftScopeKey] = React.useState(() => creationScopeKey(readCreationScope()));
+  const owner = React.useRef({ projectId, artifactId, scopeKey: scriptScopeKey, mounted: false });
+  React.useLayoutEffect(() => {
+    owner.current = { projectId, artifactId, scopeKey: scriptScopeKey, mounted: true };
+    return () => { owner.current.mounted = false; };
+  }, [projectId, artifactId, scriptScopeKey]);
+  const isCurrentOwner = React.useCallback(() => {
+    const active = owner.current;
+    return active.mounted && active.projectId === projectId &&
+      (!active.artifactId || active.artifactId === artifactIdRef.current) &&
+      active.scopeKey === draftScopeKey && creationScopeKey(readCreationScope()) === draftScopeKey;
+  }, [draftScopeKey, projectId]);
   const [pending, startTransition] = React.useTransition();
   const [saveStatus, setSaveStatus] = React.useState<SaveStatus>("saved");
   useForegroundActivity(saveStatus==="saving"?"脚本正在保存":"脚本有未保存的修改",saveStatus!=="saved");
@@ -214,6 +233,16 @@ export function ScriptRichEditor({
   const saveStatusRef = React.useRef<SaveStatus>("saved");
   // eslint-disable-next-line react-hooks/refs -- latest-value ref 供事件/卸载回调读取，不参与渲染
   saveStatusRef.current = saveStatus;
+  const pendingSaveRef = React.useRef<Promise<void> | null>(null);
+  const { prompt, composing, compositionProps, inputInProgress, cancel: cancelSwitch, switchGeneration } =
+    useScriptViewSwitch({
+      currentVersionId,
+      awaitingSnapshot,
+      savedVersion: () => savedVersionRef.current,
+      isDirty: () => saveStatusRef.current !== "saved",
+      isSaving: () => Boolean(pendingSaveRef.current),
+      save: () => performSave(),
+    });
   // 订阅 editor 的事务,强制工具栏 aria-pressed 随选区刷新。
   const [, forceTick] = React.useReducer((n: number) => n + 1, 0);
 
@@ -236,6 +265,8 @@ export function ScriptRichEditor({
     },
     onUpdate: ({ editor: ed }) => {
       generationRef.current++;
+      cancelSwitch();
+      setSaveError(null);
       saveStatusRef.current = "dirty";
       setSaveStatus("dirty");
       setWordCount(ed.getText().length);
@@ -260,6 +291,8 @@ export function ScriptRichEditor({
   // setContent + 重置派生 UI(回「已保存」、刷字数),避免每次渲染都跑、也避免打断本地编辑。
   const appliedHtmlRef = React.useRef<string | null>(null);
   const appliedVersionRef = React.useRef<string | null>(null);
+  // 旧页面和整稿采纳信号可能只有正文。若先编辑后刷新，基点必须按原文档核实。
+  const unversionedSource = React.useRef(currentVersionId ? null : (initialHtml || "<p></p>"));
   React.useEffect(() => {
     if (!editor) return;
     const next = initialHtml || "<p></p>";
@@ -274,7 +307,7 @@ export function ScriptRichEditor({
       return;
     }
     // 准备候选采纳后的读回也必须保留在途输入；不能用外部已保存版本覆盖脏稿。
-    if(creationScopeKey(readCreationScope())!==scriptScopeKey)return;
+    if (scriptScopeKey !== draftScopeKey || creationScopeKey(readCreationScope()) !== scriptScopeKey || composing.current) return;
     if(saveStatusRef.current!=="saved") { appliedHtmlRef.current=next; appliedVersionRef.current=currentVersionId; return; }
     appliedHtmlRef.current = next;
     appliedVersionRef.current = currentVersionId;
@@ -286,14 +319,17 @@ export function ScriptRichEditor({
       generationRef.current++;
     }
     // 同一正文也可能有新版本；只有已应用且没有本地在途输入时才更新版本锚点。
+    artifactIdRef.current = artifactId;
     savedVersionRef.current = currentVersionId;
+    unversionedSource.current = currentVersionId ? null : next;
+    setAwaitingSnapshot(false);
     // 已应用一个新的外部值 → 清掉 echo 守卫,让「保存后又被外部合法带回同一内容」(如版本回滚
     // 到刚存的版本)不被误吞;echo 守卫只覆盖紧邻保存的那次回流窗口。
     lastSavedHtmlRef.current = null;
     // setContent(emitUpdate:false) 不触发 onUpdate,故在此显式同步派生态(刚载入 = 已保存)。
     setSaveStatus("saved");
     setWordCount(editor.getText().length);
-  }, [initialHtml, editor,scriptScopeKey,saveStatus,currentVersionId]);
+  }, [initialHtml, editor, scriptScopeKey, draftScopeKey, saveStatus, currentVersionId, artifactId, composing, inputInProgress]);
 
   // 把 editor 句柄交给可选回调(测试用;生产不传)。仅在实例创建后触发一次。
   React.useEffect(() => {
@@ -303,108 +339,169 @@ export function ScriptRichEditor({
 
   // [T-268] 对话整稿「采纳写入稿面」的**局部刷新**:采纳后卡片发 SCRIPT_WRITE 信号带新整稿 HTML,
   // 这里直接 setContent 灌进编辑器(不 router.refresh 整页重挂 = 消掉「写入稿面卡顿」)。稿面只有
-  // 一个编辑器,故 artifactId 有则校验、无(卡片默认 null)则直接应用。setContent 后同步派生态:
+  // 一个编辑器，按原工作区、项目和已知稿件核对，只更新无本地改动的内容。setContent 后同步派生态:
   // 标「已保存」(采纳已 append 新版本,editor 内容 == DB 当前版本)+ 刷字数 + 记 appliedHtmlRef
   // (避免随后的 initialHtml 回流被误判为外部新值再覆盖一次)。
   React.useEffect(() => {
     if (!editor) return;
     return subscribeScriptWrite((detail) => {
-      if (
-        detail.artifactId &&
-        artifactId &&
-        detail.artifactId !== artifactId
-      ) {
-        return; // 明确指向了别的 artifact(理论不会发生:稿面单编辑器)→ 不误灌。
-      }
+      if (!isCurrentOwner() || composing.current || saveStatusRef.current !== "saved" ||
+        savePendingRef.current || (detail.projectId !== undefined && detail.projectId !== projectId) ||
+        (detail.scopeKey !== undefined && detail.scopeKey !== draftScopeKey) ||
+        (detail.artifactId && artifactIdRef.current && detail.artifactId !== artifactIdRef.current)) return;
       const next = detail.html || "<p></p>";
       appliedHtmlRef.current = next;
       // 信号没有版本回执，后续按真实当前版本读回文档，不能沿用旧版本或再追加一版。
       savedVersionRef.current = null;
+      unversionedSource.current = next;
+      setAwaitingSnapshot(true);
       generationRef.current++;
       lastSavedHtmlRef.current = null;
       editor.commands.setContent(next, { emitUpdate: false });
       setSaveStatus("saved");
       setWordCount(editor.getText().length);
     });
-  }, [editor, artifactId]);
+  }, [editor, projectId, draftScopeKey, isCurrentOwner, composing]);
 
   // 保存核心(awaitable)—— 把编辑器当前 html/text append 成新 ArtifactVersion,resolve 后
   // DB = 最新。抽出成 promise(原 handleSave 只 startTransition 无从 await),供:
   //   ① 「保存」按钮(handleSave 包一层 transition 调它);
   //   ② [T-108 v2] flushSave(审核/盲预测自动发前 await 它,确保审最新版)。
   // 无 artifactId 且无 projectId(结构测试)→ 仅本地翻「已保存」,不打契约(与原行为一致)。
-  const pendingSaveRef = React.useRef<Promise<void> | null>(null);
-  const saveIntentRef=React.useRef<{targetId:string;html:string;contentText:string;contentData:{html:string;sections:ReturnType<typeof htmlToSections>}}|null>(null);
-  async function recoverUnknownScript(){const intent=saveIntentRef.current;if(!intent)return null;const artifact=await client.getArtifact({params:{artifactId:intent.targetId},query:undefined,body:undefined});let exact:{id:string;artifactId:string;contentText:string;contentData:Record<string,unknown>}|undefined;for(let page=1;page<=20&&!exact;page++){const response=await client.listArtifactVersions({params:{artifactId:intent.targetId},query:{page,pageSize:100},body:undefined});const rows=(Array.isArray(response)?response:[]) as Array<{id:string;artifactId:string;contentText:string;contentData:Record<string,unknown>}>;exact=rows.find(row=>row.id===artifact.currentVersionId);if(rows.length<100)break;}if(!exact||exact.contentText!==intent.contentText||editorCanonical(exact.contentData)!==editorCanonical(intent.contentData))throw Error("原脚本保存结果尚未确认，请保留当前稿并恢复原回执，未重复追加版本。");savedVersionRef.current=exact.id;saveIntentRef.current=null;return intent;}
+  const saveIntentRef = React.useRef<{
+    targetId: string; priorVersion: string | null; html: string; contentText: string;
+    contentData: { html: string; sections: ReturnType<typeof htmlToSections> };
+  } | null>(null);
 
   const performSave = React.useCallback(async (): Promise<void> => {
     if (pendingSaveRef.current) return pendingSaveRef.current;
-    if (!editor) throw new Error("编辑器尚未准备好");
+    if (!editor || !isCurrentOwner()) throw Error("工作区或稿件已切换，请返回原稿核对。");
+    if (composing.current) throw Error("请先完成中文输入，再保存稿件。");
+    const generation = generationRef.current;
+    const html = editor.getHTML();
+    const contentText = editor.getText();
+    const check = () => {
+      if (!isCurrentOwner()) throw Error("工作区或稿件已切换，原保存回执保留。");
+    };
+    const checkInput = () => {
+      check();
+      if (composing.current || generation !== generationRef.current || editor.getHTML() !== html)
+        throw Error("保存期间稿件有新修改，请再次保存。");
+    };
+    const readCurrent = async (targetId: string) => {
+      const artifact = await client.getArtifact({ params: { artifactId: targetId }, query: undefined, body: undefined });
+      check();
+      if (artifact.id !== targetId || (projectId && artifact.projectId !== projectId))
+        throw Error("脚本不属于当前项目。");
+      const { current } = await readScriptVersion(client, targetId, artifact.currentVersionId);
+      check();
+      if (current.artifactId !== targetId) throw Error("脚本版本不属于原保存目标。");
+      return current;
+    };
     const saving = (async () => {
-      const html = editor.getHTML();
-      const contentText = editor.getText();
+      setSaveError(null);
       if (!artifactId && !projectId) {
+        saveStatusRef.current = "saved";
         setSaveStatus("saved");
         return;
       }
-      if(saveIntentRef.current){const recovered=await recoverUnknownScript();if(recovered&&editor.getHTML()!==recovered.html)throw Error("原保存已确认，期间的新输入保留，请再次保存当前修改。");saveStatusRef.current="saved";setSaveStatus("saved");return;}
-      const sections = htmlToSections(html);
+      saveStatusRef.current = "saving";
       setSaveStatus("saving");
-      // T-024 ②:进入保存在途态 + 记刚存 html —— 抑制此期间(及之后异步回流的)refresh echo
-      // 覆盖用户在途键入。lastSavedHtmlRef 让 timing 无关:回流值 == 刚存 html 即认作 echo。
       savePendingRef.current = true;
-      lastSavedHtmlRef.current = html;
-      try {
-        // [T-053 断点①] 真项目还没有脚本 artifact → 首存时 getOrCreate 再落库
-        // (消掉「显示已保存但什么都没存」的假保存)。
+      const previous = saveIntentRef.current;
+      if (previous) {
+        // 网络中断不盲目重复写入。别的稿件、原基点或正文不一致都不能确认。
+        const exact = await readCurrent(previous.targetId);
+        if (exact.id === previous.priorVersion || exact.contentText !== previous.contentText ||
+            editorCanonical(exact.contentData) !== editorCanonical(previous.contentData))
+          throw Error("原脚本保存结果尚未确认，请保留当前稿，未重复追加版本。");
+        savedVersionRef.current = exact.id;
+        saveIntentRef.current = null;
+        if (html !== previous.html) throw Error("原保存已确认，期间的新输入保留，请再次保存当前修改。");
+      } else {
         let targetId = artifactIdRef.current;
         if (!targetId && projectId) {
-          const ensured = await ensureScriptArtifact(projectId, null);
-          targetId = ensured.artifactId as string;
-          artifactIdRef.current=targetId;
+          const ensured = await ensureScriptArtifact(projectId, null, "first-save");
+          if (!ensured.initialVersionId) throw Error("空稿的初始版本无法确认。");
+          targetId = ensured.artifactId;
+          artifactIdRef.current = targetId;
+          savedVersionRef.current = ensured.initialVersionId;
         }
-        if (!targetId) throw new Error("no script artifact target");
-        saveIntentRef.current={targetId,html,contentText,contentData:{html,sections}};
-        const saved=await client.createArtifactVersion({
-          params: { artifactId: targetId },
-          query: undefined,
-          body: {
-            contentText,
-            // html = 富文本真值(忠实往返);sections = 派生(大纲/金句读侧 + AI 兼容)。
-            contentData: { html, sections },
-            changeSummary: "编辑脚本",
-          },
-        });
-        savedVersionRef.current=saved.id;saveIntentRef.current=null;
-        if (editor.getHTML() !== html) throw new Error("保存期间稿件有新修改，请重试诊断。");
-        saveStatusRef.current = "saved";
-        setSaveStatus("saved");
-        router.refresh();
-      } catch (error) {
-        // 失败保留 dirty,用户可重试。
-        saveStatusRef.current = "dirty";
-        setSaveStatus("dirty");
-        throw error;
-      } finally {
-        // 保存动作结束(成功/失败)→ 解除在途抑制。router.refresh 的 props 回流是下一轮
-        // effect,此时 pending 已解除;若回流值与当前编辑器不同(用户在途改过 → getHTML 已变),
-        // 那正是「刚存的旧值」,会与用户在途新值不一致 —— 但 appliedHtmlRef 在途已被标记消费,
-        // 故不会再 setContent 覆盖,保住在途编辑。之后真正的新外部值(如版本回滚)仍能正常应用。
-        savePendingRef.current = false;
+        if (!targetId) throw Error("脚本保存目标不存在。");
+        checkInput();
+        if (projectId && !savedVersionRef.current) {
+          const exact = await readCurrent(targetId);
+          const saved = scriptVersionToEditorHtml(exact) || "<p></p>";
+          const baseline = unversionedSource.current;
+          if (!baseline || !createDocument(saved, editor.schema, editor.options.parseOptions)
+            .eq(createDocument(baseline, editor.schema, editor.options.parseOptions)))
+            throw Error("脚本已更新，请核对原稿后再保存。");
+          savedVersionRef.current = exact.id;
+          checkInput();
+        }
+        const priorVersion = savedVersionRef.current;
+        const contentData = { html, sections: htmlToSections(html) };
+        const intent = { targetId, priorVersion, html, contentText, contentData };
+        saveIntentRef.current = intent;
+        lastSavedHtmlRef.current = html;
+        let saved;
+        try {
+          saved = await client.createArtifactVersion({
+            params: { artifactId: targetId },
+            query: undefined,
+            body: {
+              ...(priorVersion ? { expectedCurrentVersionId: priorVersion } : {}),
+              contentText, contentData, changeSummary: "编辑脚本",
+            },
+          });
+        } catch (error) {
+          // 仅服务端明确的并发拒绝能证明没有提交，重试仍以同一编辑基点比较。
+          if (priorVersion && error instanceof HttpTransportError && error.status === 409 &&
+              error.code === ErrorCode.ConflictError && saveIntentRef.current === intent)
+            saveIntentRef.current = null;
+          throw error;
+        }
+        check();
+        if (!saved.id?.trim() || saved.id === priorVersion || (saved.artifactId && saved.artifactId !== targetId))
+          throw Error("脚本保存回执与原目标不一致。");
+        savedVersionRef.current = saved.id;
+        saveIntentRef.current = null;
       }
+      checkInput();
+      saveStatusRef.current = "saved";
+      setHasReceipt(true);
+      setAwaitingSnapshot(false);
+      setSaveStatus("saved");
+      router.refresh();
     })();
     pendingSaveRef.current = saving;
     try {
       await saving;
+    } catch (error) {
+      if (isCurrentOwner()) {
+        saveStatusRef.current = "dirty";
+        setSaveStatus("dirty");
+        setSaveError(error instanceof HttpTransportError && error.status === 409 && error.code === ErrorCode.ConflictError
+          ? "稿件已在其他位置更新。当前修改已保留，请先复制修改，再刷新核对。"
+          : generation !== generationRef.current ? "还有新的修改，请再次保存。"
+          : "保存尚未确认，当前输入已保留。请核对后重试。");
+      }
+      throw error;
     } finally {
       pendingSaveRef.current = null;
+      savePendingRef.current = false;
     }
-  }, [artifactId, projectId, editor, router]);
+  }, [artifactId, projectId, editor, router, composing, isCurrentOwner]);
 
   const prepareScriptRef=React.useRef<()=>Promise<{kind:"project_script";id:string;versionId:string}>>(async()=>{throw Error("脚本尚未准备好");});
-  React.useLayoutEffect(()=>{artifactIdRef.current=artifactId??artifactIdRef.current;prepareScriptRef.current=async()=>{
+  React.useLayoutEffect(()=>{prepareScriptRef.current=async()=>{
     if(!editor||!projectId)throw Error("请先打开项目脚本。");
-    const frozenScope=scriptScopeKey;const check=()=>{if(creationScopeKey(readCreationScope())!==frozenScope)throw Error("工作区已切换，原脚本保存回执保留。");};check();
+    const viewGeneration = switchGeneration.current;
+    const check = () => {
+      if (!isCurrentOwner() || composing.current || viewGeneration !== switchGeneration.current)
+        throw Error("工作区、视图或稿件已切换，原脚本保存回执保留。");
+    };
+    check();
     const html=editor.getHTML(),text=editor.getText(),frozenDocument=editor.state.doc,frozenGeneration=generationRef.current;
     if(!text.trim())throw Error("请先填写并确认脚本。");
     if(pendingSaveRef.current)await pendingSaveRef.current;
@@ -414,8 +511,8 @@ export function ScriptRichEditor({
     if(artifact.projectId!==projectId||artifact.id!==id)throw Error("脚本保存目标不属于当前项目。");
     const versionId=savedVersionRef.current??artifact.currentVersionId;
     if(artifact.currentVersionId!==versionId)throw Error("脚本已被并发更新，请核对后重试。");
-    let exact:{id:string;artifactId:string;contentText:string;contentData:Record<string,unknown>}|undefined;
-    for(let page=1;page<=20&&!exact;page++){const response=await client.listArtifactVersions({params:{artifactId:id},query:{page,pageSize:100},body:undefined});const rows=(Array.isArray(response)?response:[]) as Array<{id:string;artifactId:string;contentText:string;contentData:Record<string,unknown>}>;exact=rows.find(row=>row.id===versionId);if(rows.length<100)break;}
+    check();
+    const { current: exact } = await readScriptVersion(client, id, versionId);
     const savedHtml=exact&&scriptVersionToEditorHtml(exact);
     const hasNativeHtml=typeof exact?.contentData?.html==="string"&&exact.contentData.html.trim().length>0;
     if(!exact||exact.artifactId!==id||!savedHtml||
@@ -424,7 +521,7 @@ export function ScriptRichEditor({
     check();if(editor.getHTML()!==html||saveStatusRef.current!=="saved"||generationRef.current!==frozenGeneration)throw Error("脚本在保存期间已改变，本次未生成。");
     savedVersionRef.current=versionId;
     return {kind:"project_script",id,versionId};
-  };},[artifactId,editor,projectId,performSave,scriptScopeKey]);
+  };},[editor,projectId,performSave,isCurrentOwner,composing,switchGeneration]);
   React.useEffect(()=>registerScript({readState:()=>({generation:generationRef.current,projectId,scopeKey:scriptScopeKey,dirty:saveStatusRef.current!=="saved",saving:savePendingRef.current,artifactId:artifactIdRef.current}),prepareForCreation:()=>prepareScriptRef.current()}),[registerScript,editor,projectId,scriptScopeKey]);
   const handleSave = React.useCallback(() => {
     startTransition(() => {
@@ -470,7 +567,7 @@ export function ScriptRichEditor({
   React.useEffect(() => {
     if (!editor) return;
     const onBlur = () => {
-      if (!autosaveEnabledRef.current) return;
+      if (!autosaveEnabledRef.current || composing.current) return;
       if (saveStatusRef.current !== "dirty") return; // 无未保存修改 → no-op。
       void performSave().catch(() => {});
     };
@@ -478,21 +575,24 @@ export function ScriptRichEditor({
     return () => {
       editor.off("blur", onBlur);
     };
-  }, [editor, performSave]);
+  }, [editor, performSave, composing]);
 
   // [T-054 组B] 卡头去掉「主脚本 / TipTap 富文本编辑器…」的实现描述文案(规范 §2:库名/
   // 机制名出现在可见文案 = 泄漏)。用户视角的小标题「口播脚本 + 副行」由稿面页区头统一承载
   // (见 draft-workbench-page),编辑器自身只保留工具栏/正文/状态栏,不再双头。
   return (
     <div
+      {...compositionProps}
       data-slot="rich-text-editor"
       className="rounded-card border border-border bg-surface p-4"
     >
+      {prompt}
+      {saveError ? <p role="alert" className="mb-2 text-xs text-destructive">{saveError}</p> : null}
       <EditorToolbar
         editor={editor}
         onSave={handleSave}
         saveStatus={saveStatus}
-        saving={pending}
+        saving={pending || inputInProgress || saveStatus === "saving"}
       />
       <div
         data-slot="script-document"
@@ -504,7 +604,8 @@ export function ScriptRichEditor({
           <p className="text-sm text-muted-foreground">编辑器加载中…</p>
         )}
       </div>
-      <EditorStatusBar wordCount={wordCount} saveStatus={saveStatus} />
+      <EditorStatusBar wordCount={wordCount} saveStatus={saveStatus}
+        idleLabel={awaitingSnapshot ? "正在读取已采纳的稿件…" : projectId && !currentVersionId && !hasReceipt ? "新稿，尚未保存" : "已保存"} />
     </div>
   );
 }
@@ -698,9 +799,11 @@ function ToolbarGlyphButton({
 function EditorStatusBar({
   wordCount,
   saveStatus,
+  idleLabel,
 }: {
   wordCount: number;
   saveStatus: SaveStatus;
+  idleLabel: string;
 }) {
   return (
     <div
@@ -715,7 +818,7 @@ function EditorStatusBar({
         data-save-status={saveStatus}
         className={saveStatusToneClass(saveStatus)}
       >
-        {saveStatusLabel(saveStatus)}
+        {saveStatus === "saved" ? idleLabel : saveStatusLabel(saveStatus)}
       </span>
     </div>
   );
