@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useNavigationCheckpoint } from "@/components/shell/primary-navigation-boundary";
 
 import { recommendedWorkChoice } from "./project-output-home";
 
@@ -20,8 +21,8 @@ export function QuickCreateWork({ accountPlatform, sourceItemId, sourceTitle, so
   sourceNotice?: string;
 }) {
   const router = useRouter();
-  const [createdProject, setCreatedProject] = React.useState<{ id: string; title: string; scopeKey:string } | null>(null);
-  const [createdWork, setCreatedWork] = React.useState<{href: string; title: string; scopeKey:string} | null>(null);
+  const captureNavigation = useNavigationCheckpoint();
+  const [receipt, setReceipt] = React.useState<{ id: string; title: string; scopeKey: string; complete: boolean } | null>(null);
   const creation=React.useRef<ReturnType<typeof createBrowserProjectCreationSession>|null>(null),generation=React.useRef(0),alive=React.useRef(false);
   const scope=useCreationScope(),scopeKey=creationScopeKey(scope),sourceKey=JSON.stringify([sourceItemId??null,sourceType??null]);
   const dispose=React.useCallback(()=>{generation.current++;const old=creation.current;creation.current=null;old?.dispose();},[]);
@@ -32,18 +33,24 @@ export function QuickCreateWork({ accountPlatform, sourceItemId, sourceTitle, so
   const noticeKey=JSON.stringify([scopeKey,sourceKey,sourceNotice]);
   async function start(values: NewProjectFormValues) {
     if(sourceNotice&&sourceChoice!==noticeKey)throw Error("来源尚未核实，请明确选择不附来源继续创作，或返回核对来源。");
+    const mayNavigate = captureNavigation();
     const captured=session(),epoch=generation.current;
     const current=()=>{if(!alive.current||epoch!==generation.current||creation.current!==captured)return false;try{captured.assertCurrent();return true;}catch{return false;}};
+    let result;
     try {
-      const result=await captured.create(values);
-      if(!current())return;
-      const project=result.project,destination=`/projects/${encodeURIComponent(project.id)}`;
-      setCreatedProject({...project,scopeKey});setCreatedWork({href:destination,title:project.title,scopeKey});
-      // 导航前完成身份核对；成功替换时先释放原session。
-      if(values.enterAfterCreate){dispose();router.push(destination);router.refresh();return;}
-      captured.dispose();creation.current=null;generation.current++;router.refresh();
-    } catch(error){if(current())throw error;}
-    finally {if(current()){const snapshot=captured.snapshot();if(snapshot.project)setCreatedProject({...snapshot.project,scopeKey});}}
+      result = await captured.create(values);
+    } catch (error) {
+      if (!current()) return;
+      const { project } = captured.snapshot();
+      if (project) setReceipt({ ...project, scopeKey, complete: false });
+      throw error;
+    }
+    if (!current()) return;
+    setReceipt({ ...result.project, scopeKey, complete: true });
+    dispose();
+    if (!mayNavigate()) return;
+    if (values.enterAfterCreate) router.push(`/projects/${encodeURIComponent(result.project.id)}`);
+    router.refresh();
   }
 
   return <main data-page="quick-create-work" data-studio-layout="creation" className="mx-auto w-full max-w-3xl space-y-6 p-5 md:p-8">
@@ -56,8 +63,10 @@ export function QuickCreateWork({ accountPlatform, sourceItemId, sourceTitle, so
       <NewProjectForm key={`${scopeKey}:${sourceKey}`} includeWorkType submitLabel="开始创作"
         defaultValues={{name: sourceTitle ?? "", contentType: recommendedWorkChoice(accountPlatform)}}
         onCreate={start} onCancel={()=>{dispose();router.push("/projects");}} />
-      {createdWork?.scopeKey===scopeKey && <p role="status" className="text-sm">已创建作品：<Link href={createdWork.href} className="text-primary hover:underline">{createdWork.title} · 打开稿面</Link></p>}
-      {createdProject?.scopeKey===scopeKey && <p className="text-xs text-muted-foreground">项目已建立；重试会补齐尚未完成的作品。<Link href={`/projects/${encodeURIComponent(createdProject.id)}`} className="ml-1 text-primary hover:underline">打开项目</Link></p>}
+      {receipt?.scopeKey === scopeKey && <p role="status" className="text-sm">
+        {receipt.complete ? `已创建作品：${receipt.title}` : "项目已建立，重试会补齐尚未完成的作品。"}
+        <Link href={`/projects/${encodeURIComponent(receipt.id)}`} className="ml-1 text-primary hover:underline">打开项目</Link>
+      </p>}
     </section>
   </main>;
 }

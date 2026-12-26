@@ -1,16 +1,24 @@
 import * as React from "react";
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { PrimaryNavigationProvider } from "@/components/shell/primary-navigation-boundary";
+import { usePrimaryNavigation } from "@/components/shell/use-primary-navigation";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QuickCreateWork } from "./quick-create-work";
+import { ProjectOutputHome } from "./project-output-home";
 
 const mocks = vi.hoisted(() => ({
   push: vi.fn(), refresh: vi.fn(),
   ensureProject: vi.fn(), createProject: vi.fn(), createOutput: vi.fn(), getAccount: vi.fn(), getIntelligenceItem: vi.fn(),
-  graphic: vi.fn(), video: vi.fn(),
+  graphic: vi.fn(), video: vi.fn(), listCreativeCapabilities: vi.fn(), generateResult: vi.fn(),
 }));
-vi.mock("next/navigation", () => ({useRouter: () => ({push: mocks.push, refresh: mocks.refresh})}));
-vi.mock("@/lib/contract-client", () => ({client: {ensureProject:mocks.ensureProject, createProject: mocks.createProject, createOutput: mocks.createOutput, getAccount: mocks.getAccount, getIntelligenceItem: mocks.getIntelligenceItem}}));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({push: mocks.push, refresh: mocks.refresh}),
+  usePathname: () => window.location.pathname,
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}));
+vi.mock("@/lib/contract-client", () => ({client: {ensureProject:mocks.ensureProject, createProject: mocks.createProject, createOutput: mocks.createOutput, getAccount: mocks.getAccount, getIntelligenceItem: mocks.getIntelligenceItem,
+  listCreativeCapabilities: mocks.listCreativeCapabilities, generateResult: mocks.generateResult}}));
 vi.mock("./project-output-home", async importOriginal => ({...await importOriginal<typeof import("./project-output-home")>(),
   submitInitialGraphicBody: mocks.graphic, submitInitialVideoScript: mocks.video}));
 beforeEach(() => {
@@ -24,6 +32,149 @@ beforeEach(() => {
   mocks.video.mockResolvedValue("submitted");
 });
 afterEach(() => {cleanup();window.localStorage.clear();});
+
+function AssetsPage({ wait }: { wait: Promise<void> }) {
+  React.use(wait);
+  return <h2>素材列表</h2>;
+}
+
+// 与侧栏相同的 hook 和 React 过渡。只在路由端口控制到达顺序。
+function SourcePage({ wait, children }: { wait?: Promise<void>; children: React.ReactNode }) {
+  const { navigate, pendingHref, error, retry } = usePrimaryNavigation();
+  const [leaving, setLeaving] = React.useState(false);
+  return <>
+    <button onClick={() => {
+      if (wait) mocks.push.mockImplementationOnce(() => setLeaving(true));
+      navigate("/assets");
+    }}>素材中心</button>
+    {pendingHref && <span>正在打开</span>}
+    {error && <button onClick={retry}>重试导航</button>}
+    <React.Suspense fallback="读取中">
+      {leaving && wait ? <AssetsPage wait={wait} /> : children}
+    </React.Suspense>
+  </>;
+}
+
+describe("T-1502 写入中的侧栏导航", () => {
+  it.each([true, false])("快速创建结果晚于点击素材中心时保留回执，进入工作区=%s", async enter => {
+    const route = Promise.withResolvers<void>();
+    const write = Promise.withResolvers<unknown>();
+    mocks.createOutput.mockReturnValueOnce(write.promise);
+    render(<PrimaryNavigationProvider><SourcePage wait={route.promise}>
+      <QuickCreateWork sourceTitle="主题" />
+    </SourcePage></PrimaryNavigationProvider>);
+    if (!enter) await userEvent.click(screen.getByRole("checkbox", {name: "创建后进入工作区"}));
+    await userEvent.click(screen.getByRole("button", {name: "开始创作"}));
+    await waitFor(() => expect(mocks.createOutput).toHaveBeenCalledOnce());
+    await act(async () => { fireEvent.click(screen.getByRole("button", {name: "素材中心"})); });
+    expect(screen.getByText("正在打开")).toBeVisible();
+    await act(async () => write.resolve({id: "article-a", title: "主题", contentType: "article"}));
+    expect(mocks.push.mock.calls).toEqual([["/assets"]]);
+    expect(mocks.refresh).not.toHaveBeenCalled();
+    expect(screen.getByRole("status")).toHaveTextContent("已创建作品：主题");
+    expect(screen.getByRole("link", {name: "打开项目"})).toHaveAttribute("href", "/projects/project-a");
+    expect(screen.queryByText(/重试会补齐/)).toBeNull();
+    await act(async () => route.resolve());
+    expect(screen.getByText("素材列表")).toBeVisible();
+    expect(mocks.ensureProject).toHaveBeenCalledOnce();
+    expect(mocks.createOutput).toHaveBeenCalledOnce();
+  });
+
+  it("导航未成功时仍保留部分失败和原请求，重试补齐后按新决定进入", async () => {
+    const write = Promise.withResolvers<unknown>();
+    mocks.createOutput.mockReturnValueOnce(write.promise);
+    render(<PrimaryNavigationProvider><SourcePage><QuickCreateWork sourceTitle="主题" /></SourcePage></PrimaryNavigationProvider>);
+    await userEvent.click(screen.getByRole("button", {name: "开始创作"}));
+    await waitFor(() => expect(mocks.createOutput).toHaveBeenCalledOnce());
+    await userEvent.click(screen.getByRole("button", {name: "素材中心"}));
+    await screen.findByRole("button", {name: "重试导航"});
+    await act(async () => write.reject(new TypeError("Failed to fetch")));
+    expect(screen.getByRole("alert")).toHaveTextContent("文章未完成");
+    expect(screen.getByText(/重试会补齐/)).toBeVisible();
+    expect(mocks.refresh).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", {name: "开始创作"}));
+    await waitFor(() => expect(mocks.push.mock.calls).toEqual([["/assets"], ["/projects/project-a"]]));
+    expect(mocks.ensureProject).toHaveBeenCalledOnce();
+    expect(mocks.createOutput).toHaveBeenCalledTimes(2);
+    expect(mocks.createOutput.mock.calls[1]).toEqual(mocks.createOutput.mock.calls[0]);
+    expect(mocks.refresh).toHaveBeenCalledOnce();
+    expect(screen.queryByText(/重试会补齐/)).toBeNull();
+  });
+
+  it("新建图文后首稿状态未知，晚到回执保留原提示且不重复提交生成", async () => {
+    const generation = Promise.withResolvers<unknown>();
+    mocks.listCreativeCapabilities.mockResolvedValueOnce({items: [{outputType: "image", kind: "body", platform: null, state: "supported"}]});
+    mocks.generateResult.mockReturnValueOnce(generation.promise);
+    render(<PrimaryNavigationProvider><SourcePage>
+      <ProjectOutputHome projectId="project-a" projectTitle="主题" accountId="account-a" initialOutputs={[]} initialType="image" />
+    </SourcePage></PrimaryNavigationProvider>);
+    await userEvent.click(screen.getByRole("button", {name: "开始创作"}));
+    await waitFor(() => expect(mocks.generateResult).toHaveBeenCalledOnce());
+    await userEvent.click(screen.getByRole("button", {name: "素材中心"}));
+    await screen.findByRole("button", {name: "重试导航"});
+    await act(async () => generation.reject(new TypeError("Failed to fetch")));
+    expect(screen.getByRole("link", {name: /打开作品/})).toHaveAttribute("href", "/projects/project-a/outputs/image-a/image?start=unknown");
+    expect(mocks.push.mock.calls).toEqual([["/assets"]]);
+    expect(mocks.refresh).not.toHaveBeenCalled();
+    expect(mocks.generateResult).toHaveBeenCalledOnce();
+    expect(mocks.createOutput).toHaveBeenCalledOnce();
+  });
+
+  it("旧回执不影响用户主动重试导航和取消创建，原请求不重复发起", async () => {
+    const write = Promise.withResolvers<unknown>();
+    mocks.createOutput.mockReturnValueOnce(write.promise);
+    render(<PrimaryNavigationProvider><SourcePage><QuickCreateWork sourceTitle="主题" /></SourcePage></PrimaryNavigationProvider>);
+    await userEvent.click(screen.getByRole("button", {name: "开始创作"}));
+    await waitFor(() => expect(mocks.createOutput).toHaveBeenCalledOnce());
+    await userEvent.click(screen.getByRole("button", {name: "素材中心"}));
+    await userEvent.click(await screen.findByRole("button", {name: "重试导航"}));
+    await act(async () => write.resolve({id: "article-a", title: "主题", contentType: "article"}));
+    expect(screen.getByRole("link", {name: "打开项目"})).toBeVisible();
+    await userEvent.click(screen.getByRole("button", {name: "取消"}));
+    expect(mocks.push.mock.calls).toEqual([["/assets"], ["/assets"], ["/projects"]]);
+    expect(mocks.refresh).not.toHaveBeenCalled();
+    expect(mocks.createOutput).toHaveBeenCalledOnce();
+  });
+
+  it("在途创建后先导航再切组，迟到的回执不可展示或触发跳转", async () => {
+    const write = Promise.withResolvers<unknown>();
+    mocks.createOutput.mockReturnValueOnce(write.promise);
+    render(<PrimaryNavigationProvider><SourcePage><QuickCreateWork sourceTitle="主题" /></SourcePage></PrimaryNavigationProvider>);
+    await userEvent.click(screen.getByRole("button", {name: "开始创作"}));
+    await waitFor(() => expect(mocks.createOutput).toHaveBeenCalledOnce());
+    await userEvent.click(screen.getByRole("button", {name: "素材中心"}));
+    await act(async () => {
+      localStorage.setItem("creatoros:current-group", "group-b");
+      window.dispatchEvent(new Event("creatoros:accounts-changed"));
+    });
+    await act(async () => write.resolve({id: "article-a", title: "原组作品", contentType: "article"}));
+    expect(screen.queryByRole("link", {name: "打开项目"})).toBeNull();
+    expect(screen.queryByText(/已创建作品/)).toBeNull();
+    expect(mocks.push.mock.calls).toEqual([["/assets"]]);
+    expect(mocks.refresh).not.toHaveBeenCalled();
+    expect(mocks.createOutput).toHaveBeenCalledOnce();
+  });
+
+  it.each([true, false])("项目内新作品保留真实入口，只有无后续导航时自动进入，切页=%s", async leave => {
+    const write = Promise.withResolvers<unknown>();
+    mocks.createOutput.mockReturnValueOnce(write.promise);
+    render(<PrimaryNavigationProvider><SourcePage>
+      <ProjectOutputHome projectId="project-a" projectTitle="主题" initialOutputs={[]} />
+    </SourcePage></PrimaryNavigationProvider>);
+    await userEvent.click(screen.getByRole("button", {name: "开始创作"}));
+    expect(mocks.createOutput).toHaveBeenCalledOnce();
+    if (leave) {
+      await userEvent.click(screen.getByRole("button", {name: "素材中心"}));
+      await screen.findByRole("button", {name: "重试导航"});
+    }
+    await act(async () => write.resolve({id: "article-a", title: "主题", contentType: "article"}));
+    const href = "/projects/project-a/article?outputId=article-a";
+    expect(screen.getByRole("link", {name: /打开作品/})).toHaveAttribute("href", href);
+    expect(mocks.push.mock.calls).toEqual([[leave ? "/assets" : href]]);
+    expect(mocks.refresh).toHaveBeenCalledTimes(leave ? 0 : 1);
+    expect(mocks.createOutput).toHaveBeenCalledOnce();
+  });
+});
 
 describe("T-1050 直接创作入口", () => {
   it("T1464 视频来源仍建档转写，但新作品只默认文章，不创建视频", async () => {

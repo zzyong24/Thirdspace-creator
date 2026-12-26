@@ -4,6 +4,7 @@ import {useCreationWorkspace,useCreationScope,creationScopeKey,type CreationOper
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useNavigationCheckpoint } from "@/components/shell/primary-navigation-boundary";
 
 import { NewProjectForm, type NewProjectFormValues } from "./new-project-form";
 import { client as legacyClient } from "@/lib/contract-client";
@@ -93,7 +94,9 @@ function ProjectOutputHomeSession({ projectId, projectTitle, initialOutputs, acc
  const alive=React.useRef(false);React.useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[workspace,projectId]);
 
   const router = useRouter();
+  const captureNavigation = useNavigationCheckpoint();
   const [outputs, setOutputs] = React.useState<readonly ProjectWorkOutput[]>(initialOutputs);
+  const [startLinks, setStartLinks] = React.useState<ReadonlyMap<string, string>>();
   const request = React.useRef({ id: crypto.randomUUID(), digest: "" });
 
   // 旧的 #script/#topic/#publish 深链仍进入原视频稿面。
@@ -104,6 +107,7 @@ function ProjectOutputHomeSession({ projectId, projectTitle, initialOutputs, acc
   }, [projectId, router]);
 
   async function createWork(values: NewProjectFormValues) {
+    const mayNavigate = captureNavigation();
     const operation=workspace.capture(),client=operation.client;const check=()=>{operation.assertCurrent();if(!alive.current)throw new DOMException("页面已离开","AbortError");};check();
     const choice = CREATABLE_WORK_CHOICES.find(item => item.id === (values.contentType ?? "article"));
     if (!choice) throw new Error("请选择文章或图文。");
@@ -121,10 +125,16 @@ function ProjectOutputHomeSession({ projectId, projectTitle, initialOutputs, acc
       request.current = { id: crypto.randomUUID(), digest: "" };
       const initialStatus = created.contentType === "image" ? await submitInitialGraphicBody(accountId, created.id,undefined,operation)
         : created.contentType === "video" ? await submitInitialVideoScript(accountId, created,undefined,operation) : "submitted";
-      check();const href = workDestination(projectId, created);
-      if (values.enterAfterCreate) {
-        router.push(initialStatus !== "submitted" ? `${href}?start=${initialStatus}` : href);
+      check();
+      if (!values.enterAfterCreate) return;
+      const href = workDestination(projectId, created);
+      const destination = initialStatus !== "submitted" ? `${href}?start=${initialStatus}` : href;
+      if (mayNavigate()) {
+        router.push(destination);
         router.refresh();
+      } else if (initialStatus !== "submitted") {
+        // 手动进入时仍须告知首稿结果未知或不可用，不自动重发生成。
+        setStartLinks(current => new Map(current).set(created.id, destination));
       }
     } catch (reason) {
       check();throw new Error(describeUserError(reason, "创建作品未完成，请重试。"));
@@ -149,7 +159,7 @@ function ProjectOutputHomeSession({ projectId, projectTitle, initialOutputs, acc
       {outputs.length ? <ul className="grid gap-3 sm:grid-cols-2">{outputs.map((output) => <li key={output.id} className="rounded-xl border border-border bg-surface p-4">
         <div className="text-xs text-muted-foreground">{outputLabel(output)}</div>
         <h3 className="mt-1 font-medium">{output.title}</h3>
-        <Link href={workDestination(projectId, output)} className="mt-3 inline-block text-sm font-medium text-primary hover:underline">打开作品 →</Link>
+        <Link href={startLinks?.get(output.id) ?? workDestination(projectId, output)} className="mt-3 inline-block text-sm font-medium text-primary hover:underline">打开作品 →</Link>
       </li>)}</ul> : <p className="rounded-xl border border-dashed p-5 text-sm text-muted-foreground">还没有作品。上方选一种形式即可开始。</p>}
     </section>
   </main>;

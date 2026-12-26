@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useContext, useEffect, useRef, useState, useTransition } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { SetOpeningAssetsFromSidebar } from "./primary-navigation-boundary";
+import { PrimaryNavigation } from "./primary-navigation-boundary";
 import {useSettingsReturn} from "./settings-return-context";
 import { useAccountsChanged } from "@/lib/account-events";
 import { CURRENT_ACCOUNT_KEY, CURRENT_GROUP_KEY } from "@/lib/http-transport";
@@ -18,7 +18,7 @@ function hasVisibleRouteLoading() {
 /** 同一目标在途复用；不同目标立即切换。完成 token 防止旧过渡解开新导航的锁。 */
 export function usePrimaryNavigation() {
   const router = useRouter();
-  const setOpeningAssets = useContext(SetOpeningAssetsFromSidebar);
+  const navigation = useContext(PrimaryNavigation);
   const pathname=usePathname(),search=useSearchParams()?.toString()??"";
   const routeSignal=useRef({pathname,search});
   const settingsReturn=useSettingsReturn();
@@ -38,9 +38,9 @@ export function usePrimaryNavigation() {
   },[]);
   const clear = useCallback(()=>{
     dispose();latest.current=null;recoverable.current=null;
-    setOpeningAssets?.(false);
+    navigation?.clear();
     setPendingHref(null);setSlowHref(null);setError(null);
-  },[dispose,setOpeningAssets]);
+  },[dispose,navigation]);
   const observeCommit=useCallback(()=>{
     const intent=latest.current;if(!intent)return;
     const actual=new URL(window.location.href),signal=routeSignal.current;
@@ -99,7 +99,7 @@ export function usePrimaryNavigation() {
     setError(null);setSlowHref(null);recoverable.current=null;
     const intent:NavigationIntent={href,target,source:window.location.href,token,committed:observingOnly};
     latest.current=intent;
-    setOpeningAssets?.(!observingOnly && href === "/assets");
+    navigation?.begin(!observingOnly && href === "/assets");
     setPendingHref(observingOnly?null:href);
     feedbackTimer.current=setTimeout(()=>{
       if(latest.current!==intent)return;
@@ -128,7 +128,7 @@ export function usePrimaryNavigation() {
         }
       }
     });
-  },[router,clear,dispose,observeCommit,settingsReturn,setOpeningAssets]);
+  },[router,clear,dispose,observeCommit,settingsReturn,navigation]);
   // 路由离开由稳定宿主保留原稿；只有实际更换作品或账号组才处理离开决定。
   const navigate=useCallback((href:string)=>navigateNow(href),[navigateNow]);
   const retry=useCallback(()=>{

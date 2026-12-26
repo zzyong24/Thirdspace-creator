@@ -1,6 +1,9 @@
 import * as React from "react";
+import { PrimaryNavigationProvider } from "@/components/shell/primary-navigation-boundary";
+import { usePrimaryNavigation } from "@/components/shell/use-primary-navigation";
 import topicStyles from "./topics-workflow.module.css";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -19,7 +22,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // Date.now / Math.random / fetch). The mock client resolves immediately.
 
 const mockRouter = { refresh: vi.fn(), push: vi.fn(), replace: vi.fn() };
-vi.mock("next/navigation", () => ({ useRouter: () => mockRouter }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => mockRouter,
+  usePathname: () => window.location.pathname,
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}));
 
 const mockClient = {
   createCandidate: vi.fn((i: unknown): Promise<unknown> => Promise.resolve(i)),
@@ -163,6 +170,89 @@ beforeEach(() => {
   for (const fn of Object.values(mockClient)) fn.mockClear();
 });
 afterEach(() => {localPush.mockRestore();cleanup();});
+
+function AssetNavigation() {
+  const { navigate, error } = usePrimaryNavigation();
+  return <>
+    <button onClick={() => navigate("/assets")}>素材中心</button>
+    {error && <span>已停留在原页</span>}
+  </>;
+}
+
+it("T-1502 选题升项目的晚到回执不能抢走侧栏导航，仍可主动查看项目", async () => {
+  const write = Promise.withResolvers<unknown>();
+  mockClient.ensureProject.mockReturnValueOnce(write.promise);
+  render(<PrimaryNavigationProvider><AssetNavigation />
+    <TopicsWorkspace candidates={[candidate({card:filledCard()})]} sources={overview().sources} sort="predictedScore" />
+  </PrimaryNavigationProvider>);
+  const actions = within(screen.getByRole("region", {name: "升级为项目"}));
+  fireEvent.click(actions.getByRole("button", {name: "升级为项目"}));
+  expect(mockClient.ensureProject).toHaveBeenCalledOnce();
+  fireEvent.click(screen.getByRole("button", {name: "素材中心"}));
+  await screen.findByText("已停留在原页");
+  await act(async () => write.resolve({ project: {id: "proj-99"} }));
+  expect(actions.getByText("项目已创建")).toBeVisible();
+  expect(mockRouter.push.mock.calls).toEqual([["/assets"]]);
+  expect(mockRouter.refresh).not.toHaveBeenCalled();
+  fireEvent.click(actions.getByRole("button", {name: "查看项目"}));
+  await waitFor(() => expect(mockRouter.push.mock.calls).toEqual([["/assets"], ["/projects/proj-99"]]));
+  expect(mockClient.ensureProject).toHaveBeenCalledOnce();
+});
+
+it("T-1502 先起草再点侧栏的回执不打开助手，手动补全沿用已保存的候选", async () => {
+  const write = Promise.withResolvers<unknown>();
+  mockClient.createCandidate.mockReturnValueOnce(write.promise);
+  render(<PrimaryNavigationProvider><AssetNavigation /><IdeaDraftForm /></PrimaryNavigationProvider>);
+  fireEvent.change(screen.getByLabelText("一句话起选题"), {target: {value: "创作主题"}});
+  fireEvent.click(screen.getByText("编导起草"));
+  fireEvent.click(screen.getByRole("button", {name: "素材中心"}));
+  await screen.findByText("已停留在原页");
+  await act(async () => write.resolve({id: "cand-saved"}));
+  expect(localPush).not.toHaveBeenCalled();
+  expect(mockRouter.push.mock.calls).toEqual([["/assets"]]);
+  expect(mockRouter.refresh).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", {name: "继续补全"}));
+  expect(localPush).toHaveBeenCalledOnce();
+  expect(localPush.mock.calls[0]![2]).toContain("selId=cand-saved");
+  expect(mockClient.createCandidate).toHaveBeenCalledOnce();
+  expect(mockClient.createAITask).not.toHaveBeenCalled();
+});
+
+it.each(["回执后切组", "切组中回执", "切回后回执"])("T-1502 切组不可在新范围补全上一组选题，切回后保留入口，%s", async timing => {
+  const prior = localStorage.getItem("creatoros:current-group");
+  function switchGroup(group: string | null) {
+    act(() => {
+      if (group) localStorage.setItem("creatoros:current-group", group);
+      else localStorage.removeItem("creatoros:current-group");
+      window.dispatchEvent(new Event("creatoros:accounts-changed"));
+    });
+  }
+  try {
+    const write = Promise.withResolvers<unknown>();
+    mockClient.createCandidate.mockReturnValueOnce(write.promise);
+    render(<PrimaryNavigationProvider><AssetNavigation /><IdeaDraftForm /></PrimaryNavigationProvider>);
+    fireEvent.change(screen.getByLabelText("一句话起选题"), {target: {value: "原组选题"}});
+    fireEvent.click(screen.getByText("编导起草"));
+    const complete = () => act(async () => write.resolve({id: "cand-prior"}));
+    if (timing === "回执后切组") {
+      fireEvent.click(screen.getByRole("button", {name: "素材中心"}));
+      await complete();
+      expect(screen.getByText("继续补全")).toBeVisible();
+    }
+    switchGroup("group-b");
+    if (timing === "切组中回执") await complete();
+    expect(screen.queryByText("继续补全")).toBeNull();
+    expect(screen.getByLabelText("一句话起选题")).toHaveValue("");
+    expect(within(screen.getByTestId("idea-draft-form")).getByRole("button")).toBeDisabled();
+    switchGroup(prior);
+    if (timing === "切回后回执") await complete();
+    expect(localPush).not.toHaveBeenCalled();
+    expect(screen.queryByText("继续补全")).toBeEnabled();
+    expect(mockClient.createCandidate).toHaveBeenCalledOnce();
+  } finally {
+    switchGroup(prior);
+  }
+});
 
 describe("topics view (pure render, deterministic)", () => {
   it("renders the workflow, shared selection and AI band, with NO funnel", () => {

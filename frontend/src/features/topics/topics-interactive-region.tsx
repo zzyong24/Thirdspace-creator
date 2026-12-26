@@ -32,6 +32,7 @@ import { AudienceTaskDetail } from "./audience-task-detail";
 import * as React from "react";
 import {openCopilotLocally} from "@/lib/copilot-navigation";
 import { useRouter } from "next/navigation";
+import { useNavigationCheckpoint } from "@/components/shell/primary-navigation-boundary";
 import { MessageSquare, Headphones, BookOpen, Flame, TrendingUp, RotateCcw, Lightbulb, Plus, Sparkles, HeartPulse, FileText, Rocket, Trash2, Search, FlaskConical, ExternalLink, type LucideIcon } from "lucide-react";
 
 import { client } from "@/lib/contract-client";
@@ -1037,19 +1038,25 @@ function CandidateDetailPanel({
 
 function CandidateProjectActions({candidate}:{readonly candidate:CandidateResource|null}) {
   const router=useRouter(),scopeKey=creationScopeKey(useCreationScope());
+  const captureNavigation = useNavigationCheckpoint();
   const epoch=React.useRef(0),alive=React.useRef(false),inFlight=React.useRef(false);
   const [state,setState]=React.useState<{scopeKey:string;pending:boolean;error:string|null;projectId?:string}>({scopeKey,pending:false,error:null});
   React.useEffect(()=>{const invalidate=()=>{epoch.current++;};alive.current=true;invalidate();inFlight.current=false;return()=>{alive.current=false;invalidate();};},[scopeKey]);
   const visible=state.scopeKey===scopeKey?state:null;
   async function promote(){
-    if(!candidate||inFlight.current)return;
+    if(!candidate||inFlight.current||creationScopeKey(readCreationScope())!==scopeKey)return;
+    if (visible?.projectId) {
+      router.push(`/projects/${encodeURIComponent(visible.projectId)}`);
+      return;
+    }
+    const mayNavigate = captureNavigation();
     const turn=epoch.current;inFlight.current=true;setState({scopeKey,pending:true,error:null});
     const current=()=>alive.current&&epoch.current===turn&&creationScopeKey(readCreationScope())===scopeKey;
     try{
       const result=await client.ensureProject({params:undefined,query:undefined,body:{source:"topic",candidateId:candidate.id,idempotencyKey:`topic-ensure:${candidate.id}`}});
       if(!current())return;
       setState({scopeKey,pending:false,error:null,projectId:result.project.id});
-      router.push(`/projects/${encodeURIComponent(result.project.id)}`);
+      if (mayNavigate()) router.push(`/projects/${encodeURIComponent(result.project.id)}`);
     }catch(error){if(current())setState({scopeKey,pending:false,error:error instanceof Error?error.message:"项目创建结果暂未确认，请使用原方案重试。"});}
     finally{if(current())inFlight.current=false;}
   }
@@ -1176,45 +1183,49 @@ export function IdeaDraftForm({
   readonly sourceFilter?: CandidateSourceFilter | null;
 } = {}) {
   const router = useRouter();
+  const captureNavigation = useNavigationCheckpoint();
+  const scopeKey = creationScopeKey(useCreationScope());
+  type Idea = { scopeKey: string; idea: string; href?: string; phase?: "opening" | "error" };
+  const [input, setInput] = React.useState<Idea | null>(null);
+  const active = input?.scopeKey === scopeKey ? input : null;
+  const idea = active?.idea ?? "";
+  const resume = active?.href;
+  const phase = active?.phase;
   const inputId = React.useId();
-  const [idea, setIdea] = React.useState("");
-  const [phase, setPhase] = React.useState<"idle" | "opening" | "error">("idle");
-  const cancelledRef = React.useRef(false);
-  React.useEffect(
-    () => () => {
-      cancelledRef.current = true;
-    },
-    [],
-  );
+  const epoch = React.useRef(0);
+  React.useEffect(() => () => { epoch.current++; }, [scopeKey]);
   const valid = idea.trim().length > 0;
 
-  function draft() {
-    if (!valid || phase === "opening") return;
-    setPhase("opening");
-    void (async () => {
-      try {
+  async function draft() {
+    if (!valid || phase === "opening" || creationScopeKey(readCreationScope()) !== scopeKey) return;
+    const mayNavigate = captureNavigation();
+    const turn = epoch.current;
+    const pending: Idea = { scopeKey, idea, phase: "opening" };
+    setInput(pending);
+    // 旧组回执只可更新它自己的表单，不能覆盖新组输入或在切回后抢开助手。
+    const finish = (next: Idea | null) => setInput(current => current === pending ? next : current);
+    let href = resume;
+    try {
+      if (!href) {
         const title = idea.trim();
-        const created = (await client.createCandidate({
+        const created = await client.createCandidate({
           params: undefined,
           query: undefined,
           body: { title, angle: "", source: "idea" },
-        })) as { id: string };
-        if (cancelledRef.current) return;
-        // 深链:surface=topics,fn=topic.enrich,selection=刚建的候选(免编导索要 id/标题),预填
-        // 话术(不自动发)。query-only href → 就地开 Copilot 浮层不跳页;补全的 enrich 卡对话内采纳。
-        const href = copilotDeepLink(
-          "topics", "topic.enrich",
-          { kind: "candidate", id: created.id, title }, TOPIC_ENRICH_PREFILL,
-        );
-        if(!openCopilotLocally(href))router.push(preserveTopicsState(href,sort,sourceFilter));
-        if (!cancelledRef.current) {
-          setIdea("");
-          setPhase("idle");
-        }
-      } catch {
-        if (!cancelledRef.current) setPhase("error");
+        });
+        // 只预填候选，不自动发送。迟到时保留原入口，继续补全无需再建候选。
+        href = copilotDeepLink("topics", "topic.enrich",
+          { kind: "candidate", id: created.id, title }, TOPIC_ENRICH_PREFILL);
       }
-    })();
+      if (turn !== epoch.current || creationScopeKey(readCreationScope()) !== scopeKey || !mayNavigate()) {
+        finish({ scopeKey, idea, href });
+        return;
+      }
+      if (!openCopilotLocally(href)) router.push(preserveTopicsState(href, sort, sourceFilter));
+      finish(null);
+    } catch {
+      finish({ scopeKey, idea, href, phase: "error" });
+    }
   }
 
   return (
@@ -1227,7 +1238,7 @@ export function IdeaDraftForm({
         className="flex items-center gap-2"
         onSubmit={(e) => {
           e.preventDefault();
-          draft();
+          void draft();
         }}
       >
         <Sparkles className="size-4 shrink-0 text-brand" aria-hidden="true"/>
@@ -1237,7 +1248,7 @@ export function IdeaDraftForm({
           aria-describedby={`${inputId}-hint`}
           placeholder="说说你想做的内容"
           value={idea}
-          onChange={(e) => setIdea(e.target.value)}
+          onChange={(e) => setInput({ scopeKey, idea: e.target.value })}
           disabled={phase === "opening"}
           className="h-8 flex-1 border-transparent bg-surface text-xs"
         />
@@ -1247,10 +1258,10 @@ export function IdeaDraftForm({
           disabled={!valid || phase === "opening"}
           className="h-8 shrink-0 gap-1.5 bg-brand px-3 text-xs text-brand-foreground hover:bg-brand/90"
         >
-          {phase === "opening" ? "打开对话中…" : "编导起草"}
+          {phase === "opening" ? "打开对话中…" : resume ? "继续补全" : "编导起草"}
         </Button>
       </form>
-      <p id={`${inputId}-hint`} className={prepareStyles.ideaHint}>点击后先存为候选，再进入对话补全。</p>
+      <p id={`${inputId}-hint`} className={prepareStyles.ideaHint}>{resume ? "选题已保存，可继续补全。" : "点击后先存为候选，再进入对话补全。"}</p>
       {phase === "error" ? (
         <p className="mt-1.5 pl-6 text-[11px] text-muted-foreground">
           打开对话出错，请重试。已保存的候选仍在选题池中，可以选定方案后进入项目。
