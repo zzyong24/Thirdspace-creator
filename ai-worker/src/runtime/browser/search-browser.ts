@@ -368,11 +368,11 @@ export function createBrowserScrapeAdapter(
             waitUntil: "domcontentloaded",
             timeout: executionTimeoutMs(opts.timeoutMs, NAV_TIMEOUT_MS),
           });
-        } catch (err) {
+        } catch (error) {
           opts.signal?.throwIfAborted();
-          throw new SearchExecutionError(
-            `browser 检索导航失败:${err instanceof Error ? err.message : String(err)}`,
-          );
+          // Playwright 的导航异常可能包含整条请求和查询词，不能据此判断页面出现验证。
+          const detail = error instanceof Error ? error.message : String(error);
+          throw new SearchExecutionError(/https?:\/\//i.test(detail) ? "browser 检索导航失败" : `browser 检索导航失败:${detail}`);
         }
         opts.signal?.throwIfAborted();
         const status = resp ? resp.status() : 0;

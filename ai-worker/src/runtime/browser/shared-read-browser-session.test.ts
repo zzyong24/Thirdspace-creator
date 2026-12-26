@@ -179,6 +179,47 @@ it('已归还借用方的迟到popup仍被关闭，不遗留在其他借用方�
   expect(other.isClosed()).toBe(false);
   await second.close();
 });
+it.each(['归还中', '归还后'])('T-1506 %s迟到 popup 首次关闭失败，无需业务再次归还', async when => {
+  const f = fixture(), a = await f.pool.checkoutRead('a'), b = await f.pool.checkoutRead('a');
+  const opener = await a.newPage() as unknown as FakePage, sibling = await b.newPage();
+  const late = new FakePage(), close = vi.spyOn(late, 'close').mockRejectedValueOnce(Error('弹窗关闭未确认'));
+  if (when === '归还中') opener.once('close', () => opener.emit('popup', late));
+  await a.close();
+  if (when === '归还后') opener.emit('popup', late);
+  await new Promise<void>(resolve => setImmediate(resolve));
+  expect(late.closed).toBe(true);
+  expect(close).toHaveBeenCalledTimes(2);
+  expect(sibling.isClosed()).toBe(false);
+  await b.close();
+});
+it.each([1, 2])('T-1506 归还后的迟到 popup 关闭失败 %i 次，仍只清理自己的页面', async failures => {
+  const f = fixture(), a = await f.pool.checkoutRead('a'), b = await f.pool.checkoutRead('a');
+  const opener = await a.newPage() as unknown as FakePage, sibling = await b.newPage();
+  await a.close();
+  const late = new FakePage(), other = new FakePage();
+  const close = vi.spyOn(late, 'close'), closeOther = vi.spyOn(other, 'close');
+  for (let i = 0; i < failures; i++) close.mockRejectedValueOnce(Error('弹窗关闭未确认'));
+  opener.emit('popup', late);
+  opener.emit('popup', other);
+  const closing = a.close();
+  expect(a.close()).toBe(closing);
+  if (failures === 2) {
+    await expect(closing).rejects.toThrow('弹窗关闭未确认');
+    expect(close).toHaveBeenCalledTimes(2);
+    expect(late.closed).toBe(false);
+    await a.close();
+  } else {
+    await closing;
+  }
+  expect(late.closed).toBe(true);
+  expect(close).toHaveBeenCalledTimes(failures + 1);
+  expect(closeOther).toHaveBeenCalledOnce();
+  expect(sibling.isClosed()).toBe(false);
+  expect(f.instances[0]!.close).not.toHaveBeenCalled();
+  await b.close();
+  expect(f.instances[0]!.close).toHaveBeenCalledOnce();
+  expect(late.listenerCount('popup')).toBe(0);
+});
 it('取消期间迟到newPage被关闭，不影响其他借用方', async () => {
   const f = fixture(), controller = new AbortController(), a = await f.pool.checkoutRead('a', controller.signal), b = await f.pool.checkoutRead('a'), pb = await b.newPage();
   const pending = deferred<Page>();

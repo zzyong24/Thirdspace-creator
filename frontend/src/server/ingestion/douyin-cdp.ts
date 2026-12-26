@@ -730,7 +730,7 @@ export async function loginDouyin(
   deps: LoginDouyinDeps = {},
 ): Promise<boolean> {
   opts.signal?.throwIfAborted();
-  const timeoutSec = executionTimeoutMs((opts.timeoutSec ?? 240) * 1000) / 1000;
+  const timeoutMs = executionTimeoutMs((opts.timeoutSec ?? 240) * 1000);
   const openCtx = deps.openContext ?? openContext;
   const ctx = await openCtx(opts.authDir, false, opts.signal);
   const lifetime = bindAbortContext(opts.signal, () => ctx.close());
@@ -739,18 +739,53 @@ export async function loginDouyin(
     const page = ctx.pages()[0] ?? (await ctx.newPage());
     opts.signal?.throwIfAborted();
     applyBrowserTimeoutPolicy(page);
-    let initialSession = await creatorSessionSignature(ctx);
+    const initialSession = await creatorSessionSignature(ctx);
     await openCreatorLoginPage(page, opts.signal);
+    return await waitForCreatorScan(ctx, page, initialSession, timeoutMs, opts.signal);
+  } catch (error) {
+    opts.signal?.throwIfAborted();
+    // 用户主动关掉扫码窗口是一次正常取消，不应冒泡成 transport 400。
+    if (isPlaywrightTargetClosed(error)) return false;
+    throw error;
+  } finally {
+    if (opts.signal) {
+      await lifetime.close(); // 停止失败不能伪装成已释放 profile。
+      opts.signal.throwIfAborted();
+    } else await lifetime.close().catch(() => {}); // 保留旧同步入口的关闭兼容
+  }
+}
+
+/** 首页打开后开始计时。页内 fetch 或响应体读取挂起时，外层仍能按时关闭本次独占窗口。 */
+async function waitForCreatorScan(
+  ctx: ExclusiveBrowserSession,
+  page: import("@playwright/test").Page,
+  initialSession: string | null,
+  timeoutMs: number,
+  signal?: AbortSignal,
+): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs;
+  let stopped = false;
+  let stop!: () => void;
+  const ended = new Promise<false>(resolve => {
+    stop = () => { stopped = true; resolve(false); };
+  });
+  const timer = setTimeout(stop, timeoutMs);
+  signal?.addEventListener("abort", stop, { once: true });
+  const expired = () => {
+    signal?.throwIfAborted();
+    return stopped || remainingDeadlineMs(deadline) === 0;
+  };
+  const scan = async () => {
     let rejectedSessionCleared = false;
     // 读取本机 Cookie 不产生网络请求，可以每秒检查；向抖音确认会话会产生真实请求，
     // 同一会话按退避间隔确认，只有新会话出现时才立即确认，避免等待扫码期间频繁访问接口。
     let probedSession: string | null = null;
     let nextProbeAt = 0;
     let probeGap = FIRST_SESSION_PROBE_GAP_SEC;
-    for (let i = 0; i < timeoutSec; i++) {
-      opts.signal?.throwIfAborted();
+    for (let i = 0; i < timeoutMs / 1000; i++) {
+      if (expired()) return false;
       const session = await creatorSessionSignature(ctx);
-      opts.signal?.throwIfAborted();
+      if (expired()) return false;
       if (session !== initialSession) initialSession = null;
       if (!session) {
         probedSession = null;
@@ -764,7 +799,7 @@ export async function loginDouyin(
         // 在创作者中心页面内请求同源账号资料，既验证服务端确实接受会话，也不会被
         // BrowserContext.request 缺页面反爬上下文误判。扫码成功后即可自动关窗。
         const acceptance = await probeCreatorSessionAcceptance(page);
-        opts.signal?.throwIfAborted();
+        if (expired()) return false;
         // 只有页面正常响应但不确认旧会话时才重出二维码。网络或解析失败不说明会话失效。
         const clearRejected = !rejectedSessionCleared && (
           acceptance === "expired" ||
@@ -773,7 +808,7 @@ export async function loginDouyin(
         // 探针期间扫码可能已经换了 Cookie，旧结果既不能确认新会话，也不能删除它。
         const applies = (acceptance === "active" || clearRejected) &&
           session === (await creatorSessionSignature(ctx));
-        opts.signal?.throwIfAborted();
+        if (expired()) return false;
         if (applies && acceptance === "active") return true;
         if (applies && clearRejected) {
           // 这是 CreatorOS 为该采集账号维护的专用 profile。只清抖音认证 Cookie，不碰
@@ -783,25 +818,23 @@ export async function loginDouyin(
               name: /^(?:sessionid(?:_ss)?|sid_guard|sid_tt|sid_ucp_v1|ssid_ucp_v1|uid_tt(?:_ss)?|passport_csrf_token(?:_default)?|odin_tt)$/,
             })
             .catch(() => {});
-          opts.signal?.throwIfAborted();
+          if (expired()) return false;
           rejectedSessionCleared = true;
           probedSession = null;
           await page.goto(CREATOR_LOGIN_HOME, { waitUntil: "domcontentloaded" });
-          opts.signal?.throwIfAborted();
+          if (expired()) return false;
         }
       }
       await page.waitForTimeout(1000);
-      opts.signal?.throwIfAborted();
     }
     return false;
-  } catch (error) {
-    opts.signal?.throwIfAborted();
-    // 用户主动关掉扫码窗口是一次正常取消，不应冒泡成 transport 400。
-    if (isPlaywrightTargetClosed(error)) return false;
-    throw error;
+  };
+  try {
+    const confirmed = await Promise.race([scan(), ended]);
+    return !expired() && confirmed;
   } finally {
-    if (opts.signal) await lifetime.close(); // 停止失败不能伪装成已释放 profile。
-    else await lifetime.close().catch(() => {}); // 保留旧同步入口的关闭兼容
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", stop);
   }
 }
 

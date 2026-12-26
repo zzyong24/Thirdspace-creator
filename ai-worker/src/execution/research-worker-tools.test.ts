@@ -222,6 +222,32 @@ it("[T-1506] 两个来源都无法读取 DOM 时如实失败，不把失败缓�
   } finally { await f.tools.close(); }
 });
 
+it("[T-1506] 查询词含 captcha 的导航超时仍可重试，下一次查询不受冷却影响", async () => {
+  const f = searchFixture();
+  const timeout = async (target: string): Promise<never> => {
+    throw new Error(`page.goto: Timeout exceeded while navigating to "${target}"`);
+  };
+  f.goto.mockImplementationOnce(timeout).mockImplementationOnce(timeout);
+  try {
+    const first = await f.tools.execute("web.search", {query: "captcha"}, f.scope);
+    const next = await f.search();
+    expect(first).toMatchObject({status: "error", error: {code: "transient", retryable: true}});
+    expect(next).toMatchObject({status: "ok", evidence: [{sourceUrl: "https://example.org/a"}]});
+    expect(f.goto).toHaveBeenCalledTimes(3);
+    expect(f.ctx.close).toHaveBeenCalledTimes(3);
+  } finally { await f.tools.close(); }
+});
+
+it("[T-1506] 单引擎导航错误保留检索错误类型，不回传原始地址和查询词", async () => {
+  const f = searchFixture();
+  f.goto.mockImplementationOnce(async target => { throw new Error(`page.goto: net::ERR_FAILED at ${target}`); });
+  try {
+    await expect(f.tools.searchBrowser({baseUrl: "https://www.baidu.com/s?wd={q}", query: "private-query"}, f.scope))
+      .rejects.toMatchObject({name: "SearchExecutionError", message: "browser 检索导航失败"});
+    expect(f.ctx.close).toHaveBeenCalledTimes(1);
+  } finally { await f.tools.close(); }
+});
+
 it("[T-1506] 两个搜索页都返回验证时如实结算，后续请求不重复打开验证页", async () => {
   const f = searchFixture();
   f.content.mockResolvedValueOnce("<main>人机验证</main>")

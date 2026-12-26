@@ -48,8 +48,7 @@ function resolveLoginWallCooldownMs(requestedMs: number | undefined): number {
   );
 }
 
-function isConfirmedLoginWall(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error);
+function isConfirmedLoginWall(message: string): boolean {
   return /登录墙|反爬验证|captcha|人机验证/i.test(message);
 }
 
@@ -108,8 +107,10 @@ export async function searchBundledBrowserWithFallback(
       options?.signal?.throwIfAborted();
       // 两个搜索源共用同一个浏览器。本机无法启动时，换搜索源也无法恢复。
       if (error instanceof BrowserRuntimeUnavailableError) throw error;
-      const message = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
-      if (isConfirmedLoginWall(error)) {
+      // 旧端口的网络错误也可能带请求网址。查询词不能触发冷却，回执与聚合异常共用脱敏结果。
+      const detail = (error instanceof Error ? error.message : String(error)).replace(/https?:\/\/\S+/gi, "[链接已省略]");
+      const message = error instanceof Error ? `${error.name}: ${detail}` : detail;
+      if (isConfirmedLoginWall(detail)) {
         blockedSources++;
         if (runtime) runtime.state[cooldown] = now() + resolveLoginWallCooldownMs(runtime.loginWallCooldownMs);
       }

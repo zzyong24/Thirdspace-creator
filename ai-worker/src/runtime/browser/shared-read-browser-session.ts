@@ -107,6 +107,14 @@ export function createSharedReadBrowserSessionPool(ports: SharedBrowserSessionPo
       const work = page.close();
       request.pageWork.add(work);
       void work.then(() => request.pageWork.delete(work), () => request.pageWork.delete(work));
+      const batch = request.batch;
+      if (batch?.phase === 'open' && !batch.members.has(request)) {
+        // 之前的归还已经完成。维持 closed，仅把迟到页纳入同一轮清理，复用既有的一次关闭补偿。
+        // 同时到达的其他弹窗加入 pageWork，不会并发重开清理或占用新的浏览器。
+        batch.members.add(request);
+        request.closing = undefined;
+        void closeRequest(request).catch(() => {});
+      }
     }
   }
   function closeRequest(request: Request): Promise<void> {
@@ -138,9 +146,17 @@ export function createSharedReadBrowserSessionPool(ports: SharedBrowserSessionPo
       if (batch.phase === 'closing') {
         await finish(batch);
       } else {
-        while (request.pageWork.size && !batch.gone)
-          await Promise.allSettled([...request.pageWork]);
-        await Promise.all([...request.pages].filter(page => !page.isClosed()).map(page => page.close()));
+        // 关 opener 时也会派发 popup。按加入顺序只处理新增页，已处理页不会在本轮重复关闭。
+        let processed = 0;
+        while (!batch.gone && (request.pageWork.size || processed < request.pages.size)) {
+          if (request.pageWork.size) {
+            await Promise.allSettled([...request.pageWork]);
+            continue;
+          }
+          const pages = [...request.pages].filter((page, index) => index >= processed && !page.isClosed());
+          processed = request.pages.size;
+          await Promise.all(pages.map(page => page.close()));
+        }
       }
       batch.members.delete(request);
       if (!batch.members.size)

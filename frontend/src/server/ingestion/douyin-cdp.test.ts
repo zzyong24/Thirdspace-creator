@@ -170,6 +170,65 @@ describe("[T-567/T-571] 抖音重新登录以页面内服务端会话为准", ()
     expect(calls).toMatchObject({ goto: 1, clearCookies: 0, probeTicks: [3], close: 1 });
   });
 
+  it.each(["到期", "主动取消"])("[T-1506] 扫码探针挂起时%s只关闭一次，迟到结果不得清 Cookie", async mode => {
+    vi.useFakeTimers();
+    const { calls, openContext, page } = makeLoginContext(["active"]);
+    const controller = new AbortController();
+    let release!: () => void;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    vi.spyOn(page, "evaluate").mockImplementationOnce(async () => {
+      await held;
+      return { statusCode: 8, statusMessage: "登录已失效" };
+    });
+    const settled = vi.fn();
+    const login = loginDouyin({
+      authDir: "/fake/.auth", timeoutSec: 1, signal: mode === "主动取消" ? controller.signal : undefined,
+    }, { openContext }).then(settled, settled);
+    try {
+      // timeoutSec 仍受 LED-053 的 120 秒下限保护。
+      await vi.advanceTimersByTimeAsync(119_999);
+      expect(calls.close).toBe(0);
+      if (mode === "主动取消") controller.abort();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(settled).toHaveBeenCalledWith(mode === "主动取消" ? controller.signal.reason : false);
+      expect(calls.close).toBe(1);
+      expect(vi.getTimerCount()).toBe(0);
+      release();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(calls).toMatchObject({ goto: 1, clearCookies: 0, ticks: 0, close: 1 });
+    } finally {
+      release();
+      await login;
+      vi.useRealTimers();
+    }
+  });
+
+  it("[T-1506] 多次慢探针共用扫码总时限，截止后的成功不能确认登录", async () => {
+    vi.useFakeTimers();
+    const { calls, openContext, page } = makeLoginContext(["active"]);
+    const probe = vi.spyOn(page, "evaluate")
+      .mockImplementationOnce(async () => { vi.setSystemTime(Date.now() + 115_000); throw new Error("响应中断"); })
+      .mockImplementationOnce(async () => {
+        vi.setSystemTime(Date.now() + 5_000);
+        return { statusCode: 0, statusMessage: "" };
+      });
+    try {
+      await expect(loginDouyin({ authDir: "/fake/.auth", timeoutSec: 120 }, {openContext})).resolves.toBe(false);
+      expect(probe).toHaveBeenCalledTimes(2);
+      expect(calls).toMatchObject({ goto: 1, clearCookies: 0, close: 1 });
+      expect(vi.getTimerCount()).toBe(0);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("[T-1506] 会话已确认但归还窗口期间取消，仍等待关闭回执并优先返回取消", async () => {
+    const { openContext, context } = makeLoginContext(["active"]);
+    const controller = new AbortController();
+    const close = vi.spyOn(context, "close").mockImplementationOnce(async () => { controller.abort(); });
+    await expect(loginDouyin({ authDir: "/fake/.auth", signal: controller.signal }, {openContext}))
+      .rejects.toMatchObject({name: "AbortError"});
+    expect(close).toHaveBeenCalledOnce();
+  });
+
   it.each([
     [200, "<html>no response body</html>"],
     [429, '{"status_code":8}'],

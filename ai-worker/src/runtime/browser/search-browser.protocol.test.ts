@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { assertSearchQueryIdentity, buildSearchUrl, createBrowserScrapeAdapter, parseBaiduResults } from "./search-browser";
+import { BrowserSearchVerificationRequired, createBrowserSearchFallbackState, searchBundledBrowserWithFallback } from "./browser-search-fallback";
 import type { SearchSpec } from "../search-factory";
 const spec = (baseUrl: string | null): SearchSpec => ({ provider: "browser", baseUrl, model: "", token: "" });
 
@@ -26,6 +27,28 @@ function searchPage(html: string, baseUrl: string | null = baidu, finalUrl?: str
 }
 
 describe("[T-1506] 检索结果、验证页和实际存证", () => {
+  it("旧端口异常中的网址不参与验证判断，也不传给回执和业务错误", async () => {
+    const state = createBrowserSearchFallbackState();
+    const attempts: string[] = [];
+    const run = async () => { throw new Error("net::ERR_FAILED at https://example.org/captcha?q=private-query"); };
+    const failed = searchBundledBrowserWithFallback("测试", undefined, run, attempt => attempts.push(attempt.error ?? ""), {state});
+    await expect(failed).rejects.toThrow("net::ERR_FAILED");
+    await expect(failed).rejects.not.toThrow(/https?:|example\.org|private-query/);
+    expect(attempts).toHaveLength(2);
+    expect(attempts.join()).not.toMatch(/https?:|example\.org|private-query/);
+    expect(state).toEqual(createBrowserSearchFallbackState());
+  });
+
+  it.each(["captcha", "人机验证", "检索命中登录墙 / 反爬验证"])("旧端口明确报告 %s 时仍按验证页冷却", async message => {
+    const state = createBrowserSearchFallbackState();
+    const run = vi.fn(async () => { throw new Error(message); });
+    for (const query of ["第一次", "第二次"]) {
+      await expect(searchBundledBrowserWithFallback(query, undefined, run, undefined, {state}))
+        .rejects.toBeInstanceOf(BrowserSearchVerificationRequired);
+    }
+    expect(run).toHaveBeenCalledTimes(2);
+  });
+
   it("DuckDuckGo 的人工验证表单不是空结果，文档里的示例不触发验证", async () => {
     const page = searchPage('<form id="challenge-form"><span class="anomaly-modal__description">Confirm this search</span></form>', null);
     await expect(page.run()).rejects.toThrow("登录墙");
