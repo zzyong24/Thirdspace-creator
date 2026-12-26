@@ -249,12 +249,17 @@ describe("素材中心选中态与回收站", () => {
     render(region("a"));
     clickSlot("asset-action-favorite");
     await waitFor(() => expect(router.refresh).toHaveBeenCalledTimes(1));
-    expect(screen.getByText(/收藏操作失败/)).toBeVisible();
+    expect(await screen.findByText(/收藏操作失败/)).toBeVisible();
     expect(screen.queryByText("已加入收藏。")).toBeNull();
+    // refresh 在收藏的过渡结束前触发。用户要等操作按钮恢复后才能发起回收。
+    await waitFor(() => expect(document.querySelector('[data-slot="asset-action-trash"]')).toBeEnabled());
     clickSlot("asset-action-trash");
+    expect(client.trashAsset).not.toHaveBeenCalled();
     clickSlot("asset-trash-confirm-button");
     await waitFor(() => expect(router.refresh).toHaveBeenCalledTimes(2));
-    expect(screen.getByText(/移入回收站失败/)).toBeVisible();
+    expect(client.toggleFavorite).toHaveBeenCalledTimes(1);
+    expect(client.trashAsset).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText(/移入回收站失败/)).toBeVisible();
     expect(screen.queryByText("已移入回收站。")).toBeNull();
   });
 
