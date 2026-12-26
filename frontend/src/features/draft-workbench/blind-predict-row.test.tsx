@@ -60,6 +60,7 @@ const mockClient = {
   listTaskResults: vi.fn((_i: unknown): Promise<unknown> =>
     Promise.resolve([
       {
+        artifactId: "revision-script",
         resultData: {
           validationStatus: "valid",
           validationErrors: [],
@@ -339,10 +340,9 @@ describe("BlindPredictRow(稿面发布包区盲预测入口,T-103a → T-108 预
       }),
     );
     await waitFor(() => expect(onScriptWrite).toHaveBeenCalledTimes(1));
-    expect(
-      (onScriptWrite.mock.calls[0]![0] as CustomEvent<{ html: string }>).detail
-        .html,
-    ).toContain("先说结果");
+    const {detail} = onScriptWrite.mock.calls[0]![0] as CustomEvent;
+    expect(detail).toMatchObject({projectId:"proj-1",artifactId:"revision-script"});
+    expect(detail).not.toHaveProperty("html");
     expect(mockClient.lockPrediction).not.toHaveBeenCalled();
     window.removeEventListener(SCRIPT_WRITE_EVENT, onScriptWrite);
   });

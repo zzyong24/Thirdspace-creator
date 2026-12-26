@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // [T-268] 对话内整稿卡:script.draft 工具 dispatch 异步整稿(不再 inline 同步跑)后返回 { taskId }。
 // 卡据 taskId 轮询 getTask → awaiting_confirmation 后 listTaskResults 拿候选整稿分段 → 「采纳写入
-// 稿面」confirmTask(→ output_script append)→ **发 SCRIPT_WRITE 局部刷新信号**(不 router.refresh)。
+// 稿面」confirmTask 写入后按稿件 ID 触发重读，router.refresh 支持稿面尚未挂载的情况。
 //   - dispatch 失败态(error 非 null / 无 taskId)→ 卡渲诚实错误,不轮询。
 //   - 轮询到 awaiting_confirmation → 渲整稿分段 + 采纳按钮。
 //   - 点采纳 → confirmTask + emitScriptWrite(稿面编辑器局部刷新,不整页 refresh)。
@@ -33,6 +33,7 @@ vi.mock("@/lib/contract-client", () => ({
   },
 }));
 
+import {creationScopeKey,readCreationScope} from "@/lib/creation-workspace-scope";
 import { ChatScriptDraftCard } from "./chat-script-draft-card";
 import { SCRIPT_WRITE_EVENT } from "@/features/script/script-write-signal";
 it("T-1073 历史成功整稿只恢复读取一次，立即显示已完成",async()=>{
@@ -60,6 +61,7 @@ beforeEach(() => {
   // contentData:{ sections:[{heading,body}], hook, cta } }。卡优先取 contentData.sections。
   listTaskResults.mockResolvedValue([
     {
+      artifactId: "saved-target",
       resultData: {
         body: "# 分镜脚本",
         summary: "整稿草稿",
@@ -139,10 +141,11 @@ describe("ChatScriptDraftCard(对话内整稿卡,T-268 异步)", () => {
     expect(screen.getByText("采纳写入稿面")).toBeTruthy();
   });
 
-  it("[T-727] 原文保真候选显示字符校验与有界预览，但采纳事件携带完整长稿", async () => {
+  it("[T-727] 原文保真候选显示字符校验与有界预览，采纳后按稿件编号重读完整长稿", async () => {
     const sourceText = `${"原文段落。".repeat(1_000)}尾部唯一标记`;
     listTaskResults.mockResolvedValueOnce([
       {
+        artifactId: "long-script",
         resultData: {
           draftMode: "verbatim",
           sourceLength: sourceText.length,
@@ -175,8 +178,13 @@ describe("ChatScriptDraftCard(对话内整稿卡,T-268 异步)", () => {
 
     fireEvent.click(screen.getByText("采纳写入稿面"));
     await waitFor(() => expect(onWrite).toHaveBeenCalled());
-    const event = onWrite.mock.calls[0]![0] as CustomEvent<{ html: string }>;
-    expect(event.detail.html).toContain("尾部唯一标记");
+    const event = onWrite.mock.calls[0]![0] as CustomEvent;
+    expect(event.detail).toEqual({
+      artifactId: "long-script", projectId: "proj-1", scopeKey: creationScopeKey(readCreationScope()),
+    });
+    expect(confirmTask).toHaveBeenCalledWith({
+      params: {taskId: "task-verbatim"}, query: undefined, body: undefined,
+    });
     window.removeEventListener(SCRIPT_WRITE_EVENT, onWrite);
   });
 
@@ -266,7 +274,40 @@ describe("ChatScriptDraftCard(对话内整稿卡,T-268 异步)", () => {
     ).toBeNull();
   });
 
-  it("点「采纳写入稿面」→ confirmTask + 发 SCRIPT_WRITE 局部刷新信号(不整页 refresh)", async () => {
+  it("缺少目标稿件时不广播正文，仅刷新查询已确认的结果",async()=>{
+    listTaskResults.mockResolvedValueOnce([{artifactId:null,resultData:{
+      contentData:{sections:CANDIDATE_SECTIONS},validationStatus:"valid",validationErrors:[],canAdopt:true,
+    }}]);
+    const onWrite=vi.fn();
+    window.addEventListener(SCRIPT_WRITE_EVENT,onWrite);
+    try {
+      render(<ChatScriptDraftCard taskId="unknown-target" projectId="proj-1" error={null} pollIntervalMs={0}/>);
+      fireEvent.click(await screen.findByText("采纳写入稿面"));
+      await waitFor(()=>expect(routerRefresh).toHaveBeenCalled());
+      expect(onWrite).not.toHaveBeenCalled();
+    } finally {window.removeEventListener(SCRIPT_WRITE_EVENT,onWrite);}
+  });
+
+  it("等待确认回包期间切换工作区，旧卡片不能向新稿面发送通知", async () => {
+    const onWrite = vi.fn();
+    window.addEventListener(SCRIPT_WRITE_EVENT, onWrite);
+    let release!: () => void;
+    confirmTask.mockReturnValueOnce(new Promise<void>(resolve=>{ release=resolve; }));
+    try {
+      render(<ChatScriptDraftCard taskId="late" projectId="proj-1" error={null} pollIntervalMs={0}/>);
+      fireEvent.click(await screen.findByText("采纳写入稿面"));
+      await waitFor(()=>expect(confirmTask).toHaveBeenCalledTimes(1));
+      window.localStorage.setItem("creatoros:current-group","another-group");
+      await React.act(async()=>{release();});
+      expect(onWrite).not.toHaveBeenCalled();
+      expect(routerRefresh).not.toHaveBeenCalled();
+    } finally {
+      window.localStorage.removeItem("creatoros:current-group");
+      window.removeEventListener(SCRIPT_WRITE_EVENT,onWrite);
+    }
+  });
+
+  it("采纳确认后只通知对应的稿面，并刷新未挂载的读侧", async () => {
     const onWrite = vi.fn();
     window.addEventListener(SCRIPT_WRITE_EVENT, onWrite);
     render(
@@ -286,11 +327,10 @@ describe("ChatScriptDraftCard(对话内整稿卡,T-268 异步)", () => {
         body: undefined,
       });
     });
-    // 局部刷新信号发出,detail 带整稿 HTML(编辑器 setContent 用)。
+    // 仅通知目标稿件重读正式版本，旧版候选内容不能覆盖其他稿件。
     await waitFor(() => expect(onWrite).toHaveBeenCalled());
-    const ev = onWrite.mock.calls[0]![0] as CustomEvent<{ html: string }>;
-    expect(ev.detail.html).toContain("<h2>");
-    expect(ev.detail.html).toContain("90%");
+    const ev = onWrite.mock.calls[0]![0] as CustomEvent;
+    expect(ev.detail).toEqual({artifactId:"saved-target",projectId:"proj-1",scopeKey:creationScopeKey(readCreationScope())});
     await waitFor(() => {
       expect(
         document.querySelector('[data-slot="chat-script-done"]'),

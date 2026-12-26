@@ -34,6 +34,7 @@ describe('项目路由读取',()=>{
   it.each([
     ['broken-link',Object.assign(Error('Not found'),{status:403})],
     ['broken-link',Error('network')],
+    ['project-radar-aabbccdd00112233aabbccdd00112233',Object.assign(Error('Not found'),{code:'OwnershipError'})],
     ['project-intake-aabbccdd00112233aabbccdd00112233',Object.assign(Error('Not found'),{code:'OwnershipError'})],
     ['project-ab120001-8',Object.assign(Error('Not found'),{code:'OwnershipError'})],
   ] as const)('权限、网络和正规 ID 的失败不能碰巧打开同名项目 %s',async(id,err)=>{

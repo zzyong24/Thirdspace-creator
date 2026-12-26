@@ -280,9 +280,7 @@
         "frontend/src/features/copilot/chat-script-draft-card.test.tsx",
         "contract/tests/endpoint-bootstrap.test.mjs",
         "contract/tests/registry.test.ts",
-        "frontend/src/features/draft-workbench/blind-predict-row.test.tsx",
-        "frontend/src/features/copilot/execution-task-card.tsx",
-        "frontend/src/features/copilot/execution-task-card.test.tsx"
+        "frontend/src/features/draft-workbench/blind-predict-row.test.tsx"
       ],
       "read_set": [
         "AGENTS.md",
