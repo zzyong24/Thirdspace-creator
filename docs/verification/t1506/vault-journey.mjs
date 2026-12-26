@@ -1,5 +1,29 @@
 import assert from "node:assert/strict";
 
+// 设置深链会自动滚到目标卡片。只有控件停稳、中心能命中时才点击一次，不重放移除。
+export async function waitForStableButton(until, selector) {
+  await until(async (query) => {
+    const button = document.querySelector(query);
+    if (!(button instanceof HTMLButtonElement) || button.disabled) return false;
+    const box = button.getBoundingClientRect();
+    const x = box.left + box.width / 2;
+    const y = box.top + box.height / 2;
+    const ready = () => {
+      const rect = button.getBoundingClientRect();
+      return button.isConnected && !button.disabled &&
+        rect.left === box.left && rect.top === box.top &&
+        rect.width === box.width && rect.height === box.height &&
+        button.contains(document.elementFromPoint(x, y));
+    };
+    if (!ready()) return false;
+    for (let frame = 0; frame < 3; frame++) {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      if (!ready()) return false;
+    }
+    return true;
+  }, selector);
+}
+
 // 只使用本轮隔离服务为每个视口准备的空目录，不登录网站，不启动任何其他浏览器。
 export async function verify({
   p,
@@ -48,6 +72,7 @@ export async function verify({
   };
   await open();
   await waitRows(rows);
+  await waitForStableButton(until, toggle);
   await click(toggle);
   await until((s) => document.querySelector(s)?.offsetWidth > 0, row);
   const label = await p.evaluate(
@@ -60,6 +85,7 @@ export async function verify({
     await p.evaluate((s) => document.querySelector(s)?.innerText, toggle),
   ]);
   const button = row + " [data-slot=web-session-remove]";
+  await waitForStableButton(until, button);
   await click(button);
   await until(
     (d) =>

@@ -136,3 +136,10 @@ Mac close-red.log    4 失败 4 通过 114 跳过    6e9c3779750c98b667bcd6bc8f2
 Mac close-green.log    3 个文件 122 通过    65f9510f6c66a425a7a56e99e7a53e0fd7e53aa029bb6715c0948db271e9c23d
 Windows external19winred.log    4 失败 118 通过    04d34d4dbbf1088364c1255532fd1a02baa5b06beb28e6b14b9172ecc4b31997
 Windows external19wingreen.log    3 个文件 122 通过    4996d28db2bae35370f69836fcaaf134d585cc8308b742f4755ffbdb6308f63c
+
+登录列表深链滚动与命中位置 · 2026-12-27 北京时间
+failed-jour6-v17.log    原用例 800 宽，点击后等待展开行超时    c75793c0ccc96d916256d964c2e7c10ffdf1b9414f059b7d8391eaf6b809b6c7
+jourRead6v17.log    原用例复核 800 宽，同一处超时    795c093e6024c374fc598e8285b861e5102055aaea070a65d0e744dc01175222
+vdiag20.log    按下和抬起之间移动，23/24 次点击命中按钮    be2748aece0fbb90606288d215f81d85124742cf99b6a712ab7ec1e7df57555d
+vdiag21.log    三帧稳定并可命中，24/24 次展开    54848b8a4af547704c075353565858e04ad10961e4248a5fa91c1e78955e1165
+vfull21.log    完整业务回读 9 项通过    3641dd6a989eee434c252637061c8d4d2b3580d55a9435806161d4e9a6f49cf7
