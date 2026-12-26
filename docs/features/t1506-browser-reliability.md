@@ -1,0 +1,100 @@
+# 浏览器自动化失效恢复与执行稳定性
+
+2026-12-26。按用户最新优先级，收束素材专项，优先处理浏览器自动化。目标是授权任务在真实可用的页面上完成，出错时能恢复或给出明确的下一步。保持原有功能、权限、账号组、会话隔离和资源上限。
+
+## 设计与边界
+
+沿浏览器进程、上下文和页面的实际所有者查启动、关闭、掉线、超时与重叠请求。对照历史失败及当前调用链。先用失败用例证明原因。可在原端口内可靠修复时优先复用现有实现。若存在无法隔离或稳定复现且无法修复的驱动缺陷，先在同一任务和故障集验证替代实现，再基于兼容性、恢复、资源与维护成本决定是否替换。架构、对外契约、数据归属或支持平台变化须先记录取舍和独立评审。
+
+只允许确定可重放的读取在现有预算内有界恢复。用户取消后不重放，写入与发布结果不明时不盲重试，权限、验证或登录失败按现有交互处理。不得因某一任务关闭共享会话、用户标签或其他任务。没有新增常驻服务、轮询、第三方依赖或账号凭据。回归时遵守用户浏览器工具限制，不操作真实账号或对外发布。
+
+同一用户和域的开窗、确认、取消、移除和旧登录导入须避免相互覆盖。继续按已有用户归属保存登录，本机旧目录仅归本机用户。文件或数据库处理失败时要保留真实失败，不向界面回报已成功移除。保持现有 HTTP 请求和返回格式。
+
+## 验收
+
+从真实调用方和持有者复现并记录失效，再验证对应正常路径、并发、取消、关闭与后续任务。两台机器使用一致的输入和受控故障，分开报告生产逻辑、替身、浏览器实测和未覆盖项。核对重放次数、结果、资源释放、失败样例、类型、LED-053 和边界检查。仅保留复测所需的精简证据，及时关闭测试进程并清理本轮可重建数据。
+
+```frontend-journey-contract
+{
+  "schema": "frontend-journey-contract/v2",
+  "task_id": "T-1506",
+  "watched_paths": [
+    "docs/features/t1506-browser-reliability.md",
+    "ai-worker/src/execution/research-worker-tools.test.ts",
+    "ai-worker/src/execution/research-worker-tools.ts",
+    "ai-worker/src/runtime/browser/baidu-search-page.test.ts",
+    "ai-worker/src/runtime/browser/baidu-search-page.ts",
+    "ai-worker/src/runtime/browser/browser-pool.ts",
+    "ai-worker/src/runtime/browser/browser-search-fallback.ts",
+    "ai-worker/src/runtime/browser/chromium-guard-lifecycle.test.ts",
+    "ai-worker/src/runtime/browser/chromium-guard.ts",
+    "ai-worker/src/runtime/browser/search-browser.protocol.test.ts",
+    "ai-worker/src/runtime/browser/search-browser.ts",
+    "ai-worker/src/runtime/browser/shared-read-browser-session.test.ts",
+    "ai-worker/src/runtime/browser/shared-read-browser-session.ts",
+    "ai-worker/src/runtime/browser/url-guard.ts",
+    "ai-worker/src/runtime/browser/web-capture.ts",
+    "ai-worker/src/runtime/browser/web-session.ts",
+    "backend/src/modules/browser-sessions/browser-sessions.repository.ts",
+    "backend/src/modules/browser-sessions/browser-sessions.service.test.ts",
+    "backend/src/modules/browser-sessions/browser-sessions.service.ts",
+    "frontend/src/app/api/web-session/route.test.ts",
+    "frontend/src/app/api/web-session/route.ts",
+    "frontend/src/features/settings/web-session-vault-card.test.tsx",
+    "frontend/src/features/settings/web-session-vault-card.tsx",
+    "frontend/src/server/ai/search/browser-search-fallback.test.ts",
+    "frontend/src/server/ingestion/browser-pool.test.ts",
+    "frontend/src/server/ingestion/chromium-guard.test.ts",
+    "frontend/src/server/ingestion/douyin-cdp.test.ts",
+    "frontend/src/server/ingestion/douyin-cdp.ts",
+    "frontend/src/server/ingestion/douyin-request-gateway.test.ts",
+    "frontend/src/server/ingestion/douyin-request-gateway.ts",
+    "frontend/src/server/ingestion/web-session-maintenance.test.ts",
+    "frontend/src/server/ingestion/web-session-maintenance.ts",
+    "frontend/src/server/persistence-client.ts",
+    "frontend/src/server/persistence-client.web-session.test.ts",
+    "docs/verification/t1497/app-harness.mjs",
+    "docs/verification/t1502/seed-workflow.mjs",
+    "docs/verification/t1502/verify-journey.mjs",
+    "docs/verification/t1502/workflow-journey.mjs",
+    "docs/verification/t1506/vault-journey.mjs"
+  ],
+  "copy_guard": {
+    "forbid_internal_ids": true
+  },
+  "required_checks": [
+    {
+      "id": "list",
+      "test_id": "隔离保管库按域列出本机旧目录，展开后可见"
+    },
+    {
+      "id": "remove",
+      "test_id": "确认本次移除成功，其他网站仍保留"
+    },
+    {
+      "id": "reload",
+      "test_id": "重新进入页面读取列表，不启动额外登录或状态探测"
+    }
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 800,
+      "height": 600
+    },
+    {
+      "width": 3440,
+      "height": 1370
+    }
+  ],
+  "required_conditions": [
+    "本机网站列表",
+    "单站移除回执",
+    "刷新后回读"
+  ],
+  "coherence_groups": []
+}
+```

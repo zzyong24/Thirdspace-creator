@@ -4,6 +4,151 @@
     {
       "task_id": "T-1502",
       "files": [
+        "docs/engineering-notes/pitfalls.md"
+      ],
+      "file_sha256": "04a4338f1a5834fd3e31d61fcbfb19d6ed5ee0f63de1817a31339090b87f46af",
+      "categories": [
+        "credential_store",
+        "installer_deploy",
+        "ipc",
+        "language_toolchain",
+        "os_signing"
+      ],
+      "disposition": "in-budget",
+      "decision": "DEC-T1502",
+      "scope_source": "docs/features/t1502-library.md",
+      "reason": "历史笔记包含打包、登录与平台名词。新段只记录事故、清理和复现条件，不引入运行时权限或发布行为。",
+      "acceptance": "依据任务范围与文件内容核对实现边界。回归样本及尚未覆盖的情形见该任务的验收目录。"
+    },
+    {
+      "task_id": "T-1502",
+      "files": [
+        "frontend/src/server/persistence-client.ts"
+      ],
+      "file_sha256": "eb427a262ea01541550dd7369ed0e5fb3c3a0c6f5bc17f45ef004c2f60a5a8ed",
+      "categories": [
+        "credential_store",
+        "language_toolchain",
+        "native_executable"
+      ],
+      "disposition": "in-budget",
+      "decision": "DEC-T1502",
+      "scope_source": "docs/features/t1502-library.md",
+      "reason": "保持桌面进程与诊断边界。素材及项目查询复用已有服务，后续会话和模型装配见 T-1506 和 T-1507。",
+      "acceptance": "依据任务范围与文件内容核对实现边界。回归样本及尚未覆盖的情形见该任务的验收目录。"
+    },
+    {
+      "task_id": "T-1506",
+      "files": [
+        "ai-worker/src/runtime/browser/runtime-load.test.ts"
+      ],
+      "file_sha256": "85be81346084d9adef3aa222710379ecde75465e1f9ca48115554c88a5ff5200",
+      "categories": [
+        "runtime"
+      ],
+      "disposition": "in-budget",
+      "decision": "DEC-T1506",
+      "scope_source": "docs/features/t1506-browser-reliability.md",
+      "reason": "浏览器目录中的已有装载测试保持不变，没有增加运行时或守护服务。",
+      "acceptance": "依据任务范围与文件内容核对实现边界。回归样本及尚未覆盖的情形见该任务的验收目录。"
+    },
+    {
+      "task_id": "T-1506",
+      "files": [
+        "backend/src/modules/browser-sessions/browser-sessions.service.ts"
+      ],
+      "file_sha256": "af8550a592ac1a951f994db1acbd39c27d931bd0b2757c84076be2e9bfc26b05",
+      "categories": [
+        "credential_store"
+      ],
+      "disposition": "in-budget",
+      "decision": "DEC-T1506",
+      "scope_source": "docs/features/t1506-browser-reliability.md",
+      "reason": "在原加密会话服务内校验用户、域和会话版本。沿用原密文、存储位置及密钥来源。",
+      "acceptance": "依据任务范围与文件内容核对实现边界。回归样本及尚未覆盖的情形见该任务的验收目录。"
+    },
+    {
+      "task_id": "T-1506",
+      "files": [
+        "frontend/src/server/persistence-client.ts"
+      ],
+      "file_sha256": "eb427a262ea01541550dd7369ed0e5fb3c3a0c6f5bc17f45ef004c2f60a5a8ed",
+      "categories": [
+        "credential_store",
+        "language_toolchain",
+        "native_executable"
+      ],
+      "disposition": "in-budget",
+      "decision": "DEC-T1506",
+      "scope_source": "docs/features/t1506-browser-reliability.md",
+      "reason": "维护原桌面服务中的登录窗口与档案队列，沿用原生启动方式。没有增加浏览器并发或新的可执行文件。",
+      "acceptance": "依据任务范围与文件内容核对实现边界。回归样本及尚未覆盖的情形见该任务的验收目录。"
+    },
+    {
+      "task_id": "T-1507",
+      "files": [
+        "ai-worker/src/execution/chat-generation-worker.ts"
+      ],
+      "file_sha256": "8cba2407955fed0054d63b32997054dae5507fc6e33e68da236197337bf8c928",
+      "categories": [
+        "ipc"
+      ],
+      "disposition": "in-budget",
+      "decision": "DEC-T1507",
+      "scope_source": "docs/features/t1507-response-time.md",
+      "reason": "执行器 IPC 是已有路径，本文件无改动。仍由受控 Worker 负责模型调用。",
+      "acceptance": "依据任务范围与文件内容核对实现边界。回归样本及尚未覆盖的情形见该任务的验收目录。"
+    },
+    {
+      "task_id": "T-1507",
+      "files": [
+        "backend/src/modules/ai-runtime/local-codex-status-handoff.public.test.ts"
+      ],
+      "file_sha256": "9e8733860e561b487341e6d07b7b776d9545bb2935ac475afa3b196c5d5cd094",
+      "categories": [
+        "ipc"
+      ],
+      "disposition": "in-budget",
+      "decision": "DEC-T1507",
+      "scope_source": "docs/features/t1507-response-time.md",
+      "reason": "通过已有 Worker 协议核对只读会话交接与状态探测，不改变消息协议。",
+      "acceptance": "依据任务范围与文件内容核对实现边界。回归样本及尚未覆盖的情形见该任务的验收目录。"
+    },
+    {
+      "task_id": "T-1507",
+      "files": [
+        "backend/src/modules/settings/settings.repository.ts"
+      ],
+      "file_sha256": "30ae91b27c779159eb91bae990b16a35b69303bc8ec5d1fda7e3ac5c9b5e3de8",
+      "categories": [
+        "credential_store"
+      ],
+      "disposition": "in-budget",
+      "decision": "DEC-T1507",
+      "scope_source": "docs/features/t1507-response-time.md",
+      "reason": "合并同次读取，继续从已有用户和模型归属中选择凭据。校验与秘密存储方式不变。",
+      "acceptance": "依据任务范围与文件内容核对实现边界。回归样本及尚未覆盖的情形见该任务的验收目录。"
+    },
+    {
+      "task_id": "T-1507",
+      "files": [
+        "frontend/src/server/persistence-client.ts"
+      ],
+      "file_sha256": "eb427a262ea01541550dd7369ed0e5fb3c3a0c6f5bc17f45ef004c2f60a5a8ed",
+      "categories": [
+        "credential_store",
+        "language_toolchain",
+        "native_executable"
+      ],
+      "disposition": "in-budget",
+      "decision": "DEC-T1507",
+      "scope_source": "docs/features/t1507-response-time.md",
+      "reason": "复用同一轮路由和查询结果，执行授权、凭据传递和已打包 Worker 边界保持原约束。",
+      "acceptance": "依据任务范围与文件内容核对实现边界。回归样本及尚未覆盖的情形见该任务的验收目录。"
+    },
+    {
+      "task_id": "T-1502",
+      "files": [
         "backend/src/index.ts"
       ],
       "file_sha256": "0a92c72ce04b8d747a2773cc800e644f2c7b0b774beb6bd0e7dbab9ecafd6a45",
@@ -14,23 +159,6 @@
       "decision": "DEC-T1502",
       "scope_source": "docs/features/t1502-library.md",
       "reason": "沿用既有导出。素材只读模型不涉及凭据或加密路径。",
-      "acceptance": "只记录既有实现与变更边界，实际通过条件见对应任务与回归证据。"
-    },
-    {
-      "task_id": "T-1502",
-      "files": [
-        "frontend/src/server/persistence-client.ts"
-      ],
-      "file_sha256": "f24cf34611e947c9d0aeb99742c27aff76970e3382da27086fea838d212be886",
-      "categories": [
-        "credential_store",
-        "language_toolchain",
-        "native_executable"
-      ],
-      "disposition": "in-budget",
-      "decision": "DEC-T1502",
-      "scope_source": "docs/features/t1502-library.md",
-      "reason": "既有桌面运行时装配保持不变。仅按需装配读操作，不引入新的密钥、守护进程及原生工具链。",
       "acceptance": "只记录既有实现与变更边界，实际通过条件见对应任务与回归证据。"
     },
     {
