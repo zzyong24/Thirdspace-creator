@@ -23,7 +23,7 @@ function getLiveChatSession(key: string) {
 
 const query='copilot=open&selKind=project&selId=revisit';
 vi.mock('next/navigation',()=>({usePathname:()=>'/projects/revisit',useSearchParams:()=>new URLSearchParams(query),useRouter:()=>({push:vi.fn(),replace:vi.fn(),refresh:vi.fn()})}));
-const api=vi.hoisted(()=>({listAITasks:vi.fn(async()=>[]),commandExecutionTasks:vi.fn(async()=>({})),listConversations:vi.fn(async()=>[]),listMessages:vi.fn(),getPreferences:vi.fn(),getModelRouting:vi.fn(),patchPreferences:vi.fn()}));
+const api=vi.hoisted(()=>({listAITasks:vi.fn(async()=>[]),getTask:vi.fn(),commandExecutionTasks:vi.fn(async()=>({})),listConversations:vi.fn(async()=>[]),listMessages:vi.fn(),getPreferences:vi.fn(),getModelRouting:vi.fn(),patchPreferences:vi.fn()}));
 vi.mock('@/lib/contract-client',()=>({client:api}));
 beforeEach(async()=>{
  // 真实SDK消费者提交前仍须取得后端引擎偏好；不让SSE fetch替身冒充偏好回执。
@@ -261,7 +261,31 @@ it.each(['turn','scope'])('迟到旧stop不停止新的%s流，也不覆盖其�
 });
 
 
-it('实际SDK/面板：响应头前停止仅结束观察，原对话和任务中心可核对，不自动重发并可开新轮',async()=>{
+it('[T-1507] 真实 SDK 取得业务回执后只读核对原任务，保留已有正文，不重新提交',async()=>{
+ api.commandExecutionTasks.mockClear();
+ api.getTask.mockReset().mockResolvedValue({
+  id:"saved-business",executionTaskId:"original-execution",taskType:"copilot.assist",runtimeStatus:"cancelled",
+  inputData:{kind:"chat.run",sourceMessageId:"saved-source",conversationId:"original-conversation"},
+ });
+ const stream = frames("unknown_result").map(frame=>frame.type==="error"?{type:"error",errorText:"CODEX_MODEL_RATE_LIMITED"}:frame);
+ vi.stubGlobal('fetch',vi.fn(async()=>new Response(stream.map(frame=>"data: "+JSON.stringify(frame)+"\n\n").join("")+"data: [DONE]\n\n",{
+  headers:{"content-type":"text/event-stream","x-vercel-ai-ui-message-stream":"v1","x-conversation-id":"original-conversation",
+   "x-source-message-id":"saved-source","x-ai-task-id":"saved-business","x-execution-task-id":"original-execution"},
+ })));
+ const {mounted}=await startConsumer("codex-inspect");
+ const button=await screen.findByRole("button",{name:"核对原任务"});
+ expect(api.getTask).not.toHaveBeenCalled();
+ fireEvent.click(button);
+ await screen.findByText("原任务已取消。");
+ expect(api.getTask).toHaveBeenCalledExactlyOnceWith({params:{taskId:"saved-business"},query:undefined,body:undefined});
+ expect(mounted.container.textContent).toContain("等待前已完成的回复");
+ expect(mounted.container.textContent).not.toContain("saved-business");
+ expect(api.commandExecutionTasks).not.toHaveBeenCalled();
+ expect(fetch).toHaveBeenCalledTimes(1);
+ mounted.unmount();
+});
+
+it('实际SDK/面板：响应头前停止仅结束观察，可查看原入口历史，不自动重发并可开新轮',async()=>{
  let firstSignal:AbortSignal|undefined;let calls=0;
  writeStoredConversationId('project:revisit','known-conversation','group:preheaders-stop');
  const fetchMock=vi.fn(async(_url:RequestInfo,init:RequestInit)=>{
@@ -272,18 +296,27 @@ it('实际SDK/面板：响应头前停止仅结束观察，原对话和任务中
  const progress=screen.getByText('正在准备本轮对话，可停止等待');expect(progress.className).toContain('text-base');
  const button=screen.getByRole('button',{name:'停止等待'});expect(button.className).toContain('text-base');fireEvent.click(button);
  await screen.findByText('已停止等待，原请求结果待核对');expect(firstSignal?.aborted).toBe(true);
- expect(screen.getByRole('link',{name:'核对原任务'})).toHaveAttribute('href','/automations');
+ api.listConversations.mockClear();
+ fireEvent.click(screen.getByRole('button',{name:'查看历史记录'}));
+ await screen.findByRole('menu',{name:'历史会话'});
+ expect(api.listConversations).toHaveBeenCalledWith(expect.objectContaining({query:{page:1,pageSize:20,scope:'project:revisit'}}));
+ expect(mounted.container.querySelector('a[href="/automations"]')).toBeNull();
  expect(screen.getByRole('link',{name:'去设置 AI 模型'})).toHaveAttribute('href','/settings?highlight=text-model');
- expect(screen.getByText('本轮仅停止等待，原请求可能已经建立任务。请先核对原对话或任务中心，再决定是否继续；系统不会自动重发。').className).toContain('text-base');
+ expect(screen.getByText('本轮仅停止等待，原请求可能已经建立任务。请先查看原对话的历史记录，再决定是否继续。系统不会自动重发。').className).toContain('text-base');
  await act(async()=>{await new Promise(resolve=>setTimeout(resolve,650));});expect(calls).toBe(1);
  expect(readStoredConversationId('project:revisit','group:preheaders-stop')).toBe('known-conversation');expect(original.chat.messages.some(message=>message.role==='user')).toBe(true);
  fireEvent.change(screen.getByLabelText('我能帮你做什么'),{target:{value:'核对后新的独立请求'}});fireEvent.submit(mounted.container.querySelector('[data-slot="prompt-form"]')!);
  await waitFor(()=>expect(calls).toBe(2));await waitFor(()=>expect(original.control.currentTaskId()).toBe('new-execution'));
  expect(screen.queryByText('已停止等待，原请求结果待核对')).toBeNull();mounted.unmount();
 });
-it('实际SDK精确官方等待超时不自动重发，保原消息并交设置/任务中心',async()=>{
+it('实际SDK精确官方等待超时不自动重发，保原消息并可查看历史',async()=>{
  vi.stubGlobal('fetch',vi.fn(async()=>Response.json({code:'MODEL_BENEFIT_REFRESH_PENDING',error:'官方模型暂未核对完成，输入已保留。请核对原任务后再继续，或切换自配模型。'},{status:503,headers:{'x-conversation-id':'original-conversation'}})));
  const {mounted,original}=await startConsumer('foreground-timeout');
- await screen.findByText('官方模型暂未核对完成');expect(screen.getByRole('link',{name:'核对原任务'})).toHaveAttribute('href','/automations');
+ await screen.findByText('官方模型暂未核对完成');
+ api.listConversations.mockClear();
+ fireEvent.click(screen.getByRole('button',{name:'查看历史记录'}));
+ await screen.findByRole('menu',{name:'历史会话'});
+ expect(api.listConversations).toHaveBeenCalledWith(expect.objectContaining({query:{page:1,pageSize:20,scope:'project:revisit'}}));
+ expect(mounted.container.querySelector('a[href="/automations"]')).toBeNull();
  await act(async()=>{await new Promise(resolve=>setTimeout(resolve,650));});expect(fetch).toHaveBeenCalledTimes(1);expect(original.chat.messages.some(message=>message.role==='user')).toBe(true);mounted.unmount();
 });

@@ -7,12 +7,15 @@ export function createChatTaskControl(){
  let active:Turn|undefined;
  let currentTaskId:string|undefined;
  let originalTask:OriginalTask|undefined;
+ // 仅用于按业务任务读取状态。观察协议仍只接受原会话、源消息和执行任务三项。
+ let originalBusinessTaskId:string|undefined;
  let clientSourceId:string|undefined;
  let observationReleased=false;
  let stopOutcome:"waiting_stopped"|"cancel_requested"|undefined;
  return {
   get executionTaskId(){return active?.taskId??(observationReleased?undefined:currentTaskId);},
   get originalTask(){return originalTask?{...originalTask}:null;},
+  get originalBusinessTaskId(){return originalBusinessTaskId??null;},
   get observingHistory(){return Boolean(originalTask && !active && !observationReleased);},
   observeHistory(receipt:OriginalTask){
    if(active || originalTask || currentTaskId || stopOutcome) return false;
@@ -26,7 +29,7 @@ export function createChatTaskControl(){
   get stopOutcome(){return stopOutcome;},
   get waitingForHeaders(){return !!active&&!active.headersReady;},
   get turnKey(){return active?.cancelKey;},
-  release(){active?.controller.abort();active=undefined;currentTaskId=undefined;originalTask=undefined;clientSourceId=undefined;observationReleased=true;stopOutcome=undefined;},
+  release(){active?.controller.abort();active=undefined;currentTaskId=undefined;originalTask=undefined;originalBusinessTaskId=undefined;clientSourceId=undefined;observationReleased=true;stopOutcome=undefined;},
   async fetch(input:RequestInfo,init?:RequestInit){
    // 新用户消息开启新的执行轮，不能把上一轮任务回执错绑到本轮；regenerate 属于同轮重连，
    // 即使本次 HTTP 失败也保留之前已收到的真实任务 id。
@@ -36,7 +39,7 @@ export function createChatTaskControl(){
    const messages:unknown[]=Array.isArray(wire?.messages)?wire.messages:[];
    const source=messages.findLast((message):message is {role:"user";id?:unknown}=>
     typeof message==="object" && message!==null && "role" in message && message.role==="user");
-   if(trigger==="submit-message"){currentTaskId=undefined;originalTask=undefined;clientSourceId=typeof source?.id==="string"?source.id:undefined;}
+   if(trigger==="submit-message"){currentTaskId=undefined;originalTask=undefined;originalBusinessTaskId=undefined;clientSourceId=typeof source?.id==="string"?source.id:undefined;}
    if(trigger==="regenerate-message"&&(active?.stopping||observationReleased))throw new DOMException("已停止原轮观察","AbortError");
    if(trigger==="regenerate-message"&&originalTask){
     if(!wire||wire.conversationId!==originalTask.conversationId||!source||typeof source.id!=="string"||!source.id||![clientSourceId,originalTask.sourceMessageId].includes(source.id))throw new Error("CHAT_RESULT_UNCONFIRMED: 原轮回执不匹配");
@@ -56,7 +59,10 @@ export function createChatTaskControl(){
    if(active===turn&&turn.taskId){
     currentTaskId=turn.taskId;
     const conversationId=response.headers.get("x-conversation-id"),sourceMessageId=response.headers.get("x-source-message-id");
-    if(conversationId&&sourceMessageId)originalTask={executionTaskId:turn.taskId,conversationId,sourceMessageId};
+    if(conversationId&&sourceMessageId){
+     originalTask={executionTaskId:turn.taskId,conversationId,sourceMessageId};
+     originalBusinessTaskId=response.headers.get("x-ai-task-id")||undefined;
+    }
    }
    return response;
   },

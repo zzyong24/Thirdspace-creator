@@ -7,6 +7,25 @@ afterEach(() => {
 
 describe("chat task receipt", () => {
   const receipt = {conversationId:"conversation",sourceMessageId:"source",executionTaskId:"saved"};
+  it.each(["release","submit-message"])("[T-1508] 核对用的业务任务仅归原回执，不扩展观察协议，%s 后清理",async(reset)=>{
+    const fetchMock=vi.fn<typeof fetch>().mockImplementation(async()=>new Response("ok",{headers:{
+      "x-execution-task-id":"saved","x-source-message-id":"source","x-conversation-id":"conversation","x-ai-task-id":"business",
+    }}));
+    vi.stubGlobal("fetch",fetchMock);
+    const control=createChatTaskControl();
+    const body=(trigger:string)=>JSON.stringify({trigger,conversationId:"conversation",messages:[{id:"source",role:"user"}]});
+    await control.fetch("/api/chat",{body:body("submit-message")});
+    expect(control.originalBusinessTaskId).toBe("business");
+    expect(control.originalTask).toEqual(receipt);
+    await control.fetch("/api/chat",{body:body("regenerate-message")});
+    expect(JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body)).originalTask).toEqual({...receipt,intent:"observe"});
+    if(reset==="release")control.release();
+    else{
+      fetchMock.mockResolvedValueOnce(new Response("等待",{status:503,headers:{"x-ai-task-id":"unbound"}}));
+      await control.fetch("/api/chat",{body:body(reset)});
+    }
+    expect(control.originalBusinessTaskId).toBeNull();
+  });
   it("刷新后只订阅原回合，发出最小只读请求且不能覆盖活动连接",async()=>{
     const fetchMock=vi.fn<typeof fetch>(async()=>new Response("ok",{headers:{"x-execution-task-id":"saved","x-source-message-id":"source","x-conversation-id":"conversation"}}));
     vi.stubGlobal("fetch",fetchMock);

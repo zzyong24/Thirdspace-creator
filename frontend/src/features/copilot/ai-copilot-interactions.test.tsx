@@ -115,6 +115,7 @@ vi.mock("./live-chat-session", () => ({
         observeHistory,
         cancel: vi.fn(async () => true),
         currentTaskId: vi.fn(() => mockCurrentTaskId),
+        get originalBusinessTaskId(){return mockCurrentTaskId==="resumable"?"saved-task":null;},
         get originalTask(){return mockCurrentTaskId==="resumable"?{executionTaskId:mockCurrentTaskId,conversationId:"c",sourceMessageId:"u"}:null;},
       },
       conversationId: null,
@@ -1705,7 +1706,9 @@ describe("AI Copilot composer behavior (useChat-driven, T-004)", () => {
       expect(document.querySelector('[data-slot=copilot-error-engine-settings-link]')).toHaveAttribute("href","/settings?highlight=assistant-engine");
     }
     if (message.startsWith("CODEX_")) {
-      expect(document.querySelector('[data-slot="copilot-error-task-center-link"]')).toHaveAttribute("href","/automations");
+      expect(screen.getByRole("button",{name:"查看历史记录"})).toHaveAttribute("data-slot","copilot-error-task-center-link");
+      expect(error.querySelector('a[href="/automations"]')).toBeNull();
+      expect(error).not.toHaveTextContent("任务中心");
     }
     expect(regenerate).not.toHaveBeenCalled();
     expect(sendMessage).not.toHaveBeenCalled();
@@ -1724,6 +1727,76 @@ describe("AI Copilot composer behavior (useChat-driven, T-004)", () => {
       inputData:{kind:"chat.run",sourceMessageId:"original",conversationId:"conversation-one"},
     };
   }
+  it("[T-1508] 列表外任务暂时不可读时停止观察，点核对原任务只读一次并恢复真正的暂停操作",async()=>{
+    const row={...pendingChat(),runtimeStatus:"waiting_user",errorCode:CHAT_MODEL_RETRY_PAUSED};
+    getTask.mockRejectedValueOnce(new Error("private-upstream")).mockResolvedValueOnce(row);
+    const view=render(<AICopilotContent viewModel={VM}/>);
+    await waitFor(()=>expect(getTask).toHaveBeenCalledOnce());
+    mockMessages=setMessages.mock.calls.at(-1)![0];
+    view.rerender(<AICopilotContent viewModel={VM}/>);
+    const alert=view.container.querySelector('[data-slot="copilot-error"]');
+    expect(alert).toHaveTextContent("暂时无法核对原任务");
+    expect(alert).not.toHaveTextContent(/自动恢复|正在恢复|private-upstream/);
+    vi.useFakeTimers();
+    try{await act(async()=>{await vi.advanceTimersByTimeAsync(30_000);});}
+    finally{vi.useRealTimers();}
+    expect(getTask).toHaveBeenCalledOnce();
+    await act(async()=>{fireEvent.click(screen.getByRole("button",{name:"核对原任务"}));});
+    expect(getTask).toHaveBeenCalledTimes(2);
+    expect(getTask).toHaveBeenLastCalledWith({params:{taskId:"saved-task"},query:undefined,body:undefined});
+    expect(screen.getByRole("button",{name:"继续原任务"})).toBeEnabled();
+    expect(view.container.textContent).toContain(CHAT_MODEL_RETRY_PAUSED_MESSAGE);
+    expect(commandExecutionTasks).not.toHaveBeenCalled();
+    expect(regenerate).not.toHaveBeenCalled();
+    expect(observeHistory).not.toHaveBeenCalled();
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
+  it.each([
+    ["cancelled","原任务已取消"],["running","原任务正在执行"],["succeeded","原任务已完成"],
+    ["retry_wait","原任务正在等待重试"],["failed","原任务未完成"],
+  ])("[T-1507] 实时停止后核对原任务，展示服务端最新状态 %s，不重跑",async(runtimeStatus,hint)=>{
+    mockCurrentTaskId="resumable";
+    mockError=new Error("CODEX_MODEL_RATE_LIMITED");
+    mockMessages=[{id:"u",role:"user",parts:[{type:"text",text:"请核对"}]}];
+    getTask.mockResolvedValue({id:"saved-task",taskType:"copilot.assist",executionTaskId:"resumable",runtimeStatus,
+      errorMessage:"private-upstream",inputData:{kind:"chat.run",conversationId:"c",sourceMessageId:"u"}});
+    const view=render(<AICopilotContent viewModel={VM}/>);
+    expect(getTask).not.toHaveBeenCalled();
+    await act(async()=>{fireEvent.click(screen.getByRole("button",{name:"核对原任务"}));});
+    expect(getTask).toHaveBeenCalledWith({params:{taskId:"saved-task"},query:undefined,body:undefined});
+    const alert=view.container.querySelector('[data-slot="copilot-error"]');
+    expect(alert).toHaveTextContent(hint);
+    expect(alert).not.toHaveTextContent(/saved-task|resumable|private-upstream|任务中心/);
+    expect(commandExecutionTasks).not.toHaveBeenCalled();
+    expect(regenerate).not.toHaveBeenCalled();
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
+  it.each(["business","conversation","source","execution","late"])("[T-1507] 刷新后的停止提示只核对同一回执，拒绝错位或迟到结果 %s",async(mode)=>{
+    const row={...pendingChat(),runtimeStatus:"unknown_result",errorCode:"CODEX_MODEL_RATE_LIMITED"};
+    listTasks.mockResolvedValue([row]);
+    let resolve!:(result:unknown)=>void;
+    getTask.mockReturnValueOnce(new Promise(done=>{resolve=done;}));
+    const view=render(<AICopilotContent viewModel={VM}/>);
+    await waitFor(()=>expect(setMessages).toHaveBeenCalled());
+    mockMessages=setMessages.mock.calls.at(-1)![0];
+    view.rerender(<AICopilotContent viewModel={VM}/>);
+    const button=screen.getByRole("button",{name:"核对原任务"});
+    fireEvent.click(button);
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(getTask).toHaveBeenCalledOnce();
+    if(mode==="late")fireEvent.click(view.container.querySelector('[data-slot="ai-copilot-new"]')!);
+    await act(async()=>{resolve({...row,runtimeStatus:"succeeded",
+      id:mode==="business"?"other":row.id,executionTaskId:mode==="execution"?"other":row.executionTaskId,
+      inputData:{...row.inputData,conversationId:mode==="conversation"?"other":row.inputData.conversationId,
+        sourceMessageId:mode==="source"?"other":row.inputData.sourceMessageId}});});
+    expect(view.container.textContent).not.toContain("原任务已完成");
+    if(mode!=="late")expect(view.container.textContent).toContain("无法确认原任务");
+    expect(commandExecutionTasks).not.toHaveBeenCalled();
+    expect(observeHistory).not.toHaveBeenCalled();
+    expect(regenerate).not.toHaveBeenCalled();
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
   it.each(["resumable","stale",null])("[T-1508] 实时暂停拒绝自动恢复，只允许匹配回执继续 %s",async(id)=>{
     mockCurrentTaskId="resumable";
     mockError=new Error(CHAT_MODEL_RETRY_PAUSED_MESSAGE);

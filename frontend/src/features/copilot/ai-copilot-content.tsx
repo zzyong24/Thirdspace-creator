@@ -434,7 +434,7 @@ function chatTurnReceipts(rows: readonly WireTask[]) {
       (row.runtimeStatus === "failed" && row.errorCode === "STRUCTURED_OUTPUT_INVALID");
     receipts.push({
       conversationId:data.conversationId, sourceId:data.sourceMessageId,
-      taskId:row.executionTaskId, businessId:row.id, code:stopped ? row.errorCode : undefined,
+      taskId:row.executionTaskId, businessId:row.id, status:row.runtimeStatus, code:stopped ? row.errorCode : undefined,
       observe:["queued","running","retry_wait","succeeded","partial"].includes(row.runtimeStatus ?? ""),
     });
   }
@@ -445,6 +445,23 @@ function savedChatTaskId(source: UIMessage | undefined) {
   if (source?.role !== "user") return;
   const id = (source.metadata as {chatTaskId?:unknown} | undefined)?.chatTaskId;
   return typeof id === "string" && id ? id : undefined;
+}
+
+function checkedTaskStatus(status: string | null | undefined) {
+  switch (status) {
+    case "cancelled": return "原任务已取消。";
+    case "cancel_requested": return "已请求取消，正在等待原任务停止。";
+    case "succeeded": return "原任务已完成。可从历史记录打开原对话查看结果。";
+    case "partial": return "原任务已部分完成。可从历史记录查看已有结果。";
+    case "failed": return "原任务未完成。已保留原对话。";
+    case "queued": return "原任务正在排队。";
+    case "running": return "原任务正在执行。";
+    case "retry_wait": return "原任务正在等待重试。";
+    case "waiting_user": return "原任务正在等待你处理。";
+    case "paused": return "原任务已暂停。";
+    case "blocked": return "原任务暂时无法继续。";
+    default: return "原任务结果尚未确认，请稍后再核对。";
+  }
 }
 
 // ai_conversations 的一行(契约 aiConversationResource 的子集)—— 历史记录面板只需
@@ -1629,18 +1646,57 @@ export function AICopilotContent({
   type TurnReceipt = ReturnType<typeof chatTurnReceipts>[number];
   // 最近任务只含一页。另保留正在阅读的那一轮，后续同一条消息的新回执优先。
   const [turnIndex,setTurnIndex] = React.useState<{recent:TurnReceipt[]; checked?:TurnReceipt}>({recent:[]});
+  type TaskCheck = {read:HistoryRead} & (
+    {state:"checking"|"unavailable"|"mismatch"} | {state:"verified";turn:TurnReceipt}
+  );
+  const [taskCheck,setTaskCheck] = React.useState<TaskCheck | null>(null);
+  const check = taskCheck && ownsHistoryRead(taskCheck.read) ? taskCheck : null;
+  // 失效即释放读取快照，避免切换会话后继续持有原消息数组。
+  React.useEffect(() => {
+    if (taskCheck && !check) setTaskCheck(null);
+  }, [taskCheck,check]);
+  const verified = check?.state === "verified" ? check.turn : undefined;
   const latest = messages.at(-1);
   const matchesLatest = (row:TurnReceipt) =>
     row.conversationId === conversationId && row.sourceId === latest?.id;
-  const latestTurn = !streaming && !error && !composerLifecycleError && latest?.role === "user"
+  const latestTurn = verified ?? (!streaming && !error && !composerLifecycleError && latest?.role === "user"
     ? turnIndex.recent.find(matchesLatest) ?? (turnIndex.checked && matchesLatest(turnIndex.checked) ? turnIndex.checked : undefined)
-    : undefined;
+    : undefined);
+  const original = !streaming && currentTaskId ? liveSession.control.originalTask : null;
+  const savedId = savedChatTaskId(latest);
+  const inspectionTarget = currentTaskId && original?.executionTaskId === currentTaskId && liveSession.control.originalBusinessTaskId
+    ? {businessId:liveSession.control.originalBusinessTaskId,conversationId:original.conversationId,
+       sourceId:original.sourceMessageId,taskId:currentTaskId}
+    : !currentTaskId && conversationId && latest && savedId
+      ? {businessId:savedId,conversationId,sourceId:latest.id,taskId:latestTurn?.taskId}
+      : null;
+  // 仅重读原消息关联的任务。核对按钮没有订阅、提交或继续执行的权限。
+  const inspectOriginalTask = async () => {
+    if (!inspectionTarget || check?.state === "checking") return;
+    const read = beginHistoryRead();
+    if (!ownsHistoryRead(read)) return;
+    setTaskCheck({read,state:"checking"});
+    try {
+      const {businessId,taskId,sourceId,conversationId} = inspectionTarget;
+      const task = await client.getTask({params:{taskId:businessId},query:undefined,body:undefined});
+      if (!ownsHistoryRead(read)) return;
+      const turn = task && chatTurnReceipts([task as unknown as WireTask])[0];
+      if (!turn || turn.businessId !== businessId || turn.conversationId !== conversationId ||
+          turn.sourceId !== sourceId || (taskId && turn.taskId !== taskId)) {
+        setTaskCheck({read,state:"mismatch"});
+        return;
+      }
+      setTaskCheck({read,state:"verified",turn});
+    } catch {
+      if (ownsHistoryRead(read)) setTaskCheck({read,state:"unavailable"});
+    }
+  };
   // 手动继续涉及执行授权。除会话、末条消息，还要核对该消息保存的原任务身份。
   const restoredPause = latestTurn?.code === CHAT_MODEL_RETRY_PAUSED && !currentTaskId &&
     latestTurn.businessId && latestTurn.businessId === savedChatTaskId(latest)
       ? latestTurn : undefined;
-  const restoredStop = latestTurn?.code === CHAT_MODEL_RETRY_PAUSED ? restoredPause?.code :
-    !currentTaskId || latestTurn?.taskId === currentTaskId ? latestTurn?.code : undefined;
+  const restoredStop = verified?.code ?? (latestTurn?.code === CHAT_MODEL_RETRY_PAUSED ? restoredPause?.code :
+    !currentTaskId || latestTurn?.taskId === currentTaskId ? latestTurn?.code : undefined);
   const chatError = React.useMemo<{
     title:string;message:string;suggestSwitchModel:boolean;suggestOpenCredits:boolean;suggestOpenPositioning:boolean;
     resumableTask?:{executionTaskId:string;status:"waiting_user"|"paused";epoch:number;history?:TurnReceipt;errorCode?:string;attempt?:number};
@@ -1649,10 +1705,19 @@ export function AICopilotContent({
     const waitingStopped=stoppedObservation?.session===liveSession&&stoppedObservation.epoch===liveSession.epoch&&liveSession.control.stopOutcome==="waiting_stopped";
     if(waitingStopped||isModelBenefitRefreshPending(error))return {
       title:waitingStopped?"已停止等待，原请求结果待核对":"官方模型暂未核对完成",
-      message:waitingStopped?"本轮仅停止等待，原请求可能已经建立任务。请先核对原对话或任务中心，再决定是否继续；系统不会自动重发。":"刚才输入和原对话已保留。请先核对原任务，再决定是否继续；也可以切换自配模型。系统不会自动重发。",
+      message:waitingStopped?"本轮仅停止等待，原请求可能已经建立任务。请先查看原对话的历史记录，再决定是否继续。系统不会自动重发。":"刚才输入和原对话已保留。请先查看历史记录，再决定是否继续。也可以切换自配模型，系统不会自动重发。",
       suggestSwitchModel:true,suggestInspectTasks:true,suggestOpenCredits:false,suggestOpenPositioning:false,canRetry:false,autoRecover:false,
     };
     if(historyTransitionError)return {title:"历史记录未切换",message:historyTransitionError,suggestSwitchModel:false,suggestOpenCredits:false,suggestOpenPositioning:false,canRetry:false,autoRecover:false};
+    if (check && !verified?.code && !(verified?.status === "unknown_result" && error?.message === "CHAT_MODEL_RESPONSE_INTERRUPTED")) {
+      const message = check.state === "checking" ? "正在核对原任务…" :
+        check.state === "mismatch" ? "无法确认原任务与当前对话的对应关系，请查看历史记录。" :
+        check.state === "unavailable" ? "暂时无法核对原任务，请稍后再试。" : checkedTaskStatus(verified?.status);
+      return {
+        title:"原任务状态",message,suggestInspectTasks:true,suggestSwitchModel:false,
+        suggestOpenCredits:false,suggestOpenPositioning:false,canRetry:false,autoRecover:false,
+      };
+    }
     if (!error && !composerLifecycleError && !restoredStop) return null;
     if(composerLifecycleError&&currentSubmissionAttempt&&!currentSubmissionAttempt.networkStarted&&currentSubmissionAttempt.preparationFailure){
       if(currentSubmissionAttempt.preparationFailure==="workspace_required"){
@@ -1721,7 +1786,8 @@ export function AICopilotContent({
       suggestOpenPositioning:false,canRetry:false,autoRecover:false,
     };
     if (human?.code === "result_unconfirmed") return {
-      title:"本轮对话已停止",message:human.message,suggestSwitchModel:false,suggestOpenCredits:false,
+      title:verified?"已核对原任务":"本轮对话已停止",
+      message:human.message.replace("在任务中心核对原任务","核对原任务"),suggestSwitchModel:false,suggestOpenCredits:false,
       suggestOpenPositioning:false,suggestOpenEngine:human.suggestOpenEngine,
       suggestInspectTasks:true,suggestNewPositioningConversation:positioning,canRetry:false,autoRecover:false,
     };
@@ -1731,7 +1797,7 @@ export function AICopilotContent({
     const state = currentTaskId && last?.role==="assistant" && execution?.executionTaskId===currentTaskId
       ? execution.status : undefined;
     if (human?.code === "model_retry_paused") {
-      const taskId = restoredPause?.taskId ??
+      const taskId = verified?.taskId ?? restoredPause?.taskId ??
         (state === "waiting_user" && liveSession.control.originalTask?.executionTaskId === currentTaskId
           ? currentTaskId : undefined);
       return {
@@ -1740,7 +1806,7 @@ export function AICopilotContent({
         resumableTask:taskId ? {
           executionTaskId:taskId,status:"waiting_user",epoch:liveSession.epoch,history:restoredPause,
           errorCode:CHAT_MODEL_RETRY_PAUSED,
-          attempt:!restoredPause && typeof execution?.attempt==="number" ? execution.attempt : undefined,
+          attempt:!verified && !restoredPause && typeof execution?.attempt==="number" ? execution.attempt : undefined,
         } : undefined,
       };
     }
@@ -1827,7 +1893,7 @@ export function AICopilotContent({
       autoRecover,
     };
   }, [
-    stoppedObservation,liveSession,restoredStop,restoredPause,
+    stoppedObservation,liveSession,restoredStop,restoredPause,check,verified,
     composerLifecycleError,
     historyTransitionError,
     currentSubmissionAttempt,
@@ -2410,7 +2476,7 @@ export function AICopilotContent({
     const source = liveSession.chat.messages.at(-1);
     if (source?.role !== "user" || !liveSession.conversationId || liveSession.control.originalTask || !ownsHistoryRead(read)) return;
     void reconnectHistory(liveSession.conversationId,source,read).catch(() => {
-      if (ownsHistoryRead(read)) setComposerLifecycleError("暂时无法核对原任务，请稍后查看历史记录或任务中心。");
+      if (ownsHistoryRead(read)) setTaskCheck({read,state:"unavailable"});
     });
   }, [liveSession, ownsHistoryRead, reconnectHistory]);
 
@@ -3919,7 +3985,17 @@ export function AICopilotContent({
                         }}
                       />
                     ) : null}
-                    {chatError.suggestInspectTasks?<Link href="/automations" data-slot="copilot-error-task-center-link" className="inline-flex min-h-10 items-center rounded-md border border-border px-3 text-base font-medium">核对原任务</Link>:null}
+                    {chatError.suggestInspectTasks ? (
+                      <button
+                        type="button"
+                        data-slot="copilot-error-task-center-link"
+                        className="inline-flex min-h-10 items-center rounded-md border border-border px-3 text-base font-medium disabled:opacity-50"
+                        disabled={check?.state === "checking"}
+                        onClick={inspectionTarget ? () => void inspectOriginalTask() : toggleHistory}
+                      >
+                        {inspectionTarget ? "核对原任务" : historyOpen ? "收起历史记录" : "查看历史记录"}
+                      </button>
+                    ) : null}
                     {chatError.suggestOpenWorkspace ? <Link href="/accounts" onClick={preserveWorkspaceReturnDraft} data-slot="copilot-error-workspace-link" className="inline-flex h-8 items-center rounded-md bg-brand px-3 text-[11px] font-medium text-white">选择或创建账号组</Link> : null}
                     {chatError.suggestOpenEngine ? (
                       <Link
