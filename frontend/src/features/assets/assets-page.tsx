@@ -472,6 +472,7 @@ function AssetTypeSidebar({
             return (
               <li key={entry.id}>
                 <Link
+                  prefetch={false}
                   href={hrefFor(entry.type)}
                   data-asset-type={entry.id}
                   data-slot="asset-type-row"

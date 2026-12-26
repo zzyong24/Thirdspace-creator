@@ -56,12 +56,14 @@ vi.mock("next/link", () => ({
   default: ({
     children,
     href,
+    prefetch,
     ...rest
   }: {
     children: ReactNode;
     href: string;
+    prefetch?: boolean;
   }) => (
-    <a href={href} {...rest}>
+    <a href={href} data-prefetch={String(prefetch)} {...rest}>
       {children}
     </a>
   ),
@@ -143,6 +145,16 @@ describe("AssetsPage", () => {
       '[data-slot="asset-toolbar"]',
     ) as HTMLElement;
     expect(toolbar).not.toBeNull();
+  });
+
+  it("分类链接只在用户选择时加载，保留每个真实目标", async () => {
+    const {container}=await renderAssets();
+    const filters=Array.from(container.querySelectorAll("a[data-slot=asset-type-row]"));
+    expect(filters.length).toBeGreaterThan(1);
+    for(const filter of filters){
+      expect(filter.getAttribute("href")).toMatch(/^\/assets(\?|$)/);
+      expect(filter).toHaveAttribute("data-prefetch","false");
+    }
   });
 
   it("renders the internal AssetTypeSidebar with a distinct data-slot from the global Sidebar", async () => {
