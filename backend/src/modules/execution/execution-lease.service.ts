@@ -2,6 +2,7 @@ import { findPreparationParent } from "./execution-preparation-parent";
 import { assertExecutionTaskWorkspaceAdmission } from "../scheduling";
 import { findScheduledParent } from "./execution-scheduled-child.service";
 import {
+  and,
   eq,
   asc,
   inArray,
@@ -50,13 +51,20 @@ const admissionFields = {
     else ${t.payload} end`.mapWith(t.payload),
 };
 type CheckRow = Pick<TaskRow, keyof typeof admissionFields>;
+type BudgetRow = Pick<TaskRow, "id" | "executionBudget" | "createdAt" | "deadlineAt">;
+const checkFields = (mode: Mode) => mode === "admission"
+  ? admissionFields
+  : { ...admissionFields, payload: sql<unknown>`null` };
 const lockCheck = (tx: Transaction, ids: string[], mode: Mode) =>
   tx
-    .select(
-      mode === "admission"
-        ? admissionFields
-        : { ...admissionFields, payload: sql<unknown>`null` },
-    )
+    .select(checkFields(mode))
+    .from(t)
+    .where(inArray(t.id, ids))
+    .orderBy(asc(t.id))
+    .for("update");
+const lockBudget = (tx: Transaction, ids: string[], mode: Mode) =>
+  tx
+    .select({ ...checkFields(mode), executionBudget: t.executionBudget, createdAt: t.createdAt })
     .from(t)
     .where(inArray(t.id, ids))
     .orderBy(asc(t.id))
@@ -156,6 +164,29 @@ export function createExecutionLeaseService(
   return {
     validate(execution: ExecutionRef, mode: Mode) {
       return checked(execution, mode, lockCheck, async () => {});
+    },
+    /** 轮询只观察同一执行的控制状态和期限，不授予新动作的执行权。 */
+    async readStatus(execution: ExecutionRef) {
+      const ref = executionRefSchema.parse(execution);
+      const [state] = await db.select({ status: t.status, deadlineAt: t.deadlineAt })
+        .from(t).where(and(
+          eq(t.id, ref.executionTaskId),
+          eq(t.attempt, ref.attempt),
+          eq(t.fenceToken, ref.fenceToken),
+        ));
+      if (!state) throw new ConflictError("执行凭证已失效");
+      return state;
+    },
+    /** 预算端口沿用完整租约校验，回调只能读取预算所需字段，不能误用校验投影。 */
+    withBudgetLease<T>(
+      execution: ExecutionRef,
+      mode: Mode,
+      action: (scope: { tx: Transaction; task: BudgetRow }) => Promise<T>,
+    ) {
+      return checked(execution, mode, lockBudget, ({ tx, task }) => {
+        const { id, executionBudget, createdAt, deadlineAt } = task;
+        return action({ tx, task: { id, executionBudget, createdAt, deadlineAt } });
+      });
     },
     withLease<T>(
       execution: ExecutionRef,

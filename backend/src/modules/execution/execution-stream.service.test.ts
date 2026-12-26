@@ -54,6 +54,28 @@ async function fixture(id: string) {
   };
 }
 const chunk = (delta: string) => ({ type: "text-delta", id: "text", delta });
+it("等待时每次只读一次一致快照，空流和读到末尾仍返回原任务，不占写入的行锁",async()=>{
+  const f=await fixture("idle-snapshot");
+  const select=vi.spyOn(db,"select"), transaction=vi.spyOn(db,"transaction");
+  try{
+    const read=async(afterSequence:number)=>{
+      select.mockClear();
+      transaction.mockClear();
+      const result=await f.stream.read(ctx,f.task.id,{afterSequence,limit:1});
+      expect(transaction).not.toHaveBeenCalled();
+      expect(select).toHaveBeenCalledOnce();
+      return result;
+    };
+    const empty={events:[],hasMore:false,status:"running",attempt:f.ref.attempt};
+    expect(await read(0)).toEqual({...empty,nextSequence:0});
+    await f.stream.append(f.ref,{callId:f.call.id,startIndex:0,chunks:[chunk("一"),chunk("二")]});
+    expect(await read(0)).toEqual({...empty,hasMore:true,nextSequence:1,events:[{
+      sequence:1,callId:f.call.id,callIndex:0,chunk:chunk("一"),
+    }]});
+    expect(await read(2)).toEqual({...empty,nextSequence:2});
+    await expect(f.stream.read({...ctx,userId:"another"},f.task.id,{afterSequence:2})).rejects.toMatchObject({name:"OwnershipError"});
+  }finally{select.mockRestore();transaction.mockRestore();}
+});
 it("订阅在首次读取和等待之间也能收到首段，断开释放订阅且不影响其他任务",async()=>{
   const f=await fixture("notify"), other=await fixture("notify-other");
   const controller=new AbortController();

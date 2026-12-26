@@ -1,15 +1,16 @@
 import { readFileSync } from "node:fs";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { workerPortInputSchemas,createContinuousExecutionBudget } from "@creatoros/contract/execution-worker";
 import { createDb, executionTasks, sql, eq, type Db } from "@creatoros/backend";
 import { createPersistentTaskService } from "./persistent-task.service";
 import { createExecutionCallLedgerService } from "./execution-call-ledger.service";
+import { createExecutionLeaseService } from "./execution-lease.service";
 const ctx = {userId: "ledger-user", accountId: "ledger-account", requestId: "test", source: "user" as const};
 const input = {operationKey: "generate", kind: "model" as const, inputDigest: "sha256:"+"a".repeat(64), reservedTokens: 20};
 describe("T-915 持久调用账本", () => {
-  let db: Db; let close: () => Promise<void>;
-  beforeAll(async () => {const c = await createDb(); db = c.db; close = () => c.client.close();});
-  afterAll(async () => close?.());
+  let db: Db; let client: Awaited<ReturnType<typeof createDb>>["client"];
+  beforeAll(async () => {({db,client} = await createDb());});
+  afterAll(async () => client?.close());
   async function fixture(id: string, budget = {maxCalls: 2, maxTokens: 50, deadlineMs: 60000}) {
     const now = () => "2026-09-05T00:00:00.000Z";
     const tasks = createPersistentTaskService(db, {now});
@@ -20,6 +21,69 @@ describe("T-915 持久调用账本", () => {
     const ledger = createExecutionCallLedgerService(db, {now, budget});
     return {ref, task, tasks, ledger, now};
   }
+  it("聊天预算初始化和账本查询只锁取必要字段，控制状态只读，预留校验仍取完整冻结任务", async () => {
+    const f = await fixture("budget-projection");
+    const payload = {
+      aiTaskId:f.task.ownerId,
+      modelInput:{kind:"chat.run",messages:[{role:"user",content:"a".repeat(300000)}],tools:[{description:"b".repeat(40000)}]},
+      hostContext:{context:"c".repeat(60000)},
+    };
+    await db.update(executionTasks).set({payload}).where(eq(executionTasks.id,f.task.id));
+    const transaction = client.transaction.bind(client);
+    const locks: {bytes:number; ordered:boolean}[] = [];
+    const calls = vi.spyOn(client, "transaction").mockImplementation(callback =>
+      transaction(async tx => {
+        const query = tx.query.bind(tx);
+        tx.query = async <T>(...args: Parameters<typeof query>) => {
+          const result = await query<T>(...args);
+          if (/from "execution_tasks".*for update/i.test(args[0])) {
+            locks.push({bytes:Buffer.byteLength(JSON.stringify(result.rows)),ordered:/order by .*"id" asc for update/i.test(args[0])});
+          }
+          return result;
+        };
+        return callback(tx);
+      }),
+    );
+    try {
+      const initial = await f.ledger.initializeBudget(f.ref);
+      expect(initial).toEqual({budget:{maxCalls:2,maxTokens:50,deadlineMs:60000},deadlineAt:"2026-09-05T00:01:00.000Z"});
+      expect(await f.ledger.inspect(f.ref)).toMatchObject({...initial,calls:[],spentTokens:0,reservedTokens:0});
+      const leases = createExecutionLeaseService(db,{now:f.now});
+      expect(locks).toHaveLength(2);
+      expect(await leases.readStatus(f.ref)).toEqual({status:"running",deadlineAt:initial.deadlineAt});
+      expect(locks).toHaveLength(2);
+      expect(locks.every(lock=>lock.ordered)).toBe(true);
+      expect(Math.max(...locks.map(lock=>lock.bytes))).toBeLessThan(4096);
+    } finally {
+      calls.mockRestore();
+    }
+    const validate = vi.fn();
+    await f.ledger.reserve(f.ref,input,(_calls,task)=>validate(task.payload));
+    expect(validate).toHaveBeenCalledWith(payload);
+  });
+  it("预算在暂停后禁止初始化，同租约能查账，重新领取后旧凭证不可查账", async () => {
+    const f = await fixture("budget-fence");
+    const budget = await f.ledger.initializeBudget(f.ref);
+    await f.tasks.command(ctx,{taskIds:[f.task.id],command:"pause",idempotencyKey:"budget-pause"});
+    await expect(f.ledger.initializeBudget(f.ref)).rejects.toMatchObject({name:"ConflictError"});
+    expect(await f.ledger.inspect(f.ref)).toMatchObject(budget);
+    await f.tasks.acknowledgeControl({taskId:f.task.id,workerId:"worker",attempt:f.ref.attempt});
+    await f.tasks.command(ctx,{taskIds:[f.task.id],command:"resume",idempotencyKey:"budget-resume"});
+    const claim = await f.tasks.claimTask({taskId:f.task.id,workerId:"next"});
+    const fresh = {...f.ref,attempt:claim!.lease.attempt,fenceToken:claim!.lease.fenceToken};
+    await expect(f.ledger.inspect(f.ref)).rejects.toMatchObject({name:"ConflictError"});
+    await expect(f.ledger.inspect({...fresh,fenceToken:f.ref.fenceToken})).rejects.toMatchObject({name:"ConflictError"});
+    expect(await f.ledger.inspect(fresh)).toMatchObject(budget);
+  });
+  it("冻结工作区归属缺失不能初始化预算，已有账本仍可读且保留预算校验", async () => {
+    const f = await fixture("budget-workspace");
+    await db.update(executionTasks).set({groupId:"missing",membershipVersion:null}).where(eq(executionTasks.id,f.task.id));
+    await expect(f.ledger.initializeBudget(f.ref)).rejects.toThrow("任务缺少冻结账号归属版本");
+    expect(await f.ledger.inspect(f.ref)).toMatchObject({budget:null,deadlineAt:null});
+    await db.update(executionTasks).set({groupId:null,executionBudget:{}}).where(eq(executionTasks.id,f.task.id));
+    await expect(f.ledger.initializeBudget(f.ref)).rejects.toMatchObject({name:"ZodError"});
+    await expect(f.ledger.inspect(f.ref)).rejects.toMatchObject({name:"ZodError"});
+  });
   it("持续预算没有截止时间，重复初始化和预留调用都不改写任务版本", async () => {
     const f = await fixture("continuous-noop");
     const budget = createContinuousExecutionBudget();

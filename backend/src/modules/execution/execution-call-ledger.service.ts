@@ -60,7 +60,7 @@ export function createExecutionCallLedgerService(db: Db, deps: {now?: () => stri
   }
   return {
     async initializeBudget(ref: ExecutionRef) {
-      return leases.withLease(ref,"admission",async({tx,task})=>{
+      return leases.withBudgetLease(ref,"admission",async({tx,task})=>{
         const budget=task.executionBudget===null?configuredBudget:budgetSchema.parse(task.executionBudget);
         const deadlineAt=task.deadlineAt ?? executionBudgetDeadline(budget,task.createdAt);
         if(deadlineAt !== null && !(Date.parse(deadlineAt)>Date.parse(now())))throw new ConflictError("执行截止时间已到");
@@ -70,7 +70,7 @@ export function createExecutionCallLedgerService(db: Db, deps: {now?: () => stri
       });
     },
     async inspect(ref: ExecutionRef) {
-      return leases.withLease(ref, "settlement", async ({tx, task}) => {
+      return leases.withBudgetLease(ref, "settlement", async ({tx, task}) => {
         const calls = await readCalls(tx, task.id);
         return {budget: task.executionBudget === null ? null : budgetSchema.parse(task.executionBudget), deadlineAt: task.deadlineAt, calls, ...totals(calls)};
       });

@@ -168,44 +168,39 @@ export function createExecutionStreamService(
     },
     async read(ctx: RequestContext, taskId: string, raw: unknown = {}) {
       const input = readExecutionStreamSchema.parse(raw);
-      return db.transaction(async (tx) => {
-        const [task] = await tx
-          .select({id: executionTasks.id, status: executionTasks.status, attempt: executionTasks.attempt})
-          .from(executionTasks)
-          .where(
-            and(
-              eq(executionTasks.id, taskId),
-              eq(executionTasks.userId, ctx.userId),
-              workspaceFilter(executionTasks,ctx),
-            ),
-          )
-          .for("share");
-        if (!task) throw new OwnershipError("执行任务不存在");
-        const rows = await tx
-          .select({
-            sequence: executionStreamEvents.sequence,
-            callId: executionStreamEvents.callId,
-            callIndex: executionStreamEvents.callIndex,
-            chunk: executionStreamEvents.chunk,
-          })
-          .from(executionStreamEvents)
-          .where(
-            and(
-              eq(executionStreamEvents.executionTaskId, task.id),
-              gte(executionStreamEvents.sequence, input.afterSequence + 1),
-            ),
-          )
-          .orderBy(asc(executionStreamEvents.sequence))
-          .limit(input.limit + 1);
-        const events = rows.slice(0, input.limit);
-        return {
-          events,
-          nextSequence: events.at(-1)?.sequence ?? input.afterSequence,
-          hasMore: rows.length > input.limit,
-          status: task.status,
-          attempt: task.attempt,
-        };
-      });
+      // 同一条语句在同一快照读取归属、控制状态和游标页。条件保留在 JOIN 内，
+      // 没有新事件的任务也能读到真实终态。这里只观察，不授予写入权。
+      const rows = await db.select({
+        status: executionTasks.status,
+        attempt: executionTasks.attempt,
+        event: {
+          sequence: executionStreamEvents.sequence,
+          callId: executionStreamEvents.callId,
+          callIndex: executionStreamEvents.callIndex,
+          chunk: executionStreamEvents.chunk,
+        },
+      }).from(executionTasks)
+        .leftJoin(executionStreamEvents, and(
+          eq(executionStreamEvents.executionTaskId, executionTasks.id),
+          gte(executionStreamEvents.sequence, input.afterSequence + 1),
+        ))
+        .where(and(
+          eq(executionTasks.id, taskId),
+          eq(executionTasks.userId, ctx.userId),
+          workspaceFilter(executionTasks,ctx),
+        ))
+        .orderBy(asc(executionStreamEvents.sequence))
+        .limit(input.limit + 1);
+      const task = rows[0];
+      if (!task) throw new OwnershipError("执行任务不存在");
+      const events = rows.slice(0, input.limit).flatMap(row => row.event ?? []);
+      return {
+        events,
+        nextSequence: events.at(-1)?.sequence ?? input.afterSequence,
+        hasMore: rows.length > input.limit,
+        status: task.status,
+        attempt: task.attempt,
+      };
     },
   };
 }
