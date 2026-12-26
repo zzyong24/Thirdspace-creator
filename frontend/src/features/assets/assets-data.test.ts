@@ -23,10 +23,13 @@ import { describe, expect, it, vi } from "vitest";
 // The helper imports the server composition root for its default client param;
 // mock it so importing the module does not boot pglite (every test injects a
 // fake client, so the default is never actually called).
-vi.mock("@/lib/contract-client.server", () => ({ client: {} }));
+const session = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/session.server", () => ({ resolveSession: session }));
+vi.mock("@/lib/contract-client.server", () => ({ client: {}, createServerClient: () => fakeClient({}) }));
 
 import { buildAssetsViewModelReal, readAssetsPageData } from "./assets-data";
 import type { AssetsDataClient } from "./assets-data";
+import AssetsRoutePage from "@/app/(creator)/assets/page";
 
 // A canonical asset id that exists in the fixture asset_files so the summary
 // resolves a real fileSize (so the 弱真 storage sum is non-zero).
@@ -200,6 +203,17 @@ function fakeClient(data: FakeData): AssetsDataClient {
     },
   };
 }
+
+it("同账号切视图保留搜索和上传组件，切组才整体重置", async () => {
+  const page = async (groupId:string,search:Record<string,string>) => {
+    session.mockResolvedValue({ctx:{userId:"u",groupId}});
+    return AssetsRoutePage({searchParams:Promise.resolve(search)});
+  };
+  const all = await page("a",{});
+  const folder = await page("a",{view:"byProject",project:"work",page:"2"});
+  expect(folder.key).toBe(all.key);
+  expect((await page("b",{})).key).not.toBe(all.key);
+});
 
 describe("buildAssetsViewModelReal (GAP-AST-1 读侧做真)", () => {
   it("[T-987] 1000 条素材批量读取全部关联，禁止逐素材查询风暴", async () => {

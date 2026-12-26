@@ -453,6 +453,46 @@ describe("AssetsPage", () => {
     expect(back.searchParams.has("project")).toBe(false);
   });
 
+  it("项目目录调大到只有一页后，仍能切回原来的每页条数",async()=>{
+    const projects=Array.from({length:25},(_,i)=>({id:"p"+i,title:"项目"+i}));
+    await renderAssets({view:"byProject",pageSize:"48",projects});
+    fireEvent.change(screen.getByRole("combobox",{name:"每页条数"}),{target:{value:"24"}});
+    expect(navigate.mock.lastCall?.[0]).toContain("pageSize=24");
+  });
+
+  it("项目内改容量后，返回原目录和全部时保持原页、容量和原素材",async()=>{
+    const folder=await renderAssets({view:"byProject",project:"p24",folderPage:"2",pageSize:"24",
+      returnPage:"4",returnItem:"b"} as Partial<AssetsPageProps>);
+    fireEvent.change(screen.getByRole("combobox",{name:"每页条数"}),{target:{value:"12"}});
+    const params=()=>Object.fromEntries(new URL(navigate.mock.lastCall?.[0],"http://localhost").searchParams);
+    expect(params()).toMatchObject({view:"byProject",project:"p24",folderPage:"2",pageSize:"12"});
+    folder.unmount();
+    const next=await renderAssets(params());
+    fireEvent.click(next.container.querySelector('[data-slot=assets-folder-back]')!);
+    expect(params()).toMatchObject({page:"2",pageSize:"24",view:"byProject",returnPage:"4"});
+    next.unmount();
+    const index=await renderAssets(params());
+    fireEvent.click(index.container.querySelector('[data-slot=assets-view-all]')!);
+    expect(params()).toMatchObject({page:"4",pageSize:"24",item:"b"});
+    expect(params()).not.toHaveProperty("returnItem");
+  });
+
+  it("回收站有素材但筛选未命中时不误报为空，改搜后也不再携带旧选中项",async()=>{
+    const {buildAssetsViewModel}=await import("@/fixtures/selectors");
+    const vm=buildAssetsViewModel();
+    const ui=await renderAssets({view:"trash",q:"不存在的素材",viewModel:{...vm,trashedAssets:[vm.assets[0]!]},
+      returnPage:"4",returnItem:"b"} as Partial<AssetsPageProps>);
+    expect(screen.queryByText("回收站是空的")).toBeNull();
+    expect(screen.getByText(/当前筛选下没有已回收素材/)).toBeVisible();
+    const search=ui.container.querySelector("#assets-search") as HTMLInputElement;
+    fireEvent.change(search,{target:{value:"新查询"}});
+    fireEvent.submit(search.form!);
+    const params = new URL(navigate.mock.lastCall?.[0],"http://localhost").searchParams;
+    expect(params.get("q")).toBe("新查询");
+    expect(params.has("returnItem")).toBe(false);
+    expect(params.has("returnPage")).toBe(false);
+  });
+
   it("项目索引按项目数显示末页，素材零命中也能打开空目录",async()=>{
     const {container}=await renderAssets({view:"byProject",page:"3",projects:[{id:"p",title:"最后一个项目",count:0}],
       pageInfo:{projectTotal:49,pageSize:24,page:3,total:0,generalCount:0,

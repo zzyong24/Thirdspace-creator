@@ -122,6 +122,50 @@ describe("素材中心选中态与回收站", () => {
     expect(detail()).toBe("b");
   });
 
+  it("重新点当前视图、页码或跳转到本页时保留手选项，不取新页", () => {
+    window.history.replaceState(null, "", "/assets?page=2");
+    render(region(undefined, ["a", "b"], 2));
+    select("b");
+    clickSlot("assets-view-all");
+    fireEvent.click(screen.getByRole("button", { name: "第 2 页" }));
+    fireEvent.submit(screen.getByRole("spinbutton", { name: "跳至页码" }).closest("form")!);
+    expect(detail()).toBe("b");
+    expect(router.push).not.toHaveBeenCalled();
+    expect(router.refresh).not.toHaveBeenCalled();
+  });
+
+  it("重新点回收站不离开当前页", () => {
+    render(region(undefined, ["a", "b"], 2, true));
+    clickSlot("assets-view-trash");
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it("深链定位后保留真实页码，即使该素材随后被移走也能停留在该页", () => {
+    window.history.replaceState(null, "", "/assets?q=图&item=b#asset-detail");
+    const historySize = window.history.length;
+    render(region("b", ["a", "b"], 2));
+    expect(detail()).toBe("b");
+    expect(Object.fromEntries(new URLSearchParams(window.location.search))).toEqual({
+      item:"b", q:"图", page:"2",
+    });
+    expect(window.location.hash).toBe("#asset-detail");
+    expect(window.history.length).toBe(historySize);
+    expect(router.push).not.toHaveBeenCalled();
+    expect(router.refresh).not.toHaveBeenCalled();
+  });
+
+  it("从全部进回收站时带上手选项，不能把它当作回收站内的目标", () => {
+    window.history.replaceState(null, "", "/assets?page=2");
+    render(region(undefined, ["a", "b"], 2));
+    select("b");
+    clickSlot("assets-view-trash");
+    const target = new URL(router.push.mock.lastCall![0],"http://localhost");
+    expect(Object.fromEntries(target.searchParams)).toMatchObject({
+      view:"trash", returnPage:"2", returnItem:"b",
+    });
+    expect(target.searchParams.has("item")).toBe(false);
+  });
+
   it("同页与跨页接收服务端直达，正确覆盖之前的选中、失效和返回状态", () => {
     window.history.replaceState(null, "", "/assets?item=a");
     const ui = render(region("a"));

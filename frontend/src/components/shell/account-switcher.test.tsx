@@ -42,6 +42,7 @@ describe("账号组全局切换",()=>{
   ["/knowledge?folder=unfiled&item=old&page=2&q=keep","/knowledge?folder=unfiled&q=keep"],
   ["/search?q=keep&type=knowledge&page=2","/search?q=keep&type=knowledge"],
   ["/assets?item=old&project=old&unfiled=1&page=3&returnPage=8&view=byProject&q=keep#details","/assets?view=byProject&q=keep#details"],
+  ["/assets?folderPage=4&folderSize=12&returnItem=old&returnPage=2&returnSize=48&view=byProject&pageSize=24&q=keep","/assets?view=byProject&pageSize=24&q=keep"],
   ["/assets?item=old&view=trash&page=5","/assets?view=trash"],
   ["/projects?page=4&sort=recent&status=active","/projects?sort=recent&status=active"],
   ["/projects/old/work?compositionId=old&workContext=old","/projects"],
