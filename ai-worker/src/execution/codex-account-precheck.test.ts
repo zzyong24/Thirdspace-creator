@@ -5,6 +5,7 @@ type Step={value?:unknown;error?:unknown;before?:()=>void};
 type SessionRecord={binary:string;args:string[];options:{cwd:string;env:NodeJS.ProcessEnv;signal:AbortSignal};requests:Array<{method:string;params:unknown;timeout?:number}>;initialized:Mock<()=>void>;close:Mock<()=>Promise<void>>};
 const fixture=vi.hoisted(()=>({
  sessions:[] as SessionRecord[],steps:[] as Step[],firstConfig:{} as unknown,secondConfig:{} as unknown,
+ overrides:[] as Array<Step & {method:string;session:number}>,
  capabilities:{} as unknown,models:{} as unknown,accountIndex:0,
  artifactMetadata:'/t1294-locked-artifact/@openai/codex/package.json',
  platformMetadata:'/t1294-locked-artifact/platform/package.json',binary:'/t1294-locked-artifact/codex',
@@ -36,6 +37,8 @@ vi.mock('./codex-app-server-protocol',async original=>{
   close(){return this.record.close();}
   async request(method:string,params:unknown,timeout?:number){
    this.record.requests.push({method,params,timeout});
+   const override=fixture.overrides.find(value=>value.method===method&&value.session===fixture.sessions.indexOf(this.record));
+   if(override){override.before?.();if(Object.hasOwn(override,'error'))throw override.error;return override.value;}
    if(method==='initialize')return {};
    if(method==='config/read')return fixture.sessions.indexOf(this.record)===0?fixture.firstConfig:fixture.secondConfig;
    if(method==='account/read'){
@@ -48,7 +51,7 @@ vi.mock('./codex-app-server-protocol',async original=>{
   }
  }};
 });
-import {CODEX_RUNTIME_VERSION,CodexHostError,createControlledCodexSession} from './codex-app-server';
+import {CODEX_RUNTIME_VERSION,CodexHostError,createControlledCodexSession,createCodexStatusProbe} from './codex-app-server';
 
 // 明确的 0.159.3 配置响应夹具；原 factory 仍执行完整配置校验。
 function configuration(image=false){return {config:{web_search:'disabled',mcp_servers:{'fixture-mcp':{enabled:false}},features:{
@@ -85,7 +88,7 @@ function assertFactoryBoundary(controller:AbortController){
 }
 const create=(c:AbortController,image=false)=>createControlledCodexSession('/t1294-owned-workspace',c.signal,{HOME:'/t1294-owned-home',PATH:'/t1294-owned-path'},image);
 beforeEach(()=>{
- vi.clearAllMocks();fixture.sessions=[];fixture.steps=[{value:account}];fixture.accountIndex=0;fixture.requireInputs=[];fixture.resolveInputs=[];
+ vi.clearAllMocks();fixture.sessions=[];fixture.steps=[{value:account}];fixture.accountIndex=0;fixture.requireInputs=[];fixture.resolveInputs=[];fixture.overrides=[];
  fixture.firstConfig={config:{mcp_servers:{'fixture-mcp':{enabled:true}}}};
  fixture.secondConfig=configuration();fixture.capabilities={imageGeneration:true,namespaceTools:true};fixture.models={data:[{isDefault:true,inputModalities:['text','image']}]};
  fixture.readFile.mockImplementation(async(file:string)=>{expect(file).toBe(fixture.artifactMetadata);return JSON.stringify({version:'0.159.3'});});
@@ -94,7 +97,137 @@ beforeEach(()=>{
  fixture.execFile.mockImplementation((...args:unknown[])=>{const callback=args[3] as (error:Error|null,stdout:string,stderr:string)=>void;callback(null,'codex-cli 0.159.3\n','');});
 });
 
+describe('T1507 只读状态复用同一次已验证的账号和模型读取',()=>{
+ const probe=(controller=new AbortController())=>createCodexStatusProbe('/t1294-owned-workspace',controller.signal,{HOME:'/t1294-owned-home',PATH:'/t1294-owned-path'});
+ const status=async(controller?:AbortController)=>{
+  const owned=await probe(controller);
+  try{return await owned.read();}finally{await owned.close();}
+ };
+ const model={id:'default-id',isDefault:true,inputModalities:['text','image']};
+ beforeEach(()=>{
+  fixture.secondConfig=configuration(true);
+  fixture.models={data:[{id:'original',inputModalities:['text']},model]};
+ });
+ it('同一个只读探针无可执行 RPC；只读一次账号、列表、图片能力，所有结果均无身份原文',async()=>{
+  const c=new AbortController();
+  fixture.steps=[{value:{account:{...account.account,email:'private@example.invalid'}}}];
+  const owned=await probe(c);
+  try{
+   expect(Object.keys(owned).sort()).toEqual(['close','read']);
+   const [first,second]=await Promise.all([owned.read(),owned.read()]);
+   expect(first).toEqual(second);
+   expect(first).toEqual({
+    available:true,loginStatus:'authenticated',defaultModelId:'default-id',
+    availableModels:[{id:'original',inputModalities:['text']},{id:'default-id',inputModalities:['text','image']}],
+    capabilities:{text:true,imageUnderstanding:true,imageGeneration:true,imageEditing:'unverified'},
+   });
+   assertFactoryBoundary(c);
+   expect(requests().map(row=>row.method)).toEqual(['initialize','config/read','account/read','model/list','modelProvider/capabilities/read']);
+   expect(reads()[0]!.params).toEqual({refreshToken:false});
+   expect(requests()[3]!.params).toEqual({includeHidden:false});
+   expect(session().args).toContain('features.code_mode={enabled=false,direct_only_tool_namespaces=["image_gen"]}');
+  }finally{await owned.close();}
+  expect(session().close).toHaveBeenCalledTimes(1);
+ });
+ it.each([
+  ['免费账号',{account:{type:'chatgpt',planType:'free'}},'authenticated','CODEX_IMAGE_CAPABILITY_UNAVAILABLE'],
+  ['API Key',{account:{type:'apiKey'}},'authenticated','CODEX_IMAGE_CAPABILITY_UNAVAILABLE'],
+  ['免登录',{account:null,requiresOpenaiAuth:false},'not-required','CODEX_LOGIN_REQUIRED'],
+ ] as const)('%s 保留文本和读图，不能开启生成或重读账号',async(_name,response,loginStatus,imageErrorCode)=>{
+  fixture.steps=[{value:response}];
+  expect(await status()).toMatchObject({available:true,loginStatus,defaultModelId:model.id,capabilities:{text:true,imageUnderstanding:true,imageGeneration:false,imageEditing:'unverified',imageErrorCode}});
+  expect(reads()).toHaveLength(1);expect(fixture.sessions).toHaveLength(2);
+ });
+ it('未登录不读模型或图片能力，也不触发第二次登录',async()=>{
+  fixture.steps=[{value:{account:null,requiresOpenaiAuth:true}}];
+  expect(await status()).toEqual({available:false,loginStatus:'unauthenticated',errorCode:'CODEX_LOGIN_REQUIRED',capabilities:{text:false,imageUnderstanding:false,imageGeneration:false,imageEditing:'unavailable',imageErrorCode:'CODEX_LOGIN_REQUIRED'}});
+  expect(requests().map(row=>row.method)).toEqual(['initialize','config/read','account/read']);
+ });
+ it.each(['imageGeneration','namespaceTools','rpc','no-image','text-only-config'] as const)('图片 %s 不可用保留文本结果，不带入异常正文',async reason=>{
+  if(reason==='rpc')fixture.overrides=[{session:1,method:'modelProvider/capabilities/read',error:new Error('provider secret')}];
+  else if(reason==='no-image')fixture.models={data:[{...model,inputModalities:['text']}]};
+  else if(reason==='text-only-config')fixture.secondConfig=configuration(false);
+  else fixture.capabilities={imageGeneration:true,namespaceTools:true,[reason]:false};
+  const result=await status();
+  expect(result).toMatchObject({available:true,defaultModelId:model.id,capabilities:{text:true,imageUnderstanding:reason!=='no-image',imageGeneration:false,
+   imageErrorCode:reason==='no-image'?'CODEX_IMAGE_MODEL_UNAVAILABLE':reason==='text-only-config'?'CODEX_CAPABILITY_UNVERIFIED':'CODEX_IMAGE_CAPABILITY_UNAVAILABLE'}});
+  expect(JSON.stringify(result)).not.toContain('provider secret');
+  expect(reads()).toHaveLength(1);expect(fixture.sessions).toHaveLength(2);expect(session().close).toHaveBeenCalledOnce();
+ });
+ it('不选取重复默认模型或折叠冻结身份，未知模态不写入状态',async()=>{
+  fixture.models={data:[model,{...model,inputModalities:['text',123]},{id:'',isDefault:true}]};
+  const result=await status();
+  expect(result).not.toHaveProperty('defaultModelId');
+  expect(result.availableModels).toEqual([{id:model.id,inputModalities:model.inputModalities},{id:model.id,inputModalities:['text']}]);
+  expect(result.capabilities.imageUnderstanding).toBe(false);
+ });
+ it('读账号之前的配置明确拒绝，仅在关闭后重开原受控文本配置，保持同 RPC 恢复预算',async()=>{
+  const error=new CodexHostError('CODEX_RPC_REJECTED',{rpcMethod:'config/read',rpcCode:-32602});
+  // 明确模拟文本配置仍有启用的 MCP，验证必须再启动一次并按名禁用。
+  fixture.overrides=[{session:0,method:'config/read',error},{session:1,method:'config/read',value:fixture.firstConfig}];
+  fixture.secondConfig=configuration(false);
+  fixture.steps=[{error:internal()},{value:account}];
+  const result=await status();
+  expect(result).toMatchObject({available:true,capabilities:{text:true,imageUnderstanding:true,imageGeneration:false,imageErrorCode:error.code}});
+  expect(fixture.sessions).toHaveLength(3);
+  expect(session(0).close.mock.invocationCallOrder[0]).toBeLessThan(session(1).initialized.mock.invocationCallOrder[0]!);
+  expect(fixture.sessions.every(s=>s.close.mock.calls.length===1)).toBe(true);
+  expect(session(2).args).toContain('features.image_generation=false');
+  expect(session(2).args).toContain('mcp_servers={"fixture-mcp"={enabled=false}}');
+  const attempts=fixture.sessions.flatMap(s=>s.requests.filter(r=>r.method==='account/read'));
+  expect(attempts).toHaveLength(2);expect(attempts[0]!.params).toBe(attempts[1]!.params);
+  expect(requests(2).map(r=>r.method)).toEqual(['initialize','config/read','account/read','account/read','model/list']);
+ });
+ it.each(['untrusted','changed','cancel','cleanup','timeout'] as const)('配置 %s 不触发回退或读账号',async mode=>{
+  const c=new AbortController(),bad=configuration(true);
+  if(mode==='untrusted')bad.config.mcp_servers['fixture-mcp'].enabled=true;
+  else if(mode==='changed')Object.assign(bad.config.mcp_servers,{'new':{enabled:false}});
+  else fixture.overrides=[{session:1,method:'config/read',error:new CodexHostError(mode==='timeout'?'CODEX_RPC_TIMEOUT':'CODEX_RPC_REJECTED',{rpcMethod:'config/read',rpcCode:-32602}),before:()=>{
+   if(mode==='cancel')c.abort();
+   if(mode==='cleanup')session(1).close.mockRejectedValueOnce(new Error('close failed'));
+  }}];
+  fixture.secondConfig=bad;
+  await expect(status(c)).rejects.toThrow();
+  expect(fixture.sessions).toHaveLength(2);expect(reads()).toHaveLength(0);
+ });
+ it.each(['account','account-twice','models','cancel-caps'] as const)('账号阶段及之后 %s 不重启、不误报文本成功',async mode=>{
+  const c=new AbortController();
+  const denied=new CodexHostError('CODEX_RPC_REJECTED',{rpcMethod:mode==='models'?'model/list':'account/read',rpcCode:-32602});
+  if(mode==='account')fixture.steps=[{error:denied}];
+  if(mode==='account-twice')fixture.steps=[{error:internal()},{error:denied}];
+  if(mode==='models')fixture.overrides=[{session:1,method:'model/list',error:denied}];
+  if(mode==='cancel-caps')fixture.overrides=[{session:1,method:'modelProvider/capabilities/read',before:()=>c.abort(denied),error:denied}];
+  await expect(status(c)).rejects.toBe(denied);
+  expect(fixture.sessions).toHaveLength(2);expect(reads()).toHaveLength(mode==='account-twice'?2:1);expect(session().close).toHaveBeenCalledOnce();
+ });
+});
+
 describe('T1294 原 factory 的 account/read 单次有限恢复（全 stub，无 CLI/网络）',()=>{
+ it('MCP 全部显式关闭时只启动一次，仍保留线程级核验名单',async()=>{
+  fixture.firstConfig=configuration();
+  const result=await create(new AbortController());
+  try{
+   expect(fixture.sessions).toHaveLength(1);
+   expect(result).toMatchObject({authenticated:true,mcpNames:['fixture-mcp']});
+   expect(requests(0).map(r=>r.method)).toEqual(['initialize','config/read','account/read']);
+  }finally{await result.rpc.close();}
+  expect(session(0).close).toHaveBeenCalledOnce();
+ });
+ it('MCP 已关闭但其余权限不合规仍拒绝，不发账号请求',async()=>{
+  fixture.firstConfig={config:{...configuration().config,web_search:'enabled'}};
+  await expect(create(new AbortController())).rejects.toMatchObject({code:'CODEX_CAPABILITY_UNVERIFIED'});
+  expect(reads()).toHaveLength(0);
+  expect(session(0).close).toHaveBeenCalledOnce();
+ });
+ it('版本验证中已取消时不拉起 app-server',async()=>{
+  const controller=new AbortController();
+  fixture.execFile.mockImplementationOnce((...args:unknown[])=>{
+   controller.abort();
+   (args[3] as (error:Error|null,stdout:string,stderr:string)=>void)(null,'codex-cli 0.159.3\n','');
+  });
+  await expect(create(controller)).rejects.toMatchObject({name:'AbortError'});
+  expect(fixture.sessions).toHaveLength(0);
+ });
  it('未配置 MCP 时在同一受控进程校验所有开关和账号，不另启进程',async()=>{
   fixture.firstConfig={config:{...configuration().config,mcp_servers:{}}};
   const result=await create(new AbortController());
