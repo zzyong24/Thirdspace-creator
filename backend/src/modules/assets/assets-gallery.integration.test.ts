@@ -120,3 +120,21 @@ it("估算仅读取有权的现用文件元数据，不拿正文和跨项目文�
     expect(get).not.toHaveBeenCalled();
   } finally {get.mockRestore();}
 });
+it("素材包只读取仍可用的关联文件，保留已归档文件但跳过回收项",async()=>{
+  const get=vi.spyOn(storage,"getObject").mockResolvedValue(new Uint8Array([2,4,6]));
+  try {
+    await db.client.exec("UPDATE assets SET status='archived' WHERE id='a003'");
+    const trash=await service.getAssetBytes(ctx,"trash",{forMaterialExport:true});
+    expect(trash).toBeNull();
+    expect(get).not.toHaveBeenCalled();
+    const rows=await service.listAssetMetadata(ctx,["a003","trash","revoked","other","a005"]);
+    expect(rows.map(a=>a.assetId)).toEqual(["a003"]);
+    expect((await service.getAssetBytes(ctx,"a003",{forMaterialExport:true}))?.bytes.byteLength).toBe(3);
+    // 回收站预览等非导出功能仍可访问本人有权的文件。
+    expect((await service.getAssetBytes(ctx,"trash"))?.bytes.byteLength).toBe(3);
+    expect(get).toHaveBeenCalledTimes(2);
+  } finally {
+    get.mockRestore();
+    await db.client.exec("UPDATE assets SET status='active' WHERE id='a003'");
+  }
+});

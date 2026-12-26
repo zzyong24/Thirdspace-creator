@@ -2150,15 +2150,15 @@ async function buildPersistence(): Promise<PersistenceBundle> {
           ),
         getAssetName: async (ctx, assetId) => {
           try {
-            const a = await assetsService.getAsset(ctx, assetId);
-            return a.name ?? assetId;
+            const [asset] = await assetsService.listAssetMetadata(ctx, [assetId]);
+            return asset?.name ?? null;
           } catch {
             return null; // 越权/已删 → 聚合层进 missing 诚实列出
           }
         },
         getAssetBytes: async (ctx, assetId) => {
           try {
-            const blob = await assetsService.getAssetBytes(ctx, assetId);
+            const blob = await assetsService.getAssetBytes(ctx, assetId, { forMaterialExport: true });
             return blob
               ? { bytes: blob.bytes, mimeType: blob.mimeType }
               : null;

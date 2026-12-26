@@ -15,7 +15,7 @@ import type {
   ListAssetsQuery,
 } from "./assets.repository";
 import type { ObjectStoragePort } from "./object-storage";
-import type { RepoDeps } from "./assets.repository";
+import { MATERIAL_ASSET_STATUSES, type RepoDeps } from "./assets.repository";
 import {
   OwnershipError,
   ConflictError,
@@ -132,6 +132,7 @@ export interface AssetsService {
   getAssetBytes(
     ctx: RequestContext,
     assetId: string,
+    options?: { forMaterialExport: true },
   ): Promise<{ bytes: Uint8Array; mimeType: string } | null>;
   /** 冻结引用只允许读取所属账号下指定的文件版本，不追随 currentFileId。 */
   getAssetReference(ctx: RequestContext, assetId: string, fileId?: string): Promise<{
@@ -548,9 +549,11 @@ export function createAssetsService(
       }
     },
 
-    async getAssetBytes(ctx, assetId) {
+    async getAssetBytes(ctx, assetId, options) {
       const accountId = workspaceKey(ctx);
       const asset = await requireAsset(ctx, assetId);
+      // 名称读取后，文件可能已被移入回收站。导出前再次用当前资产行复核。
+      if (options?.forMaterialExport && !MATERIAL_ASSET_STATUSES.includes(asset.status)) return null;
       const files = await repo.listAssetFiles(ctx.userId, assetId, accountId);
       const current = files.find((file) => file.id === asset.currentFileId);
       if (!current) return null;

@@ -36,6 +36,8 @@ export type MaterialLinkRow = typeof materialLinks.$inferSelect;
 export type AssetRow = Omit<typeof assets.$inferSelect, "isFavorite"> & {
   isFavorite?: boolean;
 };
+// 归档不解除已有项目引用。待确认、回收项不进入项目素材包。
+export const MATERIAL_ASSET_STATUSES: readonly string[] = ["active", "archived"];
 type AssetFileDbRow = typeof assetFiles.$inferSelect;
 export type AssetUploadRow = typeof assetUploads.$inferSelect;
 
@@ -336,7 +338,7 @@ export function createAssetRepository(
       return db.select({assetId:assets.id,name:assets.name,fileSize:assetFiles.fileSize,mimeType:assetFiles.mimeType})
         .from(assets)
         .innerJoin(assetFiles,and(eq(assets.currentFileId,assetFiles.id),eq(assetFiles.assetId,assets.id)))
-        .where(and(eq(assets.userId,userId),readableGate(scope),eq(assets.status,"active"),inArray(assets.id,assetIds)));
+        .where(and(eq(assets.userId,userId),readableGate(scope),inArray(assets.status,[...MATERIAL_ASSET_STATUSES]),inArray(assets.id,assetIds)));
     },
 
     async listAssets(userId, query, accountId) {
