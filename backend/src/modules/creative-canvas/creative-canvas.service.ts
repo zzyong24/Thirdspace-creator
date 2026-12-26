@@ -34,11 +34,11 @@ function frozenInput(row:LinkRow):CanvasTaskInput{
 class CanvasConflictError extends Error {readonly code=ErrorCode.ConflictError;constructor(message:string){super(message);this.name="ConflictError";}}
 function account(ctx:RequestContext){requireWorkspace(ctx);return workspaceStamp(workspaceKey(ctx)).accountId;}
 // SEMANTIC_BOUNDARY_ALLOW: 当前物理行只授权内容；任务读取严格沿原冻结身份，不重签迁组后的输入/版本。
-function sourceContext(ctx:RequestContext,row:LinkRow):RequestContext{const original=frozenInput(row).canvasOwner;return {...ctx,userId:row.userId,accountId:original.accountId,groupId:original.groupId,groupVersion:original.groupVersion??undefined,membershipVersion:original.membershipVersion??undefined};}
+function sourceContext(ctx:RequestContext,row:LinkRow,frozen=frozenInput(row)):RequestContext{const original=frozen.canvasOwner;return {...ctx,userId:row.userId,accountId:original.accountId,groupId:original.groupId,groupVersion:original.groupVersion??undefined,membershipVersion:original.membershipVersion??undefined};}
 function rowOwned(ctx:RequestContext,row:{userId:string;accountId:string|null;groupId:string|null}){return row.userId===ctx.userId&&(ctx.groupId?row.groupId===ctx.groupId:row.accountId===ctx.accountId&&(!row.groupId||row.groupId===`grp_legacy_${ctx.accountId}`));}
 function owned(ctx:RequestContext,id:string){return and(eq(creativeCanvases.id,id),eq(creativeCanvases.userId,ctx.userId),workspaceFilter(creativeCanvases,ctx),isNull(creativeCanvases.archivedAt));}
 function project(row:CanvasRow){const {documentJson,...visible}=row;return {...visible,document:canvasDocumentSchema.parse(documentJson)};}
-function link(row:LinkRow){const {userId:_userId,accountId:_accountId,groupId:_groupId,groupVersion:_groupVersion,membershipVersion:_membershipVersion,inputJson,...visible}=row;return {...visible,mediaKind:frozenInput(row).kind};}
+function link(row:LinkRow,frozen=frozenInput(row)){const {userId:_userId,accountId:_accountId,groupId:_groupId,groupVersion:_groupVersion,membershipVersion:_membershipVersion,inputJson,...visible}=row;return {...visible,mediaKind:frozen.kind};}
 function proposal(row:typeof canvasAgentProposals.$inferSelect){const {userId:_userId,accountId:_accountId,groupId:_groupId,operationsJson,appliedCanvasJson:_appliedCanvasJson,...visible}=row;return {...visible,operations:z.array(canvasProposalOperationSchema).parse(operationsJson)};}
 
 export interface CanvasMaterialSelection {nodeId:string;taskId?:string;resultId?:string;}
@@ -52,7 +52,7 @@ export function createCreativeCanvasService(db:Db,deps:{
  assertReferenceAsset:(ctx:RequestContext,id:string,tx?:Db)=>Promise<void>;
  getMediaFileDownloadUrl:(ctx:RequestContext,assetId:string,fileId:string)=>Promise<{url:string;fileName:string}>;
  getReference:(ctx:RequestContext,id:string,fileId?:string,tx?:Db)=>Promise<Reference|null>;
- readTask:(ctx:RequestContext,taskId:string,tx?:Db)=>Promise<{id:string;userId:string;attemptId:string|null;idempotencyKey?:string;projectId:string|null;taskType:string;inputData:unknown;status?:string;runtimeStatus?:string|null}|null>;
+ readTask:(ctx:RequestContext,taskId:string,tx?:Db)=>Promise<{id:string;userId:string;attemptId:string|null;idempotencyKey?:string;projectId:string|null;taskType:string;inputData:unknown;status?:string;runtimeStatus?:string|null;errorCode?:string|null;errorMessage?:string|null}|null>;
  readTaskResults:(ctx:RequestContext,taskId:string,tx?:Db)=>Promise<Array<{id?:string;resultType:string;assetId?:string|null}>>;
  getCommittedAssetResult?:(ctx:RequestContext,input:{taskId:string;resultId:string},tx:Db)=>Promise<{status:"verified";proof:z.infer<typeof committedGeneratedAssetProof>}|{status:"unverifiable";reason:string}>;
  submitTask:(ctx:RequestContext,input:{attemptId:string;inputData:CanvasTaskInput})=>Promise<{id:string}>;
@@ -186,6 +186,18 @@ export function createCreativeCanvasService(db:Db,deps:{
   if(receipt.assetId!==result.assetId||data.assetId!==result.assetId||receipt.assetType!=="image"||data.assetType!=="image"||!receipt.fileId||!receipt.checksum)throw new CanvasConflictError("候选素材与原结算产物不符");
   return {nodeId:node.id,taskId:task.id,resultId:result.id,assetId:result.assetId,fileId:receipt.fileId,checksum:receipt.checksum};
  }
+ // 只接受在当前授权范围内读到的真实行。列表、精确选择与外部入口复用相同冻结核验。
+ async function validateFrozenTask(
+  ctx:RequestContext,row:LinkRow,frozen:CanvasTaskInput,
+  input:{inputData:unknown;taskId?:string},transaction:Db,
+ ){
+   if(!isDeepStrictEqual(frozenTaskInputSchema.parse(input.inputData),frozen)||input.taskId&&row.taskId&&row.taskId!==input.taskId)throw new CanvasConflictError("生成输入或原任务与原提交不符");
+   const admission=frozen.canvasOwner.proposalAdmission;
+   if(!admission)return undefined;
+   if(!input.taskId||row.taskId!==input.taskId||!deps.assertProposalAdmission)throw new CanvasConflictError('画布生成缺少已采用的来源证明');
+   await deps.assertProposalAdmission(ctx,{attemptId:row.attemptId,inputData:frozen,taskId:input.taskId,generationLinkId:row.id},transaction);
+   return admission;
+ }
  return {
   async resolveMaterialSelections(ctx:RequestContext,canvasId:string,input:{expectedRevision:number;groupId:string;selections:CanvasMaterialSelection[]}):Promise<CanvasMaterialPlan>{
    const canvas=await requireCanvas(ctx,canvasId);
@@ -266,13 +278,7 @@ export function createCreativeCanvasService(db:Db,deps:{
   async assertFrozenGenerationInput(ctx:RequestContext,input:{attemptId:string;inputData:unknown;taskId?:string},transaction:Db=db){
    const [row]=await transaction.select().from(canvasGenerationLinks).where(and(eq(canvasGenerationLinks.attemptId,input.attemptId),eq(canvasGenerationLinks.userId,ctx.userId),workspaceFilter(canvasGenerationLinks,ctx)));
    if(!row)throw new OwnershipError("画布生成预约不存在");
-   const frozen=frozenInput(row);
-   if(!isDeepStrictEqual(frozenTaskInputSchema.parse(input.inputData),frozen)||input.taskId&&row.taskId&&row.taskId!==input.taskId)throw new CanvasConflictError("生成输入或原任务与原提交不符");
-   const admission=frozen.canvasOwner.proposalAdmission;
-   if(!admission)return undefined;
-   if(!input.taskId||row.taskId!==input.taskId||!deps.assertProposalAdmission)throw new CanvasConflictError('画布生成缺少已采用的来源证明');
-   await deps.assertProposalAdmission(ctx,{attemptId:row.attemptId,inputData:frozen,taskId:input.taskId,generationLinkId:row.id},transaction);
-   return admission;
+   return validateFrozenTask(ctx,row,frozenInput(row),input,transaction);
   },
   async capabilities(ctx:RequestContext){account(ctx);const modes=["text_to_image","image_to_image","text_to_video","image_to_video"] as const;
    return {modes:await Promise.all(modes.map(async mode=>{
@@ -420,41 +426,53 @@ export function createCreativeCanvasService(db:Db,deps:{
     const anchor={canvasId,generationLinkId,nodeId:row.nodeId,attemptId:row.attemptId,inputRevision:row.inputRevision,inputDigest:row.inputDigest,taskId:row.taskId};
     const unavailable=(status:"not_ready"|"unverifiable",reason:string)=>canvasMaterialSelectionResource.parse({status,...anchor,reason});
     if(!row.taskId)return unavailable("not_ready","原任务尚未绑定，请恢复原生成请求");
-    const task=await deps.readTask(sourceContext(ctx,row),row.taskId,tx);
+    const frozen=frozenInput(row),source=sourceContext(ctx,row,frozen);
+    const task=await deps.readTask(source,row.taskId,tx);
     if(!task||task.id!==row.taskId||task.userId!==ctx.userId||task.taskType!=="asset.generate"||(task.attemptId!==row.attemptId&&task.idempotencyKey!==row.attemptId))return unavailable("unverifiable","原生成任务身份与预约不符");
-    try{await this.assertFrozenGenerationInput(ctx,{attemptId:row.attemptId,inputData:task.inputData,taskId:task.id},tx);}catch(error){if(error instanceof CanvasConflictError||error instanceof z.ZodError)return unavailable("unverifiable","原生成输入与预约不符");throw error;}
-    const frozen=frozenInput(row);
+    try{await validateFrozenTask(ctx,row,frozen,{inputData:task.inputData,taskId:task.id},tx);}catch(error){if(error instanceof CanvasConflictError||error instanceof z.ZodError)return unavailable("unverifiable","原生成输入与预约不符");throw error;}
     if(Object.prototype.hasOwnProperty.call(frozen,"projectId")&&task.projectId!==frozen.projectId)return unavailable("unverifiable","原任务项目与冻结预约不符");
-    const results=(await deps.readTaskResults(sourceContext(ctx,row),task.id,tx)).filter(value=>value.resultType==="generated_asset"&&typeof value.assetId==="string"&&value.assetId.length>0);
+    const results=(await deps.readTaskResults(source,task.id,tx)).filter(value=>value.resultType==="generated_asset"&&typeof value.assetId==="string"&&value.assetId.length>0);
     if(results.length===0)return unavailable("not_ready","原生成任务尚无素材结果");
     if(results.length!==1||!results[0]!.id)return unavailable("unverifiable","原生成任务缺少唯一可追溯结果");
     const result=results[0]!;
     if(row.resultAssetId&&row.resultAssetId!==result.assetId)return unavailable("unverifiable","历史预约与原素材结果不符");
     if(!deps.getCommittedAssetResult)return unavailable("unverifiable","精确生成文件证明端口未装配");
-    const checked=await deps.getCommittedAssetResult(sourceContext(ctx,row),{taskId:task.id,resultId:result.id!},tx);
+    const checked=await deps.getCommittedAssetResult(source,{taskId:task.id,resultId:result.id!},tx);
     if(checked.status!=="verified")return unavailable("unverifiable",checked.reason);
     const proof=committedGeneratedAssetProof.parse(checked.proof);
     if(proof.taskId!==task.id||proof.resultId!==result.id||proof.receipt.assetId!==result.assetId||proof.receipt.assetType!==frozen.kind)return unavailable("unverifiable","原生成文件证明身份不符");
     return canvasMaterialSelectionResource.parse({status:"available",phase:proof.taskStatus==="succeeded"?"confirmed":"candidate",origin:{canvasId,generationLinkId,nodeId:row.nodeId,attemptId:row.attemptId,inputRevision:row.inputRevision,inputDigest:row.inputDigest,taskId:task.id,resultId:result.id!,executionTaskId:proof.executionTaskId,callId:proof.callId},file:{assetId:proof.receipt.assetId,assetFileId:proof.receipt.fileId},checksum:proof.receipt.checksum,assetType:proof.receipt.assetType,name:proof.receipt.name,assetStatus:proof.assetStatus,taskStatus:proof.taskStatus});
    });
   },
-  async listTasks(ctx:RequestContext,id:string){const canvas=await requireCanvas(ctx,id);if(canvas.projectId)await deps.assertProject(ctx,canvas.projectId);
-   const rows=await db.select().from(canvasGenerationLinks).where(and(eq(canvasGenerationLinks.userId,ctx.userId),workspaceFilter(canvasGenerationLinks,ctx),eq(canvasGenerationLinks.canvasId,id))).orderBy(desc(canvasGenerationLinks.createdAt));
-   return Promise.all(rows.map(async row=>{
+  async listTasks(ctx:RequestContext,id:string,includeTaskSummary=false){const canvas=await requireCanvas(ctx,id);if(canvas.projectId)await deps.assertProject(ctx,canvas.projectId);
+   const rows=await db.select().from(canvasGenerationLinks).where(and(eq(canvasGenerationLinks.userId,ctx.userId),workspaceFilter(canvasGenerationLinks,ctx),eq(canvasGenerationLinks.canvasId,id))).orderBy(desc(canvasGenerationLinks.createdAt),desc(canvasGenerationLinks.id));
+   async function projectTask(row:LinkRow){
     if(!row.taskId)return link(row);
-    const task=await deps.readTask(sourceContext(ctx,row),row.taskId,db);
+    const input=frozenInput(row),source=sourceContext(ctx,row,input);
+    const task=await deps.readTask(source,row.taskId,db);
     if(!task||task.id!==row.taskId||task.userId!==ctx.userId||task.taskType!=="asset.generate")throw new OwnershipError("原生成任务不存在");
     if((task.attemptId!==row.attemptId&&task.idempotencyKey!==row.attemptId))throw new CanvasConflictError("原生成任务请求与预约不符");
-    await this.assertFrozenGenerationInput(ctx,{attemptId:row.attemptId,inputData:task.inputData,taskId:task.id},db);
-    const input=frozenInput(row);
+    await validateFrozenTask(ctx,row,input,{inputData:task.inputData,taskId:task.id},db);
     if(Object.prototype.hasOwnProperty.call(input,"projectId")&&task.projectId!==input.projectId)throw new CanvasConflictError("原生成任务项目与预约不符");
-    const results=(await deps.readTaskResults(sourceContext(ctx,row),row.taskId,db)).filter(value=>value.resultType==="generated_asset"&&typeof value.assetId==="string"&&value.assetId.length>0);
+    const results=(await deps.readTaskResults(source,row.taskId,db)).filter(value=>value.resultType==="generated_asset"&&typeof value.assetId==="string"&&value.assetId.length>0);
     if(results.length>1)throw new CanvasConflictError("原生成任务有多个素材结果，不能自动选择");
     const result=results[0];
     if(row.resultAssetId&&row.resultAssetId!==result?.assetId)throw new CanvasConflictError("原生成结果与历史预约不符");
     // GET只投影原owner结果，绝不更新预约或伪造历史文件身份。
-    return link(result?.assetId?{...row,resultAssetId:result.assetId}:row);
-   }));
+    const projected=link(result?.assetId?{...row,resultAssetId:result.assetId}:row,input);
+    if(!includeTaskSummary||!task.status)return projected;
+    const {prompt,mode,aspectRatio,referenceAssetId,referenceFileId}=input;
+    return {...projected,taskSummary:{
+     id:task.id,status:task.status,runtimeStatus:task.runtimeStatus??null,
+     errorCode:task.errorCode??null,errorMessage:task.errorMessage??null,
+     inputData:{prompt,mode,aspectRatio,referenceAssetId,referenceFileId},
+    }};
+   }
+   const projected:Awaited<ReturnType<typeof projectTask>>[]=[];
+   for(let start=0;start<rows.length;start+=8){
+    projected.push(...await Promise.all(rows.slice(start,start+8).map(projectTask)));
+   }
+   return projected;
   },
   async generate(ctx:RequestContext,canvasId:string,nodeId:string,input:{expectedRevision:number;attemptId:string}){
    const accountId=account(ctx);

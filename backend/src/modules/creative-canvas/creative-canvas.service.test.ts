@@ -337,3 +337,36 @@ it('官方短签休眠后从画布公开入口锁前恢复，事务内只复核�
  await expect(s.prepareGenerateProposal(c,created.id,{baseRevision:saved.revision,nodeId:'renew-image'})).rejects.toThrow('授权已变化');
  expect(events).toEqual(['fresh:image.generate','check']);expect(await s.listTasks(c,created.id)).toEqual(before);
 });
+
+it("任务列表按需返回已验权摘要，只取一次原任务，旧协议与越权保护不变", async () => {
+ const c=ctx("account-a");
+ const readTask=vi.fn(async (owner:RequestContext,taskId:string)=>({
+   id:taskId,userId:owner.userId,taskType:"asset.generate",attemptId:"summary-read-00001",
+   projectId:null,inputData:submitted.get(taskId),status:"cancelled",runtimeStatus:"cancelled",
+   errorCode:"USER_CANCELLED",errorMessage:null,
+ }));
+ const readTaskResults=vi.fn(async()=>[]);
+ const s=service({readTask,readTaskResults}),t=createCreativeCanvasTransport(s);
+ const created=await s.create(c,{title:"摘要"});
+ const saved=await s.save(c,created.id,{expectedRevision:1,document:doc([imageNode("summary-node")])});
+ const generation=await s.generate(c,created.id,"summary-node",{expectedRevision:saved.revision,attemptId:"summary-read-00001"});
+ const params={canvasId:created.id},query={includeTaskSummary:true};
+ const read=(context:RequestContext,options?:typeof query)=>t.request(ENDPOINTS.listCanvasNodeTasks,{params,query:options} as never,context);
+ const legacy=await read(c) as {data:Array<Record<string,unknown>>};
+ expect(legacy.data[0]).not.toHaveProperty("taskSummary");
+ readTask.mockClear();readTaskResults.mockClear();
+ const response=await read(c,query) as {data:Array<Record<string,unknown>>};
+ expect(response.data[0]).toMatchObject({taskId:generation.taskId,taskSummary:{
+   id:generation.taskId,status:"cancelled",runtimeStatus:"cancelled",errorCode:"USER_CANCELLED",
+   inputData:{prompt:"山间日出",mode:"text_to_image"},
+ }});
+ expect(JSON.stringify(response.data[0]!.taskSummary)).not.toContain("canvasOwner");
+ expect(readTask).toHaveBeenCalledOnce();expect(readTaskResults).toHaveBeenCalledOnce();
+ await expect(read(ctx("account-b"),query)).rejects.toThrow();
+ expect(readTask).toHaveBeenCalledOnce();
+ readTask.mockImplementationOnce(async(owner,taskId)=>({
+   id:taskId,userId:owner.userId,taskType:"asset.generate",attemptId:"summary-read-00001",
+   projectId:null,inputData:{},status:"succeeded",runtimeStatus:"succeeded",errorCode:"",errorMessage:null,
+ }));
+ await expect(read(c,query)).rejects.toThrow();
+});

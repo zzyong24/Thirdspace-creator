@@ -32,6 +32,7 @@ const mockClient = vi.hoisted(() => ({
   })),
   createMaterialLink: vi.fn(async () => ({ id: "mlink-1" })),
   createOutput: vi.fn(async () => ({ id: "out-1" })),
+  getOutput: vi.fn(async () => ({ id: "out-1", primaryAssetId: null as string|null })),
   patchOutput: vi.fn(async () => ({ id: "out-1" })),
   getOutputProduction: vi.fn(
     async (): Promise<{
@@ -152,6 +153,9 @@ const mockClient = vi.hoisted(() => ({
   listArtifacts: vi.fn(async (): Promise<unknown[]> => []),
   getArtifact: vi.fn(async () => ({ currentVersionId: null as string | null })),
   listArtifactVersions: vi.fn(async (): Promise<unknown[]> => []),
+  estimateProductionMaterials: vi.fn(async () => ({
+    totalBytes: 0, fileCount: 0, missingCount: 0, excludedCount: 0,
+  })),
   exportProductionMaterials: vi.fn(async () => ({
     assetId: "asset-zip-1",
     downloadUrl: "http://localhost/blob/zip?token=t",
@@ -1088,6 +1092,24 @@ describe("ProductionWorkbench", () => {
 
   // ── [FE-H01] 「后台运行,可离开」承诺:进度不丢、不重复付费、失败可见可恢复 ──────────
 
+  it("已关联成片只读一次任务，不重发同值写入", async () => {
+    const done={id:"render-final",execType:"video.render",status:"succeeded",
+      spec:{taskType:"video.render",goal:"成片",inputs:[],params:{},constraints:{}},
+      manifest:null,adoptedAssetIds:["asset-final"],errorMessage:null};
+    mockClient.listExecutionTasks.mockResolvedValue([done]);
+    mockClient.getOutput.mockResolvedValueOnce({id:"out-1",primaryAssetId:"asset-final"});
+    mockClient.listAssetUsage.mockResolvedValue([{projectId:"p-1",contentOutputId:"out-1",entityType:"asset",entityId:"asset-final",role:"final",stage:"production"}]);
+    let calls=0;
+    mockClient.getExecutionTask.mockImplementation(async()=>{if(++calls>6)return new Promise<never>(()=>{});return done;});
+    const {container}=render(<ProductionWorkbench {...makeProps()} />);
+    await waitFor(()=>expect(mockClient.listAssetUsage).toHaveBeenCalled());
+    await waitFor(()=>expect(container.querySelector('[data-slot="production-final-video"]')).not.toBeNull());
+    expect(mockClient.patchOutput).not.toHaveBeenCalled();
+    expect(mockClient.getExecutionTask).toHaveBeenCalledTimes(1);
+    expect(mockClient.getOutput).toHaveBeenCalledTimes(1);
+    expect(mockClient.createMaterialLink).not.toHaveBeenCalled();
+  });
+
   it("[FE-H01] 刷新恢复:渲染已 failed → 接回跟踪(失败可见:卡内显错误 + 环境引导 + 重试)", async () => {
     // 恢复读命中一个已失败的渲染任务(离开时失败)。
     mockClient.listExecutionTasks.mockResolvedValueOnce([
@@ -1695,19 +1717,49 @@ describe("ProductionWorkbench", () => {
     expect(
       container.querySelector('[data-slot="export-done"]')?.textContent,
     ).toContain("未跑四决策");
+    const download = container.querySelector('[data-slot="export-done"] a');
+    expect(download).toHaveAttribute("download", "素材包-上下文工程-20260717.zip");
+    expect(download).toHaveAttribute("href", "http://localhost/blob/zip?token=t");
+    expect(container.textContent).not.toContain("浏览器已开始下载");
   });
 
-  it("[T-366b] 预计大小:素材 fileSize 求和显示;读不到不编数", async () => {
-    mockClient.listMaterialLinks.mockResolvedValue([
-      { entityType: "asset", entityId: "a1", role: "broll", stage: "production", createdAt: "2026-07-17T00:00:00.000Z" },
-    ]);
-    mockClient.getAsset.mockResolvedValue({ fileSize: 10 * 1024 * 1024 });
-    const { container } = render(<ProductionWorkbench {...makeProps()} />);
-    await waitFor(() =>
-      expect(
-        container.querySelector('[data-slot="export-estimate"]')?.textContent,
-      ).toContain("10.0 MB"),
-    );
+  it("素材包估算只请求一次完整集合，未知项不混入，失败保留导出", async () => {
+    mockClient.estimateProductionMaterials.mockResolvedValueOnce({
+      totalBytes: 10 * 1024 * 1024, fileCount: 109, missingCount: 2, excludedCount: 1,
+    });
+    const { container, unmount } = render(<ProductionWorkbench {...makeProps()} />);
+    await waitFor(() => expect(container.querySelector('[data-slot="export-estimate"]')?.textContent).toContain("10.0 MB"));
+    expect(container.querySelector('[data-slot="export-estimate"]')?.textContent).toContain("109");
+    expect(container.querySelector('[data-slot="export-estimate"]')?.textContent).toContain("2 项");
+    expect(mockClient.estimateProductionMaterials).toHaveBeenCalledWith({
+      params: { projectId: "p-1" }, query: undefined, body: undefined,
+    });
+    expect(mockClient.estimateProductionMaterials).toHaveBeenCalledTimes(1);
+    expect(mockClient.getAsset).not.toHaveBeenCalled();
+    unmount();
+    mockClient.estimateProductionMaterials.mockRejectedValueOnce(new Error("旧协议"));
+    const legacy = render(<ProductionWorkbench {...makeProps()} />);
+    await waitFor(() => expect(mockClient.estimateProductionMaterials).toHaveBeenCalledTimes(2));
+    expect(legacy.container.querySelector('[data-slot="export-estimate"]')).toBeNull();
+    expect(legacy.container.querySelector('[data-slot="export-materials"]')).toBeEnabled();
+  });
+
+  it("首次导出懒建产出，打包慢于重绘也能获得真实重试链接", async () => {
+    let release!: () => void;
+    const request = new Promise<void>(resolve => { release = resolve; });
+    mockClient.exportProductionMaterials.mockImplementationOnce(async () => {
+      await request;
+      return {
+        assetId: "archive", downloadUrl: "/files/archive.zip", fileName: "我的素材.zip",
+        fileCount: 2, totalBytes: 36, hasDecisions: false,
+      };
+    });
+    const { container } = render(<ProductionWorkbench {...makeProps({ outputId: null })} />);
+    fireEvent.click(container.querySelector('[data-slot="export-materials"]')!);
+    await waitFor(() => expect(mockClient.exportProductionMaterials).toHaveBeenCalledTimes(1));
+    release();
+    await waitFor(() => expect(container.querySelector('[data-slot="export-done"] a')).toHaveAttribute("href", "/files/archive.zip"));
+    expect(mockClient.createOutput).toHaveBeenCalledTimes(1);
   });
 
   it("[T-366b] 打包失败诚实报错(不给假下载)", async () => {

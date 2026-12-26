@@ -248,6 +248,14 @@ export interface ProjectRepository {
     }>
   >;
   getOutput(ctx: RequestContext, outputId: string): Promise<ContentOutputRow>;
+  patchOutputFields(
+    ctx: RequestContext,
+    outputId: string,
+    decide: (current: ContentOutputRow) => {
+      set: Partial<Pick<ContentOutputRow, "title" | "primaryAssetId" | "updatedAt">>;
+      event?: ActivityRow;
+    } | null,
+  ): Promise<ContentOutputRow>;
   updateOutputRow(
     ctx: RequestContext,
     outputId: string,
@@ -313,8 +321,9 @@ export function createProjectRepository(db: Db): ProjectRepository {
   async function getOutput(
     ctx: RequestContext,
     outputId: string,
+    store: Pick<Db,"select"> = db,
   ): Promise<ContentOutputRow> {
-    const rows = await db
+    const rows = await store
       .select({ output: contentOutputs,parentGroupId:projects.groupId })
       .from(contentOutputs)
       .innerJoin(projects, eq(contentOutputs.projectId, projects.id))
@@ -1299,6 +1308,19 @@ export function createProjectRepository(db: Db): ProjectRepository {
     },
 
     getOutput,
+
+    async patchOutputFields(ctx, outputId, decide) {
+      return withWorkspaceParentWrite(db, ctx, {...outputParent, lock:"update"}, [outputId], async tx => {
+        // 先锁所属项目、作品再比较。同值不执行 UPDATE，语句级页面版本触发器也不会被唤醒。
+        const current = await getOutput(ctx, outputId, tx);
+        const change = decide(current);
+        if (!change) return current;
+        const [updated] = await tx.update(contentOutputs).set(change.set)
+          .where(eq(contentOutputs.id, outputId)).returning();
+        if (change.event) await tx.insert(projectActivities).values(change.event);
+        return updated!;
+      });
+    },
 
     async updateOutputRow(ctx,outputId,set) {
       return withWorkspaceParentWrite(db,ctx,{...outputParent,lock:'update'},[outputId],async tx=>{

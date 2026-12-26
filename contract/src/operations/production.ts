@@ -150,6 +150,19 @@ export const productionOperations = {
     response: exportRecordResource,
     fr: ["FR-PRODUCTION-EXPORT-CREATE"],
   }),
+  estimateProductionMaterials: defineEndpoint({
+    id: "productions.exports.materials.estimate",
+    method: "GET",
+    path: "/projects/:projectId/exports/materials/estimate",
+    params: z.object({ projectId: id }),
+    response: z.object({
+      fileCount: z.number().int().nonnegative(),
+      totalBytes: z.number().int().nonnegative(),
+      missingCount: z.number().int().nonnegative(),
+      excludedCount: z.number().int().nonnegative(),
+    }),
+    fr: ["FR-PRODUCTION-EXPORT-MATERIALS"],
+  }),
   // [T-366b] 素材包统一导出:项目关联全部素材 + 口播稿 + 编导说明 readme + manifest
   // 本地打包成 zip 后只落对象存储的一次性下载产物，不创建 asset，返回签名下载 URL。诚实门:包是「原素材+
   // 编导说明」,不是可一键导入的剪映工程(VP-05,文案在前端与 readme 头)。

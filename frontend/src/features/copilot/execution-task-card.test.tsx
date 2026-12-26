@@ -74,6 +74,20 @@ beforeEach(() => {
 });
 
 describe("ExecutionTaskCard", () => {
+  it("父组件回调变化不会重读终态，旧请求晚到不通知新任务", async () => {
+    const late=vi.fn(), latest=vi.fn();
+    let settle!: (value: ReturnType<typeof makeTask>)=>void;
+    getExecutionTask.mockImplementationOnce(()=>new Promise<ReturnType<typeof makeTask>>(resolve=>{settle=resolve;}))
+      .mockResolvedValue(makeTask({id:"task-2",status:"succeeded",adoptedAssetIds:["a"]}));
+    const {rerender}=render(<ExecutionTaskCard taskId="task-1" onTaskUpdate={late}/>);
+    rerender(<ExecutionTaskCard taskId="task-2" onTaskUpdate={latest}/>);
+    await waitFor(()=>expect(latest).toHaveBeenCalledTimes(1));
+    await act(async()=>settle(makeTask()));
+    rerender(<ExecutionTaskCard taskId="task-2" onTaskUpdate={vi.fn()}/>);
+    await act(async()=>{await Promise.resolve();});
+    expect(late).not.toHaveBeenCalled();
+    expect(getExecutionTask).toHaveBeenCalledTimes(2);
+  });
   it("运行中任务原地进入待确认，无需切换页面", async () => {
     vi.useFakeTimers();
     const onTaskUpdate = vi.fn();

@@ -202,3 +202,52 @@ it('T987 汇总失败不缓存，下一次仍能恢复',async()=>{
  expect((await buildPublishingScheduleProjection(deps,scope)).performance.scenario).toBe('default');
  expect(calls.getDailyPlayTrend).toHaveBeenCalledTimes(2);
 });
+
+it("账号组趋势只读取筛选内已发布视频，保留实测零与断点，切账号不串缓存", async () => {
+  const { deps, calls } = stubs();
+  deps.readRevision = async () => "t1505";
+  const group = { ...ctx, userId: "t1505", groupId: "g", accountId: null };
+  const filter = { accountId: "a", startDate: "2026-07-29", endDate: "2026-07-30" };
+  const [first] = await calls.listPublicationsByOutputIds();
+  const pub = { ...first!, status: "published", accountId: "a", removedAt: null };
+  const rows = [
+    pub, { ...pub, id: "b", accountId: "b" },
+    { ...pub, id: "old", publishedAt: "2026-07-28T15:59:59Z" },
+    { ...pub, id: "future", publishedAt: "2026-07-30T16:00:00Z" },
+    { ...pub, id: "article", platform: "wechatOfficial" },
+    { ...pub, id: "browse", platform: "xiaohongshu" },
+    { ...pub, id: "missing-output", contentOutputId: "gone" },
+    { ...pub, id: "hidden", hiddenAt: "2026-07-30T00:00:00Z" },
+    { ...pub, id: "draft", status: "draft" },
+  ];
+  deps.publishing.listPublicationsByOutputIds = vi.fn().mockResolvedValue(rows);
+  deps.calendar.listGroupCalendar = vi.fn().mockImplementation(calls.listCalendar);
+  deps.calendar.getGroupCadence = vi.fn().mockResolvedValue(null);
+  deps.analytics.getDailyPlayTrend = vi.fn().mockResolvedValue([
+    { day: "2026-07-28", plays: 100 }, { day: "2026-07-29", plays: 0 }, { day: "2026-07-30", plays: null },
+  ]);
+  const one = await buildPublishingScheduleProjection(deps, group, "2026-07", filter);
+  expect(deps.analytics.getDailyPlayTrend).toHaveBeenCalledWith(group,
+    expect.objectContaining({ publicationIds: ["publication-1"], endDate: "2026-07-30" }));
+  expect(one.performance.trend).toEqual([{ label: "2026-07-29", value: 0 }, { label: "2026-07-30", value: null }]);
+  expect(one.calendar.viewModel?.entries[0]?.id).toBe("cal-1");
+  await buildPublishingScheduleProjection(deps, group, "2026-07", { ...filter, accountId: "b" });
+  expect(deps.analytics.getDailyPlayTrend).toHaveBeenLastCalledWith(group, expect.objectContaining({ publicationIds: ["b"] }));
+  const empty = await buildPublishingScheduleProjection(deps, group, "2026-07", { ...filter, accountId: "other" });
+  expect(empty.performance.trend).toEqual([]);
+  expect(deps.analytics.getDailyPlayTrend).toHaveBeenCalledTimes(2);
+});
+
+it("日历超过一页时按已读行数继续读取，途中缺页不能冒充完整", async () => {
+  const { deps, calls } = stubs();
+  const { rows } = await calls.listCalendar();
+  calls.listCalendar.mockResolvedValueOnce({ rows, total: 2 })
+    .mockResolvedValueOnce({ rows: [{ ...rows[0]!, id: "cal-2" }], total: 2 });
+  const result = await buildPublishingScheduleProjection(deps, ctx, "2026-07");
+  expect(result.calendar.viewModel?.entries.map(row => row.id)).toEqual(["cal-1", "cal-2"]);
+  expect(calls.listCalendar).toHaveBeenLastCalledWith(ctx, ctx.accountId, expect.anything(), { limit: 500, offset: 1 });
+  calls.listCalendar.mockResolvedValueOnce({ rows, total: 2 }).mockResolvedValueOnce({ rows: [], total: 2 });
+  const interrupted = await buildPublishingScheduleProjection(deps, ctx, "2026-07");
+  expect(interrupted.calendar.state).toBe("error");
+  expect(interrupted.performance.publications).toHaveLength(1);
+});

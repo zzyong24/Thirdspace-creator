@@ -28,7 +28,11 @@ export function createCreativeCanvasTransport(service:ReturnType<typeof createCr
    case "canvas.save":data=await service.save(ctx,id,body as {expectedRevision:number;document:unknown;title?:string;projectId?:string|null});break;
    case "canvas.archive":data=await service.archive(ctx,id);break;
    case "canvas.node.generate":data=await service.generate(ctx,id,nodeId,body as {expectedRevision:number;attemptId:string});break;
-   case "canvas.node.tasks":data=await service.listTasks(ctx,id);break;
+   case "canvas.node.tasks":{
+    const query=ENDPOINTS.listCanvasNodeTasks.query.parse(rawInput.query);
+    data=await service.listTasks(ctx,id,query?.includeTaskSummary);
+    break;
+   }
    case "canvas.node.preview":data=await service.previewNode(ctx,id,nodeId);break;
    case "canvas.agent.proposals":data=await service.listProposals(ctx,id);break;
    case "canvas.agent.apply":data=await service.applyProposal(ctx,id,(raw.params as {proposalId?:string})?.proposalId??"",body.expectedRevision as number);break;

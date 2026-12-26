@@ -51,9 +51,18 @@ export default async function PublishingCenterRoutePage({
     return <ZeroAccountGuidance />;
   }
 
+  // 默认区间与账号组工作区一致。两条并行读取共用同一日期，避免跨北京时间零点。
+  const query = workspaceQueryFromSearch(params);
+  const endDate = query.endDate ?? new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit",
+  }).format(new Date());
+  const startDate = query.startDate ?? new Date(Date.parse(endDate + "T00:00:00Z") - 29 * 86400000).toISOString().slice(0, 10);
+  const scope = { ...query, startDate, endDate };
   const [baseProjection, groupData] = await Promise.all([
-    getPublishingScheduleProjection(session.ctx, typeof params.month === "string" ? params.month : undefined),
-    session.ctx.groupId ? createServerClient(session.ctx).getGroupOverview({params:{groupId:session.ctx.groupId},query:workspaceQueryFromSearch(params),body:undefined}) : Promise.resolve(null),
+    getPublishingScheduleProjection(session.ctx, typeof params.month === "string" ? params.month : undefined, session.ctx.groupId ? scope : undefined),
+    session.ctx.groupId ? createServerClient(session.ctx).getGroupWorkspace({
+      params: { groupId: session.ctx.groupId }, query: scope, body: undefined,
+    }) : Promise.resolve(null),
   ]);
   const projection = groupData ? scopeGroupPublishingProjection(baseProjection,groupData) : baseProjection;
   const calendar =

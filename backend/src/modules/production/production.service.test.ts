@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { createDb, type Db, projects, contentOutputs, productions } from "@creatoros/backend";
-import type { RequestContext } from "@creatoros/contract";
+import { ENDPOINTS, createClient, type RequestContext } from "@creatoros/contract";
+import { createProductionTransport } from "./production.transport";
 import {
   createProductionService,
   type ProductionService,
@@ -351,6 +352,27 @@ describe("production.service — exportMaterials (T-366b)", () => {
     };
     return { wiring, storeDownloadArtifact };
   }
+
+  it("估算按当前工作区先核对项目，只读元数据；缺少估算端口仍允许旧导出", async () => {
+    const { wiring, storeDownloadArtifact } = makeWiring();
+    await expect(makeServiceWithWiring(wiring).estimateMaterials(ctx, "p")).rejects.toThrow();
+    const listAssetMetadata = vi.fn(async () => [
+      { assetId: "a-clip", name: "片段", mimeType: "video/mp4", fileSize: 8 },
+    ]);
+    const svc = makeServiceWithWiring({ ...wiring, ports: { ...wiring.ports, listAssetMetadata } });
+    const transport = createProductionTransport(() => svc);
+    const input = { params: { projectId: "p" }, query: undefined, body: undefined };
+    await expect(createClient(ENDPOINTS, transport).estimateProductionMaterials(input)).rejects.toThrow();
+    const client = createClient(ENDPOINTS, transport, ctx);
+    expect(await client.estimateProductionMaterials(input)).toEqual({ fileCount: 1, totalBytes: 8, missingCount: 0, excludedCount: 0 });
+    wiring.ports.listMaterialAssets.mockRejectedValueOnce(new Error("项目不可见"));
+    await expect(client.estimateProductionMaterials(input)).rejects.toThrow("项目不可见");
+    expect(listAssetMetadata).toHaveBeenCalledTimes(1);
+    expect(wiring.ports.listMaterialAssets).toHaveBeenCalledWith(ctx, "p");
+    expect(listAssetMetadata).toHaveBeenCalledWith(ctx, ["a-clip"]);
+    expect(wiring.ports.getAssetBytes).not.toHaveBeenCalled();
+    expect(storeDownloadArtifact).not.toHaveBeenCalled();
+  });
 
   function makeServiceWithWiring(wiring: unknown): ProductionService {
     let seq = 0;

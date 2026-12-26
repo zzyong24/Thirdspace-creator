@@ -40,6 +40,7 @@ import {
 } from "./production.errors";
 import {
   aggregateMaterialExport,
+  estimateMaterialExport,
   type MaterialExportPorts,
 } from "./material-export";
 
@@ -226,6 +227,7 @@ export interface ProductionService {
   ): Promise<ExportRecordRow>;
   // [T-366b] 素材包统一导出:聚合项目全部素材 + 口播稿 + 编导说明 → 本地 zip →
   // 只落对象存储的一次性产物 → 返回签名下载 URL(productions.exports.materials)。
+  estimateMaterials(ctx: RequestContext, projectId: string): ReturnType<typeof estimateMaterialExport>;
   exportMaterials(
     ctx: RequestContext,
     productionId: string,
@@ -651,6 +653,13 @@ export function createProductionService(deps: ServiceDeps): ProductionService {
       }
 
       return completed;
+    },
+
+    async estimateMaterials(ctx, projectId) {
+      const ports = deps.materialExport?.ports;
+      if (!ports?.listAssetMetadata) throw new UnsupportedOperationError("productions.exports.materials.estimate");
+      // listMaterialAssets 经 MaterialLinksService 校验宿主项目，不创建 production 或下载产物。
+      return estimateMaterialExport(ctx, projectId, ports);
     },
 
     // [T-366b] 素材包统一导出(SPEC §4.2)。所有权门:repo.getProductionById 按

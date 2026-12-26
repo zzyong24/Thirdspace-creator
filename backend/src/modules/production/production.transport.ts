@@ -49,6 +49,7 @@ export const PRODUCTION_OP_IDS = [
   "productions.exports.create",
   // [T-721] 素材包统一导出(本地 zip → 一次性对象存储产物 → 签名下载 URL)。
   "productions.exports.materials",
+  "productions.exports.materials.estimate",
   "exports.complete",
 ] as const;
 
@@ -212,6 +213,11 @@ export function createProductionTransport(
           };
           const row = await service.requestExport(ctx, p.productionId ?? "", b);
           return { data: toExportResource(row), meta: { requestId } };
+        }
+        case "productions.exports.materials.estimate": {
+          const { projectId } = ENDPOINTS.estimateProductionMaterials.params.parse(params);
+          const data = await service.estimateMaterials(ctx, projectId);
+          return { data, meta: { requestId } };
         }
         case "productions.exports.materials": {
           // [T-366b] 结果已是 wire 形状(service 组好 DTO,无 row 投影层)。

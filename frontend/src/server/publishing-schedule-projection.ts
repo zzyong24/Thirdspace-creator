@@ -1,7 +1,7 @@
 import "server-only";
 import { readCachedPageValue } from "@/lib/page-read-cache.server";
 
-import type { RequestContext } from "@creatoros/contract";
+import type { GroupWorkspaceQuery, RequestContext } from "@creatoros/contract";
 import type {
   ContentCalendarEntryResource,
   ContentCalendarService,
@@ -21,6 +21,9 @@ export interface PublishingScheduleProjection {
     | { state: "error"; viewModel: null; error: Error };
   performance: PublishingCenterViewModel;
 }
+
+/** 组视图使用北京时间自然日，日期与筛选口径和 workspace 一致。 */
+export type PublishingTrendScope = GroupWorkspaceQuery & { startDate: string; endDate: string };
 
 export interface PublishingScheduleProjectionDeps {
   calendar: ContentCalendarService;
@@ -299,6 +302,7 @@ export async function buildPublishingScheduleProjection(
   deps: PublishingScheduleProjectionDeps,
   ctx: RequestContext,
   monthParam?: string,
+  scope?: PublishingTrendScope,
 ): Promise<PublishingScheduleProjection> {
   const accountId = ctx.accountId ?? null;
   if (!ctx.groupId && !accountId) {
@@ -325,12 +329,32 @@ export async function buildPublishingScheduleProjection(
     to: `${nextMonth(month)}-01T00:00:00.000Z`,
   };
 
-  const calendarEntriesPromise = calendarContext
-    ? (ctx.groupId
-        ? deps.calendar.listGroupCalendar(ctx, ctx.groupId, window, { limit:500,offset:0 })
-        : deps.calendar.listCalendar(ctx, accountId!, window, {limit:500,offset:0}))
-        .then((page) => page.rows)
-    : Promise.reject(contextError ?? new Error("日历上下文不可用"));
+  async function readCalendar() {
+    if (!calendarContext) throw contextError ?? new Error("日历上下文不可用");
+    const entries: ContentCalendarEntryResource[] = [];
+    const seen = new Set<string>();
+    let total: number | undefined;
+    do {
+      const pagination = { limit: 500, offset: entries.length };
+      const page = ctx.groupId
+        ? await deps.calendar.listGroupCalendar(ctx, ctx.groupId, window, pagination)
+        : await deps.calendar.listCalendar(ctx, accountId!, window, pagination);
+      total ??= page.total;
+      if (total !== page.total || (!page.rows.length && entries.length < total)) {
+        throw new Error("日历分页已变化，请重新加载");
+      }
+      for (const entry of page.rows) {
+        if (seen.has(entry.id)) throw new Error("日历分页已变化，请重新加载");
+        seen.add(entry.id);
+        entries.push(entry);
+      }
+    } while (entries.length < total);
+    return entries;
+  }
+  const calendarEntriesPromise = readCalendar();
+  const selected = ctx.groupId ? scope : undefined;
+  const start = Date.parse(`${selected?.startDate}T00:00:00+08:00`);
+  const end = Date.parse(`${selected?.endDate}T00:00:00+08:00`) + 86400000;
 
   let sharedProjects:Array<{id:string;title:string;schedulable?:boolean}>|null=null;
   const readPerformance = async () => {
@@ -343,11 +367,29 @@ export async function buildPublishingScheduleProjection(
       projects.map((project) => project.id),
     );
     const outputById = new Map(outputs.map((output) => [output.outputId, output]));
-    const publications = await deps.publishing.listPublicationsByOutputIds(
+    const allPublications = await deps.publishing.listPublicationsByOutputIds(
       ctx,
       outputs.map((output) => output.outputId),
     );
+    // 项目候选与排期仍按整组读取。修订与指标只查询当前选中的发布记录。
+    const publications = selected ? allPublications.filter(publication => {
+      const output = outputById.get(publication.contentOutputId);
+      const when = Date.parse(publication.publishedAt ?? publication.scheduledAt ?? publication.createdAt);
+      return output && projectById.has(output.projectId) && when >= start && when < end &&
+        (!selected.platform || publication.platform === selected.platform) &&
+        (!selected.accountId || publication.accountId === selected.accountId);
+    }) : allPublications;
     const publicationIds = publications.map((publication) => publication.id);
+    const trendIds = selected ? publications.filter(publication =>
+      publication.status === "published" && publication.publishedAt &&
+      !publication.hiddenAt && !publication.removedAt &&
+      publication.platform !== "wechatOfficial" && publication.platform !== "xiaohongshu"
+    ).map(publication => publication.id) : publicationIds;
+    // 保持最近七个采集日口径，历史区间以指定的北京时间末日为上限。
+    const trendQuery = {
+      publicationIds: trendIds, days: 7,
+      ...(selected ? { endDate: selected.endDate } : {}),
+    };
     const [revisionResult, snapshotResult, dailyTrendResult] = await Promise.allSettled([
       deps.publishing.listCurrentRevisionSummariesByPublicationIds(
         ctx,
@@ -357,10 +399,7 @@ export async function buildPublishingScheduleProjection(
         ctx,
         publicationIds,
       ),
-      deps.analytics.getDailyPlayTrend(ctx, {
-        publicationIds,
-        days: 7,
-      }),
+      trendIds.length ? deps.analytics.getDailyPlayTrend(ctx, trendQuery) : Promise.resolve([]),
     ]);
     const revisions =
       revisionResult.status === "fulfilled" ? revisionResult.value : [];
@@ -368,7 +407,7 @@ export async function buildPublishingScheduleProjection(
       snapshotResult.status === "fulfilled" ? snapshotResult.value : [];
     const dailyPlayTrend =
       dailyTrendResult.status === "fulfilled"
-        ? dailyTrendResult.value.map((point) => ({
+        ? dailyTrendResult.value.filter(point => !selected || (point.day >= selected.startDate && point.day <= selected.endDate)).map((point) => ({
             label: point.day,
             value: point.plays,
           }))
@@ -475,7 +514,7 @@ export async function buildPublishingScheduleProjection(
   const performancePromise = deps.readRevision && calendarContext
     ? readCachedPageValue({
         ctx,
-        key: ["projection", "publishing-performance", calendarContext.effectiveTimezone, calendarContext.today],
+        key: ["projection", "publishing-performance", calendarContext.effectiveTimezone, calendarContext.today, selected],
         readRevision: deps.readRevision,
         read: readPerformance,
         isCacheable: value => !value.projectionError,

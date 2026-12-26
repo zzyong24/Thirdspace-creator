@@ -49,3 +49,13 @@ it('组趋势只有一个实测点也保留数值、日期轴与零基线',()=>{
  const {container}=render(<PublishingCenterSummaryRail nativeMode viewModel={{metrics:[],platformComparison:[],trend:[{label:'2026-10-04',value:1200}]}}/>);
  expect(container.querySelector('[data-slot="chart-value-axis"]')).not.toBeNull();expect(container.querySelector('[data-slot="chart-zero-baseline"]')).not.toBeNull();expect(container.querySelector('[data-slot="chart-date-axis"]')).not.toBeNull();expect(container.querySelector('[data-slot="chart-frame-svg"] path')).toBeNull();
 });
+
+it("轻量工作区保留按相同选择计算的趋势，不用总览空值覆盖", () => {
+  const source = projection([row("item", "p", "douyin", "a2")]);
+  const trend = [{ label: "2026-10-01", value: 0 }, { label: "2026-10-02", value: null }];
+  const scoped = scopeGroupPublishingProjection({
+    ...source, performance: { ...source.performance, trend }
+  } as never, { workspace });
+  expect(scoped.performance.trend).toEqual(trend);
+  expect(scoped.calendar.viewModel?.publications).toHaveLength(1);
+});

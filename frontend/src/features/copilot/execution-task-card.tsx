@@ -73,7 +73,7 @@ interface WireExecutionTask {
 
 export type ExecutionTaskUpdate = Pick<
   WireExecutionTask,
-  "id" | "status" | "adoptedAssetIds"
+  "id" | "status" | "adoptedAssetIds" | "spec" | "errorMessage"
 >;
 
 /** 字节数 → 人话(B/KB/MB;诚实保留一位小数)。 */
@@ -100,7 +100,9 @@ interface ExecutionTaskCardProps {
   projectId?: string;
   /** 卡片内部重试会换 taskId；通知外层一起改跟踪目标。 */
   onTaskIdChange?: (taskId: string) => void;
-  /** 轮询和动作的状态回传；外层可立即更新，不必等自己的下一轮轮询。 */
+  /** 长渲染任务沿用外层退避策略，由任务卡统一跟踪到终态。 */
+  pollDelay?: (attempt: number) => number;
+  /** 轮询和动作的状态回传，页面只消费结果。 */
   onTaskUpdate?: (task: ExecutionTaskUpdate) => void;
 }
 
@@ -114,6 +116,7 @@ function ExecutionTaskCardBody({
   projectId,
   onTaskIdChange,
   onTaskUpdate,
+  pollDelay,
 }: ExecutionTaskCardProps) {
   // 仅历史未映射任务重建后切换 taskId；持久任务沿用原执行。
   const [taskId, setTaskId] = React.useState(initialTaskId);
@@ -128,56 +131,43 @@ function ExecutionTaskCardBody({
   const [retryOpen, setRetryOpen] = React.useState(false);
   const [retryFeedback, setRetryFeedback] = React.useState("");
 
-  const refresh = React.useCallback(async (): Promise<WireExecutionTask | null> => {
-    try {
-      const t = (await client.getExecutionTask({
-        params: { taskId },
-        query: undefined,
-        body: undefined,
-      })) as unknown as WireExecutionTask;
-      setTask(t);
-      onTaskUpdate?.(t);
-      return t;
-    } catch {
-      return null; // 单次拉取失败不清空已有状态(下轮再试)
-    }
-  }, [taskId, onTaskUpdate]);
+  const notify = React.useRef(onTaskUpdate);
+  React.useLayoutEffect(() => {
+    notify.current = onTaskUpdate;
+    return () => { notify.current = undefined; };
+  }, [onTaskUpdate]);
 
-  // 轮询:进行中每 4s 拉任务 + 最新步骤;到终态/待确认即停。
+  // 父组件重绘不重启轮询。每次只安排一轮，任务切换或重新发命令后忽略过期回包。
   React.useEffect(() => {
     let abandoned = false;
-    void (async () => {
-      const first = await refresh();
-      if (
-        abandoned ||
-        (first && !isPollingTask(first))
-      ) {
-        return;
-      }
-      for (let i = 0; i < MAX_POLLS; i++) {
-        await new Promise((r) => setTimeout(r, POLL_INTERVAL_MS));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    async function refresh(attempt: number) {
+      try {
+        const current = (await client.getExecutionTask({
+          params: { taskId }, query: undefined, body: undefined,
+        })) as unknown as WireExecutionTask;
         if (abandoned) return;
-        const t = await refresh();
-        if (t && !isPollingTask(t)) return;
-        // 最新步骤文案(共 taskId 读 ai_task_steps),best-effort。
-        try {
+        setTask(current);
+        notify.current?.(current);
+        if (!isPollingTask(current)) return;
+        if (attempt > 0) {
           const steps = (await client.listTaskSteps({
-            params: { taskId },
-            query: undefined,
-            body: undefined,
+            params: { taskId }, query: undefined, body: undefined,
           })) as unknown as Array<{ text: string }>;
-          if (!abandoned && steps.length > 0) {
-            setLastStep(steps[steps.length - 1]!.text);
-          }
-        } catch {
-          // 步骤读取失败不影响主轮询
+          if (!abandoned && steps.length > 0) setLastStep(steps[steps.length - 1]!.text);
         }
+      } catch {
+        // 一次读取失败保留原状态并按原策略重试。
       }
-    })();
+      if (abandoned || (!pollDelay && attempt >= MAX_POLLS)) return;
+      timer = setTimeout(() => void refresh(attempt + 1), pollDelay?.(attempt) ?? POLL_INTERVAL_MS);
+    }
+    void refresh(0);
     return () => {
       abandoned = true;
+      clearTimeout(timer);
     };
-  }, [taskId, refresh, pollEpoch]);
+  }, [taskId, pollDelay, pollEpoch]);
 
   const adopt = React.useCallback(async () => {
     setBusy("confirm");
@@ -189,7 +179,7 @@ function ExecutionTaskCardBody({
         body: undefined,
       })) as unknown as WireExecutionTask;
       setTask(t);
-      onTaskUpdate?.(t);
+      notify.current?.(t);
     } catch (err) {
       setActionError(
         err instanceof Error ? err.message : "采纳失败,请重试",
@@ -197,7 +187,7 @@ function ExecutionTaskCardBody({
     } finally {
       setBusy("");
     }
-  }, [taskId, onTaskUpdate]);
+  }, [taskId]);
 
   const discard = React.useCallback(async () => {
     setBusy("discard");
@@ -209,7 +199,7 @@ function ExecutionTaskCardBody({
         body: undefined,
       })) as unknown as WireExecutionTask;
       setTask(t);
-      onTaskUpdate?.(t);
+      notify.current?.(t);
     } catch (err) {
       setActionError(
         err instanceof Error ? err.message : "丢弃失败,请重试",
@@ -217,7 +207,7 @@ function ExecutionTaskCardBody({
     } finally {
       setBusy("");
     }
-  }, [taskId, onTaskUpdate]);
+  }, [taskId]);
 
   const command = React.useCallback(async (action: "resume" | "retry" | "cancel") => {
     if (!task?.executionTaskId) return;
@@ -230,11 +220,10 @@ function ExecutionTaskCardBody({
     } catch (error) {
       setActionError(error instanceof Error ? error.message : "操作未完成，请重试");
     } finally {
-      await refresh();
       setPollEpoch(value => value + 1);
       setBusy("");
     }
-  }, [task?.executionTaskId, refresh]);
+  }, [task]);
 
   // 重试 = 带修改意见重建任务(同 spec + retryFeedback/retryOf 进 params),卡切换跟踪新任务。
   const retry = React.useCallback(async () => {

@@ -9,9 +9,9 @@ import {useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {useRouter} from "next/navigation";
 import Link from "next/link";
 import {ArrowLeft,ArrowRight,BookOpen,Check,FileText,FolderOpen,Hand,ImagePlus,Layers3,Maximize2,Minus,Plus,Save,Settings2,} from "lucide-react";
-import {canvasMaterialSelectionResource,type CanvasMaterialSelection,visualAspectRatios,type CanvasDocument,type CanvasNode,type CanvasVisualGroup,type VisualTemplate,type CreativeCanvasResource} from "@creatoros/contract";
+import {canvasMaterialSelectionResource,visualAspectRatios,type CanvasDocument,type CanvasNode,type CanvasVisualGroup,type VisualTemplate,type CreativeCanvasResource} from "@creatoros/contract";
 import {useCreationWorkspace,useCreationScope,creationScopeKey,readCreationScope} from "@/lib/creation-workspace-scope";
-import {client} from "@/lib/contract-client";
+import {createTaskViewReader,isActiveView,type LinkRow,type TaskView} from "./canvas-task-views";
 import {describeUserError} from "@/lib/ai-error-humanize";
 import {CanvasWorkContext} from "./work-canvas-context";
 import {openCopilotLocally} from "@/lib/copilot-navigation";
@@ -24,14 +24,12 @@ import {CanvasAssetPicker} from "./canvas-asset-picker";
 import {CanvasTemplateLibrary} from "./canvas-template-library";
 import {coverAspectRatioLabel} from "./cover-aspect-ratio-labels";
 import {createTemplatePlan,pruneVisualGroups,type TemplatePlanInput} from "./canvas-template-plan";
-import {CanvasVisualGroups,type GroupTaskView,type MaterialSelection,type MaterialTarget} from "./canvas-visual-groups";
+import {CanvasVisualGroups,type MaterialSelection,type MaterialTarget} from "./canvas-visual-groups";
 
 type Viewport={x:number;y:number;zoom:number};
 
 type AssetOption={id:string;name:string;assetType:string;currentFileId:string};
 type ProjectOption={id:string;title:string};
-type LinkRow={id:string;nodeId:string;attemptId:string;taskId:string|null;mediaKind:"image"|"video";inputRevision:number;resultAssetId:string|null;createdAt:string};
-type TaskView=GroupTaskView & {runtimeStatus?:string|null;errorCode?:string|null;selection:CanvasMaterialSelection|null};
 type ProposalRow={id:string;baseRevision:number;status:string;operations:Array<{type:string;operationId:string;[key:string]:unknown}>;expiresAt:string};
 type Mode="text_to_image"|"image_to_image"|"text_to_video"|"image_to_video";
 type Capability={mode:Mode;available:boolean;model:string|null;reason:string|null;aspectRatios?:string[]};
@@ -71,7 +69,7 @@ function ScopedCanvasEditor({canvasId}:{canvasId:string}){
  const [attachedResults,setAttachedResults]=useState<Record<string,string>>({});
  const [retainedResults,setRetainedResults]=useState<Record<string,true>>({}),[resultLinkError,setResultLinkError]=useState<Record<string,string>>({}),[busyNode,setBusyNode]=useState<string|null>(null),[busyResult,setBusyResult]=useState<string|null>(null),[navigating,setNavigating]=useState(false),[showArchiveConfirm,setShowArchiveConfirm]=useState(false),[showAssets,setShowAssets]=useState(false),[showInspector,setShowInspector]=useState(false),[viewport,setViewport]=useState<Viewport>({x:0,y:0,zoom:1}),[zoomPercent,setZoomPercent]=useState(100),[contextPoint,setContextPoint]=useState<{x:number;y:number;clientX:number;clientY:number}|null>(null);
  const [tool,setTool]=useState<"select"|"pan">("select"),[selectionRect,setSelectionRect]=useState<{x:number;y:number;width:number;height:number}|null>(null),[connecting,setConnecting]=useState<{sourceId:string;point:{x:number;y:number}}|null>(null),[selectedEdgeId,setSelectedEdgeId]=useState<string|null>(null),[interacting,setInteracting]=useState(false);
- const docRef=useRef<CanvasDocument|null>(null),savedDocRef=useRef<CanvasDocument|null>(null),titleRef=useRef(""),savedTitleRef=useRef(""),projectIdRef=useRef<string|null>(null),savedProjectIdRef=useRef<string|null>(null),revisionRef=useRef(0),savePromiseRef=useRef<Promise<number>|null>(null),pollingRef=useRef(false),proposalPollingRef=useRef(false),epochRef=useRef(0),attemptsRef=useRef(new Map<string,{attemptId:string;inputRevision:number}>()),interactionCleanupRef=useRef<(()=>void)|null>(null),accountRef=useRef<string|null>(workspace.scope.accountId),flowRootRef=useRef<HTMLDivElement|null>(null),viewportRef=useRef<Viewport>({x:0,y:0,zoom:1}),selectedIdsRef=useRef(new Set<string>());
+ const docRef=useRef<CanvasDocument|null>(null),savedDocRef=useRef<CanvasDocument|null>(null),titleRef=useRef(""),savedTitleRef=useRef(""),projectIdRef=useRef<string|null>(null),savedProjectIdRef=useRef<string|null>(null),revisionRef=useRef(0),savePromiseRef=useRef<Promise<number>|null>(null),pollingRef=useRef<Promise<void>|null>(null),proposalPollingRef=useRef(false),epochRef=useRef(0),attemptsRef=useRef(new Map<string,{attemptId:string;inputRevision:number}>()),interactionCleanupRef=useRef<(()=>void)|null>(null),accountRef=useRef<string|null>(workspace.scope.accountId),flowRootRef=useRef<HTMLDivElement|null>(null),viewportRef=useRef<Viewport>({x:0,y:0,zoom:1}),selectedIdsRef=useRef(new Set<string>());
  const [undo,setUndo]=useState<CanvasDocument[]>([]),[redo,setRedo]=useState<CanvasDocument[]>([]);
  const selected=doc?.nodes.find(node=>node.id===selectedId)??null;
  const selectedVisualGroup=selected?.type==="image_generation"?doc?.visualGroups?.find(group=>group.pageOrder.includes(selected.id)):undefined;
@@ -95,30 +93,82 @@ function ScopedCanvasEditor({canvasId}:{canvasId:string}){
   try{localStorage.setItem(`creatoros-canvas-references:${workspaceKey}:${canvasId}`,JSON.stringify({schema:'canvas-reference-choices/v1',revision,resolved:fingerprints,legacy:document.edges.filter(edge=>legacy.has(edge.id)).map(edge=>edge.id)}));}catch{}
  }
  useEffect(()=>{try{attemptsRef.current=new Map(JSON.parse(localStorage.getItem(`creatoros-canvas-submission:${workspaceKey}:${canvasId}`)??'[]'));}catch{attemptsRef.current.clear();}},[workspaceKey,canvasId]);
- const refreshTasks=useCallback(async()=>{
-  if(pollingRef.current)return;pollingRef.current=true;const epoch=epochRef.current;
-  try{
-   const response=await client.listCanvasNodeTasks({params:{canvasId},query:undefined,body:undefined});
-   const rows=response as unknown as LinkRow[];if(!isCurrentEpoch(epoch))return;setLinks(rows);setTasksLoaded(true);
-   const entries:Array<readonly [string,TaskView]>=[];
-   const activeRows=rows.filter(row=>row.taskId);
-   for(let offset=0;offset<activeRows.length;offset+=8){
-    const batch=await Promise.all(activeRows.slice(offset,offset+8).map(async row=>{
-     const taskId=row.taskId!;
-     try{const task=await client.getTask({params:{taskId},query:undefined,body:undefined});
-      if(!isCurrentEpoch(epoch))throw Error("页面或账号已变化");
-      let selection:CanvasMaterialSelection|null=null;try{if(rows.indexOf(row)<40)selection=canvasMaterialSelectionResource.parse(await client.getCanvasGenerationMaterial({params:{canvasId,generationLinkId:row.id},query:undefined,body:undefined}));}catch{/* 任务状态已读取；结果暂不可用保留真实状态。 */}
-      if(selection&&(selection?.status==="available"?selection.origin:selection)?.generationLinkId!==row.id)throw Error("原生成记录身份不符");
-      const assetId=selection?.status==="available"?selection.file.assetId:null;
-      const input=task.inputData as Record<string,unknown>;
-      return [taskId,{selection,status:task.status,runtimeStatus:task.runtimeStatus,errorCode:task.errorCode,error:task.errorMessage,assetId,resultId:selection?.status==="available"?selection.origin.resultId:null,aspectRatio:typeof input.aspectRatio==="string"?input.aspectRatio:null,referenceAssetId:typeof input.referenceAssetId==="string"?input.referenceAssetId:null,referenceFileId:typeof input.referenceFileId==="string"?input.referenceFileId:null,prompt:typeof input.prompt==="string"?input.prompt:null,mode:typeof input.mode==="string"?input.mode:null}] as const;
-     }catch(e){return [taskId,{selection:null,status:"读取失败",error:errorText(e),assetId:null,resultId:null,aspectRatio:null,referenceAssetId:null,prompt:null,mode:null}] as const;}
-    }));
-    if(!isCurrentEpoch(epoch))return;
-    entries.push(...batch);
+ const inspectedLinks=useRef(new Set<string>());
+ const focusQueued=useRef(false);
+ const [taskReadError,setTaskReadError]=useState("");
+ const [visible,setVisible]=useState(()=>typeof document==="undefined"||!document.hidden);
+ const [hasActiveTask,setHasActiveTask]=useState(false);
+ const refreshTasks=useCallback(async(reason:"changed"|"poll"|"focus"|LinkRow="changed")=>{
+  const epoch=epochRef.current;
+  // 定时器不排队。用户动作需要在当前读取之后再读一次，不能被慢轮询吞掉。
+  if(reason==="focus"&&pollingRef.current){
+   if(focusQueued.current)return;
+   focusQueued.current=true;
+   try{await pollingRef.current;}finally{focusQueued.current=false;}
+   if(!isCurrentEpoch(epoch)||document.hidden)return;
+  }
+  while(pollingRef.current){
+   if(reason==="poll"||reason==="focus")return;
+   await pollingRef.current;
+   if(!isCurrentEpoch(epoch))return;
+  }
+  const refresh=async()=>{
+   const read=createTaskViewReader(client,canvasId,()=>assertLive(epoch),errorText);
+   if(typeof reason==="object"){
+    const {taskId}=reason;
+    if(!taskId)return;
+    try{
+     const value=await read(reason,"inspect");
+     if(!isCurrentEpoch(epoch))return;
+     inspectedLinks.current.add(reason.id);
+     setTaskViews(old=>({...old,[taskId]:value}));
+     if(isActiveView(value))setHasActiveTask(true);
+    }catch(cause){
+     if(!isCurrentEpoch(epoch))return;
+     setTaskViews(old=>{const next={...old};delete next[taskId];return next;});
+     setTaskReadError(errorText(cause));
+    }
+    return;
    }
-   if(isCurrentEpoch(epoch)){setTaskViews(old=>{const merged={...old};for(const [id,value] of entries)merged[id]=value.selection?value:{...value,selection:old[id]?.selection??null,assetId:old[id]?.assetId??null,resultId:old[id]?.resultId??null};return merged;});for(const row of rows)if(row.taskId&&attemptsRef.current.get(row.nodeId)?.attemptId===row.attemptId)attemptsRef.current.delete(row.nodeId);rememberAttempts();}
-  }catch(e){if(isCurrentEpoch(epoch))setError(errorText(e));}finally{pollingRef.current=false;}
+   try{
+    const rows=await client.listCanvasNodeTasks({params:{canvasId},query:{includeTaskSummary:true},body:undefined}) as unknown as LinkRow[];
+    if(!isCurrentEpoch(epoch))return;
+    const entries:Array<readonly [string,TaskView]>=[];
+    const handled=new Set<string>();
+    for(let offset=0;offset<rows.length;offset+=8){
+     const batch=await Promise.all(rows.slice(offset,offset+8).map(async(row,index)=>{
+      if(row.canvasId!==canvasId)throw Error("画布任务归属不符");
+      if(!row.taskId)return null;
+      if(handled.has(row.taskId))throw Error("画布任务重复关联，请核对生成记录");
+      handled.add(row.taskId);
+      const preview=offset+index<40||inspectedLinks.current.has(row.id);
+      try{
+       return [row.taskId,await read(row,preview?"preview":"summary")] as const;
+      }catch(cause){
+       return [row.taskId,{selection:null,status:"读取失败",error:errorText(cause),assetId:null,resultId:null,
+        aspectRatio:null,referenceAssetId:null,prompt:null,mode:null}] as const;
+      }
+     }));
+     if(!isCurrentEpoch(epoch))return;
+     for(const item of batch)if(item)entries.push(item);
+    }
+    const next=Object.fromEntries(entries);
+    setLinks(rows);setTasksLoaded(true);setTaskViews(next);
+    setHasActiveTask(entries.some(([,value])=>isActiveView(value)));
+    setTaskReadError(entries.some(([,value])=>value.status==="读取失败")?"部分任务暂时无法读取。":"");
+    for(const row of rows)if(row.taskId&&attemptsRef.current.get(row.nodeId)?.attemptId===row.attemptId)attemptsRef.current.delete(row.nodeId);
+    rememberAttempts();
+   }catch(cause){
+    if(!isCurrentEpoch(epoch))return;
+    setLinks([]);setTasksLoaded(false);setTaskViews({});setTaskReadError(errorText(cause));
+    if(cause&&typeof cause==="object"&&"status" in cause&&[401,403,404].includes(Number(cause.status))){
+     inspectedLinks.current.clear();setHasActiveTask(false);
+    }
+   }
+  };
+  const request=refresh();
+  pollingRef.current=request;
+  try{await request;}finally{if(pollingRef.current===request)pollingRef.current=null;}
  },[canvasId,workspace]);
  const refreshProposals=useCallback(async()=>{if(proposalPollingRef.current)return;proposalPollingRef.current=true;const epoch=epochRef.current;try{const rows=await client.listCanvasProposals({params:{canvasId},query:undefined,body:undefined});if(isCurrentEpoch(epoch))setProposals(rows as unknown as ProposalRow[]);}catch(e){if(isCurrentEpoch(epoch))setError(errorText(e));}finally{proposalPollingRef.current=false;}},[canvasId,workspace]);
  useEffect(()=>{let live=true;accountRef.current=workspace.scope.accountId;epochRef.current+=1;const epoch=epochRef.current,current=()=>live&&isCurrentEpoch(epoch);queueMicrotask(()=>{if(current()){setLoading(true);setError("");setResourceError("");}});
@@ -141,10 +191,27 @@ function ScopedCanvasEditor({canvasId}:{canvasId:string}){
  function rememberRetain(value:typeof retainPending){setRetainPending(value);try{const key=`creatoros-canvas-retain:${workspaceKey}:${canvasId}`;if(value)localStorage.setItem(key,JSON.stringify(value));else localStorage.removeItem(key);}catch{setError("浏览器存储不可用，原保留请求仍在本窗口，离开前请核对结果。");}}
  function assertLive(epoch:number){workspace.assertCurrent();if(!isCurrentEpoch(epoch)||(!workspace.scope.groupId&&!accountRef.current))throw Error("页面或账号已变化，请回到原账号继续");}
  async function loadMoreAssets(){if(loadingAssets||!assetsHasMore)return;setLoadingAssets(true);const epoch=epochRef.current;try{const page=assetPage+1,response=await client.listAssets({params:undefined,query:{page,pageSize:100},body:undefined});assertLive(epoch);const rows=response as unknown as AssetOption[];setAssets(items=>{const known=new Set(items.map(item=>item.id));return [...items,...rows.filter(item=>(item.assetType==="image"||item.assetType==="video")&&!known.has(item.id)).map(item=>({id:item.id,name:item.name,assetType:item.assetType,currentFileId:item.currentFileId}))];});setAssetPage(page);setAssetsHasMore(rows.length===100);}catch(e){if(isCurrentEpoch(epoch))setError(`素材列表读取失败：${errorText(e)}`);}finally{if(isCurrentEpoch(epoch))setLoadingAssets(false);}}
- useEffect(()=>{const onFocus=()=>void refreshProposals();window.addEventListener("focus",onFocus);return()=>window.removeEventListener("focus",onFocus);},[refreshProposals]);
- useEffect(()=>{if(!links.some(row=>row.taskId&&!["succeeded","awaiting_confirmation","failed","partial","cancelled","unknown_result","waiting_user","paused","blocked"].includes(taskViews[row.taskId]?.runtimeStatus??taskViews[row.taskId]?.status??"queued")))return;
-  const timer=setInterval(()=>void refreshTasks(),5000);return()=>clearInterval(timer);
- },[links,taskViews,refreshTasks]);
+ useEffect(()=>{
+  function onFocus(){
+   if(document.hidden||!docRef.current)return;
+   void refreshTasks("focus");void refreshProposals();
+  }
+  function onVisibility(){
+   setVisible(!document.hidden);
+   if(!document.hidden)onFocus();
+  }
+  window.addEventListener("focus",onFocus);
+  document.addEventListener("visibilitychange",onVisibility);
+  return()=>{
+   window.removeEventListener("focus",onFocus);
+   document.removeEventListener("visibilitychange",onVisibility);
+  };
+ },[refreshProposals,refreshTasks]);
+ useEffect(()=>{
+  if(!hasActiveTask||!visible)return;
+  const timer=setInterval(()=>void refreshTasks("poll"),5000);
+  return()=>clearInterval(timer);
+ },[hasActiveTask,visible,refreshTasks]);
  const saveNow=useCallback(()=>{
   if(savePromiseRef.current)return savePromiseRef.current;
   const epoch=epochRef.current,account=accountRef.current;
@@ -169,13 +236,21 @@ function ScopedCanvasEditor({canvasId}:{canvasId:string}){
  },[canvasId,workspace]);
  useEffect(()=>{if(saveState!=="dirty"||interacting)return;const timer=setTimeout(()=>{void saveNow().catch(()=>{});},1200);return()=>clearTimeout(timer);},[doc,saveState,interacting,saveNow]);
  useEffect(()=>{const onBeforeUnload=(event:BeforeUnloadEvent)=>{if(saveState==="dirty"||saveState==="saving"||saveState==="conflict"||saveState==="error"){event.preventDefault();event.returnValue="";}};window.addEventListener("beforeunload",onBeforeUnload);return()=>window.removeEventListener("beforeunload",onBeforeUnload);},[saveState]);
+ const linksByNode=useMemo(()=>{
+  const grouped=new Map<string,LinkRow[]>();
+  for(const link of links){
+   const bucket=grouped.get(link.nodeId);
+   if(bucket)bucket.push(link);else grouped.set(link.nodeId,[link]);
+  }
+  return grouped;
+ },[links]);
  const latestResults=useMemo(()=>{const values=new Map<string,import("./infinite-canvas-node").CanvasResult>();for(const row of [...links].sort((a,b)=>b.createdAt.localeCompare(a.createdAt)||b.id.localeCompare(a.id))){if(!row.taskId)continue;const selection=taskViews[row.taskId]?.selection;if(selection?.status!=="available"||values.has(row.nodeId))continue;const assetId=selection.file.assetId;values.set(row.nodeId,{generationLinkId:row.id,fileId:selection.file.assetFileId,checksum:selection.checksum,assetId,taskId:row.taskId,inputRevision:row.inputRevision,createdAt:row.createdAt,status:selection.phase==="confirmed"?"succeeded":"awaiting_confirmation",attached:Boolean(canvas?.projectId&&attachedResults[assetId]===canvas.projectId),isPreviousVersion:row.inputRevision<(canvas?.revision??0),requestedAspectRatio:taskViews[row.taskId]?.aspectRatio??undefined});}return values;},[links,taskViews,attachedResults,canvas]);
  function hasGeneratedResult(nodeId:string){return latestResults.has(nodeId)||links.some(row=>row.nodeId===nodeId&&row.taskId&&['succeeded','awaiting_confirmation'].includes(taskViews[row.taskId]?.status??''));}
  function generationState(nodeId:string):string|null {
   if(busyNode===nodeId)return "提交中…";
   if(attemptsRef.current.has(nodeId))return "提交待核对";
   if(!tasksLoaded)return "状态读取中…";
-  for(const row of links.filter(link=>link.nodeId===nodeId)){
+  for(const row of linksByNode.get(nodeId)??[]){
    if(!row.taskId)return "提交待核对";
    const task=taskViews[row.taskId],status=task?.runtimeStatus??task?.status;
    if(status==="queued"||status==="reserved")return "排队中…";
@@ -186,7 +261,7 @@ function ScopedCanvasEditor({canvasId}:{canvasId:string}){
   return null;
  }
  function generationNotice(nodeId:string):{message:string;row:LinkRow}|null {
-  const row=links.filter(link=>link.nodeId===nodeId&&link.taskId).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)||b.id.localeCompare(a.id))[0];
+  const row=linksByNode.get(nodeId)?.find(link=>link.taskId);
   if(!row?.taskId)return null;
   const task=taskViews[row.taskId],status=task?.runtimeStatus??task?.status;
   if(status==='unknown_result')return {message:assetGenerationFailureMessage(task?.errorCode)??assetGenerationFailureMessage('ASSET_RESULT_UNKNOWN')!,row};
@@ -327,7 +402,7 @@ function ScopedCanvasEditor({canvasId}:{canvasId:string}){
  async function archive(){const epoch=epochRef.current;try{await saveNow();assertLive(epoch);await client.archiveCanvas({params:{canvasId},query:undefined,body:undefined});assertLive(epoch);router.push("/canvases");}catch(e){if(isCurrentEpoch(epoch))setError(errorText(e));}}
  async function leaveCanvas(href:string){if(navigating)return;const epoch=epochRef.current;setNavigating(true);setError("");try{await saveNow();assertLive(epoch);if(saveState==="conflict")throw new Error("画布版本冲突，请重新载入后继续。");router.push(href);}catch(e){if(isCurrentEpoch(epoch)){setError(errorText(e));setNavigating(false);}}}
  async function applyProposal(proposalId:string){if(saveState!=="saved")return;const epoch=epochRef.current;assertLive(epoch);setError("");try{const updated=await client.applyCanvasProposal({params:{canvasId,proposalId},query:undefined,body:{expectedRevision:revisionRef.current}});assertLive(epoch);setCanvas(updated);setDoc(updated.document);docRef.current=updated.document;savedDocRef.current=updated.document;savedTitleRef.current=updated.title;savedProjectIdRef.current=updated.projectId;revisionRef.current=updated.revision;setSelectedId(null);setUndo([]);setRedo([]);setSaveState("saved");await refreshProposals();}catch(e){if(isCurrentEpoch(epoch))setError(errorText(e));}}
- async function readHistory(row:LinkRow){if(!row.taskId||pollingRef.current)return;pollingRef.current=true;const epoch=epochRef.current;try{const task=await client.getTask({params:{taskId:row.taskId},query:undefined,body:undefined}),selection=canvasMaterialSelectionResource.parse(await client.getCanvasGenerationMaterial({params:{canvasId,generationLinkId:row.id},query:undefined,body:undefined}));assertLive(epoch);const input=task.inputData as Record<string,unknown>;setTaskViews(old=>({...old,[row.taskId!]:{selection,status:task.status,runtimeStatus:task.runtimeStatus,errorCode:task.errorCode,error:task.errorMessage,assetId:selection?.status==="available"?selection.file.assetId:null,prompt:typeof input.prompt==="string"?input.prompt:null,mode:typeof input.mode==="string"?input.mode:null,resultId:selection?.status==="available"?selection.origin.resultId:null,aspectRatio:typeof input.aspectRatio==="string"?input.aspectRatio:null,referenceAssetId:typeof input.referenceAssetId==="string"?input.referenceAssetId:null,referenceFileId:typeof input.referenceFileId==="string"?input.referenceFileId:null}}));}catch(reason){if(isCurrentEpoch(epoch))setError(errorText(reason));}finally{pollingRef.current=false;}}
+ async function readHistory(row:LinkRow){await refreshTasks(row);}
  function renderHistoryRow(row:LinkRow){
   const task=row.taskId?taskViews[row.taskId]:null;
   const exact=task?.selection?.status==="available"?task.selection:null;const assetId=exact?.file.assetId;
@@ -335,7 +410,7 @@ function ScopedCanvasEditor({canvasId}:{canvasId:string}){
   const modeName=({text_to_image:"文生图",image_to_image:"参考图生图",text_to_video:"文生视频",image_to_video:"首帧图生视频"} as Record<string,string>)[task?.mode??""];
   return <div key={row.id} className="rounded-lg border p-3">
    <p className="font-medium">{source?.label||(source?source.type==="video_generation"?"视频生成":"图片生成":"已删除的节点")}</p>
-   <p className="text-xs text-muted-foreground">{({queued:"排队中",running:"生成中",awaiting_confirmation:"待选择",succeeded:"已保留",failed:"生成失败",unknown_result:"生成已暂停",waiting_user:"等待处理",paused:"已暂停",blocked:"生成已暂停"} as Record<string,string>)[task?.runtimeStatus??task?.status??""]??(row.taskId?"状态读取中":"提交中")} · {new Date(row.createdAt).toLocaleString("zh-CN")} · 画布版本 {row.inputRevision}{modeName?` · ${modeName}`:""}</p>
+   <p className="text-xs text-muted-foreground">{({queued:"排队中",running:"生成中",awaiting_confirmation:"待选择",succeeded:"已保留",failed:"生成失败",cancelled:"已取消",partial:"部分完成","读取失败":"读取失败",unknown_result:"生成已暂停",waiting_user:"等待处理",paused:"已暂停",blocked:"生成已暂停"} as Record<string,string>)[task?.runtimeStatus??task?.status??""]??(row.taskId?"状态读取中":"提交中")} · {new Date(row.createdAt).toLocaleString("zh-CN")} · 画布版本 {row.inputRevision}{modeName?` · ${modeName}`:""}</p>
    {row.inputRevision<(canvas?.revision??0)?<p className="mt-1 text-[11px] text-amber-700">生成于画布旧版本，可继续比较或保留</p>:null}
    {row.taskId&&(!task?.selection||(task.selection.status!=='available'&&['unknown_result','waiting_user','paused','blocked'].includes(task.runtimeStatus??task.status)))?<button type="button" className="mt-2 text-xs underline" onClick={()=>void readHistory(row)}>{task?.selection?'核对这一生成的原结果':'读取这一生成的原文件'}</button>:null}
    {row.taskId?<details className="mt-1 text-xs text-muted-foreground"><summary className="cursor-pointer">任务详情</summary><p className="break-all">任务 ID：{row.taskId}</p></details>:<button type="button" disabled={Boolean(busyNode)} onClick={()=>void resumeSubmission(row)} className="mt-1 text-xs underline disabled:opacity-50">继续提交原任务（按原输入）</button>}
@@ -366,6 +441,9 @@ function ScopedCanvasEditor({canvasId}:{canvasId:string}){
    <button type="button" onClick={()=>setShowArchiveConfirm(true)} className="rounded-lg px-2 py-1.5 text-xs text-muted-foreground hover:bg-muted">归档</button>
   </header>
   <div className="flex flex-wrap items-center gap-2 border-b bg-card/50 px-5 py-2 text-xs"><Layers3 className="size-4 text-primary"/><label htmlFor="canvas-project" className="font-medium">创作归属</label><select id="canvas-project" aria-label="关联项目（可选）" value={canvas.projectId??""} onChange={event=>{const projectId=event.target.value||null;projectIdRef.current=projectId;setCanvas({...canvas,projectId});setSaveState("dirty");}} className="max-w-60 rounded-lg border bg-background px-2 py-1.5"><option value="">独立画布 · 当前账号</option>{projects.map(item=><option key={item.id} value={item.id}>{item.title}</option>)}</select><span className="text-muted-foreground">{projectTitle?"结果由你选择加入作品":"生成结果先保留在当前账号素材库"}</span>{canvas.projectId?<button type="button" disabled={navigating} onClick={()=>void leaveCanvas(`/projects/${encodeURIComponent(canvas.projectId!)}#materials`)} className="ml-auto inline-flex min-h-8 items-center gap-1 rounded-lg px-2 font-medium text-primary hover:bg-primary/10 disabled:opacity-50">返回作品 · {projectTitle}<ArrowRight className="size-3.5"/></button>:null}</div>
+  {taskReadError?<div role="alert" className="border-b border-destructive px-4 py-2 text-sm text-destructive">
+   {taskReadError}<button type="button" className="ml-3 underline" onClick={()=>void refreshTasks()}>重新读取任务</button>
+  </div>:null}
   {error?<div role="alert" className="border-b border-destructive px-4 py-2 text-sm text-destructive">{error}{saveState==="conflict"?<button type="button" className="ml-3 underline" onClick={()=>location.reload()}>重新载入</button>:null}</div>:null}
   <CanvasWorkContext onLeave={leaveCanvas} accountId={canvas.accountId} projectId={canvas.projectId} canvasId={canvasId} confirmedSelections={Object.values(taskViews).flatMap(task=>task.selection?.status==="available"&&task.selection.phase==="confirmed"?[task.selection]:[])}/>
   {retainPending?<div role="status" className="flex flex-wrap items-center gap-3 border-b px-4 py-3 text-sm">原保留请求未核对完成<button disabled={Boolean(busyResult)} className="rounded border px-3 py-2" onClick={()=>void keepResult(retainPending.taskId,retainPending.assetId,retainPending.inputRevision)}>{retainPending.ack?"只读核对原保留结果":"核对并继续原保留请求"}</button></div>:null}

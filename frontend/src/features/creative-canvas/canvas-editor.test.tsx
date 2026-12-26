@@ -313,3 +313,79 @@ it('T1477当前额度拒绝在节点展示真实原因而非普通对象回退',
 it.each(['running','awaiting_confirmation'])('T1477最新%s不显示先前已知失败为当前状态',async status=>{
  f.tasks.mockResolvedValue([{...runningLink(),id:'new-link',taskId:'new-task',createdAt:'2026-10-03T00:00:00Z'},runningLink()]);f.getTask.mockImplementation(async request=>request.params.taskId==='new-task'?{status,inputData:{}}:{status:'failed',errorCode:'http_400',errorMessage:'旧请求被拒绝',inputData:{}});f.selector.mockRejectedValue(Error('暂未读取'));render(<CanvasEditor canvasId='canvas-a'/>);await waitFor(()=>expect(f.getTask).toHaveBeenCalledTimes(2));expect(screen.queryByRole('button',{name:'核对原结果'})).toBeNull();expect(f.generate).not.toHaveBeenCalled();
 });
+
+function summaryLink(status:string,assetId:string|null=null){
+ return {...runningLink(),resultAssetId:assetId,inputDigest:origin.inputDigest,taskSummary:{
+  id:origin.taskId,status,runtimeStatus:status,errorCode:null,errorMessage:null,
+  inputData:{prompt:"原生成描述",mode:"text_to_image"},
+ }};
+}
+const exactSelection=()=>({status:"available",phase:"candidate",origin,file:{assetId:"asset-a",assetFileId:"file-a"},checksum:"a".repeat(64),assetType:"image",name:"原结果",assetStatus:"pending",taskStatus:"awaiting_confirmation"});
+
+it("取消历史一轮只读清单，跨窗出现结果重取精确证明，撤权不保留旧预览",async()=>{
+ const cancelled=Array.from({length:100},(_,i)=>({...summaryLink("cancelled"),id:"l"+i,taskId:"t"+i,
+  taskSummary:{...summaryLink("cancelled").taskSummary,id:"t"+i},
+ }));
+ f.tasks.mockResolvedValueOnce(cancelled).mockResolvedValueOnce([summaryLink("awaiting_confirmation","asset-a")])
+  .mockRejectedValueOnce(Object.assign(new Error("画布不存在"),{status:403}));
+ f.selector.mockResolvedValue(exactSelection());
+ render(<CanvasEditor canvasId="canvas-a"/>);
+ await waitFor(()=>expect(f.tasks).toHaveBeenCalledTimes(1));
+ await act(async()=>{await Promise.resolve();});
+ expect(f.getTask).not.toHaveBeenCalled();expect(f.selector).not.toHaveBeenCalled();
+ expect(f.tasks).toHaveBeenCalledWith(expect.objectContaining({query:{includeTaskSummary:true}}));
+ fireEvent.focus(window);
+ await screen.findByText("最近结果 · 画布版本 2");
+ expect(f.selector).toHaveBeenCalledTimes(1);
+ fireEvent.focus(window);
+ await waitFor(()=>expect(screen.queryByText("最近结果 · 画布版本 2")).not.toBeInTheDocument());
+ expect(f.tasks).toHaveBeenCalledTimes(3);expect(f.generate).not.toHaveBeenCalled();
+});
+
+it("活动刷新不重叠，终态停止计时，重新聚焦可发现跨窗恢复",async()=>{
+ vi.useFakeTimers();
+ try{
+  let finish!:(rows:ReturnType<typeof summaryLink>[])=>void;
+  f.tasks.mockResolvedValueOnce([summaryLink("running")])
+   .mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}))
+   .mockResolvedValue([summaryLink("running")]);
+  render(<CanvasEditor canvasId="canvas-a"/>);
+  await act(async()=>{await vi.advanceTimersByTimeAsync(0);});
+  await act(async()=>{await vi.advanceTimersByTimeAsync(16_000);});
+  expect(f.tasks).toHaveBeenCalledTimes(2);
+  await act(async()=>{finish([summaryLink("cancelled")]);});
+  await act(async()=>{await vi.advanceTimersByTimeAsync(30_000);});
+  expect(f.tasks).toHaveBeenCalledTimes(2);
+  await act(async()=>{window.dispatchEvent(new Event("focus"));});
+  expect(f.tasks).toHaveBeenCalledTimes(3);
+  await act(async()=>{await vi.advanceTimersByTimeAsync(5_000);});
+  expect(f.tasks).toHaveBeenCalledTimes(4);
+  expect(f.getTask).not.toHaveBeenCalled();expect(f.selector).not.toHaveBeenCalled();
+ }finally{vi.useRealTimers();}
+});
+
+it("终态素材精确证明失效或身份不符时清除旧预览，不能冒用同一任务",async()=>{
+ f.tasks.mockResolvedValue([summaryLink("awaiting_confirmation","asset-a")]);
+ f.selector.mockResolvedValueOnce(exactSelection()).mockResolvedValueOnce({...exactSelection(),origin:{...origin,attemptId:"other-attempt"}});
+ render(<CanvasEditor canvasId="canvas-a"/>);
+ await screen.findByText("最近结果 · 画布版本 2");
+ fireEvent.focus(window);
+ await waitFor(()=>expect(screen.queryByText("最近结果 · 画布版本 2")).toBeNull());
+ expect(f.selector).toHaveBeenCalledTimes(2);
+ expect(f.confirm).not.toHaveBeenCalled();
+});
+
+it("慢读取期间重新聚焦不会丢失跨窗终态变化，连续信号只补读一次",async()=>{
+ let release!:(rows:ReturnType<typeof summaryLink>[])=>void;
+ f.tasks.mockImplementationOnce(()=>new Promise(resolve=>{release=resolve;}))
+  .mockResolvedValue([summaryLink("awaiting_confirmation","asset-a")]);
+ f.selector.mockResolvedValue(exactSelection());
+ render(<CanvasEditor canvasId="canvas-a"/>);
+ await waitFor(()=>expect(f.tasks).toHaveBeenCalledTimes(1));
+ fireEvent.focus(window);fireEvent.focus(window);
+ expect(f.tasks).toHaveBeenCalledTimes(1);
+ await act(async()=>{release([summaryLink("cancelled")]);});
+ await screen.findByText("最近结果 · 画布版本 2");
+ expect(f.tasks).toHaveBeenCalledTimes(2);
+ expect(f.getTask).not.toHaveBeenCalled();expect(f.selector).toHaveBeenCalledTimes(1);
+});

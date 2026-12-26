@@ -1,7 +1,7 @@
 "use client";
 import {useCreationScope,useCreationWorkspace} from "@/lib/creation-workspace-scope";
 import * as React from "react";
-import {client} from "@/lib/contract-client";
+import type { ENDPOINTS } from "@creatoros/contract";
 import {uploadProductionAsset,type WireProduction} from "./production-resource-operations";
 import type {ProductionStatus} from "./production-flow";
 interface DeliveryInput {
@@ -27,15 +27,23 @@ export function useProductionDelivery({projectId,outputId,status,finalVideoAsset
   const [pubLocked, setPubLocked] = React.useState<boolean | null>(null);
 
   // ── [T-366b] 素材包导出 ─────────────────────────────────────────────────────
-  const [exportBusy, setExportBusy] = React.useState(false);
-  const [exportError, setExportError] = React.useState<string | null>(null);
-  const [exportDone, setExportDone] = React.useState<{
-    fileName: string;
-    fileCount: number;
-    hasDecisions: boolean;
+  const scope = React.useMemo(() => ({ workspace, projectId }), [workspace, projectId]);
+  const estimateScope = React.useMemo(() => ({ scope, finalVideoAssetId }), [scope, finalVideoAssetId]);
+  const [delivery, setDelivery] = React.useState<{
+    scope: typeof scope;
+    busy: boolean;
+    error?: string;
+    done?: typeof ENDPOINTS.exportProductionMaterials.response["_output"];
   } | null>(null);
-  // 预计大小(项目素材 fileSize 求和;读不到就不提示,不编数)。
-  const [estBytes, setEstBytes] = React.useState<number | null>(null);
+  const [measured, setMeasured] = React.useState<{
+    scope: typeof estimateScope;
+    estimate: typeof ENDPOINTS.estimateProductionMaterials.response["_output"];
+  } | null>(null);
+  const currentDelivery = delivery?.scope === scope ? delivery : null;
+  const exportDone = currentDelivery?.done ?? null;
+  const exportError = currentDelivery?.error ?? null;
+  const exportBusy = currentDelivery?.busy ?? false;
+  const estimate = measured?.scope === estimateScope ? measured.estimate : null;
 
   const hasExistingFinal = Boolean(finalVideoAssetId || status === "ready");
   React.useEffect(() => {
@@ -168,84 +176,78 @@ export function useProductionDelivery({projectId,outputId,status,finalVideoAsset
   );
 
   // ── [T-366b] 素材包导出(辅助入口)────────────────────────────────────────────
-  // 预计大小:项目素材 fileSize 求和(asset 投影自带 fileSize;读不到就不提示,不编数)。
+  // 只发一次按项目授权的只读请求。旧服务不支持或估算失败时，保留独立导出入口。
   React.useEffect(() => {
     let cancelled = false;
     void (async () => {
       try {
-        const links = (await client.listMaterialLinks({
-          params: undefined,
-          query: { projectId, page: 1, pageSize: 100 },
-          body: undefined,
-        })) as unknown as ReadonlyArray<{ entityType: string; entityId: string }>;
-        const assetIds = links
-          .filter((l) => l.entityType === "asset")
-          .map((l) => l.entityId);
-        let sum = 0;
-        let any = false;
-        for (const id of assetIds) {
-          try {
-            const a = (await client.getAsset({
-              params: { assetId: id },
-              query: undefined,
-              body: undefined,
-            })) as unknown as { fileSize: number | null };
-            if (typeof a.fileSize === "number") {
-              sum += a.fileSize;
-              any = true;
-            }
-          } catch {
-            /* 单条读不到跳过 */
-          }
-        }
-        if (!cancelled && any) setEstBytes(sum);
+        const result = await client.estimateProductionMaterials({
+          params: { projectId }, query: undefined, body: undefined,
+        });
+        if (!cancelled && result.fileCount > 0) setMeasured({ scope: estimateScope, estimate: result });
       } catch {
-        /* 估算失败 → 不显示提示(诚实跳过) */
+        // 无法确认素材大小时不显示预估。
       }
     })();
-    return () => {
-      cancelled = true;
-    };
-  }, [projectId]);
+    return () => { cancelled = true; };
+  }, [client, projectId, estimateScope]);
+
+  // 首次导出在本次请求中创建产出。仅允许空 ID 回填为本次真实 ID，切换作品仍拒绝迟到结果。
+  const exportOwner = React.useRef({ workspace, projectId, outputId });
+  React.useLayoutEffect(() => {
+    exportOwner.current = { workspace, projectId, outputId };
+  }, [workspace, projectId, outputId]);
 
   const onExportMaterials = React.useCallback(async () => {
-    const operation=workspace.capture(),generation=lifetime.current;const check=()=>{operation.assertCurrent();if(!alive.current||generation!==lifetime.current)throw new DOMException("作品已变化","AbortError");};const current=()=>{try{check();return true;}catch{return false;}};check();const client=operation.client;
-    setExportBusy(true);
-    setExportError(null);
-    setExportDone(null);
+    const operation = workspace.capture();
+    const client = operation.client;
+    let targetId = outputId;
+    function check() {
+      operation.assertCurrent();
+      const active = exportOwner.current;
+      if (!alive.current || active.workspace !== workspace || active.projectId !== projectId ||
+          (active.outputId !== targetId && (active.outputId !== null || outputId !== null))) {
+        throw new DOMException("作品已变化", "AbortError");
+      }
+    }
+    function current() {
+      try { check(); return true; } catch { return false; }
+    }
+    check();
+    setDelivery({ scope, busy: true });
     try {
-      const oid = await ensureOutputId();check();
+      const oid = await ensureOutputId();
+      targetId = oid;
+      check();
       const prod = (await client.getOutputProduction({
         params: { outputId: oid },
         query: undefined,
         body: undefined,
       })) as unknown as WireProduction;
-      const res = (await client.exportProductionMaterials({
-        params: { productionId: prod.id },
-        query: undefined,
-        body: undefined,
-      })) as unknown as {
-        downloadUrl: string;
-        fileName: string;
-        fileCount: number;
-        hasDecisions: boolean;
-      };
-      check();setExportDone(res);
+      check();
+      const res = await client.exportProductionMaterials({
+        params: { productionId: prod.id }, query: undefined, body: undefined,
+      });
+      check();
+      setDelivery({ scope, busy: false, done: res });
       // 经既有签名下载 URL 通道触发浏览器下载。
       const a = document.createElement("a");
       a.href = res.downloadUrl;
       a.download = res.fileName;
       document.body.appendChild(a);
-      a.click();
-      a.remove();
+      try {
+        a.click();
+      } finally {
+        a.remove();
+      }
     } catch (err) {
-      if(!current())return;setExportError(
-        err instanceof Error ? err.message : "素材包导出失败,请重试",
-      );
-    } finally {
-      if(current())setExportBusy(false);
+      if (!current()) return;
+      setDelivery(previous => ({
+        scope, busy: false, done: previous?.scope === scope ? previous.done : undefined,
+        error: err instanceof Error ? err.message : "素材包导出失败，请重试。",
+      }));
     }
-  }, [ensureOutputId,workspace]);
+  }, [ensureOutputId,workspace,outputId,projectId,scope]);
 
-  return {method,setMethod,finalBusy,finalError,finalNotice,setFinalNotice,replaceOk,setReplaceOk,pubLocked,exportBusy,exportError,exportDone,estBytes,hasExistingFinal,onFinalFile,onExportMaterials};
+  return {method,setMethod,finalBusy,finalError,finalNotice,setFinalNotice,replaceOk,setReplaceOk,pubLocked,exportBusy,exportError,exportDone,estimate,hasExistingFinal,onFinalFile,onExportMaterials};
 }

@@ -22,7 +22,16 @@ export type CanvasNode=z.infer<typeof canvasNodeSchema>;
 export const emptyCanvasDocument:CanvasDocument={schemaVersion:1,viewport:{x:0,y:0,zoom:1},nodes:[],edges:[]};
 
 export const creativeCanvasResource=z.object({id,userId:id,accountId:id.nullable(),groupId:id.nullable().optional(),title:z.string(),projectId:id.nullable(),document:canvasDocumentSchema,revision:z.number().int().positive(),createdAt:z.string(),updatedAt:z.string(),archivedAt:z.string().nullable()}).strict();
-export const canvasGenerationLinkResource=z.object({id,canvasId:id,nodeId:id,attemptId:id,taskId:id.nullable(),mediaKind:z.enum(["image","video"]),inputRevision:z.number().int().positive(),inputDigest:z.string(),referenceFileId:id.nullable(),referenceChecksum:z.string().nullable(),resultAssetId:id.nullable(),createdAt:z.string(),updatedAt:z.string()}).strict();
+// 仅画布历史主动请求时返回。只暴露原任务中展示和重试核对所需字段。
+const canvasTaskSummary = z.object({
+ id, status:z.string().min(1), runtimeStatus:z.string().nullable(),
+ errorCode:z.string().nullable(), errorMessage:z.string().nullable(),
+ inputData:z.object({
+  prompt:z.string(), mode:z.string(), aspectRatio:z.string().optional(),
+  referenceAssetId:id.optional(), referenceFileId:id.optional(),
+ }).strict(),
+}).strict();
+export const canvasGenerationLinkResource=z.object({id,canvasId:id,nodeId:id,attemptId:id,taskId:id.nullable(),taskSummary:canvasTaskSummary.optional(),mediaKind:z.enum(["image","video"]),inputRevision:z.number().int().positive(),inputDigest:z.string(),referenceFileId:id.nullable(),referenceChecksum:z.string().nullable(),resultAssetId:id.nullable(),createdAt:z.string(),updatedAt:z.string()}).strict();
 const operationId=id;
 export const canvasProposalOperationSchema=z.discriminatedUnion("type",[
  z.object({type:z.literal("addNode"),operationId,tempId:id,node:canvasNodeSchema}).strict(),

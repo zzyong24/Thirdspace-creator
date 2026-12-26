@@ -49,7 +49,7 @@ import { Check, Copy } from "lucide-react";
 import { client } from "@/lib/contract-client";
 // [T-285] mount 恢复已上传素材:取 SRT 资产签名下载 URL 回读文本。
 import { resolveAssetPreviewUrl } from "@/components/resources/asset-preview-url";
-import { ExecutionTaskCard } from "@/features/copilot/execution-task-card";
+import { ExecutionTaskCard, type ExecutionTaskUpdate } from "@/features/copilot/execution-task-card";
 import { VideoDecisionPreview } from "./video-decision-preview";
 import type { ManualMaterialAssignment } from "./video-decision-preview";
 import { assembleVideoRenderProps } from "./assemble-video-render-props";
@@ -233,6 +233,7 @@ function ProductionWorkbenchSession({
   const [renderFinalizeError, setRenderFinalizeError] = React.useState<
     string | null
   >(null);
+  const [renderReceipt, setRenderReceipt] = React.useState<ExecutionTaskUpdate | null>(null);
   const [renderFinalizeRetry, setRenderFinalizeRetry] = React.useState(0);
   const [exportId, setExportId] = React.useState<string | null>(null);
   // [T-292] 采纳后的成片 assetId → 产出区 <video> 预览。
@@ -447,7 +448,7 @@ function ProductionWorkbenchSession({
   );
 
   // ── 上传 handlers ────────────────────────────────────────────────────────────
-  const {method,setMethod,finalBusy,finalError,finalNotice,replaceOk,setReplaceOk,pubLocked,exportBusy,exportError,exportDone,estBytes,hasExistingFinal,onFinalFile,onExportMaterials}=useProductionDelivery({projectId,outputId,status,finalVideoAssetId,renderOrientation,readVideoDuration,ensureOutputId,advanceStatus,setFinalVideoAssetId});
+  const {method,setMethod,finalBusy,finalError,finalNotice,replaceOk,setReplaceOk,pubLocked,exportBusy,exportError,exportDone,estimate,hasExistingFinal,onFinalFile,onExportMaterials}=useProductionDelivery({projectId,outputId,status,finalVideoAssetId,renderOrientation,readVideoDuration,ensureOutputId,advanceStatus,setFinalVideoAssetId});
 
   const onVideoFile = React.useCallback(
     async (file: File) => {
@@ -1175,122 +1176,111 @@ function ProductionWorkbenchSession({
 
   // ── ④ 渲染任务跟踪:采纳 → 项目用料链 + completeExport + ready ─────────────
   React.useEffect(() => {
-    if (!renderTaskId) return;
+    const task = renderReceipt;
+    if (!task || task.id !== renderTaskId || renderDispatchBusy || task.status !== "succeeded") return;
     let abandoned = false;
     void (async () => {
-      // [FE-H01] 同决策轮询:持续轮询 + 退避,只在 succeeded / failed / cancelled 终态或卸载时停。
-      for (let attempt = 0; ; attempt++) {
-        try {
-          const task = (await client.getExecutionTask({
-            params: { taskId: renderTaskId },
-            query: undefined,
-            body: undefined,
-          })) as unknown as WireExecTask;
-          if (abandoned) return;
-          setRenderTaskStatus(task.status as RenderFlowStatus);
-          setRenderEnvHint(humanizeRenderError(task.errorMessage));
-          if (task.status === "succeeded") {
-            const resultAssetId = task.adoptedAssetIds[0];
-            if (!resultAssetId) {
-              setRenderFinalizeError(
-                "渲染任务已结束，但没有可用的成片资产。请在上方卡片重试。",
-              );
-              return;
-            }
-            try {
-              const finalOutputId = outputId ?? (await ensureOutputId());
-              const latestProduction = (await client.getOutputProduction({
-                params: { outputId: finalOutputId },
-                query: undefined,
-                body: undefined,
-              })) as unknown as WireProduction;
-              const latestPlan = latestProduction.recordingConfig?.videoEditingPlan as
-                | { revision?: unknown; sourceRenderTaskId?: unknown }
-                | undefined;
-              if (
-                typeof latestPlan?.revision === "number" &&
-                latestPlan.sourceRenderTaskId !== renderTaskId &&
-                task.spec?.params?.retryOf !== latestPlan.sourceRenderTaskId
-              ) {
-                // 该任务属于已被删除/替换的旧分镜版本，只保留历史文件，不得覆盖当前成片。
-                return;
-              }
-              // [T-548] execution.confirm 只把文件收进素材库，不会自动产生项目用料边。
-              // 先反查同一资产的真实 usage，缺边才创建；后续任一步失败再点“重试关联”
-              // 都会复用已有边，避免同一成片重复出现在项目使用记录里。
-              const usages = (await client.listAssetUsage({
-                params: { assetId: resultAssetId },
-                query: undefined,
-                body: undefined,
-              })) as unknown as WireMaterialLink[];
-              const alreadyLinked = usages.some(
-                (usage) =>
-                  usage.projectId === projectId &&
-                  usage.contentOutputId === finalOutputId &&
-                  usage.entityType === "asset" &&
-                  usage.entityId === resultAssetId &&
-                  usage.role === "final" &&
-                  usage.stage === "production",
-              );
-              if (!alreadyLinked) {
-                await client.createMaterialLink({
-                  params: undefined,
-                  query: undefined,
-                  body: {
-                    projectId,
-                    contentOutputId: finalOutputId,
-                    entityType: "asset",
-                    entityId: resultAssetId,
-                    role: "final",
-                    stage: "production",
-                  },
-                });
-              }
-              if (exportId) {
-                await client.completeExport({
-                  params: { exportId },
-                  query: undefined,
-                  body: { resultAssetId },
-                });
-              } else {
-                // 刷新恢复的历史 succeeded 任务拿不到旧 exportId；至少把 output 主成片
-                // 修复为真实资产，避免“素材库能播、项目仍无成片”。正常新任务仍走上面的
-                // exports.complete，exportRecord 与 output 一起收口。
-                await client.patchOutput({
-                  params: { outputId: finalOutputId },
-                  query: undefined,
-                  body: { primaryAssetId: resultAssetId },
-                });
-              }
-              const productionId = await advanceStatus("ready");
-              if (!productionId) {
-                throw new Error("项目成片状态更新失败");
-              }
-              if (abandoned) return;
-              setRenderFinalizeError(null);
-              setRenderEnvHint(null);
-              setFinalVideoAssetId(resultAssetId); // [T-292] 真实签名 URL 内联预览
-            } catch (error) {
-              if (abandoned) return;
-              setRenderFinalizeError(
-                error instanceof Error
-                  ? `成片已生成，但关联项目失败：${error.message}`
-                  : "成片已生成，但关联项目失败。请重试关联。",
-              );
-            }
-            return;
-          }
-          // [FE-H01] failed 是终态:必须停止轮询(否则对已失败任务永久查询、转圈不散)。
-          // 环境类错误上面已 humanize 成安装引导;通用错误由 ExecutionTaskCard 显「执行失败:…」
-          // + 重试。状态机仍停在 editing，失败可见可恢复且不会永久显示“渲染中”。
-          if (task.status === "failed") return;
-          if (task.status === "cancelled") return;
-          if (task.status === "awaiting_confirmation") return;
-        } catch {
-          /* 单次拉取失败下轮再试 */
+      const resultAssetId = task.adoptedAssetIds[0];
+      if (!resultAssetId) {
+        setRenderFinalizeError(
+          "渲染任务已结束，但没有可用的成片资产。请在上方卡片重试。",
+        );
+        return;
+      }
+      try {
+        if (!outputId) {
+          await ensureOutputId();
+          return; // outputId 回填后再核对项目版本和成片，避免两个收口流程重叠。
         }
-        await new Promise((r) => setTimeout(r, pollDelay(attempt)));
+        const finalOutputId = outputId;
+        const latestProduction = (await client.getOutputProduction({
+          params: { outputId: finalOutputId },
+          query: undefined,
+          body: undefined,
+        })) as unknown as WireProduction;
         if (abandoned) return;
+        const latestPlan = latestProduction.recordingConfig?.videoEditingPlan as
+          | { revision?: unknown; sourceRenderTaskId?: unknown }
+          | undefined;
+        if (
+          typeof latestPlan?.revision === "number" &&
+          latestPlan.sourceRenderTaskId !== renderTaskId &&
+          task.spec?.params?.retryOf !== latestPlan.sourceRenderTaskId
+        ) {
+          // 该任务属于已被删除/替换的旧分镜版本，只保留历史文件，不得覆盖当前成片。
+          return;
+        }
+        // [T-548] execution.confirm 只把文件收进素材库，不会自动产生项目用料边。
+        // 先反查同一资产的真实 usage，缺边才创建；后续任一步失败再点“重试关联”
+        // 都会复用已有边，避免同一成片重复出现在项目使用记录里。
+        const usages = (await client.listAssetUsage({
+          params: { assetId: resultAssetId },
+          query: undefined,
+          body: undefined,
+        })) as unknown as WireMaterialLink[];
+        if (abandoned) return;
+        const alreadyLinked = usages.some(
+          (usage) =>
+            usage.projectId === projectId &&
+            usage.contentOutputId === finalOutputId &&
+            usage.entityType === "asset" &&
+            usage.entityId === resultAssetId &&
+            usage.role === "final" &&
+            usage.stage === "production",
+        );
+        if (!alreadyLinked) {
+          await client.createMaterialLink({
+            params: undefined,
+            query: undefined,
+            body: {
+              projectId,
+              contentOutputId: finalOutputId,
+              entityType: "asset",
+              entityId: resultAssetId,
+              role: "final",
+              stage: "production",
+            },
+          });
+        }
+        if (abandoned) return;
+        if (exportId) {
+          await client.completeExport({
+            params: { exportId },
+            query: undefined,
+            body: { resultAssetId },
+          });
+        } else {
+          // 刷新恢复的历史 succeeded 任务拿不到旧 exportId；至少把 output 主成片
+          // 修复为真实资产，避免“素材库能播、项目仍无成片”。正常新任务仍走上面的
+          // exports.complete，exportRecord 与 output 一起收口。
+          const output = await client.getOutput({
+            params: { outputId: finalOutputId }, query: undefined, body: undefined,
+          });
+          if (abandoned) return;
+          if (output.primaryAssetId !== resultAssetId) {
+            await client.patchOutput({
+              params: { outputId: finalOutputId },
+              query: undefined,
+              body: { primaryAssetId: resultAssetId },
+            });
+          }
+        }
+        if (abandoned) return;
+        const productionId = await advanceStatus("ready");
+        if (!productionId) {
+          throw new Error("项目成片状态更新失败");
+        }
+        if (abandoned) return;
+        setRenderFinalizeError(null);
+        setRenderEnvHint(null);
+        setFinalVideoAssetId(resultAssetId); // [T-292] 真实签名 URL 内联预览
+      } catch (error) {
+        if (abandoned) return;
+        setRenderFinalizeError(
+          error instanceof Error
+            ? `成片已生成，但关联项目失败：${error.message}`
+            : "成片已生成，但关联项目失败。请重试关联。",
+        );
       }
     })();
     return () => {
@@ -1304,6 +1294,8 @@ function ProductionWorkbenchSession({
     outputId,
     projectId,
     renderFinalizeRetry,
+    renderReceipt,
+    renderDispatchBusy,
   ]);
 
   // ── 刷新恢复(best-effort):未收口的决策候选 / 在跑 / 已失败的任务接回跟踪 ────────
@@ -2242,6 +2234,7 @@ function ProductionWorkbenchSession({
           {renderTaskId ? (
             <ExecutionTaskCard
               taskId={renderTaskId}
+              pollDelay={pollDelay}
               projectId={projectId}
               onTaskIdChange={(nextTaskId) => {
                 setRenderEnvHint(null);
@@ -2250,15 +2243,10 @@ function ProductionWorkbenchSession({
                 setRenderTaskStatus("queued");
               }}
               onTaskUpdate={(task) => {
+                if (task.id !== renderTaskId) return;
                 setRenderTaskStatus(task.status as RenderFlowStatus);
-                if (
-                  task.status === "succeeded" &&
-                  task.adoptedAssetIds.length > 0
-                ) {
-                  // 采纳动作已拿到真实 assetId，立即唤醒外层收口 usage/export/预览；
-                  // 不等 4 秒轮询，也不要求用户再点一次“重试渲染”。
-                  setRenderFinalizeRetry((value) => value + 1);
-                }
+                setRenderEnvHint(humanizeRenderError(task.errorMessage));
+                setRenderReceipt(task.status === "succeeded" ? task : null);
               }}
             />
           ) : (
@@ -2320,10 +2308,11 @@ function ProductionWorkbenchSession({
           <b className="text-foreground">不是可一键导入的剪映工程</b>
           (剪映没有通用工程导入格式);本地打包,不出网。
         </p>
-        {estBytes != null ? (
+        {estimate ? (
           <p data-slot="export-estimate" className="text-xs text-muted-foreground">
-            预计大小约 {(estBytes / (1024 * 1024)).toFixed(1)} MB(素材求和;
-            B-roll 多时可能较大,打包需要一会儿)
+            {estimate.fileCount} 项素材约 {(estimate.totalBytes / (1024 * 1024)).toFixed(1)} MB，未计入说明文件。
+            {estimate.missingCount > 0 ? `另有 ${estimate.missingCount} 项大小未知。` : ""}
+            {estimate.excludedCount > 0 ? `已排除 ${estimate.excludedCount} 项压缩包。` : ""}
           </p>
         ) : null}
         <button
@@ -2342,8 +2331,10 @@ function ProductionWorkbenchSession({
         ) : null}
         {exportDone ? (
           <p data-slot="export-done" className="text-xs text-foreground">
-            已导出「{exportDone.fileName}」({exportDone.fileCount} 个文件),
-            浏览器已开始下载。
+            已生成「{exportDone.fileName}」（{exportDone.fileCount} 个文件）。
+            <a className="text-brand underline" href={exportDone.downloadUrl} download={exportDone.fileName}>
+              重新下载
+            </a>
             {!exportDone.hasDecisions
               ? " 注意:本项目未跑四决策,包内编导说明为素材清单(诚实空态)。"
               : ""}

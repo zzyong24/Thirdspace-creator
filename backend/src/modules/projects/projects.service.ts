@@ -27,6 +27,7 @@ import {
 // service is the only entry other modules import (via index.ts).
 
 export interface ServiceDeps {
+  assertPrimaryAssetOwned?: (ctx: RequestContext, assetId: string) => Promise<unknown>;
   now: () => string; // ISO-8601 clock (deterministic in tests)
   nextId: (prefix: string) => string; // id generator (deterministic in tests)
 }
@@ -1591,27 +1592,22 @@ export function createProjectsService(
 
     async patchOutput(ctx, outputId, patch) {
       requireWorkspace(ctx); // [T-332 S2] 未选号=引导态禁读写
-      const current = await repo.getOutput(ctx, outputId);
-      const set: Partial<ContentOutputRow> = { updatedAt: deps.now() };
-      if (patch.title !== undefined) set.title = patch.title;
-      // primary_asset_id cross-module guard (data-model rule 8: must reference an
-      // OutputAsset of THIS output) is deferred to Assets (Wave-2 parallel);
-      // here we accept the id and append an activity.
-      if (patch.primaryAssetId !== undefined) set.primaryAssetId = patch.primaryAssetId;
-      const updated = await repo.updateOutputRow(ctx, outputId, set);
-      if (patch.primaryAssetId !== undefined) {
-        await repo.appendActivity(
-          ctx,
-          activity(
-            current.projectId,
-            "output_primary_asset_set",
-            "content_output",
-            outputId,
-            { primaryAssetId: patch.primaryAssetId },
-          ),
-        );
-      }
-      return updated;
+      const {primaryAssetId, title} = patch;
+      if (primaryAssetId != null) await deps.assertPrimaryAssetOwned?.(ctx, primaryAssetId);
+      return repo.patchOutputFields(ctx, outputId, current => {
+        const changedAsset = primaryAssetId !== undefined && primaryAssetId !== current.primaryAssetId;
+        const changedTitle = title !== undefined && title !== current.title;
+        if (!changedAsset && !changedTitle) return null;
+        return {
+          set: {
+            updatedAt: deps.now(),
+            ...(changedTitle ? {title} : {}),
+            ...(changedAsset ? {primaryAssetId} : {}),
+          },
+          ...(changedAsset ? {event: activity(current.projectId, "output_primary_asset_set",
+            "content_output", outputId, {primaryAssetId})} : {}),
+        };
+      });
     },
 
     async transitionOutputStage(ctx, outputId, stage, cmd) {

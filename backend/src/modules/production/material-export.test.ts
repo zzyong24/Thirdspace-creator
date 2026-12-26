@@ -4,7 +4,7 @@
 //   - manifest:清单行 + 读取失败诚实列出;
 //   - aggregateMaterialExport:stub ports 聚合(全素材 + 口播稿 + readme + manifest)。
 
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import type { RequestContext } from "@creatoros/contract";
 import {
   crc32,
@@ -14,6 +14,7 @@ import {
   renderManifest,
   sanitizeZipName,
   aggregateMaterialExport,
+  estimateMaterialExport,
   MATERIAL_EXPORT_HONESTY_NOTE,
   NO_DECISIONS_NOTE,
   type MaterialExportPorts,
@@ -401,4 +402,46 @@ describe("aggregateMaterialExport", () => {
       "manifest.txt",
     ]);
   });
+});
+
+it("估算批量去重查询全部关联，按真实角色重复计入，跳过归档并标明缺失", async () => {
+  const links = Array.from({ length: 104 }, (_, index) => ({ assetId: String(index), role: "clip" }));
+  links.push({ assetId: "0", role: "reference" });
+  const metadata = vi.fn(async (_ctx: RequestContext, ids: string[]) => ids
+    .filter(id => id !== "103")
+    .map(assetId => ({
+      assetId, name: assetId === "101" ? "旧成片.ZIP" : "片段" + assetId,
+      mimeType: assetId === "102" ? "application/zip; charset=UTF-8" : "video/mp4",
+      fileSize: 3,
+    })));
+  const readBytes = vi.fn(async () => ({ bytes: new Uint8Array(3) }));
+  const ports = makePorts({
+    listMaterialAssets: async () => links,
+    getAssetName: async (_ctx, id) => id === "103" ? null : id === "101" ? "旧成片.ZIP" : "片段" + id,
+    getAssetBytes: async (_ctx, id) => ({ ...await readBytes(), mimeType: id === "102" ? "application/zip" : "video/mp4" }),
+    listAssetMetadata: metadata,
+  });
+  const estimate = await estimateMaterialExport(CTX, "p", ports);
+  expect(metadata.mock.calls.map(([, ids]) => ids.length)).toEqual([100, 4]);
+  expect(readBytes).not.toHaveBeenCalled();
+  expect(estimate).toEqual({ fileCount: 102, totalBytes: 306, excludedCount: 2, missingCount: 1 });
+  const zip = await aggregateMaterialExport(CTX, { projectId: "p", nowIso: NOW }, ports);
+  const material = parseStoreZip(zip.zipBytes).filter(entry => entry.name.startsWith("素材/"));
+  expect(material).toHaveLength(estimate.fileCount);
+  expect(material.reduce((sum, entry) => sum + entry.bytes.length, 0)).toBe(estimate.totalBytes);
+});
+
+it("未知大小不假装为零，真实空文件保留，项目撤权或元数据失败不返回伪估算", async () => {
+  const ports = makePorts({
+    listAssetMetadata: async () => [
+      { assetId: "a-clip", name: "视频", fileSize: null, mimeType: null },
+      { assetId: "a-srt", name: "字幕", fileSize: 0, mimeType: null },
+    ],
+  });
+  expect(await estimateMaterialExport(CTX, "p", ports)).toEqual({
+    fileCount: 1, totalBytes: 0, excludedCount: 0, missingCount: 2,
+  });
+  const denied = vi.fn().mockRejectedValue(new Error("无访问权限"));
+  await expect(estimateMaterialExport(CTX, "p", { ...ports, listMaterialAssets: denied })).rejects.toThrow("无访问权限");
+  await expect(estimateMaterialExport(CTX, "p", { ...ports, listAssetMetadata: denied })).rejects.toThrow("无访问权限");
 });

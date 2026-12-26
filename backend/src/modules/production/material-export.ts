@@ -12,6 +12,7 @@
 // P-04 本地打包不出网:全部字节在进程内组装,产物经 AssetsService 落本地/用户配置的
 // 对象存储,由既有签名下载 URL 通道给前端。
 
+import * as zlib from "node:zlib";
 import type { RequestContext } from "@creatoros/contract";
 
 // ── zip(store 模式,零依赖)────────────────────────────────────────────────────
@@ -33,8 +34,9 @@ export interface ZipEntry {
 const ZIP32_MAX = 0xffff_ffff;
 const ZIP_MAX_ENTRIES = 0xffff;
 
-/** 标准 CRC-32(IEEE 802.3 反射多项式 0xEDB88320),查表实现。 */
+/** 标准 CRC-32(IEEE 802.3 反射多项式 0xEDB88320),旧运行时继续用逐位计算。 */
 export function crc32(bytes: Uint8Array): number {
+  if (typeof zlib.crc32 === "function") return zlib.crc32(bytes);
   let crc = 0xffff_ffff;
   for (let i = 0; i < bytes.length; i++) {
     crc ^= bytes[i]!;
@@ -423,7 +425,16 @@ export function extractVoiceoverText(script: string): string {
   return foundVoiceoverLabel ? blocks.join("\n\n").trim() : normalized;
 }
 
+interface MaterialAssetMetadata {
+  assetId: string;
+  name: string;
+  fileSize: number | null;
+  mimeType: string | null;
+}
+
 export interface MaterialExportPorts {
+  /** 调用前需先读取获授权的项目关联，批量端口再次按当前工作区校验每个资产。 */
+  listAssetMetadata?(ctx: RequestContext, assetIds: string[]): Promise<MaterialAssetMetadata[]>;
   /** 项目关联素材(materialLinks entityType=asset 全量,不挑不减 VP-04)。 */
   listMaterialAssets(
     ctx: RequestContext,
@@ -492,6 +503,37 @@ export function isArchiveMaterial(name: string, mimeType?: string): boolean {
     ARCHIVE_MIME_TYPES.has(normalizedMime) ||
     ARCHIVE_FILE_SUFFIX.test(name.trim())
   );
+}
+
+/** 只汇总可确认的素材载荷，导出时仍逐个读真实字节、检查 MIME、如实登记失败。 */
+export async function estimateMaterialExport(
+  ctx: RequestContext,
+  projectId: string,
+  ports: MaterialExportPorts,
+) {
+  if (!ports.listAssetMetadata) throw new Error("当前环境不支持素材估算");
+  const links = await ports.listMaterialAssets(ctx, projectId);
+  const ids = [...new Set(links.map(link => link.assetId))];
+  const byId = new Map<string, MaterialAssetMetadata>();
+  for (let offset = 0; offset < ids.length; offset += 100) {
+    const batch = ids.slice(offset, offset + 100);
+    const rows = await ports.listAssetMetadata(ctx, batch);
+    for (const row of rows) byId.set(row.assetId, row);
+  }
+  const result = { totalBytes: 0, fileCount: 0, missingCount: 0, excludedCount: 0 };
+  // 同一资产的不同真实关联在归档中各占一份，去重只用于元数据读取。
+  for (const link of links) {
+    const asset = byId.get(link.assetId);
+    if (asset && isArchiveMaterial(asset.name, asset.mimeType ?? undefined)) {
+      result.excludedCount++;
+    } else if (!asset?.name || asset.fileSize === null || !Number.isSafeInteger(asset.fileSize) || asset.fileSize < 0) {
+      result.missingCount++;
+    } else {
+      result.fileCount++;
+      result.totalBytes += asset.fileSize;
+    }
+  }
+  return result;
 }
 
 /** 展示名常常是「提示词 · 生成图」而没有后缀；ZIP 必须按真实 MIME 补扩展名。 */
