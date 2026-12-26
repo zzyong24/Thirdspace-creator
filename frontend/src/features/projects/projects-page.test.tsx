@@ -22,6 +22,11 @@ import * as React from "react";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
+// 模块编译在套件收集阶段完成。每个用例从新数据开始，保留相同的操作与超时上限。
+import { AppShell } from "@/components/shell/app-shell";
+import { ProjectsPage } from "./projects-page";
+import { canonicalDataset } from "@/fixtures/canonical";
+import { buildProjectsViewModel } from "@/fixtures/selectors";
 
 // Stub `next/link` so we can assert href values without the Next.js
 // runtime mounting a router.
@@ -50,17 +55,12 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: vi.fn(), replace: vi.fn(), push: vi.fn(), back: vi.fn() }),
 }));
 
-type ProjectsPageProps = React.ComponentProps<
-  typeof import("./projects-page").ProjectsPage
->;
+type ProjectsPageProps = React.ComponentProps<typeof ProjectsPage>;
 
 // The (creator)/layout already mounts the shared AppShell. For the unit
 // test we replicate that wrapper so the "Projects active in sidebar" check
 // runs against the same DOM shape a real page render would produce.
 async function renderProjects(overrides: Partial<ProjectsPageProps> = {}) {
-  const { AppShell } = await import("@/components/shell/app-shell");
-  const { ProjectsPage } = await import("./projects-page");
-  const { buildProjectsViewModel } = await import("@/fixtures/selectors");
   // `ProjectsPage` is an async Server Component (it `await`s the client in
   // production). The unit test drives it through the `viewModel?` override seam
   // so it stays sync and fixture-driven — the list it renders is the canonical
@@ -74,8 +74,6 @@ describe("项目列表读取", () => {
   afterEach(cleanup);
   const ids = (el:HTMLElement) => Array.from(el.querySelectorAll('[data-project-id]'),n=>n.getAttribute('data-project-id'));
   async function renderReal(sort:string) {
-    const { ProjectsPage } = await import("./projects-page");
-    const { canonicalDataset } = await import("@/fixtures/canonical");
     const base = canonicalDataset.projects[0]!;
     const records = ["z","b","a"].map((id,i)=>({
       ...base,id,title:id,
@@ -91,8 +89,6 @@ describe("项目列表读取", () => {
     return {container,resolveMetricFacts,listOutputs};
   }
   it.each([100, 101])("授权全集为 %i 条时复用准确总数，末页完整且列表只读一次", async count => {
-    const { ProjectsPage } = await import("./projects-page");
-    const { canonicalDataset } = await import("@/fixtures/canonical");
     const projects = Array.from({ length: count }, (_, index) => ({
       ...canonicalDataset.projects[0]!, id: "real-" + String(index + 1).padStart(3, "0"), title: "真实项目" + (index + 1),
     }));
@@ -118,8 +114,6 @@ describe("项目列表读取", () => {
     ["production", ["film"]],
     ["active", ["writing","film","early"]],
   ] as const)("阶段筛选 %s 命中进行中项目，保留暂停和归档归属", async(status,expected)=>{
-    const {canonicalDataset} = await import("@/fixtures/canonical");
-    const {buildProjectsViewModel} = await import("@/fixtures/selectors");
     const vm=buildProjectsViewModel(canonicalDataset.projects);
     const base={...vm.rows[0]!,source:"manual" as const,status:"active" as const,outputs:[]};
     const rows=[
@@ -151,8 +145,6 @@ describe("项目列表读取", () => {
 describe("项目封面批量读取", () => {
   afterEach(cleanup);
   it.each([false, true])("只读取当前页封面，失败也保留项目列表（失败=%s）", async (fail) => {
-    const { ProjectsPage } = await import("./projects-page");
-    const { canonicalDataset } = await import("@/fixtures/canonical");
     const projects = Array.from({ length: 12 }, (_, i) => ({
       ...canonicalDataset.projects[0], id: `real-${i}`, title: `真实项目${i}`,
     }));
@@ -197,7 +189,6 @@ describe("ProjectsPage", () => {
 
   // [T-332 S4·§6.2] 新号零项目:诚实空态 + 「新建项目 / 从选题立项」引导,不渲空表格。
   it("零项目 → 空态引导(新建项目 + 从选题立项),不渲染空列表表头", async () => {
-    const { buildProjectsViewModel } = await import("@/fixtures/selectors");
     const { container } = await renderProjects({
       viewModel: buildProjectsViewModel([]),
     });
@@ -291,7 +282,6 @@ describe("ProjectsPage", () => {
   });
 
   it("renders one row per canonical project on the first page", async () => {
-    const { canonicalDataset } = await import("@/fixtures/canonical");
     const { container } = await renderProjects();
     const list = container.querySelector('[data-slot="project-list"]');
     expect(list).not.toBeNull();
@@ -302,7 +292,6 @@ describe("ProjectsPage", () => {
   });
 
   it("each project row contains cover, title, summary, owner, status, stage, progress, platforms, update time and action", async () => {
-    const { canonicalDataset } = await import("@/fixtures/canonical");
     const { container } = await renderProjects();
     const rows = container.querySelectorAll('[data-slot="project-row"]');
     expect(rows.length).toBe(canonicalDataset.projects.length);
@@ -339,7 +328,6 @@ describe("ProjectsPage", () => {
   });
 
   it("项目行单列展示真实排期状态，并保持“排期列 → 打开 → 更多”的稳定顺序", async () => {
-    const { buildProjectsViewModel } = await import("@/fixtures/selectors");
     const base = buildProjectsViewModel();
     const eligible = base.rows[0]!;
     const imported = base.rows[1]!;
@@ -496,7 +484,6 @@ describe("ProjectsPage", () => {
 
   // [T-595] 下游直接消费归一化作品域，不再按旧 hidden 标记二次过滤。
   it("does not reinterpret legacy hidden flags or expose a show-hidden control", async () => {
-    const { buildProjectsViewModel } = await import("@/fixtures/selectors");
     const base = buildProjectsViewModel();
     const hiddenId = base.rows[0]!.id;
     const vm = {
@@ -524,7 +511,6 @@ describe("ProjectsPage", () => {
 
   // [T-102 前半锁测] 归档项目从「全部」视图与计数中剔除,只在「已归档」tab 出现。
   it("imported + archived 状态优先：从全部/已发布消失，只在已归档显示完整归档语义", async () => {
-    const { buildProjectsViewModel } = await import("@/fixtures/selectors");
     const base = buildProjectsViewModel();
     // 真实事故组合：自动化导入项目已归档，但旧读侧会被 source=imported 抢先判成已发布。
     const archivedId = base.rows[0]!.id;
@@ -593,7 +579,6 @@ describe("ProjectsPage", () => {
   });
 
   it("进入 review 的复盘项目归入复盘中且不可再排期", async () => {
-    const { buildProjectsViewModel } = await import("@/fixtures/selectors");
     const base = buildProjectsViewModel();
     const reviewingId = base.rows[0]!.id;
     const vm = {
@@ -647,7 +632,7 @@ describe("ProjectsPage", () => {
 });
 
 it("账号组空项目口径允许继续创作，不再声称按抖音号隔离",async()=>{
- const {buildProjectsViewModel}=await import("@/fixtures/selectors");await renderProjects({viewModel:buildProjectsViewModel([]),groupId:"real-group"});expect(screen.getByText("这个账号组还没有项目")).toBeInTheDocument();expect(screen.getByText(/项目属于当前账号组/)).toBeInTheDocument();expect(screen.queryByText(/项目按抖音号隔离/)).toBeNull();
+  await renderProjects({viewModel:buildProjectsViewModel([]),groupId:"real-group"});expect(screen.getByText("这个账号组还没有项目")).toBeInTheDocument();expect(screen.getByText(/项目属于当前账号组/)).toBeInTheDocument();expect(screen.queryByText(/项目按抖音号隔离/)).toBeNull();
 });
 
 it('T1362项目保原列表并提供独立已采集作品入口',async()=>{
