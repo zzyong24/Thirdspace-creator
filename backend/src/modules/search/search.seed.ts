@@ -133,10 +133,15 @@ export async function rebuildSearchIndexSystem(
   userId: string,
   rows: SearchDocumentRow[],
 ): Promise<void> {
-  await db.delete(searchDocuments).where(eq(searchDocuments.userId, userId));
   // 防御:只重播该 user 的行(调用方本就按 user 投影;越界行直接丢弃,不静默落别家)。
   const owned = rows.filter((r) => r.userId === userId);
-  if (owned.length > 0) {
-    await db.insert(searchDocuments).values(owned);
-  }
+  // 单行最多 12 个绑定参数，限制每批避免大库超过驱动参数及调用栈上限。
+  // 删除和所有批次原子提交，任一批失败仍可使用旧索引。
+  const batchSize = 1_000;
+  await db.transaction(async (tx) => {
+    await tx.delete(searchDocuments).where(eq(searchDocuments.userId, userId));
+    for (let start = 0; start < owned.length; start += batchSize) {
+      await tx.insert(searchDocuments).values(owned.slice(start, start + batchSize));
+    }
+  });
 }
