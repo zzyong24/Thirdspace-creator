@@ -123,7 +123,9 @@ export function useRadarItems({
   const [scopedItems, setScopedItems] = React.useState(items);
   const [scopedTotal, setScopedTotal] = React.useState(initialTotal);
   const [allItemsTotal, setAllItemsTotal] = React.useState(initialTotal);
-  const serverPage = React.useRef({ items, initialTotal, initialDetail });
+  const incoming = { items, initialTotal, initialDetail };
+  const latestServerPage = React.useRef(incoming);
+  const handledServerPage = React.useRef(incoming);
   const [itemsLoading, setItemsLoading] = React.useState(false);
   const [needsReload, setNeedsReload] = React.useState(false);
   const [detail, setDetail] = React.useState(initialDetail);
@@ -155,13 +157,18 @@ export function useRadarItems({
 
   // 同组刷新只带默认排序第一页。筛选、来源和手动选中仍以页面的最新操作为准。
   const acceptServerPage = React.useEffectEvent(() => {
-    const previous = serverPage.current;
-    if (previous.items === items && previous.initialTotal === initialTotal && previous.initialDetail === initialDetail) return;
-    serverPage.current = { items, initialTotal, initialDetail };
-    if (sourcesOnly) return;
-    if (previous.initialTotal !== initialTotal) setAllItemsTotal(initialTotal);
+    const latest = latestServerPage.current;
+    if (latest.items !== items || latest.initialTotal !== initialTotal || latest.initialDetail !== initialDetail) {
+      latestServerPage.current = incoming;
+      if (!sourcesOnly && latest.initialTotal !== initialTotal) setAllItemsTotal(initialTotal);
+    }
+    // 筛选尚未提交时只记最新快照。失败恢复原视图后，用上次已处理的首屏判重。
     const current = committed.current;
-    if (intent.current !== current || afterRemoval.current) return;
+    if (intent.current !== current && !afterRemoval.current) return;
+    const previous = handledServerPage.current;
+    if (previous === latestServerPage.current) return;
+    handledServerPage.current = latestServerPage.current;
+    if (sourcesOnly || afterRemoval.current) return;
     const emptied = previous.initialTotal > 0 && initialTotal === 0;
     if (!emptied && (!isUnfiltered(current) || current.sort !== initialView.sort)) return;
 
@@ -206,7 +213,7 @@ export function useRadarItems({
   });
   React.useLayoutEffect(() => {
     acceptServerPage();
-  }, [items, initialTotal, initialDetail]);
+  }, [items, initialTotal, initialDetail, view]);
 
   function cancelDelay() {
     if (searchTimer.current !== null) {
@@ -305,6 +312,8 @@ export function useRadarItems({
           const sameScope =
             next.collectionId === committed.current.collectionId &&
             next.sourceId === committed.current.sourceId;
+          // 列表读回已确认新条件或本地写入，不重放等待期间收到的默认页。
+          handledServerPage.current = latestServerPage.current;
           committed.current = next;
           currentPage.current = result.page;
           setNeedsReload(false);
