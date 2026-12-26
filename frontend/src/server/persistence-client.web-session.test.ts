@@ -20,12 +20,13 @@ import {
   __resetPersistenceForTests,
 } from "@/server/persistence-client";
 import type { RequestContext } from "@creatoros/contract";
-import type { WebSessionDeps } from "@/server/ingestion/web-session";
+import { openWebLoginWindow, type WebSessionDeps } from "@/server/ingestion/web-session";
 
 const ports = vi.hoisted(() => ({
   open: vi.fn<NonNullable<WebSessionDeps["openContext"]>>(),
   removeState: vi.fn(async (_ctx: RequestContext, _domain: string) => false),
   saveState: vi.fn(async (_ctx: RequestContext, _domain: string, _json: string) => {}),
+  saveStateVersioned: vi.fn(async () => ({saved: true, revision: "fixture"})),
   blockedPath: "",
 }));
 vi.mock("node:fs/promises", async load => {
@@ -42,7 +43,7 @@ vi.mock("@creatoros/backend/modules/browser-sessions", async load => ({
   createBrowserSessionsService: () => ({
     listDomains: async () => [], getState: async () => null,
     removeState: ports.removeState, saveState: ports.saveState,
-    saveStateVersioned: async () => ({saved: true, revision: "fixture"}),
+    saveStateVersioned: ports.saveStateVersioned,
   }),
 }));
 vi.mock("@/server/ingestion/web-session", async load => {
@@ -107,6 +108,7 @@ beforeEach(() => {
   ports.blockedPath = "";
   ports.open.mockReset().mockImplementation(async () => fakeContext());
   ports.saveState.mockReset();
+  ports.saveStateVersioned.mockReset();
   ports.removeState.mockReset();
 });
 
@@ -269,6 +271,135 @@ describe("[T-1506] 登录确认、状态和移除共享用户归属", () => {
       expect(opened.close).toHaveBeenCalledOnce();
       expect(ports.saveState).not.toHaveBeenCalled();
     } finally { vi.useRealTimers(); }
+  });
+});
+
+describe("[T-1506] 关窗未确认", () => {
+  const failed = () => new Error("browser close failed " + base);
+  const closeFailure = /^网站登录窗口尚未关闭，请稍后重试。$/;
+  const failOnce = () => vi.fn(async () => {}).mockRejectedValueOnce(failed());
+
+  it("同一窗口并发确认和取消共用关闭结果，只保存一次", async () => {
+    const domain = "confirm-once.example.org";
+    const opened = fakeContext();
+    const saveState = vi.fn(async () => {});
+    ports.open.mockResolvedValueOnce(opened);
+    const handle = await openWebLoginWindow(
+      {authDir:nodePath.join(base, domain), url:"https://" + domain, domain},
+      {saveState},
+    );
+    const [first, second] = await Promise.all([handle.confirm(), handle.confirm(), handle.cancel()]);
+    expect(first.loggedIn && second.loggedIn).toBe(true);
+    expect(opened.close).toHaveBeenCalledOnce();
+    expect(saveState).toHaveBeenCalledOnce();
+  });
+
+  it("并发移除和取消等待同一次补关，补关完成前不碰目录和数据库", async () => {
+    const domain = "retry-once.example.org";
+    const dir = nodePath.join(base, domain);
+    await mkdir(dir);
+    const started = deferred(), pending = deferred();
+    const close = failOnce().mockImplementationOnce(async () => { started.resolve(); await pending.promise; });
+    ports.open.mockResolvedValueOnce(fakeContext(close));
+    await runtime.loginSession(ctx, "https://" + domain);
+    await expect(runtime.cancelSession(domain, ctx)).rejects.toThrow(closeFailure);
+    const remove = runtime.removeSession(ctx, domain);
+    const cancel = runtime.cancelSession(domain, ctx);
+    await started.promise;
+    try {
+      expect(ports.removeState).not.toHaveBeenCalled();
+      expect(await exists(dir)).toBe(true);
+    } finally { pending.resolve(); }
+    expect(await remove).toEqual({removed:true});
+    expect((await cancel).cancelled).toBe(true);
+    expect(close).toHaveBeenCalledTimes(2);
+    expect(ports.removeState).toHaveBeenCalledOnce();
+    expect(await exists(dir)).toBe(false);
+  });
+
+  it("移除失败不动档案，同一用户同一站点下一次操作只补关一次", async () => {
+    const domain = "close-pending.example.org";
+    const dir = nodePath.join(base, domain);
+    await mkdir(dir);
+    const close = failOnce().mockRejectedValueOnce(failed());
+    ports.open.mockResolvedValueOnce(fakeContext(close));
+    await runtime.loginSession(ctx, "https://" + domain);
+    await expect(runtime.removeSession(ctx, domain)).rejects.toThrow(/^移除网站登录失败，请稍后重试。$/);
+    expect(await exists(dir)).toBe(true);
+    expect(ports.removeState).not.toHaveBeenCalled();
+    await runtime.sessionStatus({...ctx, userId:"another-owner"}, domain);
+    await runtime.sessionStatus(ctx, "different.example.org");
+    expect(close).toHaveBeenCalledOnce();
+    await expect(runtime.sessionStatus(ctx, domain)).rejects.toThrow(closeFailure);
+    expect(close).toHaveBeenCalledTimes(2);
+    expect(ports.open).toHaveBeenCalledTimes(3);
+    await expect(runtime.removeSession(ctx, domain)).resolves.toEqual({removed:true});
+    expect(await exists(dir)).toBe(false);
+    expect(ports.removeState).toHaveBeenCalledOnce();
+    expect((await runtime.confirmSession(domain, ctx)).loggedIn).toBe(false);
+    expect(close).toHaveBeenCalledTimes(3);
+  });
+
+  it.each(["确认", "取消", "重登"])("%s失败不得保存或另开窗口，重试不重放旧操作", async action => {
+    const domain = "reopen.example.org";
+    const close = failOnce();
+    ports.open.mockResolvedValueOnce(fakeContext(close));
+    await runtime.loginSession(ctx, "https://" + domain);
+    const attempt = action === "确认" ? runtime.confirmSession(domain, ctx)
+      : action === "取消" ? runtime.cancelSession(domain, ctx) : runtime.loginSession(ctx, "https://" + domain);
+    await expect(attempt).rejects.toThrow(closeFailure);
+    expect(ports.saveState).not.toHaveBeenCalled();
+    expect(ports.open).toHaveBeenCalledOnce();
+    await runtime.loginSession(ctx, "https://" + domain);
+    expect(ports.open).toHaveBeenCalledTimes(2);
+    expect(close).toHaveBeenCalledTimes(2);
+    await expect(runtime.confirmSession(domain, ctx)).resolves.toEqual({domain, loggedIn:true});
+    expect(ports.saveState).toHaveBeenCalledOnce();
+    expect(close).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(["状态检查", "旧档案迁移"])("%s失败后不归档，主域移除先确认历史别名已关闭", async action => {
+    const dir = nodePath.join(base, action === "旧档案迁移" ? "iesdouyin.com" : "v.douyin.com");
+    await mkdir(dir);
+    if (action === "旧档案迁移") await writeFile(nodePath.join(dir, "marker"), "fixture");
+    const close = failOnce();
+    ports.open.mockResolvedValueOnce(fakeContext(close));
+    try {
+      await expect(runtime.sessionStatus(ctx, "v.douyin.com")).rejects.toThrow(closeFailure);
+      expect(await exists(dir)).toBe(true);
+      expect(ports.saveStateVersioned).not.toHaveBeenCalled();
+      expect(ports.open).toHaveBeenCalledOnce();
+    } finally {
+      await runtime.removeSession(ctx, "douyin.com");
+    }
+    expect(close).toHaveBeenCalledTimes(2);
+    expect(await exists(dir)).toBe(false);
+  });
+
+  it("超时只收尾一次，过期的登录不会因补关成功恢复为已确认", async () => {
+    const domain = "timeout-close.example.org";
+    const close = failOnce();
+    ports.open.mockResolvedValueOnce(fakeContext(close));
+    vi.useFakeTimers({toFake:["setTimeout","clearTimeout"]});
+    try {
+      await runtime.loginSession(ctx, "https://" + domain);
+      await vi.advanceTimersByTimeAsync(30 * 60_000);
+      expect(close).toHaveBeenCalledOnce();
+      expect(await runtime.confirmSession(domain, ctx)).toEqual({domain, loggedIn:false});
+      expect(close).toHaveBeenCalledTimes(2);
+      expect(ports.saveState).not.toHaveBeenCalled();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("开页出错仍收尾，首次关窗失败保留原业务错误与后续清理能力", async () => {
+    const domain = "page-failed.example.org";
+    const close = failOnce();
+    ports.open.mockResolvedValueOnce({...fakeContext(close), pages: () => [],
+      newPage: async () => { throw new Error("登录页打开失败"); }});
+    await expect(runtime.loginSession(ctx, "https://" + domain)).rejects.toThrow(/^登录页打开失败$/);
+    expect(close).toHaveBeenCalledOnce();
+    await runtime.removeSession(ctx, domain);
+    expect(close).toHaveBeenCalledTimes(2);
   });
 });
 

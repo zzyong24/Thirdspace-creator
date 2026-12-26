@@ -1,0 +1,22 @@
+RED macOS Node v25.9.0
+cd frontend && node ./node_modules/vitest/vitest.mjs run src/server/persistence-client.web-session.test.ts src/server/ingestion/web-session.test.ts src/server/ingestion/web-session-maintenance.test.ts src/app/api/web-session/route.test.ts --maxWorkers=1 --retry=0 --no-color --reporter=verbose
+临时 HOME/USERPROFILE/TMPDIR/CREATOROS_WEB_AUTH_DIR/CREATOROS_MEDIA_ROOT/CODEX_HOME，注入模拟浏览器和数据库端口。
+× src/server/persistence-client.web-session.test.ts > [T-1506] 关窗未确认 > 移除失败不动档案，同一用户同一站点下一次操作只补关一次 5ms
+× src/server/persistence-client.web-session.test.ts > [T-1506] 关窗未确认 > 确认失败不得保存或另开窗口，重试不重放旧操作 1ms
+× src/server/persistence-client.web-session.test.ts > [T-1506] 关窗未确认 > 取消失败不得保存或另开窗口，重试不重放旧操作 1ms
+× src/server/persistence-client.web-session.test.ts > [T-1506] 关窗未确认 > 重登失败不得保存或另开窗口，重试不重放旧操作 1ms
+× src/server/persistence-client.web-session.test.ts > [T-1506] 关窗未确认 > 状态检查失败后不归档，主域移除先确认历史别名已关闭 1ms
+× src/server/persistence-client.web-session.test.ts > [T-1506] 关窗未确认 > 旧档案迁移失败后不归档，主域移除先确认历史别名已关闭 2ms
+× src/server/persistence-client.web-session.test.ts > [T-1506] 关窗未确认 > 超时只收尾一次，过期的登录不会因补关成功恢复为已确认 1ms
+× src/server/persistence-client.web-session.test.ts > [T-1506] 关窗未确认 > 开页出错仍收尾，首次关窗失败保留原业务错误与后续清理能力 1ms
+AssertionError: promise resolved "{ removed: true }" instead of rejecting
+AssertionError: promise resolved "{ domain: 'reopen.example.org', …(1) }" instead of rejecting
+AssertionError: promise resolved "{ domain: 'reopen.example.org', …(1) }" instead of rejecting
+AssertionError: promise resolved "{ domain: 'reopen.example.org', …(1) }" instead of rejecting
+AssertionError: promise resolved "{ domain: 'douyin.com', loggedIn: true }" instead of rejecting
+AssertionError: expected "vi.fn()" to be called 2 times, but got 1 times
+AssertionError: expected "vi.fn()" to be called once, but got 0 times
+Test Files  1 failed | 3 passed (4)
+Tests  8 failed | 65 passed (73)
+Duration  12.96s (transform 4.78s, setup 380ms, import 6.33s, tests 4.58s, environment 1.35s)
+exit_code=1

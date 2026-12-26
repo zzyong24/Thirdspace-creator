@@ -1,0 +1,17 @@
+GREEN macOS Node v25.9.0
+cd frontend && node ./node_modules/vitest/vitest.mjs run src/server/persistence-client.web-session.test.ts src/server/ingestion/web-session.test.ts src/server/ingestion/web-session-maintenance.test.ts src/app/api/web-session/route.test.ts --maxWorkers=1 --retry=0 --no-color --reporter=verbose
+临时 HOME/USERPROFILE/TMPDIR/CREATOROS_WEB_AUTH_DIR/CREATOROS_MEDIA_ROOT/CODEX_HOME，注入模拟浏览器和数据库端口。
+✓ src/server/persistence-client.web-session.test.ts > [T-1506] 关窗未确认 > 同一窗口并发确认和取消共用关闭结果，只保存一次 0ms
+✓ src/server/persistence-client.web-session.test.ts > [T-1506] 关窗未确认 > 并发移除和取消等待同一次补关，补关完成前不碰目录和数据库 1ms
+✓ src/server/persistence-client.web-session.test.ts > [T-1506] 关窗未确认 > 移除失败不动档案，同一用户同一站点下一次操作只补关一次 2ms
+✓ src/server/persistence-client.web-session.test.ts > [T-1506] 关窗未确认 > 确认失败不得保存或另开窗口，重试不重放旧操作 1ms
+✓ src/server/persistence-client.web-session.test.ts > [T-1506] 关窗未确认 > 取消失败不得保存或另开窗口，重试不重放旧操作 1ms
+✓ src/server/persistence-client.web-session.test.ts > [T-1506] 关窗未确认 > 重登失败不得保存或另开窗口，重试不重放旧操作 1ms
+✓ src/server/persistence-client.web-session.test.ts > [T-1506] 关窗未确认 > 状态检查失败后不归档，主域移除先确认历史别名已关闭 1ms
+✓ src/server/persistence-client.web-session.test.ts > [T-1506] 关窗未确认 > 旧档案迁移失败后不归档，主域移除先确认历史别名已关闭 2ms
+✓ src/server/persistence-client.web-session.test.ts > [T-1506] 关窗未确认 > 超时只收尾一次，过期的登录不会因补关成功恢复为已确认 1ms
+✓ src/server/persistence-client.web-session.test.ts > [T-1506] 关窗未确认 > 开页出错仍收尾，首次关窗失败保留原业务错误与后续清理能力 1ms
+Test Files  4 passed (4)
+Tests  75 passed (75)
+Duration  12.62s (transform 4.62s, setup 359ms, import 6.05s, tests 4.56s, environment 1.34s)
+exit_code=0

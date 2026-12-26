@@ -165,6 +165,8 @@ export interface WebSessionCapableContext {
 
 /** loginWeb / checkWebSessionStatus 的可注入依赖(默认真 openWebContext;单测注 fake ctx)。 */
 export interface WebSessionDeps {
+  /** 仅当实际关窗失败时交回关闭能力，不含登录确认、归档、保存等业务操作。 */
+  onClosePending?: (retryClose: () => Promise<void>) => void;
   /** 每次真实启动独立领取；迁移探针与后续检查不能复用已释放的租约。 */
   acquireLaunch?: (authDir: string, headless: boolean) => Promise<Pick<GuardedLaunchOptions, "onStopped" | "signal">>;
   openContext?: (
@@ -242,7 +244,41 @@ async function openSessionContext(authDir: string, headless: boolean, deps: WebS
     await retryBrowserProfileCleanup(authDir);
   }
   const options = await deps.acquireLaunch?.(authDir, headless);
-  return (deps.openContext ?? realOpenWebContext)(authDir, headless, options);
+  const onStopped = options?.onStopped;
+  let stopped = false;
+  const ctx = await (deps.openContext ?? realOpenWebContext)(authDir, headless, onStopped ? {
+    ...options,
+    onStopped: () => {
+      stopped = true;
+      return onStopped();
+    },
+  } : options);
+  const {onClosePending} = deps;
+  let closing: Promise<void> | undefined;
+  const close = (): Promise<void> => closing ??= Promise.resolve().then(() => ctx.close()).catch(() => {
+    // 守卫已确认停止、仅释放租约失败时，由下一次 acquire 前的既有清理接管。
+    if (stopped) return;
+    closing = undefined;
+    onClosePending?.(close);
+    throw new Error("网站登录窗口尚未关闭，请稍后重试。");
+  });
+  return {ctx, close};
+}
+
+/** 业务失败时保留原错误。业务成功时必须先确认关窗，才能报告成功或搬移目录。 */
+async function withWebContext<T>(
+  authDir: string,
+  headless: boolean,
+  deps: WebSessionDeps,
+  run: (ctx: WebSessionCapableContext) => Promise<T>,
+): Promise<T> {
+  const {ctx, close} = await openSessionContext(authDir, headless, deps);
+  const result = await run(ctx).catch(async error => {
+    await close().catch(() => {});
+    throw error;
+  });
+  await close();
+  return result;
 }
 
 /**
@@ -255,9 +291,8 @@ export async function loginWeb(
   deps: WebSessionDeps = {},
 ): Promise<{ loggedIn: boolean }> {
   const timeoutSec = executionTimeoutMs(opts.timeoutSec === undefined ? undefined : opts.timeoutSec * 1000, 300_000) / 1000;
-  const ctx = await openSessionContext(opts.authDir, false, deps);
   const cookieUrl = `https://${opts.domain}`;
-  try {
+  return withWebContext(opts.authDir, false, deps, async ctx => {
     const page = ctx.pages()[0] ?? (await ctx.newPage());
     await page
       .goto(opts.url, { waitUntil: "domcontentloaded", timeout: executionTimeoutMs() })
@@ -273,9 +308,7 @@ export async function loginWeb(
       await page.waitForTimeout(1000);
     }
     return { loggedIn: false };
-  } finally {
-    await ctx.close().catch(() => {}); // 关我们自起的独立 Chromium(非用户浏览器)
-  }
+  });
 }
 
 // [T-370a] 从活 context 读 storageState 全量 JSON → saveState 端口回写 DB。
@@ -328,37 +361,41 @@ export async function openWebLoginWindow(
   opts: { authDir: string; url: string; domain: string },
   deps: WebSessionDeps = {},
 ): Promise<WebLoginHandle> {
-  const ctx = await openSessionContext(opts.authDir, false, deps); // 有头,让用户自己登
-  const page = ctx.pages()[0] ?? (await ctx.newPage());
-  await page
-    .goto(opts.url, { waitUntil: "domcontentloaded", timeout: executionTimeoutMs() })
-    .catch(() => {}); // 打不开也不阻断(用户可在窗口里手动导航)
-  let settled = false;
-  const closeOnce = async (): Promise<void> => {
-    if (settled) return; // confirm/cancel/超时 只关一次
-    settled = true;
-    await ctx.close().catch(() => {}); // 关我们自起的独立 Chromium(persistentContext 关闭即落盘登录态)
+  const {ctx, close} = await openSessionContext(opts.authDir, false, deps); // 有头,让用户自己登
+  try {
+    const page = ctx.pages()[0] ?? (await ctx.newPage());
+    await page
+      .goto(opts.url, { waitUntil: "domcontentloaded", timeout: executionTimeoutMs() })
+      .catch(() => {}); // 打不开也不阻断(用户可在窗口里手动导航)
+  } catch (error) {
+    await close().catch(() => {});
+    throw error;
+  }
+  let cancelled = false;
+  let confirmation: Promise<{loggedIn: boolean}> | undefined;
+  const confirm = async () => {
+    if (cancelled) return {loggedIn: false};
+    // [T-370a] 趁窗口打开读取登录态，确认关窗后再保存。关窗补偿不得重放保存。
+    let stateJson: string | null = null;
+    if (deps.saveState && typeof ctx.storageState === "function") {
+      try {
+        const state = await ctx.storageState();
+        if (storageStateHasData(state)) stateJson = JSON.stringify(state);
+      } catch {
+        // 读不到(窗被用户手关等)→ 不回写,仍走关窗确认
+      }
+    }
+    await close();
+    if (stateJson && deps.saveState) await deps.saveState(opts.domain, stateJson);
+    return {loggedIn: true};
   };
   return {
     domain: opts.domain,
-    confirm: async () => {
-      // [T-370a] 用户确认登录成功 = 回写点:先趁 context 还活着读 storageState 全量,
-      // 关窗后再经端口落 DB(拒存错误上抛人话 —— 窗已关、profile 已落盘,登录本身不丢)。
-      let stateJson: string | null = null;
-      if (!settled && deps.saveState && typeof ctx.storageState === "function") {
-        try {
-          const state = await ctx.storageState();
-          if (storageStateHasData(state)) stateJson = JSON.stringify(state);
-        } catch {
-          // 读不到(窗被用户手关等)→ 不回写,仍走关窗确认
-        }
-      }
-      await closeOnce();
-      if (stateJson && deps.saveState) await deps.saveState(opts.domain, stateJson);
-      return { loggedIn: true };
-    },
+    confirm: () => confirmation ??= confirm(),
     cancel: async () => {
-      await closeOnce();
+      cancelled = true;
+      if (confirmation) await confirmation.catch(() => {});
+      await close();
     },
   };
 }
@@ -381,16 +418,11 @@ export async function importLegacyProfileState(
   const hasData = deps.legacyProfileHasData ?? realLegacyProfileHasData;
   const archive = deps.archiveLegacyProfile ?? realArchiveLegacyProfile;
   if (!(await hasData(opts.authDir).catch(() => false))) return null;
-  let stateJson: string | null = null;
-  const ctx = await openSessionContext(opts.authDir, true, deps);
-  try {
-    if (typeof ctx.storageState === "function") {
-      const state = await ctx.storageState().catch(() => null);
-      if (storageStateHasData(state)) stateJson = JSON.stringify(state);
-    }
-  } finally {
-    await ctx.close().catch(() => {});
-  }
+  const stateJson = await withWebContext(opts.authDir, true, deps, async ctx => {
+    if (typeof ctx.storageState !== "function") return null;
+    const state = await ctx.storageState().catch(() => null);
+    return storageStateHasData(state) ? JSON.stringify(state) : null;
+  });
   if (!stateJson) return null; // 目录坏/无登录材料 → 诚实要求重新登录
   try {
     await deps.saveState(opts.domain, stateJson);
@@ -431,14 +463,11 @@ export async function checkWebSessionStatus(
   if (!stateJson) {
     stateJson = await importLegacyProfileState(opts, deps);
   }
-  const ctx = await openSessionContext(opts.authDir, true, deps);
-  try {
+  return withWebContext(opts.authDir, true, deps, async ctx => {
     if (stateJson) await injectStorageState(ctx, stateJson);
     const cookies = await ctx
       .cookies(`https://${opts.domain}`)
       .catch(() => [] as CookieLike[]);
     return { loggedIn: hasSessionCookie(cookies) };
-  } finally {
-    await ctx.close().catch(() => {});
-  }
+  });
 }

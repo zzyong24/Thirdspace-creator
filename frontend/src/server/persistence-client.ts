@@ -1398,8 +1398,24 @@ async function buildPersistence(): Promise<PersistenceBundle> {
   const webDirectories = createWebSessionDirectories(webAuthDirBase, localUser.id);
   const webSessionKey = (ctx: RequestContext, domain: string) => JSON.stringify([ctx.userId, domain]);
   const enqueueWebSession = createWebSessionMaintenance();
-  const withWebSessionMaintenance = <T>(ctx: RequestContext, domain: string, run: () => Promise<T>) =>
-    enqueueWebSession(webSessionKey(ctx, domain), run);
+  type RetryWebClose = () => Promise<void>;
+  const pendingWebCloses = new Map<string, RetryWebClose>();
+  const withWebSessionMaintenance = <T>(
+    ctx: RequestContext,
+    domain: string,
+    run: (onClosePending: (retry: RetryWebClose) => void) => Promise<T>,
+  ) => {
+    const key = webSessionKey(ctx, domain);
+    return enqueueWebSession(key, async () => {
+      // 只为该用户和主域补关一次。未能确认关闭时不启动、不移动、不删除档案。
+      const retry = pendingWebCloses.get(key);
+      if (retry) {
+        await retry();
+        pendingWebCloses.delete(key);
+      }
+      return run(close => pendingWebCloses.set(key, close));
+    });
+  };
   const readOrMigrateWebState = async (
     ctx: RequestContext,
     domain: string,
@@ -1789,13 +1805,13 @@ async function buildPersistence(): Promise<PersistenceBundle> {
     ): Promise<{ domain: string; pending: boolean }> => {
       const domain = webDomainFromUrl(url); // 非法 URL → 抛,route 转 400
       webAuthDirFor(domain);
-      return withWebSessionMaintenance(ctx, domain, async () => {
+      return withWebSessionMaintenance(ctx, domain, async onClosePending => {
         const key = webSessionKey(ctx, domain);
         const [profile] = await webDirectories.profiles(ctx.userId, [domain]);
         await disposePendingLogin(key)?.cancel();
         const handle = await openWebLoginWindow(
           {authDir: profile!.authDir, url, domain},
-          {saveState: (d, stateJson) => browserSessionsService.saveState(ctx, d, stateJson)},
+          {onClosePending, saveState: (d, stateJson) => browserSessionsService.saveState(ctx, d, stateJson)},
         );
         const timer = setTimeout(() => {
           void withWebSessionMaintenance(ctx, domain, async () => {
@@ -1852,7 +1868,7 @@ async function buildPersistence(): Promise<PersistenceBundle> {
       webAuthDirFor(raw); // 保留 B-01 的 WebDomainError 分类与路径穿越闸门。
       const d = webSessionLookupDomains(raw)[0]!;
       // [T-370a] DB state 注入回灌探针(§2.5)+ 存量惰性迁移(旧目录导入 DB 后归档)。
-      return withWebSessionMaintenance(ctx, d, async () => {
+      return withWebSessionMaintenance(ctx, d, async onClosePending => {
         // 用户仍在登录。探针不能占住维护队列等待同一窗口关闭，阻断确认或取消。
         if (pendingWebLogins.has(webSessionKey(ctx, d))) return {domain:d, loggedIn:false};
         const profiles = await webDirectories.profiles(ctx.userId, webSessionLookupDomains(d));
@@ -1862,6 +1878,7 @@ async function buildPersistence(): Promise<PersistenceBundle> {
             domain: d,
           },
           {
+            onClosePending,
             getState: (dom) => readOrMigrateWebState(ctx, dom),
             saveState: async (dom, stateJson) => {
               const saved = await browserSessionsService.saveStateVersioned(ctx, dom, stateJson, null);
@@ -1991,7 +2008,7 @@ async function buildPersistence(): Promise<PersistenceBundle> {
         const current = await read(key);
         if (!mayMigrate || current.revision !== null || current.stateJson !== null) return current;
         // 仅首次确认缺失时迁移。与移除操作串行，等待期间已登录则直接采用最新记录。
-        return withWebSessionMaintenance(ctx, canonical, async () => {
+        return withWebSessionMaintenance(ctx, canonical, async onClosePending => {
           control.signal?.throwIfAborted();
           const latest = await read(canonical);
           if (latest.revision !== null || latest.stateJson !== null) return latest;
@@ -2018,6 +2035,7 @@ async function buildPersistence(): Promise<PersistenceBundle> {
           const legacy = await importLegacyProfileState(
             {authDir: profile.authDir, domain: canonical},
             {
+              onClosePending,
               async saveState(d, json) {
                 const result = await saveStateVersioned(d, json, null);
                 if (!result.saved) throw new Error("网站登录已变化，保留旧目录");
