@@ -23,9 +23,10 @@
 //
 // deps 全注入(fake launch/fs/session 端口)可单测,不起真浏览器、不碰真文件系统。
 
-import { executionTimeoutMs, remainingDeadlineMs } from "@creatoros/contract/timeout-policy";
-import type { GuardedLaunchOptions } from "./chromium-guard";
-import { injectStorageState, storageStateHasData, type StorageInjectableContext, type StorageStateLike } from "./web-session";
+import { completionWaitMs, executionTimeoutMs, remainingDeadlineMs } from "@creatoros/contract/timeout-policy";
+import { DEFAULT_LAUNCH_TIMEOUT_MS, type GuardedLaunchOptions } from "./chromium-guard";
+import { waitForBrowserStep } from "./browser-wait";
+import { injectStorageState, storageStateHasData, type StorageStateLike } from "./web-session";
 
 /** 池成员 context 的最小能力(真 BrowserContext 结构上满足;fake 只实现用到的)。 */
 export interface PoolCapableContext {
@@ -123,6 +124,12 @@ export interface BrowserPool<C extends PoolCapableContext = PoolCapableContext> 
 }
 
 export const DEFAULT_POOL_SIZE = 5;
+
+// 可能先排队维护并补关旧窗口，再排队启动、迁移读取和关窗。原截止时间优先。
+const initialReadBudget = completionWaitMs([
+  DEFAULT_LAUNCH_TIMEOUT_MS, executionTimeoutMs(),
+  DEFAULT_LAUNCH_TIMEOUT_MS, DEFAULT_LAUNCH_TIMEOUT_MS, executionTimeoutMs(), executionTimeoutMs(),
+]);
 
 /** 解析池上限(env 非法/缺失 → 默认 5;下限 1)。导出供单测。 */
 export function resolvePoolSize(raw: string | undefined, fallback = DEFAULT_POOL_SIZE): number {
@@ -462,7 +469,9 @@ export function createBrowserPool<C extends PoolCapableContext>(
         // 进程重启后 p1 等目录可能仍有上一次的本地存储。只有同一用户、域和
         // 已确认回写的版本能沿用目录。读不到可信记录时只允许干净匿名读取。
         const binding = member.binding;
-        const prior = versioned ? await readVerified(session, domain) : undefined;
+        const prior = versioned ? await waitForBrowserStep(
+          () => readVerified(session, domain), options, initialReadBudget,
+        ) : undefined;
         check();
         let reuse = versioned && !forceClean && !member.needsWipe && member.lastDomain === domain &&
           binding?.userId === session.userId && !!prior?.revision && prior.revision === binding.revision;
@@ -496,7 +505,8 @@ export function createBrowserPool<C extends PoolCapableContext>(
         delete member.binding;
         member.lastDomain = domain; // 注入中途取消也要按已接触此域处理。
         check();
-        const snapshot = versioned && prior !== null ? await readVerified(session,domain) : null;
+        const snapshot = versioned && prior !== null
+          ? await waitForBrowserStep(() => readVerified(session, domain), options) : null;
         if (reuse && snapshot?.revision !== prior?.revision) {
           // 在排队/启动期间已切换或移除登录。旧档案绝不交付，仅允许一次全新启动。
           forceClean = true;
@@ -504,20 +514,12 @@ export function createBrowserPool<C extends PoolCapableContext>(
           await observeCleanup(member, releaseMember(member,ctx), options);
           continue;
         }
-        const stateJson = versioned ? snapshot?.stateJson : await session.getState(domain).catch(() => null);
+        const stateJson = versioned ? snapshot?.stateJson
+          : await waitForBrowserStep(() => session.getState(domain).catch(() => null), options, initialReadBudget);
         check();
         if (stateJson) {
           member.needsWipe = true;
-          // 写入 Cookie 期间可能已取消，不能再为这个未交付的成员安装脚本。
-          let target: StorageInjectableContext = ctx;
-          if (ctx.addInitScript && (options.signal || options.deadlineAt !== undefined)) {
-            const addScript = ctx.addInitScript.bind(ctx);
-            target = {
-              addCookies: ctx.addCookies?.bind(ctx),
-              addInitScript: script => { check(); return addScript(script); },
-            };
-          }
-          await injectStorageState(target, stateJson);
+          await injectStorageState(ctx, stateJson, options);
         }
         check();
         member.needsWipe = false;

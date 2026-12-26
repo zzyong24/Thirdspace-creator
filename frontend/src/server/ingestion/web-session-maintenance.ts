@@ -1,6 +1,8 @@
 import {createHash} from "node:crypto";
 import {lstat} from "node:fs/promises";
+import {remainingDeadlineMs} from "@creatoros/contract/timeout-policy";
 import {BrowserProfilePathError, douyinProfileDirectory, resolveDouyinProfileIdentity} from "@creatoros/ai-worker/browser/profile-directory";
+import {DEFAULT_LAUNCH_TIMEOUT_MS} from "./chromium-guard";
 
 /** 只接收已验证的域名或内部目录段。先拒绝链接，再用既有档案守卫核实真实目录。 */
 async function profileChild(base: string, segment: string) {
@@ -28,18 +30,51 @@ export function createWebSessionDirectories(base: string, localUserId: string) {
   return {root, profiles};
 }
 
-/** 仅串行化相同归属的网站档案维护。正常池读取和版本校验独立进行。 */
+export type MaintenanceOptions = {signal?: AbortSignal; deadlineAt?: number; cleanup?: false} | {cleanup:true};
+
+/** 只撤回还没开始的请求。已开始的写入继续独占目录，登录过期的收尾必须保留。 */
 export function createWebSessionMaintenance() {
-  const tails = new Map<string, Promise<void>>();
-  return async function withWebSessionMaintenance<T>(domain: string, run: () => Promise<T>): Promise<T> {
-    const result = (tails.get(domain) ?? Promise.resolve()).then(run);
-    // 错误只返回给当前调用方，不能阻塞后续清理。队列中不保存登录内容。
-    const tail = result.then(() => {}, () => {});
-    tails.set(domain, tail);
+  const queues = new Map<string, Set<() => void>>();
+  return async function withWebSessionMaintenance<T>(
+    domain: string, run: () => Promise<T>, options: MaintenanceOptions = {},
+  ): Promise<T> {
+    const signal = options.cleanup ? undefined : options.signal;
+    const deadline = options.cleanup ? null : Math.min(
+      options.deadlineAt ?? Infinity, Date.now() + DEFAULT_LAUNCH_TIMEOUT_MS,
+    );
+    const timeout = () => new Error("网站登录操作等待已超时，本次操作未执行，请稍后重试。");
+    const check = () => {
+      signal?.throwIfAborted();
+      if (remainingDeadlineMs(deadline) === 0) throw timeout();
+    };
+    check();
+    const queue = queues.get(domain) ?? new Set<() => void>();
+    if (!queues.has(domain)) {
+      queues.set(domain, queue);
+    } else {
+      await new Promise<void>((resolve, reject) => {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const clear = () => {
+          if (timer) clearTimeout(timer);
+          signal?.removeEventListener("abort", cancel);
+          queue.delete(next);
+        };
+        const next = () => { clear(); resolve(); };
+        const cancel = () => { clear(); reject(signal?.reason ?? timeout()); };
+        queue.add(next);
+        signal?.addEventListener("abort", cancel, {once:true});
+        const remaining = remainingDeadlineMs(deadline);
+        if (remaining !== undefined) timer = setTimeout(cancel, remaining);
+      });
+    }
     try {
-      return await result;
+      // 前驱刚归还、下一个微任务还未开始时，信号或原截止时间仍可能已经生效。
+      check();
+      return await run();
     } finally {
-      if (tails.get(domain) === tail) tails.delete(domain);
+      const next = queue.values().next().value;
+      if (next) next();
+      else queues.delete(domain);
     }
   };
 }

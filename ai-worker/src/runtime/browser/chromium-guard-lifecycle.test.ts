@@ -6,6 +6,100 @@ vi.mock("node:child_process", () => ({ execFile }));
 const deps={listProfileProcesses:async()=>[],killPid:async()=>{},removeFile:async()=>{}};
 function deferred<T>(){let resolve!:(value:T)=>void;const promise=new Promise<T>(r=>{resolve=r;});return {promise,resolve};}
 afterEach(()=>vi.useRealTimers());
+it.each(["取消","排队超时"])("T-1506 档案被占用时多次%s，原窗口关闭后不能残留排队占用",async mode=>{
+  vi.useFakeTimers();
+  const profile="/isolated/retire-"+mode;
+  const first=await guardedLaunch(profile,async()=>({close:async()=>{}}),{},deps);
+  const start=vi.fn(async()=>({close:async()=>{}}));
+  for(let i=0;i<16;i++){
+    const controller=new AbortController();
+    const pending=guardedLaunch(profile,start,{signal:controller.signal},deps);
+    const failure=expect(pending).rejects.toMatchObject(mode==="取消"?{name:"AbortError"}:{code:"CHROMIUM_PROFILE_LOCKED"});
+    if(mode==="取消")controller.abort();
+    else await vi.advanceTimersByTimeAsync(DEFAULT_LAUNCH_TIMEOUT_MS+1);
+    await failure;
+  }
+  expect(start).not.toHaveBeenCalled();
+  expect(liveContextCount(profile)).toBe(1);
+  expect(vi.getTimerCount()).toBe(0);
+  await first.close();
+  // 池有其它成员时会让位。已经退出队列的请求不能导致此时误判仍忙。
+  const skipOccupied=vi.fn(()=>true);
+  const next=await guardedLaunch(profile,start,{skipOccupied},deps);
+  await next.close();
+  expect(skipOccupied).not.toHaveBeenCalled();
+  expect(start).toHaveBeenCalledOnce();
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it("T-1506 关窗且交还租约后，不再为每个历史档案保留空记录",async()=>{
+  const profile="/isolated/retire-idle";
+  // 只观察写入测试档案键的映射，避免依赖垃圾回收时机或给生产代码新增诊断接口。
+  const set=vi.spyOn(Map.prototype,"set");
+  const registries=new Set<Map<unknown,unknown>>();
+  try{
+    const ctx=await guardedLaunch(profile,async()=>({close:async()=>{}}),{},deps);
+    set.mock.calls.forEach(([key],i)=>{
+      const registry:unknown=set.mock.contexts[i];
+      if(key===profile && registry instanceof Map)registries.add(registry);
+    });
+    await ctx.close();
+  }finally{set.mockRestore();}
+  await assertBrowserProfileIdle(profile);
+  expect(registries.size).toBeGreaterThan(0);
+  expect([...registries].filter(map=>map.has(profile))).toHaveLength(0);
+});
+
+it("T-1506 中途取消不会抢先放行，保留的申请仍按先后顺序逐一获得档案",async()=>{
+  vi.useFakeTimers();
+  const profile="/isolated/retire-middle",started:number[]=[];
+  const request=(n:number,signal?:AbortSignal)=>guardedLaunch(profile,async()=>{
+    started.push(n);
+    return {close:async()=>{}};
+  },{signal},deps);
+  const first=await request(1),abort=new AbortController();
+  const second=request(2),cancelled=expect(request(3,abort.signal)).rejects.toMatchObject({name:"AbortError"});
+  const fourth=request(4);
+  abort.abort();
+  await cancelled;
+  expect(started).toEqual([1]);
+  await first.close();
+  const owner=await second;
+  expect(started).toEqual([1,2]);
+  expect(liveContextCount(profile)).toBe(1);
+  await owner.close();
+  await (await fourth).close();
+  expect(started).toEqual([1,2,4]);
+  expect(vi.getTimerCount()).toBe(0);
+  await assertBrowserProfileIdle(profile);
+});
+
+it("T-1506 清理未确认时可多次撤回观察，不重复释放宿主租约也不提前放行",async()=>{
+  vi.useFakeTimers();
+  const profile="/isolated/retire-cleanup",done=deferred<void>();
+  const onStopped=vi.fn(()=>done.promise);
+  const owner=await guardedLaunch(profile,async()=>({close:async()=>{}}),{onStopped},deps);
+  const closing=owner.close();
+  await vi.advanceTimersByTimeAsync(0);
+  const start=vi.fn(async()=>({close:async()=>{}}));
+  for(let i=0;i<12;i++){
+    const controller=new AbortController();
+    const result=expect(retryBrowserProfileCleanup(profile,{signal:controller.signal})).rejects.toMatchObject({name:"AbortError"});
+    controller.abort();
+    await result;
+  }
+  const next=guardedLaunch(profile,start,{},deps);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(start).not.toHaveBeenCalled();
+  expect(liveContextCount(profile)).toBe(1);
+  done.resolve();
+  await closing;
+  await (await next).close();
+  expect(onStopped).toHaveBeenCalledOnce();
+  expect(start).toHaveBeenCalledOnce();
+  expect(vi.getTimerCount()).toBe(0);
+  await assertBrowserProfileIdle(profile);
+});
 it.each(["关闭不返回", "补关仍拒绝"])("T-1506 第一个成员的迟到窗口%s时，不挡住其他空位，也不碰原档案", async kind => {
   vi.useFakeTimers();
   const dir = "/isolated/blocked-" + kind;

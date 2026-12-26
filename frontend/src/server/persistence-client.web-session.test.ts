@@ -20,6 +20,7 @@ import {
   __resetPersistenceForTests,
 } from "@/server/persistence-client";
 import type { RequestContext } from "@creatoros/contract";
+import { executionTimeoutMs } from "@creatoros/contract/timeout-policy";
 import { openWebLoginWindow, type WebSessionDeps } from "@/server/ingestion/web-session";
 import { DEFAULT_LAUNCH_TIMEOUT_MS, guardedLaunch } from "@/server/ingestion/chromium-guard";
 
@@ -409,6 +410,50 @@ describe("[T-1506] 关窗未确认", () => {
   const failed = () => new Error("browser close failed " + base);
   const closeFailure = /^网站登录窗口尚未关闭，请稍后重试。$/;
   const failOnce = () => vi.fn(async () => {}).mockRejectedValueOnce(failed());
+
+  it.each(["首次关窗","补关","读取登录态"])("%s未返回时，等待到期停止确认，迟到结果不写入或删除", async stage => {
+    const domain = "stalled-" + ["首次关窗","补关","读取登录态"].indexOf(stage) + ".example.org";
+    const dir = nodePath.join(base, domain);
+    await mkdir(dir);
+    const started = deferred(), held = deferred();
+    const hang = async () => { started.resolve(); await held.promise; };
+    const close = stage==="补关" ? failOnce().mockImplementationOnce(hang) :
+      vi.fn(stage==="首次关窗" ? hang : async()=>{});
+    const opened = fakeContext(close);
+    if (stage==="读取登录态") opened.storageState = async () => {
+      await hang();
+      return fakeContext().storageState();
+    };
+    ports.open.mockResolvedValueOnce(opened);
+    vi.useFakeTimers();
+    try {
+      await runtime.loginSession(ctx, "https://" + domain);
+      if (stage==="补关") await expect(runtime.cancelSession(domain,ctx)).rejects.toThrow(closeFailure);
+      let result:unknown = "等待中";
+      const pending = runtime.confirmSession(domain,ctx).then(value=>{result=value},error=>{result=error});
+      await started.promise;
+      await vi.advanceTimersByTimeAsync(executionTimeoutMs()-1);
+      expect(result).toBe("等待中");
+      await vi.advanceTimersByTimeAsync(1);
+      expect(result).toBeInstanceOf(Error);
+      await pending;
+      if (stage!=="读取登录态") {
+        for (let i=0;i<3;i++) await expect(runtime.removeSession(ctx,domain)).rejects.toThrow(closeFailure);
+      }
+      expect(close).toHaveBeenCalledTimes(stage==="补关"?2:1);
+      expect(ports.removeState).not.toHaveBeenCalled();
+      expect(await exists(dir)).toBe(true);
+      held.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(ports.saveState).not.toHaveBeenCalled();
+      expect(await runtime.confirmSession(domain,ctx)).toEqual({domain,loggedIn:false});
+      expect((await runtime.removeSession(ctx,domain)).removed).toBe(true);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      held.resolve();
+      vi.useRealTimers();
+    }
+  });
 
   it("同一窗口并发确认和取消共用关闭结果，只保存一次", async () => {
     const domain = "confirm-once.example.org";

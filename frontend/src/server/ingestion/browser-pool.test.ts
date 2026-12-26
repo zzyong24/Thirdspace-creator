@@ -639,6 +639,67 @@ describe("T-1506 清理等待与真实占用", () => {
     return () => result;
   }
 
+  it.each(["首次读取","启动后复读","旧端口","Cookie","脚本"])("%s不返回时，取消只释放当前借用，迟到值不再注入", async stage => {
+    const controller = new AbortController(), held = heldClose();
+    const json = JSON.stringify({
+      cookies:[{name:"k", value:"value"}],
+      origins:[{origin:"https://a.com", localStorage:[{name:"k",value:"value"}]}],
+    });
+    let reads = 0;
+    const save = vi.fn(async () => ({saved:false, revision:null}));
+    const session = stage==="旧端口" ? {...emptySession, getState:async () => {
+      await held.close(); return json;
+    }} : {userId:"owner", getStateVersioned:async () => {
+      reads++;
+      if ((stage==="首次读取" && reads===1) || (stage==="启动后复读" && reads===2)) await held.close();
+      return {stateJson:json,revision:"v"};
+    }, saveStateVersioned:save};
+    const close = vi.fn(async () => {});
+    const addCookies = vi.fn(async () => { if (stage==="Cookie") await held.close(); });
+    const addInitScript = vi.fn(async () => { if (stage==="脚本") await held.close(); });
+    const launch = vi.fn(async () => ({close,addCookies,addInitScript}));
+    const pool = createBrowserPool({size:1,poolDir:"/memory",launch,wipeMemberStorage:async()=>{}});
+    const failed = observe(pool.checkout("a.com",session,{signal:controller.signal}));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(held.close).toHaveBeenCalledOnce();
+    const next = pool.checkout("b.com", emptySession);
+    controller.abort();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(failed()).toBe(controller.signal.reason);
+    expect(close).toHaveBeenCalledTimes(stage==="首次读取"?0:1);
+    const other = await next;
+    held.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(addCookies).toHaveBeenCalledTimes(["Cookie","脚本"].includes(stage)?1:0);
+    expect(addInitScript).toHaveBeenCalledTimes(stage==="脚本"?1:0);
+    expect(save).not.toHaveBeenCalled();
+    expect(pool.stats()).toEqual({size:1, busy:1, queued:0});
+    await other.release();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it.each(["原截止时间","无截止时间"])("读取池注入超过%s的等待预算，不再安装后续脚本", async mode => {
+    const held = heldClose(), addInitScript = vi.fn(async () => {});
+    const ctx = {...makeFakeCtx(),addCookies:held.close,addInitScript};
+    const close = vi.fn(ctx.close);
+    const pool = createBrowserPool({size:1,poolDir:"/memory",launch:async()=>({...ctx,close})});
+    const session = {...emptySession,getState:async()=>JSON.stringify({
+      cookies:[{name:"k",value:"v"}], origins:[{origin:"https://a.com",localStorage:[{name:"k",value:"v"}]}],
+    })};
+    const delay = mode==="原截止时间"?77:executionTimeoutMs();
+    const outcome = observe(pool.checkout("a.com",session,mode==="原截止时间"?{deadlineAt:Date.now()+delay}:{}));
+    await vi.advanceTimersByTimeAsync(delay-1);
+    expect(outcome()).toBe("等待中");
+    await vi.advanceTimersByTimeAsync(1);
+    expect(outcome()).toMatchObject({message:"浏览器等待已超时"});
+    expect(close).toHaveBeenCalledOnce();
+    held.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(addInitScript).not.toHaveBeenCalled();
+    expect(pool.stats()).toEqual({size:1,busy:0,queued:0});
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it.each(["成功", "仍拒绝"])("有空位时，首次关窗失败只在下次借用时补关一次，结果%s都不能堵住空位", async outcome => {
     const {pool} = makePool({size:2});
     const first = await pool.checkout("a.com",emptySession), hold = heldClose();

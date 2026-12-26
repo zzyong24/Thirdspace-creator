@@ -179,39 +179,107 @@ export async function ensureChromiumLaunchable(
 // ── 并发防抖 + 活 context 追踪(进程内单例状态)────────────────────────────────
 // [T-567] Chromium 的 user-data-dir 锁覆盖的是整个 BrowserContext 生命周期，不只是
 // launch 那一瞬间。旧实现只等前一个 launch Promise resolve，context 仍活着时第二个请求
-// 已经开始 launchPersistentContext，必然撞 SingletonLock。队列尾因此必须一直持有到
-// context close/close event，再放行同 profile 的后继请求。
-type LaunchQueue = Promise<void> & {
-  previous?: LaunchQueue;
+// 已经开始 launchPersistentContext，必然撞 SingletonLock。队首必须持有到实际停止。
+// Set 保持插入顺序，让已交还自身租约的取消请求直接离队，不挂在未完成的前驱 Promise 上。
+type CleanupListener = (error?: unknown) => void;
+type LaunchLease = {
+  wake?: () => void;
   retryCleanup?: () => Promise<void>;
   retryLateClose?: () => Promise<void>;
+  retrying?: { run: () => Promise<void>; listeners: Set<CleanupListener> };
   /** 仅在已取消的启动仍等第一轮关闭时存在，多次让位合并为一次补关。 */
   lateCloseRequested?: boolean;
   waitingSignal?: AbortSignal;
 };
-const launchQueues = new Map<string, LaunchQueue>();
+const launchQueues = new Map<string, Set<LaunchLease>>();
 const occupancyCheck = (dir: string) => () => launchQueues.has(dir);
+
+// 同一迟到关闭或宿主清理只订阅一次。等待者可以撤销观察，不能取消真实关闭。
+function retryLease(lease: LaunchLease, run: () => Promise<void>) {
+  if (lease.retrying?.run === run) return lease.retrying.listeners;
+  const listeners = new Set<CleanupListener>();
+  const flight = { run, listeners };
+  lease.retrying = flight;
+  const finish = (error?: unknown) => {
+    if (lease.retrying === flight) delete lease.retrying;
+    for (const listener of listeners) listener(error);
+    listeners.clear();
+  };
+  void Promise.resolve().then(run).then(() => finish(), error => finish(error ?? profileBusy()));
+  return listeners;
+}
+
 /** 首次关窗失败和新请求入队的先后顺序不固定。只有仍在等候的后继才能触发补关。 */
 function retryLateCloseForWaiter(profileDir: string, waiting = false): void {
-  const yielding = waiting;
-  for (let lease = launchQueues.get(profileDir); lease; lease = lease.previous) {
-    if (yielding && lease.lateCloseRequested !== undefined) {
-      lease.lateCloseRequested = true;
+  const queue = launchQueues.get(profileDir);
+  const owner = queue?.values().next().value;
+  if (!queue || !owner) return;
+  if (waiting && owner.lateCloseRequested !== undefined) {
+    owner.lateCloseRequested = true;
+    return;
+  }
+  if (!owner.retryLateClose || owner.retryCleanup) return;
+  for (const lease of queue) {
+    if (waiting || (lease.waitingSignal && !lease.waitingSignal.aborted)) {
+      retryLease(owner, owner.retryLateClose);
       return;
     }
-    if (waiting && lease.retryLateClose && !lease.retryCleanup) {
-      // 仅限从未交付的迟到窗口。并发请求共用守卫的 closing，失败仍等真实退出或原排队期限。
-      void lease.retryLateClose().catch(() => {});
-      return;
-    }
-    if (lease.waitingSignal && !lease.waitingSignal.aborted) waiting = true;
   }
 }
-async function retryQueueCleanup(queue: LaunchQueue, removing = false): Promise<void> {
-  if (queue.previous) await retryQueueCleanup(queue.previous, removing);
-  if (queue.retryCleanup) await queue.retryCleanup();
-  // 启动已超时或取消、调用者从未拿到句柄时，才允许补关此前关闭失败的迟到窗口。
-  else if (removing && queue.retryLateClose) await queue.retryLateClose();
+
+/** 只尝试本次请求之前已有的清理。即使前驱不返回，撤销等待也能立即移除回调。 */
+function watchQueueCleanup(queue: Set<LaunchLease>, removing: boolean, done: CleanupListener, until?: LaunchLease) {
+  const pending: LaunchLease[] = [];
+  for (const lease of queue) {
+    if (lease === until) break;
+    if (lease.retryCleanup || (removing && lease.retryLateClose)) pending.push(lease);
+  }
+  let index = 0, listeners: Set<CleanupListener> | undefined;
+  const next: CleanupListener = error => {
+    if (error !== undefined) return done(error);
+    while (index < pending.length) {
+      const lease = pending[index++]!;
+      const run = lease.retryCleanup ?? (removing ? lease.retryLateClose : undefined);
+      if (!run) continue;
+      listeners = retryLease(lease, run);
+      listeners.add(next);
+      return;
+    }
+    done();
+  };
+  next();
+  return () => listeners?.delete(next);
+}
+
+async function waitForLease(
+  profileDir: string, queue: Set<LaunchLease>, lease: LaunchLease,
+  signal: AbortSignal, label: string, timeoutMs: number,
+): Promise<void> {
+  let onAbort: (() => void) | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let unwatch: (() => void) | undefined;
+  try {
+    await new Promise<void>((resolve, reject) => {
+      lease.wake = resolve;
+      lease.waitingSignal = signal;
+      timer = setTimeout(() => reject(new BrowserLaunchError(
+        `${label}的登录档案仍被占用，请等待相关浏览器退出后重试。`, CHROMIUM_PROFILE_LOCKED_CODE,
+      )), timeoutMs);
+      onAbort = () => reject(signal.reason);
+      signal.addEventListener("abort", onAbort, { once: true });
+      if (signal.aborted) return onAbort();
+      retryLateCloseForWaiter(profileDir);
+      unwatch = watchQueueCleanup(queue, false, error => {
+        if (error !== undefined) reject(error);
+      }, lease);
+    });
+  } finally {
+    delete lease.waitingSignal;
+    delete lease.wake;
+    if (timer) clearTimeout(timer);
+    if (onAbort) signal.removeEventListener("abort", onAbort);
+    unwatch?.();
+  }
 }
 const profileBusy = () => new BrowserLaunchError(
   "登录档案仍被占用，请等待浏览器退出后再移除。", CHROMIUM_PROFILE_LOCKED_CODE,
@@ -234,16 +302,19 @@ async function runProfileCleanup(
   if (!queue) return;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let onAbort: (() => void) | undefined;
+  let unwatch: (() => void) | undefined;
   try {
-    await Promise.race([retryQueueCleanup(queue, removing), new Promise<never>((_, reject) => {
+    await new Promise<void>((resolve, reject) => {
       timer = setTimeout(() => reject(removing ? profileBusy() :
         new BrowserCleanupPendingError(() => retryBrowserProfileCleanup(profileDir))),
         executionTimeoutMs(opts.queueTimeoutMs, DEFAULT_LAUNCH_TIMEOUT_MS));
       onAbort = () => reject(opts.signal!.reason);
       opts.signal?.addEventListener("abort", onAbort, { once: true });
-      if (opts.signal?.aborted) onAbort();
-    })]);
+      if (opts.signal?.aborted) return onAbort();
+      unwatch = watchQueueCleanup(queue, removing, error => error === undefined ? resolve() : reject(error));
+    });
   } finally {
+    unwatch?.();
     if (timer) clearTimeout(timer);
     if (onAbort) opts.signal?.removeEventListener("abort", onAbort);
   }
@@ -328,7 +399,7 @@ async function runGuardedLaunch<T extends Closable>(profileDir:string|null,launc
   const timeoutMs = Math.max(DEFAULT_LAUNCH_TIMEOUT_MS, executionTimeoutMs(opts.timeoutMs, DEFAULT_LAUNCH_TIMEOUT_MS));
   const label = opts.label ?? "浏览器",signal=opts.signal;
   let resourceUnresolved=false;
-  let ownLease: LaunchQueue | undefined;
+  let ownLease: LaunchLease | undefined;
   let releaseQueue=()=>{};
   let registerCleanup: (retry: () => Promise<void>) => void = () => {};
   let stopped = false;
@@ -359,7 +430,11 @@ async function runGuardedLaunch<T extends Closable>(profileDir:string|null,launc
       if (!releasePending) {
         releasePending = notifyStopped().then(() => {
           released=true;resourceUnresolved=false;
-          if(profileDir)liveContexts.set(profileDir,Math.max(0,liveContextCount(profileDir)-1));
+          if (profileDir) {
+            const remaining = liveContextCount(profileDir) - 1;
+            if (remaining > 0) liveContexts.set(profileDir, remaining);
+            else liveContexts.delete(profileDir);
+          }
           releaseQueue();
           forgetContext();
         });
@@ -446,40 +521,29 @@ async function runGuardedLaunch<T extends Closable>(profileDir:string|null,launc
     await finishStopped();
     throw new BrowserLaunchError(`${label}的登录档案仍被占用。`, CHROMIUM_PROFILE_LOCKED_CODE);
   }
-  const previousLease=launchQueues.get(profileDir)??Promise.resolve();
-  let resolveLease!:()=>void;
-  const leaseOpen=new Promise<void>(resolve=>{resolveLease=resolve;});
-  const leaseTail=previousLease.catch(()=>{}).then(()=>{
-    // 前一租约已释放，无需在连续请求期间保留整条历史链。
-    delete leaseTail.previous;
-    return leaseOpen;
-  }) as LaunchQueue;
-  ownLease=leaseTail;
-  leaseTail.previous=previousLease;
-  registerCleanup=retry=>{leaseTail.retryCleanup=retry;};
-  launchQueues.set(profileDir,leaseTail);
-  void leaseTail.finally(()=>{if(launchQueues.get(profileDir)===leaseTail)launchQueues.delete(profileDir);});
-  let released=false;
-  releaseQueue=()=>{
-    if (released) return;
-    released=true;
-    delete leaseTail.retryCleanup;
-    delete leaseTail.retryLateClose;
-    delete leaseTail.lateCloseRequested;
-    resolveLease();
+  const queue = launchQueues.get(profileDir) ?? new Set<LaunchLease>();
+  if (!queue.size) launchQueues.set(profileDir, queue);
+  const lease: LaunchLease = {};
+  ownLease = lease;
+  queue.add(lease);
+  registerCleanup = retry => { lease.retryCleanup = retry; };
+  releaseQueue = () => {
+    const wasHead = queue.values().next().value === lease;
+    if (!queue.delete(lease)) return;
+    delete lease.retryCleanup;
+    delete lease.retryLateClose;
+    delete lease.lateCloseRequested;
+    if (!queue.size) launchQueues.delete(profileDir);
+    else if (wasHead) queue.values().next().value?.wake?.();
   };
-  let onAbort:(()=>void)|undefined;
-  let queueTimer:ReturnType<typeof setTimeout>|undefined;
-  leaseTail.waitingSignal = signal;
-  try{
-    retryLateCloseForWaiter(profileDir);
-    await Promise.race([retryQueueCleanup(previousLease).then(()=>previousLease.catch(()=>{})),new Promise<never>((_,reject)=>{queueTimer=setTimeout(()=>reject(new BrowserLaunchError(`${label}的登录档案仍被占用，请等待相关浏览器退出后重试。`,CHROMIUM_PROFILE_LOCKED_CODE)),executionTimeoutMs(opts.queueTimeoutMs, timeoutMs));onAbort=()=>reject(signal!.reason);signal?.addEventListener('abort',onAbort,{once:true});if(signal?.aborted)onAbort();})]);
-    delete leaseTail.waitingSignal;
-    if(queueTimer)clearTimeout(queueTimer);
-    if(onAbort)signal?.removeEventListener('abort',onAbort);
-    signal?.throwIfAborted();return await runGuarded();
-  }catch(error){
-    delete leaseTail.waitingSignal;
-    if(!resourceUnresolved)await finishStopped();throw error;
-  }finally{if(queueTimer)clearTimeout(queueTimer);if(onAbort)signal?.removeEventListener('abort',onAbort);}
+  try {
+    if (queue.size > 1) {
+      await waitForLease(profileDir, queue, lease, signal!, label, executionTimeoutMs(opts.queueTimeoutMs, timeoutMs));
+    }
+    signal?.throwIfAborted();
+    return await runGuarded();
+  } catch (error) {
+    if (!resourceUnresolved) await finishStopped();
+    throw error;
+  }
 }

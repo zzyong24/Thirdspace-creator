@@ -314,7 +314,7 @@ import type { AlternateSearcher } from "@creatoros/ai-worker/browser/web-read-fa
 // [T-217a] Web Session Vault —— 泛化抖音登录态底座成任意域名保管库(有头登录 + headless 探针)。
 // [T-217a] Web Session Vault —— 泛化抖音登录态底座成任意域名保管库(有头登录 + headless 探针)。
 import { openWebLoginWindow, checkWebSessionStatus, webDomainFromUrl, webSessionLookupDomains, importLegacyProfileState, type WebLoginHandle } from "@/server/ingestion/web-session";
-import { createWebSessionDirectories, createWebSessionMaintenance } from "@/server/ingestion/web-session-maintenance";
+import { createWebSessionDirectories, createWebSessionMaintenance, type MaintenanceOptions } from "@/server/ingestion/web-session-maintenance";
 // [B-01] Web Session 域名净化/校验(防路径穿越递归删应用数据/上级目录)。纯函数,与 route 入口共用。
 // [B-01] Web Session 域名净化/校验(防路径穿越递归删应用数据/上级目录)。纯函数,与 route 入口共用。
 import { assertSafeWebDomain, isArchivedWebProfileName, isNestedArchivedWebProfileName, isSafeWebDomain, WebDomainError } from "@/lib/web-domain";
@@ -1403,7 +1403,8 @@ async function buildPersistence(): Promise<PersistenceBundle> {
   const withWebSessionMaintenance = <T>(
     ctx: RequestContext,
     domain: string,
-    run: (onClosePending: (retry: RetryWebClose) => void) => Promise<T>,
+    run: (onClosePending: (retry: RetryWebClose, completion?: Promise<void>) => void) => Promise<T>,
+    options?: MaintenanceOptions,
   ) => {
     const key = webSessionKey(ctx, domain);
     return enqueueWebSession(key, async () => {
@@ -1413,8 +1414,14 @@ async function buildPersistence(): Promise<PersistenceBundle> {
         await retry();
         pendingWebCloses.delete(key);
       }
-      return run(close => pendingWebCloses.set(key, close));
-    });
+      return run((close, completion) => {
+        pendingWebCloses.set(key, close);
+        // 只有同一窗口后来确实关闭才释放引用，迟到回执不能删除新窗口的补关能力。
+        void completion?.then(() => {
+          if (pendingWebCloses.get(key) === close) pendingWebCloses.delete(key);
+        }, () => {});
+      });
+    }, options);
   };
   const readOrMigrateWebState = async (
     ctx: RequestContext,
@@ -1828,7 +1835,7 @@ async function buildPersistence(): Promise<PersistenceBundle> {
           void withWebSessionMaintenance(ctx, domain, async () => {
             // 已进入事件队列的旧定时器不能收走后续新开的窗口。
             if (pendingWebLogins.get(key)?.handle === handle) await disposePendingLogin(key)?.cancel();
-          }).catch(() => {});
+          }, {cleanup:true}).catch(() => {});
         }, 15 * 60 * 1000);
         pendingWebLogins.set(key, { handle, timer });
         return { domain, pending: true };
@@ -2064,7 +2071,7 @@ async function buildPersistence(): Promise<PersistenceBundle> {
           );
           // 导入失败也可能返回目录中的明文，只有登录库再次读到的版本允许注入。
           return legacy ? readAfterMigration() : latest;
-        });
+        }, control);
       },
     };
     const handle = await browserPool.checkout(canonical, session, control);

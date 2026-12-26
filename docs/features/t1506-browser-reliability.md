@@ -16,6 +16,8 @@
 
 首次读取列表、登录完成后的列表更新或移除确认失败时，用户可以直接重新加载网站列表。重载只读取站点清单，不逐站启动浏览器。服务端确认已切换用户时立即撤下旧列表，丢弃原窗口与队列的迟到回执；显式重载才读取新用户的数据。
 
+等待中的读取、维护和启动请求取消或超时后必须离队。仍在运行的操作继续保护档案，只有确认已退出才允许复用。未交付的上下文注入超时只做关窗，迟到结果不再安装脚本、写回或触发删除。登录过期的清理保留，重复请求不得为未结束的关窗累积操作。
+
 ## 验收
 
 从真实调用方和持有者复现并记录失效，再验证对应正常路径、并发、取消、关闭与后续任务。两台机器使用一致的输入和受控故障，分开报告生产逻辑、替身、浏览器实测和未覆盖项。核对重放次数、结果、资源释放、失败样例、类型、LED-053 和边界检查。仅保留复测所需的精简证据，及时关闭测试进程并清理本轮可重建数据。
@@ -31,6 +33,7 @@
     "ai-worker/src/runtime/browser/baidu-search-page.test.ts",
     "ai-worker/src/runtime/browser/baidu-search-page.ts",
     "ai-worker/src/runtime/browser/browser-pool.ts",
+    "ai-worker/src/runtime/browser/browser-wait.ts",
     "ai-worker/src/runtime/browser/browser-search-fallback.ts",
     "ai-worker/src/runtime/browser/chromium-guard-lifecycle.test.ts",
     "ai-worker/src/runtime/browser/chromium-guard.ts",

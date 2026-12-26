@@ -1,4 +1,5 @@
-import {executionTimeoutMs} from "@creatoros/contract/timeout-policy";
+import {completionWaitMs, executionTimeoutMs} from "@creatoros/contract/timeout-policy";
+import {waitForBrowserStep} from "./browser-wait";
 import type { GuardedLaunchOptions } from "./chromium-guard";
 
 import { isSafeWebDomain,webDomainFromUrl } from "./web-domain";
@@ -115,6 +116,7 @@ export function buildLocalStorageInitScript(
 export async function injectStorageState(
   ctx: StorageInjectableContext,
   stateJson: string,
+  options?: {signal?:AbortSignal; deadlineAt?:number},
 ): Promise<boolean> {
   let state: StorageStateLike;
   try {
@@ -124,12 +126,13 @@ export async function injectStorageState(
   }
   let injected = false;
   if (Array.isArray(state.cookies) && state.cookies.length && ctx.addCookies) {
-    await ctx.addCookies(state.cookies);
+    const cookies = state.cookies;
+    await waitForBrowserStep(() => ctx.addCookies!(cookies), options);
     injected = true;
   }
   if (Array.isArray(state.origins) && state.origins.length && ctx.addInitScript) {
     const script = buildLocalStorageInitScript(state.origins);
-    await ctx.addInitScript(script);
+    await waitForBrowserStep(() => ctx.addInitScript!(script), options);
     injected = true;
   }
   return injected;
@@ -166,7 +169,7 @@ export interface WebSessionCapableContext {
 /** loginWeb / checkWebSessionStatus 的可注入依赖(默认真 openWebContext;单测注 fake ctx)。 */
 export interface WebSessionDeps {
   /** 仅当实际关窗失败时交回关闭能力，不含登录确认、归档、保存等业务操作。 */
-  onClosePending?: (retryClose: () => Promise<void>) => void;
+  onClosePending?: (retryClose: () => Promise<void>, completion?: Promise<void>) => void;
   /** 每次真实启动独立领取；迁移探针与后续检查不能复用已释放的租约。 */
   acquireLaunch?: (authDir: string, headless: boolean) => Promise<Pick<GuardedLaunchOptions, "onStopped" | "signal">>;
   openContext?: (
@@ -255,13 +258,22 @@ async function openSessionContext(authDir: string, headless: boolean, deps: WebS
   } : options);
   const {onClosePending} = deps;
   let closing: Promise<void> | undefined;
-  const close = (): Promise<void> => closing ??= Promise.resolve().then(() => ctx.close()).catch(() => {
-    // 守卫已确认停止、仅释放租约失败时，由下一次 acquire 前的既有清理接管。
-    if (stopped) return;
-    closing = undefined;
-    onClosePending?.(close);
-    throw new Error("网站登录窗口尚未关闭，请稍后重试。");
-  });
+  let closed = false;
+  const close = (): Promise<void> => {
+    if (closed) return Promise.resolve();
+    if (closing) return closing;
+    const physical = Promise.resolve().then(() => ctx.close()).catch(error => {
+      // 守卫已确认停止、仅释放租约失败时，由下一次 acquire 前的既有清理接管。
+      if (!stopped) throw error;
+    });
+    // 观察超时后仍保留实际占用。重复请求复用停止结果，只有明确拒绝后才允许补关。
+    void physical.then(() => { closed = true; }, () => { closing = undefined; });
+    closing = waitForBrowserStep(() => physical).catch(() => {
+      onClosePending?.(close, physical);
+      throw new Error("网站登录窗口尚未关闭，请稍后重试。");
+    });
+    return closing;
+  };
   return {ctx, close};
 }
 
@@ -363,10 +375,10 @@ export async function openWebLoginWindow(
 ): Promise<WebLoginHandle> {
   const {ctx, close} = await openSessionContext(opts.authDir, false, deps); // 有头,让用户自己登
   try {
-    const page = ctx.pages()[0] ?? (await ctx.newPage());
-    await page
+    const page = ctx.pages()[0] ?? (await waitForBrowserStep(() => ctx.newPage()));
+    await waitForBrowserStep(() => page
       .goto(opts.url, { waitUntil: "domcontentloaded", timeout: executionTimeoutMs() })
-      .catch(() => {}); // 打不开也不阻断(用户可在窗口里手动导航)
+      .catch(() => {}), {}, completionWaitMs([executionTimeoutMs()])); // 导航失败仍可手动打开
   } catch (error) {
     await close().catch(() => {});
     throw error;
@@ -379,10 +391,11 @@ export async function openWebLoginWindow(
     let stateJson: string | null = null;
     if (deps.saveState && typeof ctx.storageState === "function") {
       try {
-        const state = await ctx.storageState();
+        const state = await waitForBrowserStep(() => ctx.storageState!().catch(() => null));
         if (storageStateHasData(state)) stateJson = JSON.stringify(state);
-      } catch {
-        // 读不到(窗被用户手关等)→ 不回写,仍走关窗确认
+      } catch (error) {
+        await close().catch(() => {});
+        throw error;
       }
     }
     await close();
@@ -420,7 +433,7 @@ export async function importLegacyProfileState(
   if (!(await hasData(opts.authDir).catch(() => false))) return null;
   const stateJson = await withWebContext(opts.authDir, true, deps, async ctx => {
     if (typeof ctx.storageState !== "function") return null;
-    const state = await ctx.storageState().catch(() => null);
+    const state = await waitForBrowserStep(() => ctx.storageState!().catch(() => null));
     return storageStateHasData(state) ? JSON.stringify(state) : null;
   });
   if (!stateJson) return null; // 目录坏/无登录材料 → 诚实要求重新登录
@@ -465,9 +478,9 @@ export async function checkWebSessionStatus(
   }
   return withWebContext(opts.authDir, true, deps, async ctx => {
     if (stateJson) await injectStorageState(ctx, stateJson);
-    const cookies = await ctx
+    const cookies = await waitForBrowserStep(() => ctx
       .cookies(`https://${opts.domain}`)
-      .catch(() => [] as CookieLike[]);
+      .catch(() => [] as CookieLike[]));
     return { loggedIn: hasSessionCookie(cookies) };
   });
 }
