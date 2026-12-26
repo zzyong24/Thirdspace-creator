@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { drizzle } from "drizzle-orm/pglite";
 
 import {
   benchmarkSources,
@@ -1440,10 +1441,45 @@ describe("T-482 内容雷达领域主链", () => {
     }
   });
 
+  it("[T-1504] 取候选后同步改名，筛选与当页正文来自同一只读快照", async () => {
+    const { db, client } = await createDb();
+    const d = deps();
+    try {
+      const statements: string[] = [];
+      let itemReads = 0;
+      let update: Promise<unknown> | undefined;
+      // 在第二次读作品行前给同一个 PGlite 排入独立写入。不能在读事务里 await 该写入。
+      const reader = drizzle(client, { schema: db._.fullSchema, logger: { logQuery(statement) {
+        statements.push(statement);
+        if (statement.startsWith("select") && statement.includes('from "intelligence_items"') && ++itemReads === 2) {
+          update = db.update(intelligenceItems).set({ title: "同步更新" })
+            .where(eq(intelligenceItems.id, "during-read")).execute();
+        }
+      } } });
+      const service = createIntelligenceService(reader, { ...d, tasks: createPersistentTaskService(reader, d) });
+      await db.insert(intelligenceItems).values({
+        id: "during-read", userId: ctx.userId, accountId: ctx.accountId!, type: "video",
+        canonicalUrl: "https://example.test/during-read", canonicalUrlHash: "during-read",
+        title: "初始标题", platform: "douyin", capturedAt: d.now(), createdAt: d.now(), updatedAt: d.now(),
+      });
+      const page = await service.listItems(ctx, { query: "初始" });
+      expect(update).toBeDefined();
+      await update;
+      expect(page.total).toBe(1);
+      expect(page.rows.map(row => row.item.title)).toEqual(["初始标题"]);
+      expect(statements.join("\n")).toMatch(/set transaction isolation level repeatable read read only/i);
+      expect(await service.listItems(ctx, { query: "初始" })).toEqual({ rows: [], total: 0 });
+    } finally {
+      await client.close();
+    }
+  });
+
   it("[T-1504] 先过滤再排序分页，迟到发布、缺指标、同时间及旧快照的列表和详情一致", async () => {
     const { db, client } = await createDb();
     const d = deps();
-    const service = createIntelligenceService(db, { ...d, tasks: createPersistentTaskService(db, d) });
+    const queries: string[] = [];
+    const reader = drizzle(client, { schema: db._.fullSchema, logger: { logQuery(sql) { queries.push(sql); } } });
+    const service = createIntelligenceService(reader, { ...d, tasks: createPersistentTaskService(reader, d) });
     const stamp = d.now();
     const owner = { userId: ctx.userId, accountId: ctx.accountId! };
     const ids = Array.from({ length: 104 }, (_, i) => "radar-" + String(i).padStart(3, "0"));
@@ -1468,14 +1504,12 @@ describe("T-482 内容雷达领域主链", () => {
         metric("archived", ids[103]!, 998), metric("zero", ids[2]!, 0),
       ]);
 
-      const querySpy = vi.spyOn(client, "query");
       const none = await service.listItems(ctx, { query: "完全不存在", sort: "like_desc", topicState: "attention" });
       expect(none).toEqual({ rows: [], total: 0 });
       // 直接观察真实 PGlite 查询，不依赖机器速度。无命中时不再读取其他业务表。
-      const statements = querySpy.mock.calls.map(([statement]) => String(statement)).join("\n");
+      const statements = queries.join("\n");
       expect(statements).toContain("intelligence_items");
       expect(statements).not.toMatch(/intelligence_(item_(metric_snapshots|transcripts|source_observations)|transforms|sources)/);
-      querySpy.mockRestore();
 
       const published = await service.listItems(ctx, { sort: "published_desc", limit: 100 });
       const tail = await service.listItems(ctx, { sort: "published_desc", offset: 100, limit: 100 });
@@ -1507,7 +1541,7 @@ describe("T-482 内容雷达领域主链", () => {
     const d = deps();
     const tasks = createPersistentTaskService(db, d);
     const service = createIntelligenceService(db, { ...d, tasks });
-    let selectSpy: ReturnType<typeof vi.spyOn> | undefined;
+    let transactionSpy: ReturnType<typeof vi.spyOn> | undefined;
     try {
       const source = await service.createSource(ctx, {
         collectionId: null, type: "rss", config: { type: "rss", url: "https://example.test/linear-count.xml" },
@@ -1527,28 +1561,41 @@ describe("T-482 内容雷达领域主链", () => {
       })));
       let sourceReads = 0;
       let observedRows = 0;
-      const select = db.select.bind(db);
-      selectSpy = vi.spyOn(db, "select").mockImplementation((...args: Parameters<typeof db.select>) => {
-        const builder = select(...args);
-        const from = builder.from.bind(builder);
-        vi.spyOn(builder, "from").mockImplementation((table: any) => {
-          const query = from(table);
-          if (table === itemSourceObservations) {
-            const then = query.then.bind(query);
-            // 保留真实 SQL 及其工作区过滤，只在返回的 observation 上观测访问量。
-            vi.spyOn(query, "then").mockImplementation(((resolve: any, reject: any) => then((rows: any[]) => {
-              observedRows += rows.length;
-              for (const row of rows) {
-                const sourceId = row.sourceId;
-                Object.defineProperty(row, "sourceId", { enumerable: true, get: () => { sourceReads++; return sourceId; } });
-              }
-              return resolve?.(rows);
-            }, reject)) as typeof query.then);
-          }
-          return query;
+      const observeReads = (reader: typeof db) => {
+        const select = reader.select.bind(reader);
+        return vi.spyOn(reader, "select").mockImplementation((...args: Parameters<typeof reader.select>) => {
+          const builder = select(...args);
+          const from = builder.from.bind(builder);
+          vi.spyOn(builder, "from").mockImplementation((table: any) => {
+            const query = from(table);
+            if (table === itemSourceObservations) {
+              const then = query.then.bind(query);
+              // 保留真实 SQL 及其工作区过滤，只在返回的 observation 上观测访问量。
+              vi.spyOn(query, "then").mockImplementation(((resolve: any, reject: any) => then((rows: any[]) => {
+                observedRows += rows.length;
+                for (const row of rows) {
+                  const sourceId = row.sourceId;
+                  Object.defineProperty(row, "sourceId", { enumerable: true, get: () => { sourceReads++; return sourceId; } });
+                }
+                return resolve?.(rows);
+              }, reject)) as typeof query.then);
+            }
+            return query;
+          });
+          return builder;
         });
-        return builder;
-      });
+      };
+      // Drizzle 在事务里使用独立的查询对象。只观察本次事务执行的真实查询。
+      const transaction = db.transaction.bind(db);
+      transactionSpy = vi.spyOn(db, "transaction").mockImplementation((read, config) =>
+        transaction(async tx => {
+          const observer = observeReads(tx);
+          try {
+            return await read(tx);
+          } finally {
+            observer.mockRestore();
+          }
+        }, config));
       const result = await service.listItems(ctx);
       expect(result.total).toBe(count);
       expect(result.rows).toHaveLength(20);
@@ -1566,7 +1613,7 @@ describe("T-482 内容雷达领域主链", () => {
       expect(sourceReads).toBeGreaterThanOrEqual(count);
       expect(sourceReads).toBeLessThanOrEqual(count * 8);
     } finally {
-      selectSpy?.mockRestore();
+      transactionSpy?.mockRestore();
       await client.close();
     }
   });

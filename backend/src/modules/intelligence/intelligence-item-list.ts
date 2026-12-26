@@ -289,7 +289,14 @@ function orderedIds(rows: Candidate[], sort: RadarListQuery["sort"], metrics?: M
     .map((row) => row.id);
 }
 
-export async function readRadarItems(db: Db, ctx: RequestContext, query: RadarListQuery) {
+export function readRadarItems(db: Db, ctx: RequestContext, query: RadarListQuery) {
+  // 同步可能在候选命中后改名、重排或归档。保持同一页的匹配条件、总数和正文来自同一快照。
+  return db.transaction(tx => readRadarSnapshot(tx, ctx, query), {
+    isolationLevel: "repeatable read", accessMode: "read only",
+  });
+}
+
+async function readRadarSnapshot(db: Db, ctx: RequestContext, query: RadarListQuery) {
   let rows = await readCandidates(db, ctx, query);
   if (!rows.length) return { rows: [], total: 0 };
 

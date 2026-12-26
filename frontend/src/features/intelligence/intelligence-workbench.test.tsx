@@ -402,6 +402,36 @@ describe("T-1504 雷达最新意图", () => {
     expect(stub.listItems).toHaveBeenCalledTimes(3);
   });
 
+  const firstHundred = [row, ...Array.from({ length: 99 }, (_, i) => ({
+    ...row, item: { ...row.item, id: "first-" + i, title: "第一页作品 " + i },
+  }))];
+  it.each([
+    { name: "末页出现重复作品", rows: [row, other], hasMore: false, total: 102 },
+    { name: "返回空页", rows: [], hasMore: false, total: 102 },
+    { name: "中间页没有新作品", rows: firstHundred, hasMore: true, total: 201 },
+  ])("$name 时停止向后翻页，可按当前条件从第一页恢复", async ({ rows, hasMore, total }) => {
+    vi.useFakeTimers();
+    const stub = api();
+    vi.mocked(stub.listItems)
+      .mockResolvedValueOnce({ ...page, items: firstHundred, total, hasMore: true })
+      .mockResolvedValueOnce({ ...page, items: rows, page: 2, total, hasMore })
+      .mockResolvedValueOnce({ ...page, items: [other], total: 1 });
+    mount(stub);
+    change("like_desc");
+    await waitForSearch();
+    fireEvent.click(screen.getByRole("button", { name: /继续加载/ }));
+    await waitForSearch();
+    expect(screen.queryByRole("button", { name: /继续加载/ })).toBeNull();
+    expect(stub.listItems).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole("button", { name: "重新加载列表" }));
+    await waitForSearch();
+    expect(stub.listItems).toHaveBeenLastCalledWith(expect.objectContaining({
+      groupId: "current", page: 1, sort: "like_desc",
+    }));
+    expect(screen.getByText("第二条作品")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "重新加载列表" })).toBeNull();
+  });
+
   it("输入即作废旧请求，防抖内到达的错误和成功都不能回滚最新选择或总数", async () => {
     vi.useFakeTimers();
     const stub = api();

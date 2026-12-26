@@ -125,7 +125,7 @@ function IntelligenceWorkbenchScope({
   const [taskBusy, setBusy] = React.useState(false);
   const {
     view, sourceQuery, setSourceQuery, scopedItems, setScopedItems, scopedTotal, allItemsTotal,
-    detail, setDetail, activeDetailItemId, selecting, itemsLoading, applyItemView, loadMoreItems,
+    detail, setDetail, activeDetailItemId, selecting, itemsLoading, needsReload, applyItemView, loadMoreItems,
     selectItemScope, sourceRemoved, readDetail,
   } = useRadarItems({ api, scope, workspace, sourcesOnly, items, initialTotal, initialDetail, setNotice });
   const { sort, transcriptState, topicState, query, collectionId: selectedCollectionId, sourceId: selectedSourceId } = view;
@@ -939,15 +939,18 @@ function IntelligenceWorkbenchScope({
               </div>
             )}
             {filteredItems.length > 0 && scopedItems.length < scopedTotal ? (
-              <div className="flex justify-center py-4">
+              <div className="flex flex-wrap items-center justify-center gap-2 py-4">
+                {needsReload && <span role="status" className="text-xs text-muted-foreground">
+                  列表已变化，请从第一页重新加载。
+                </span>}
                 <Button
                   type="button"
                   variant="outline"
                   disabled={itemsLoading}
-                  onClick={() => void loadMoreItems()}
+                  onClick={() => needsReload ? applyItemView({}) : void loadMoreItems()}
                   className="rounded-full px-5 text-xs"
                 >
-                  {itemsLoading
+                  {needsReload ? "重新加载列表" : itemsLoading
                     ? "正在读取后续内容…"
                     : `继续加载（已显示 ${scopedItems.length} / 共 ${scopedTotal}）`}
                 </Button>

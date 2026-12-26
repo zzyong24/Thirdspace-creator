@@ -47,6 +47,7 @@ export function useRadarItems({
   const [scopedTotal, setScopedTotal] = React.useState(initialTotal);
   const [allItemsTotal, setAllItemsTotal] = React.useState(initialTotal);
   const [itemsLoading, setItemsLoading] = React.useState(false);
+  const [needsReload, setNeedsReload] = React.useState(false);
   const [detail, setDetail] = React.useState(initialDetail);
   const [selecting, setSelecting] = React.useState(false);
   const activeDetailItemId = React.useRef(initialDetail?.item.id ?? null);
@@ -106,6 +107,7 @@ export function useRadarItems({
     setItemsLoading(true);
     if (options.discardRemoved) {
       committed.current = next;
+      setNeedsReload(false);
       setScopedItems([]);
       setScopedTotal(0);
       activeDetailItemId.current = null;
@@ -122,6 +124,7 @@ export function useRadarItems({
           && next.sourceId === committed.current.sourceId;
         committed.current = next;
         currentPage.current = result.page;
+        setNeedsReload(false);
         setScopedItems(result.items);
         setScopedTotal(result.total);
         if (isUnfiltered(next)) setAllItemsTotal(result.total);
@@ -171,17 +174,28 @@ export function useRadarItems({
 
   const loadMoreItems = React.useCallback(async () => {
     const current = committed.current;
-    if (intent.current !== current || loadingMore.current || scopedItems.length >= scopedTotal) return;
+    if (intent.current !== current || loadingMore.current || needsReload || scopedItems.length >= scopedTotal) return;
     loadingMore.current = true;
     setItemsLoading(true);
     setNotice(null);
     try {
       const result = await api.listItems(listInput(scope, current, currentPage.current + 1));
       if (intent.current !== current) return;
-      setScopedItems((previous) => {
-        const seen = new Set(previous.map(({ item }) => item.id));
-        return [...previous, ...result.items.filter(({ item }) => !seen.has(item.id))];
+      const seen = new Set(scopedItems.map(({ item }) => item.id));
+      const additions = result.items.filter(({ item }) => {
+        if (seen.has(item.id)) return false;
+        seen.add(item.id);
+        return true;
       });
+      // 两页之间排名或总数可能变化。无法补齐的缺口不能靠继续增加 offset 修复。
+      const incomplete = result.hasMore
+        ? seen.size >= result.total || additions.length !== result.items.length
+        : seen.size !== result.total;
+      if (result.page !== currentPage.current + 1 || result.total !== scopedTotal || !additions.length || incomplete) {
+        setNeedsReload(true);
+        return;
+      }
+      setScopedItems((previous) => [...previous, ...additions]);
       currentPage.current = result.page;
       setScopedTotal(result.total);
       if (isUnfiltered(current)) setAllItemsTotal(result.total);
@@ -193,7 +207,7 @@ export function useRadarItems({
         setItemsLoading(false);
       }
     }
-  }, [api, scope, scopedItems.length, scopedTotal, setNotice]);
+  }, [api, scope, scopedItems, scopedTotal, needsReload, setNotice]);
 
   function cancelPendingReads() {
     cancelDelay();
@@ -241,7 +255,7 @@ export function useRadarItems({
   }, [applyItemView]);
   return {
     view, sourceQuery, setSourceQuery, scopedItems, setScopedItems, scopedTotal, allItemsTotal,
-    detail, setDetail, activeDetailItemId, selecting, itemsLoading, applyItemView, loadMoreItems,
+    detail, setDetail, activeDetailItemId, selecting, itemsLoading, needsReload, applyItemView, loadMoreItems,
     selectItemScope, sourceRemoved, readDetail,
   };
 }
