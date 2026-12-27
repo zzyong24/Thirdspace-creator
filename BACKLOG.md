@@ -14,7 +14,7 @@
 |T-1509|主分支远端流水线和双端实机验证|✅|—|—|[SPEC](docs/features/t1509-main-desktop-verification.md)|将本工作区完整提交合入远端 main，按同一版本核对流水线、Mac 与 Windows 独立安装和运行，保留可复核结果。|
 |T-1508|Pi 同一步连续失败三轮后等待用户继续|✅|—|PASS:a1d3fa982298|[SPEC](docs/features/t1508-pi-retry-stop.md)|持久记录同一步的重试轮次，保留进度和冷却，重启不重发，用户明确继续才放行下一轮。|
 |T-1506|浏览器自动化失效恢复与执行稳定性|✅|—|PASS:0341e0da4a2d|[SPEC](docs/features/t1506-browser-reliability.md)|优先复现断开、争用和取消，按证据选择实现，保留权限和副作用保护。|
-|T-1507|缩短模型首段有效回复等待|✅|—|PASS:21f644bdafc9|[SPEC](docs/features/t1507-response-time.md)|双端分段实测，优化模型调用前后等待，保留工具、校验与恢复预算。|
+|T-1507|缩短模型首段有效回复等待|✅|—|PASS:9ef34110a92d|[SPEC](docs/features/t1507-response-time.md)|双端分段实测，优化模型调用前后等待，保留工具、校验与恢复预算。|
 |T-1502|素材分页、项目归属与全流程性能验收|✅|—|PASS:885f1f97c097|[SPEC](docs/features/t1502-library.md)|按权限分页和取当前页，修正失效链接、更新排序与平台，联合 T-1503 至 T-1505 复测双端。|
 |T-1503|保护分镜草稿与稿件版本|✅|—|PASS:31b5fc2ef7ea|[SPEC](docs/features/t1503-authoring.md)|切稿不丢修改，当前作品导航不跳稿，按版本读取与取号保留冲突保护。|
 |T-1504|让检索、雷达与知识库保持最新选择|✅|—|PASS:5971f56ac2b1|[SPEC](docs/features/t1504-discovery.md)|修正切组与筛选竞态，命中直达、减少分面、目录统计和雷达读取开销。|
@@ -23,9 +23,9 @@
 |T-1500|定位对话按实际配置启用可选检索|✅|—|PASS:3f2f1c62677e|[SPEC](docs/features/t1500-positioning-readiness.md)|未配万有引擎也能定位，前置检查区分必需和可选项，避免检索失败重复提示，保留定位提案。|
 |T-1498|全应用字体与界面自适应|✅|—|PASS:419faa5d5212|[SPEC](docs/features/t1498-responsive-ui.md)|覆盖全局窗口、页面、浮层和编辑器，保护画布与导出尺寸，验证 macOS 与 Windows。|
 |T-1499|落地桌面自动更新及双平台回归|✅|—|PASS:9d6db080437c|[SPEC](docs/features/t1499-desktop-auto-update.md)|沿用现有分发渠道，验证自动检查、签名下载、可控安装重启及失败恢复。|
-|T-1497|优化首段回复、长对话与结构化输出重试|✅|—|PASS:313170d957bd|[SPEC](docs/features/t1497-assistant-performance.md)|按 T-1496 逐项实测，保留工具、权限、数据和资源边界，消除重复无效生成。|
+|T-1497|优化首段回复、长对话与结构化输出重试|✅|—|PASS:c6f4d5bd5498|[SPEC](docs/features/t1497-assistant-performance.md)|按 T-1496 逐项实测，保留工具、权限、数据和资源边界，消除重复无效生成。|
 |T-1496|评估助手首段回复、操作流畅度与稳定性提升空间|✅|—|—|[SPEC](docs/research/t1496-performance.md)|仅调研。核对真实链路与样本，在资源不增加、能力和正确性不退化的条件下评估百倍目标。|
-|T-1495|排查官方模型和内置 Codex 同时报错|✅|—|PASS:fff5e86e1914|[SPEC](docs/features/t1495-model-failure.md)|修复 Windows Codex 执行和超宽屏 UI、字体，验证原任务恢复。|
+|T-1495|排查官方模型和内置 Codex 同时报错|✅|—|PASS:af9ec2e3f49a|[SPEC](docs/features/t1495-model-failure.md)|修复 Windows Codex 执行和超宽屏 UI、字体，验证原任务恢复。|
 |T-1494|万有引擎替换 RedFox|✅|—|—|[SPEC](docs/features/t1494-everyinfra.md)|按确认的四期交付抖音、小红书、视频号查询、加入雷达、手动转写和历史兼容，真实 Key 由用户验收。|
 |T-1493|本地打包并替换当前 macOS 安装|✅|—|—|[SPEC](docs/features/t1493-local-macos-preview.md)|跳过官网验收，从当前源码出本机预览包，移除旧应用并用新包启动，保留用户数据。|
 |T-1492|放大编导生成过程与采纳内容的可读区域|✅|—|—|[SPEC](docs/features/t1492-director-reading-layout.md)|调整项目编导已有过程详情与候选的空间和滚动，保留现有操作与流程。|

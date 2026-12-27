@@ -2,7 +2,7 @@
 
 打开助手历史面板，核对输入草稿。进入账号定位并选择从零开始，核对预填文字、模型设置入口和发送按钮。此组交互没有向模型发起生成。实际发送计时在生产构建单独进行。
 
-在提交 `049c79433` 上以独立数据库启动本机服务，通过 Ego Lite 操作。覆盖 1440×900、800×600、3440×1370，共 9 个检查点，每项检查路由忙碌状态、横向溢出和显示文字。项目验收命令逐项对照显示文字。未写入客户资料或发布到外部平台。
+在提交 `92a725386` 上以独立数据库启动本机服务，通过 Ego Lite 操作。覆盖 1440×900、800×600、3440×1370，共 9 个检查点，每项检查路由忙碌状态、横向溢出和显示文字。项目验收命令逐项对照显示文字。未写入客户资料或发布到外部平台。
 
 详见[界面回读](visible-copy.json)和[失败样例](red.txt)。性能和资源结论另见[双端对照](../t1502/results.html)，开发服务读回未计入生产耗时。
 
@@ -13,9 +13,9 @@
   "schema": "frontend-validation/v1",
   "task_id": "T-1507",
   "contract_path": "docs/features/t1507-response-time.md",
-  "commit_sha": "049c79433343d5e67c6ba277ca7af762950654d7",
+  "commit_sha": "92a725386082bbebb22f47b9f6da4881716f01a5",
   "contract_sha": "2f5d32502c1c",
-  "observed_at": "2026-12-27T10:30:10.247Z",
+  "observed_at": "2026-12-27T11:37:55.391Z",
   "run": {
     "verify_key": "t1507-workflow:e2e",
     "command": "node docs/verification/t1502/verify-journey.mjs --task T-1507 --reuse",
@@ -109,7 +109,7 @@
   ],
   "visible_copy": {
     "artifact_path": "docs/verification/t1507/visible-copy.json",
-    "artifact_sha256": "4ea8948d52e84325faa3a59ef439ebe8c75bb72d8962067879b407a4922da9a7"
+    "artifact_sha256": "4234460ee159dbcd783d1001b1dab93cc0f91c316d3a798bbbaf9c425fb10473"
   },
   "tdd_red_ref": "docs/verification/t1507/red.txt",
   "open_defects": [],
