@@ -1,6 +1,6 @@
 import type {RequestContext} from '@creatoros/contract';
 import type {Db} from '../../db';
-import {and,eq} from 'drizzle-orm';
+import {and,eq,sql} from 'drizzle-orm';
 import {scheduledJobs} from '../../schema/scheduling';
 import {createAccountGroupService} from '../platform-account';
 import {OwnershipError,ConflictError} from '../../errors';
@@ -22,6 +22,24 @@ export async function assertPrivateCollectorJob(db:Db,ctx:RequestContext,jobId:s
 
 type AiAdmissionTask=FrozenWorkspace&{id:string;taskType:string;inputData:unknown;executionTaskId:string|null};
 type ExecutionAdmissionTask=FrozenWorkspace&{id:string;kind:string;ownerType:string;ownerId:string;payload:unknown};
+// 仅供准入复核。非调度任务不依赖业务输入，调度任务只核验原类型的 jobId。
+// 用 JSON 对象保留 "123" 与 123 的区别。旧版整段字符串沿用原列解码器。
+const admissionFields = {
+  id: aiTasks.id,
+  executionTaskId: aiTasks.executionTaskId,
+  userId: aiTasks.userId,
+  accountId: aiTasks.accountId,
+  groupId: aiTasks.groupId,
+  groupVersion: aiTasks.groupVersion,
+  membershipVersion: aiTasks.membershipVersion,
+  taskType: aiTasks.taskType,
+  inputData: sql<unknown>`case
+    when ${aiTasks.taskType} not like 'scheduled.%' then null
+    when jsonb_typeof(${aiTasks.inputData}) = 'string' then ${aiTasks.inputData}
+    else jsonb_build_object('jobId', ${aiTasks.inputData} -> 'jobId')
+  end`.mapWith(aiTasks.inputData),
+};
+
 function record(value:unknown):Record<string,unknown>{return value!==null&&typeof value==='object'&&!Array.isArray(value)?value as Record<string,unknown>:{};}
 /** 归档豁免从持久化业务事实派生，账号ID或worker payload本身不构成执行权限。 */
 export async function assertAiTaskWorkspaceAdmission(tx:MembershipTransaction,task:AiAdmissionTask):Promise<void>{
@@ -32,7 +50,7 @@ export async function assertAiTaskWorkspaceAdmission(tx:MembershipTransaction,ta
 }
 export async function assertExecutionTaskWorkspaceAdmission(tx:MembershipTransaction,task:ExecutionAdmissionTask):Promise<void>{
  if(task.kind==='ai_task'&&task.ownerType==='ai_task'){
-  const [ai]=await tx.select().from(aiTasks).where(and(eq(aiTasks.id,task.ownerId),eq(aiTasks.userId,task.userId)));
+  const [ai]=await tx.select(admissionFields).from(aiTasks).where(and(eq(aiTasks.id,task.ownerId),eq(aiTasks.userId,task.userId)));
   if(ai?.executionTaskId===task.id&&ai.groupId===task.groupId&&ai.accountId===task.accountId&&ai.groupVersion===task.groupVersion&&ai.membershipVersion===task.membershipVersion){await assertAiTaskWorkspaceAdmission(tx,ai);return;}
  }
  const payload=record(task.payload),job=record(payload.job);
