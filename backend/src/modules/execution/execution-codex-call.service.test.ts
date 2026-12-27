@@ -1,18 +1,19 @@
-import {beforeAll,afterAll,it,expect} from 'vitest';
-import {createDb,type Db} from '@creatoros/backend';
+import {beforeAll,afterAll,it,expect,vi} from 'vitest';
+import {createDb,executionTasks,eq,type Db} from '@creatoros/backend';
 import {createExecutionRoute} from '@creatoros/contract/execution-worker';
 import {createPersistentTaskService} from './persistent-task.service';
 import {createExecutionCallLedgerService} from './execution-call-ledger.service';
 import {createExecutionCodexCallService} from './execution-codex-call.service';
-let db:Db,close:()=>Promise<void>,seq=0;
-beforeAll(async()=>{const c=await createDb();db=c.db;close=()=>c.client.close();});afterAll(async()=>close?.());
-async function fixture(engine:'pi'|'codex'='codex'){
+let db: Db, client: Awaited<ReturnType<typeof createDb>>["client"], seq = 0;
+beforeAll(async () => { ({ db, client } = await createDb()); });
+afterAll(async () => client?.close());
+async function fixture(engine:'pi'|'codex'='codex', payload: Record<string, unknown> = {}){
  const id=`codex-bind-${++seq}`,ctx={userId:id,accountId:id,requestId:id,source:'user' as const},now=()=> '2026-10-11T00:00:00.000Z';
- const tasks=createPersistentTaskService(db,{now}),task=await tasks.enqueue(ctx,{kind:'ai_task',ownerType:'ai_task',ownerId:id,idempotencyKey:id,payload:{executionRoute:createExecutionRoute(engine)}});
+ const tasks=createPersistentTaskService(db,{now}),task=await tasks.enqueue(ctx,{kind:'ai_task',ownerType:'ai_task',ownerId:id,idempotencyKey:id,payload:{...payload,executionRoute:createExecutionRoute(engine)}});
  const claim=(await tasks.claimTask({taskId:task.id,workerId:'worker'}))!;
  const ref={executionTaskId:task.id,attempt:claim.lease.attempt,fenceToken:claim.lease.fenceToken};
  const ledger=createExecutionCallLedgerService(db,{now,budget:{maxCalls:3,maxTokens:100000,deadlineMs:180000}}),row=await ledger.reserve(ref,{kind:'model',operationKey:'original',inputDigest:'sha256:'+'a'.repeat(64),reservedTokens:100});await ledger.start(ref,row.id);
- const service=createExecutionCodexCallService(db,{now});return{ref,ledger,callId:row.id,bind:(data:object)=>service.invoke(ref,'bindCodexCall',{callId:row.id,...data}),read:()=>service.invoke(ref,'readCodexCall',{callId:row.id}),service};
+ const service=createExecutionCodexCallService(db,{now});return{ref,ledger,ctx,tasks,callId:row.id,bind:(data:object)=>service.invoke(ref,'bindCodexCall',{callId:row.id,...data}),read:()=>service.invoke(ref,'readCodexCall',{callId:row.id}),service};
 }
 it('只绑定同原call、不可替换thread或turn，拒绝Pi和错误fence',async()=>{
  const f=await fixture();await f.bind({threadId:'thread-original'});await f.bind({turnId:'turn-original'});
@@ -37,4 +38,84 @@ it('真实用量超原任务预算先持久费用再回报打断，不伪造0或
  expect((await f.ledger.inspect(f.ref)).calls[0]).toMatchObject({status:'started',totalTokens:100002});
  await f.ledger.settle(f.ref,f.callId,{status:'unknown'});
  expect((await f.ledger.inspect(f.ref)).calls[0]).toMatchObject({status:'unknown',totalTokens:100002});
+});
+
+async function storedTask(id: string) {
+  const [task] = await db.select().from(executionTasks).where(eq(executionTasks.id, id));
+  return task!;
+}
+
+it.each(["first", "legacy-null", "sibling"])(
+  "绑定回合、工具和用量时只传当前调用，不回传原大字段，完整保留锁内任务（%s）",
+  async mode => {
+    const large = "a".repeat(180_000);
+    const sibling = { threadId: "old", retained: { original: large, unknown: [null, false] } };
+    const other = mode === "sibling" ? { prior: sibling } : {};
+    const f = await fixture("codex", {
+      frozen: { image: "data:image/png;base64," + large, context: { source: "原始内容" } },
+      ...(mode === "legacy-null" ? { codexCalls: null } : mode === "sibling" ? { codexCalls: other } : {}),
+    });
+    const original = await storedTask(f.ref.executionTaskId);
+    const root = { threadId: "thread", turnId: "turn" };
+    const tool = { callId: f.callId, toolCallId: 'tool.一,{a}"', toolName: "read", input: '{"key":"值"}' };
+    const observedUsage = { inputTokens: 10, outputTokens: 2, totalTokens: 12 };
+    const modelFacts = { model: "fixture", modelProvider: null };
+    const transaction = client.transaction.bind(client);
+    const writes: number[] = [];
+    let locks = 0;
+    const spy = vi.spyOn(client, "transaction").mockImplementation(callback =>
+      transaction(async tx => {
+        const query = tx.query.bind(tx);
+        tx.query = async <T>(...args: Parameters<typeof query>) => {
+          if (/from "execution_tasks"[\s\S]*order by [\s\S]*"id" asc for update/i.test(args[0])) locks++;
+          if (/^update "execution_tasks"/i.test(args[0].trim())) {
+            writes.push(Buffer.byteLength(JSON.stringify(args[1])));
+          }
+          return query<T>(...args);
+        };
+        return callback(tx);
+      }),
+    );
+    try {
+      await f.bind(root);
+      await f.service.invoke(f.ref, "recordCodexToolCall", tool);
+      await f.bind({ observedUsage });
+      expect(await f.bind({ modelFacts })).toMatchObject({ budgetExceeded: false });
+    } finally {
+      spy.mockRestore();
+    }
+    const binding = { ...root, observedUsage, modelFacts, tools: { [tool.toolCallId]: tool } };
+    expect(await storedTask(f.ref.executionTaskId)).toEqual({
+      ...original,
+      payload: { ...original.payload as object, codexCalls: { ...other, [f.callId]: binding } },
+    });
+    expect(await f.read()).toEqual(binding);
+    expect(locks).toBe(4);
+    expect(writes).toHaveLength(4);
+    expect(Math.max(...writes)).toBeLessThan(4096);
+  },
+);
+
+it("同一回合的工具与用量并发保留，冲突回滚账本，取消只允许已发生用量结算", async () => {
+  const f = await fixture();
+  const root = { threadId: "original-thread", turnId: "original-turn" };
+  const record = (toolCallId: string, input = "{}") => ({
+    callId: f.callId, toolName: "lookup", toolCallId, input,
+  });
+  const tool = (id: string, input?: string) => f.service.invoke(f.ref, "recordCodexToolCall", record(id, input));
+  await f.bind(root);
+  const observedUsage = { totalTokens: 20 };
+  await Promise.all([tool("a"), f.bind({ observedUsage }), tool("b")]);
+  const binding = { ...root, observedUsage, tools: { a: record("a"), b: record("b") } };
+  expect(await tool("a")).toEqual(binding);
+  const before = await f.ledger.inspect(f.ref);
+  await expect(tool("a", '{"different":true}')).rejects.toThrow("工具身份不能改变");
+  await expect(f.bind({ threadId: "other", observedUsage: { totalTokens: 21 } })).rejects.toThrow("身份不能改变");
+  expect(await f.ledger.inspect(f.ref)).toEqual(before);
+  expect(await f.read()).toEqual(binding);
+  await f.tasks.command(f.ctx, { taskIds: [f.ref.executionTaskId], command: "cancel", idempotencyKey: "cancel-bind" });
+  await expect(tool("c")).rejects.toThrow("当前执行已停止");
+  await f.bind({ observedUsage: { totalTokens: 22 } });
+  expect(await f.read()).toEqual({ ...binding, observedUsage: { totalTokens: 22 } });
+  expect((await storedTask(f.ref.executionTaskId)).status).toBe("cancel_requested");
 });

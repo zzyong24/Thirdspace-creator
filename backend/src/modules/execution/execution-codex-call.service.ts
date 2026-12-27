@@ -1,6 +1,6 @@
 import {isDeepStrictEqual} from 'node:util';
 import {frozenChatModelRouteForCall,frozenNonChatModelBindingForCall,assertFrozenAgenticModelOwner} from './execution-model-identity.service';
-import {eq,executionTasks,executionCalls,type Db} from '@creatoros/backend';
+import {eq,sql,executionTasks,executionCalls,type Db} from '@creatoros/backend';
 import {executionBudgetSchema,frozenExecutionEngine,externalChatStartSchema,workerPortInputSchemas,type ExecutionRef} from '@creatoros/contract/execution-worker';
 import {createExecutionLeaseService} from './execution-lease.service';
 import {ConflictError} from './execution.errors';
@@ -31,13 +31,23 @@ export function createExecutionCodexCallService(db:Db,deps:{now?:()=>string}={})
    const authenticAcp=call.kind==='external_agent'&&chatStart.success&&chatStart.data.engine==='codex'&&chatStart.data.protocolKind==='acp'&&chatStart.data.status==='started';
    const hasOriginalTurn=Boolean(previous?.turnId)||authenticAcp&&previous?.threadId===chatStart.data.sessionId;
    if(port==='readCodexCall')return previous??null;
+   // 已在原租约事务中锁定并校验完整任务。写回仅传本次调用，保留图片、历史和其他调用。
+   // jsonb_set 不会补齐中间层，首次绑定或旧任务缺少对象时先按原语义构造 codexCalls。
+   const saveBinding = (value: Record<string, unknown>) => {
+     const root = payload.codexCalls;
+     const updated = root !== null && typeof root === 'object' && !Array.isArray(root)
+       ? sql`jsonb_set(${executionTasks.payload}, ARRAY['codexCalls', ${call.id}::text], ${JSON.stringify(value)}::jsonb, true)`
+       : sql`jsonb_set(${executionTasks.payload}, '{codexCalls}', ${JSON.stringify({ ...bindings, [call.id]: value })}::jsonb, true)`;
+     return tx.update(executionTasks).set({ payload: updated }).where(eq(executionTasks.id, task.id));
+   };
    if(port==='recordCodexToolCall'){
     const incoming=workerPortInputSchemas.recordCodexToolCall.parse(raw);
     if(!previous?.threadId||!hasOriginalTurn)throw new ConflictError('Codex工具缺原线程回合');
     const tools=(previous.tools??{}) as Record<string,unknown>;
     if(tools[incoming.toolCallId]&&!isDeepStrictEqual(tools[incoming.toolCallId],incoming)||Object.keys(tools).length>=10000&&!tools[incoming.toolCallId])throw new ConflictError('Codex工具身份不能改变');
     const value={...previous,tools:{...tools,[incoming.toolCallId]:incoming}};
-    await tx.update(executionTasks).set({payload:{...payload,codexCalls:{...bindings,[call.id]:value}}}).where(eq(executionTasks.id,task.id));return value;
+    await saveBinding(value);
+    return value;
    }
    const patch=workerPortInputSchemas.bindCodexCall.parse(input);
    if(patch.observedUsage){
@@ -55,7 +65,7 @@ export function createExecutionCodexCallService(db:Db,deps:{now?:()=>string}={})
    if(patch.modelFacts&&!value.turnId)throw new ConflictError('实际模型缺少原回合来源');
    if(authenticAcp&&value.threadId!==chatStart.data.sessionId)throw new ConflictError('ACP线程不属于原调用');
    if(patch.nativeResult&&!value.turnId||!value.threadId||Object.keys(bindings).length>=10000&&!previous||previous&&Object.keys(previous).filter(key=>key!=="observedUsage").some(key=>!isDeepStrictEqual(previous[key],value[key])))throw new ConflictError('Codex原回合身份不能改变');
-   await tx.update(executionTasks).set({payload:{...payload,codexCalls:{...bindings,[call.id]:value}}}).where(eq(executionTasks.id,task.id));
+   await saveBinding(value);
    const budget=task.executionBudget===null?null:executionBudgetSchema.parse(task.executionBudget);
    const calls=await tx.select({totalTokens:executionCalls.totalTokens}).from(executionCalls).where(eq(executionCalls.executionTaskId,task.id));
    const knownSpent=calls.reduce((sum,row)=>sum+(row.totalTokens??0),0);
