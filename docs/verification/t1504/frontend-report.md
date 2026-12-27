@@ -1,21 +1,17 @@
 # T-1504 让检索、雷达与知识库保持最新选择
 
-打开正文命中的知识库条目，再切换账号组检查旧组文件夹和选中项是否清理。在内容雷达输入检索条件并立即选择排序，核对最后一次选择和结果。
+搜索正文中的资料，切换账号组后检查原文件夹和选择是否清空。在连续输入时快速选择排序，核对最新选择。
 
-在提交 `8666f1fad` 上以独立数据库启动本机服务，通过 Ego Lite 操作。覆盖 1440×900、800×600、3440×1370，共 9 个检查点，每项检查路由忙碌状态、横向溢出和显示文字。项目验收命令逐项对照显示文字。未写入客户资料或发布到外部平台。
-
-详见[界面回读](visible-copy.json)和[失败样例](red.txt)。性能和资源结论另见[双端对照](../t1502/results.html)，开发服务读回未计入生产耗时。
-
-本页核验界面操作和实际显示内容。Windows 的 LED-053 中有一项 HyperFrames 命令行测试无法完成执行前隔离检查。快速只读对账还报告了范围外的 T-1434 官网历史回执摘要不符，以及看板大小和 T-1420 行长警告，详见[联合回归与限制](../t1502/regression.md)。
+本轮使用 Mac 的 Ego Lite、独立数据目录和提交 `f2ec1cbaf`。共核对 9 个[页面状态](visible-copy.json)。[运行记录](observation.json)保存采集时间、浏览器版本和已脱敏的账号组标识。旧版打包、计时与原生客户端结论不随本次复验更新。
 
 ```frontend-validation
 {
   "schema": "frontend-validation/v1",
   "task_id": "T-1504",
   "contract_path": "docs/features/t1504-discovery.md",
-  "commit_sha": "8666f1fad0ce34ea55241677f683faa8ae763b50",
+  "commit_sha": "f2ec1cbaf13d63031aafcd62491d02120e53c42b",
   "contract_sha": "92087d3497ea",
-  "observed_at": "2026-12-26T18:52:48.351Z",
+  "observed_at": "2026-12-27T16:48:32.489Z",
   "run": {
     "verify_key": "t1504-workflow:e2e",
     "command": "node docs/verification/t1502/verify-journey.mjs --task T-1504 --reuse",
@@ -47,7 +43,7 @@
     "mode": "non-fixture",
     "witnesses": [
       {
-        "id": "755578bd79cb",
+        "id": "a8a6aeb26653",
         "role": "由本次独立数据库写入、页面重新读取的账号组，标识已脱敏"
       }
     ]
@@ -55,7 +51,7 @@
   "levels": {
     "logic": {
       "status": "pass",
-      "evidence_ref": "docs/verification/t1502/regression.md"
+      "evidence_ref": "docs/verification/t1517/regression.md"
     },
     "surface": {
       "status": "pass",
@@ -67,7 +63,7 @@
     },
     "experience": {
       "status": "not-requested",
-      "evidence_ref": "由真实页面执行和回读。没有用户体验签收或 Windows 原生窗口的人工验收。"
+      "evidence_ref": "本次记录来自独立数据库和 Mac Ego Lite。未在客户原机人工验收。"
     }
   },
   "checks": [
@@ -75,41 +71,41 @@
       "id": "query",
       "test_id": "正文命中能打开对应资料",
       "result": "pass",
-      "evidence_ref": "docs/verification/t1504/visible-copy.json · 正文命中直达对应资料"
+      "evidence_ref": "docs/verification/t1504/visible-copy.json · 正文命中直达对应资料 1440"
     },
     {
       "id": "scope",
       "test_id": "切组后资料计数、筛选与归属一致",
       "result": "pass",
-      "evidence_ref": "docs/verification/t1504/visible-copy.json · 切组后清理原文件夹和选中项"
+      "evidence_ref": "docs/verification/t1504/visible-copy.json · 切组后清理原文件夹和选中项 1440"
     },
     {
       "id": "latest",
       "test_id": "输入后快速选排序，最终保留最新意图",
       "result": "pass",
-      "evidence_ref": "docs/verification/t1504/visible-copy.json · 输入后快速选择排序"
+      "evidence_ref": "docs/verification/t1504/visible-copy.json · 输入后快速选择排序 1440"
     }
   ],
   "coverage": [
     {
       "condition": "正文命中",
       "result": "pass",
-      "evidence_ref": "docs/verification/t1504/visible-copy.json · 正文命中直达对应资料"
+      "evidence_ref": "docs/verification/t1504/visible-copy.json · 正文命中直达对应资料 1440、正文命中直达对应资料 800、正文命中直达对应资料 3440"
     },
     {
       "condition": "切组",
       "result": "pass",
-      "evidence_ref": "docs/verification/t1504/visible-copy.json · 切组后清理原文件夹和选中项"
+      "evidence_ref": "docs/verification/t1504/visible-copy.json · 切组后清理原文件夹和选中项 1440、切组后清理原文件夹和选中项 800、切组后清理原文件夹和选中项 3440"
     },
     {
       "condition": "快速选择",
       "result": "pass",
-      "evidence_ref": "docs/verification/t1504/visible-copy.json · 输入后快速选择排序"
+      "evidence_ref": "docs/verification/t1504/visible-copy.json · 输入后快速选择排序 1440、输入后快速选择排序 800、输入后快速选择排序 3440"
     }
   ],
   "visible_copy": {
     "artifact_path": "docs/verification/t1504/visible-copy.json",
-    "artifact_sha256": "4e6c255bbf93cb4d013bdabe62a0a39b9f270a8d5f7f90fafc4a19e7340e55a6"
+    "artifact_sha256": "a68e47f73df28a32a79f67518b17b5fa5157fc7e4f212dacbc23e17f8c3177d1"
   },
   "tdd_red_ref": "docs/verification/t1504/red.txt",
   "open_defects": [],

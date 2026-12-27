@@ -6,43 +6,43 @@
 
 |ID|任务|状态|审核|验收|文档|一句话|
 |---|---|---|---|---|---|---|
-|T-1529|保留历史字符串任务的局部绑定与事件归属|🔨|—|—|[SPEC](docs/features/t1529-legacy-payload.md)|同一层旧格式任务仍能绑定、读取合法内容，不能绕过宿主工具事件检查。|
+|T-1529|保留历史字符串任务的局部绑定与事件归属|✅|—|—|[SPEC](docs/features/t1529-legacy-payload.md)|同一层旧格式任务仍能绑定、读取合法内容，不能绕过宿主工具事件检查。|
 
 |ID|状态|审核|验收|文档|
 |---|---|---|---|---|
-|T-1527|🔨|—|—|[D](BACKLOG-details.md#m-6f944935)|
-|T-1528|🔨|—|—|[D](BACKLOG-details.md#m-8a540bc4)|
-|T-1525|🔨|—|—|[D](BACKLOG-details.md#m-9c89397f)|
-|T-1526|🔨|—|—|[D](BACKLOG-details.md#m-a25fb87a)|
-|T-1524|🔨|—|—|[D](BACKLOG-details.md#m-55e2b090)|
-|T-1522|🔨|—|—|[D](BACKLOG-details.md#m-c119d3f6)|
-|T-1523|🔨|—|—|[D](BACKLOG-details.md#m-c83d2ebe)|
-|T-1520|🔨|—|—|[D](BACKLOG-details.md#m-7819054a)|
-|T-1521|🔨|—|—|[D](BACKLOG-details.md#m-cea82684)|
-|T-1516|🔨|—|—|[D](BACKLOG-details.md#m-662bc18c)|
+|T-1527|✅|—|—|[D](BACKLOG-details.md#m-6f944935)|
+|T-1528|✅|—|—|[D](BACKLOG-details.md#m-8a540bc4)|
+|T-1525|✅|—|—|[D](BACKLOG-details.md#m-9c89397f)|
+|T-1526|✅|—|—|[D](BACKLOG-details.md#m-a25fb87a)|
+|T-1524|✅|—|—|[D](BACKLOG-details.md#m-55e2b090)|
+|T-1522|✅|—|—|[D](BACKLOG-details.md#m-c119d3f6)|
+|T-1523|✅|—|—|[D](BACKLOG-details.md#m-c83d2ebe)|
+|T-1520|✅|—|—|[D](BACKLOG-details.md#m-7819054a)|
+|T-1521|✅|—|—|[D](BACKLOG-details.md#m-cea82684)|
+|T-1516|✅|—|—|[D](BACKLOG-details.md#m-662bc18c)|
 
 | ID | 任务 | 状态 | 审核 | 验收 | 文档 | 一句话 |
 |---|---|---|---|---|---|---|
-|T-1517|改善全应用中文排版和助手的阅读与输入|🔨|—|待验|[SPEC](docs/features/t1517-typography.md)|按可用空间、阅读距离与文字层级改善全应用 UI，保留适配和创作尺寸。|
+|T-1517|改善全应用中文排版和助手的阅读与输入|✅|—|PASS:b66e3818af63|[SPEC](docs/features/t1517-typography.md)|按可用空间、阅读距离与文字层级改善全应用 UI，保留适配和创作尺寸。|
 
 |ID|状态|审核|验收|文档|
 |---|---|---|---|---|
-|T-1518|🔨|—|—|[D](BACKLOG-details.md#m-7c281078)|
+|T-1518|✅|—|—|[D](BACKLOG-details.md#m-7c281078)|
 
 | ID | 任务 | 状态 | 审核 | 验收 | 文档 | 一句话 |
 |---|---|---|---|---|---|---|
-|T-1519|归档过时指引和移除已证实的废弃代码|🔨|—|—|[SPEC](docs/features/t1519-cleanup.md)|依据生产引用、发布装配和验证入口清理历史噪声，保留可回溯依据。|
+|T-1519|归档过时指引和移除已证实的废弃代码|✅|—|—|[SPEC](docs/features/t1519-cleanup.md)|依据生产引用、发布装配和验证入口清理历史噪声，保留可回溯依据。|
 
 |ID|状态|审核|验收|文档|
 |---|---|---|---|---|
-|T-1508|🔨|—|待验|[D](BACKLOG-details.md#m-609c82c2)|
-|T-1507|🔨|—|待验|[D](BACKLOG-details.md#m-a4fb927d)|
-|T-1504|🔨|—|待验|[D](BACKLOG-details.md#m-efa2f4b7)|
-|T-1500|🔨|—|待验|[D](BACKLOG-details.md#m-9c071fcf)|
-|T-1498|🔨|—|待验|[D](BACKLOG-details.md#m-d3a00374)|
-|T-1497|🔨|—|待验|[D](BACKLOG-details.md#m-ec5a5fc5)|
-|T-1495|🔨|—|待验|[D](BACKLOG-details.md#m-4876bd0d)|
-|T-1434|🔨|—|待验|[D](BACKLOG-details.md#m-95d24df6)|
+|T-1508|✅|—|PASS:d5796751417a|[D](BACKLOG-details.md#m-609c82c2)|
+|T-1507|✅|—|PASS:27a2a4d9670f|[D](BACKLOG-details.md#m-a4fb927d)|
+|T-1504|✅|—|PASS:151db21757c7|[D](BACKLOG-details.md#m-efa2f4b7)|
+|T-1500|✅|—|PASS:fde61d7bc1e9|[D](BACKLOG-details.md#m-9c071fcf)|
+|T-1498|✅|—|PASS:98d3442043fe|[D](BACKLOG-details.md#m-d3a00374)|
+|T-1497|✅|—|PASS:84a56bda3056|[D](BACKLOG-details.md#m-ec5a5fc5)|
+|T-1495|✅|—|PASS:6b420c47dcbe|[D](BACKLOG-details.md#m-4876bd0d)|
+|T-1434|✅|—|PASS:b734646577d0|[D](BACKLOG-details.md#m-95d24df6)|
 |T-1418|🔨|PASS[REV:8fc500f6763a]|待验|[D](BACKLOG-details.md#m-b390e375)|
 |T-1419|🔨|PASS[REV:66d05b52db53]|待验|[D](BACKLOG-details.md#m-ea2c717e)|
 |T-1420|⏸️|PASS[REV:a66a51f4d977]|待验|[D](BACKLOG-details.md#m-f9e9b2dc)|

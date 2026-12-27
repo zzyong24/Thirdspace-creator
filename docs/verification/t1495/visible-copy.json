@@ -1,7 +1,7 @@
 {
   "schema": "frontend-visible-copy/v1",
   "task_id": "T-1495",
-  "commit_sha": "92a725386082bbebb22f47b9f6da4881716f01a5",
+  "commit_sha": "f2ec1cbaf13d63031aafcd62491d02120e53c42b",
   "captures": [
     {
       "checkpoint": "内容雷达打开助手",
@@ -73,7 +73,7 @@
         1080,
         800
       ],
-      "inputWidth": 1006
+      "inputWidth": 992
     },
     {
       "checkpoint": "恢复自动大小 800",
@@ -91,7 +91,7 @@
         752,
         552
       ],
-      "inputWidth": 686
+      "inputWidth": 702
     },
     {
       "checkpoint": "定位预填保留 800",
@@ -109,7 +109,7 @@
         752,
         552
       ],
-      "inputWidth": 686
+      "inputWidth": 702
     },
     {
       "checkpoint": "定位预填保留 1440",

@@ -1,23 +1,17 @@
 # T-1498 全应用字体与界面自适应验收
 
-用隔离的空账号组进入内容雷达，刷新后改变窗口大小，拖动分栏，在设置切换到紧凑密度。打开助手，跨屏核对草稿、输入框和对话区。工作台、弹层、助手共 21 处回读。
+从空账号组进入内容雷达并刷新，切换窗口尺寸、拖动分栏，打开设置并切换密度。再从同一工作区打开助手，在不同尺寸核对草稿与操作区域。[以往的原生端记录](README.md)仍对应当时的安装版本。
 
-正式页面回执使用 macOS 本机服务和 Ego Lite。上一轮另有 [Windows 服务同组测量](windows-service.json)，通过临时加密连接在同一个 macOS Ego Lite 任务空间操作，渲染环境与 Windows 本机 WebView2 有区别。两次均使用独立数据目录。没有向客户账号或生产更新地址写入任何数据。
-
-[测试方法](README.md)与[双平台实测及边界](../../research/t1498-1499-results.md)包含安装包和额外回归的证据。
-
-2026-12-27 在 Mac 上用 Ego Lite 和独立用户目录复验提交 `8666f1fad`，21 个检查点与 `73908c51e` 逐项一致。历史计时、打包和原生检查仍对应各自报告中的构建。
-
-本页核验界面操作和实际显示内容。Windows 的 LED-053 中有一项 HyperFrames 命令行测试无法完成执行前隔离检查。快速只读对账还报告了范围外的 T-1434 官网历史回执摘要不符，以及看板大小和 T-1420 行长警告，详见[联合回归与限制](../t1502/regression.md)。
+本轮使用 Mac 的 Ego Lite、独立数据目录和提交 `f2ec1cbaf`。共核对 21 个[页面状态](visible-copy.json)。[运行记录](observation.json)保存采集时间、浏览器版本和已脱敏的账号组标识。旧版打包、计时与原生客户端结论不随本次复验更新。
 
 ```frontend-validation
 {
   "schema": "frontend-validation/v1",
   "task_id": "T-1498",
   "contract_path": "docs/features/t1498-responsive-ui.md",
-  "commit_sha": "8666f1fad0ce34ea55241677f683faa8ae763b50",
+  "commit_sha": "f2ec1cbaf13d63031aafcd62491d02120e53c42b",
   "contract_sha": "0d4628ae2681",
-  "observed_at": "2026-12-26T18:49:09.876Z",
+  "observed_at": "2026-12-27T16:47:39.907Z",
   "run": {
     "verify_key": "t1498-responsive:e2e",
     "command": "node docs/verification/t1498/verify-journey.mjs --reuse",
@@ -54,7 +48,7 @@
     "mode": "non-fixture",
     "witnesses": [
       {
-        "id": "25f8ebba0a4d",
+        "id": "dbbe7b685c6f",
         "role": "本次在独立数据库创建并刷新读回的空账号组，标识已脱敏"
       }
     ]
@@ -62,7 +56,7 @@
   "levels": {
     "logic": {
       "status": "pass",
-      "evidence_ref": "docs/verification/t1498/regression.txt"
+      "evidence_ref": "docs/verification/t1517/regression.md"
     },
     "surface": {
       "status": "pass",
@@ -74,7 +68,7 @@
     },
     "experience": {
       "status": "not-requested",
-      "evidence_ref": "Windows 服务的交互由 macOS Ego Lite 渲染，未在客户显示器或 Windows WebView2 内人工验收"
+      "evidence_ref": "本次记录来自独立数据库和 Mac Ego Lite。未在客户原机人工验收。"
     }
   },
   "checks": [
@@ -127,12 +121,12 @@
     {
       "condition": "草稿保留",
       "result": "pass",
-      "evidence_ref": "docs/verification/t1498/visible-copy.json · 草稿保留 3440"
+      "evidence_ref": "docs/verification/t1498/visible-copy.json · 草稿保留 1440、草稿保留 3440"
     }
   ],
   "visible_copy": {
     "artifact_path": "docs/verification/t1498/visible-copy.json",
-    "artifact_sha256": "a913fa4f063d33d8486ca3e87f0f6a7c64f0c45f1b20e3b6bb28a2331c098953"
+    "artifact_sha256": "80a82c1a7012d59cecef3ba6a442be8bd5649327ea9e0687e9f837460cb222ac"
   },
   "tdd_red_ref": "docs/verification/t1498/red.txt",
   "open_defects": [],

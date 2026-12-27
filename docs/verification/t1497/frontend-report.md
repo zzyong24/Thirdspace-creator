@@ -1,21 +1,17 @@
 # T-1497 助手页面验收
 
-本次用 Ego Lite 和项目正式页面创建空账号组并刷新回读，验证内容雷达打开助手、中文组合输入、历史记录、拖宽并刷新、跨尺寸重置和定位对话预填。使用隔离的本地数据库。该旅程没有向模型发送请求。上轮 Windows 服务使用安装目录，页面由 macOS Ego Lite 操作。具体环境及边界见[双平台回归](../../research/t1498-1499-results.md)。
+在内容雷达打开助手，核对中文组合输入、历史面板、尺寸拖动与恢复，以及账号定位的预填。之前的[性能实验](README.md)仍对应各自的代码版本，本轮计时与正式界面验收分开记录。
 
-[性能和可靠性实测](../../research/t1497-results.md)及[复测方法](README.md)另列使用本地固定模型回包的对照测试。长历史试验使用模拟会话。两类控制实验不计入下面的正式页面回执。
-
-2026-12-27 在 Mac 上用 Ego Lite 和独立用户目录复验提交 `92a725386`，9 个检查点与 `049c79433` 逐项一致。历史计时、打包和原生检查仍对应各自报告中的构建。
-
-本页核验界面操作和实际显示内容。Windows 的 LED-053 中有一项 HyperFrames 命令行测试无法完成执行前隔离检查。快速只读对账还报告了范围外的 T-1434 官网历史回执摘要不符，以及看板大小和 T-1420 行长警告，详见[联合回归与限制](../t1502/regression.md)。
+本轮使用 Mac 的 Ego Lite、独立数据目录和提交 `f2ec1cbaf`。共核对 9 个[页面状态](visible-copy.json)。[运行记录](observation.json)保存采集时间、浏览器版本和已脱敏的账号组标识。旧版打包、计时与原生客户端结论不随本次复验更新。
 
 ```frontend-validation
 {
   "schema": "frontend-validation/v1",
   "task_id": "T-1497",
   "contract_path": "docs/features/t1497-assistant-performance.md",
-  "commit_sha": "92a725386082bbebb22f47b9f6da4881716f01a5",
+  "commit_sha": "f2ec1cbaf13d63031aafcd62491d02120e53c42b",
   "contract_sha": "2d237ce8e6cc",
-  "observed_at": "2026-12-27T11:37:29.678Z",
+  "observed_at": "2026-12-27T16:46:47.429Z",
   "run": {
     "verify_key": "t1497-assistant:e2e",
     "command": "node docs/verification/t1497/verify-journey.mjs",
@@ -47,7 +43,7 @@
     "mode": "non-fixture",
     "witnesses": [
       {
-        "id": "54441778d1c8",
+        "id": "b92e3c03e4eb",
         "role": "本次在独立数据库创建并刷新读回的空账号组，标识已脱敏"
       }
     ]
@@ -55,7 +51,7 @@
   "levels": {
     "logic": {
       "status": "pass",
-      "evidence_ref": "docs/verification/t1497/regression.txt"
+      "evidence_ref": "docs/verification/t1517/regression.md"
     },
     "surface": {
       "status": "pass",
@@ -67,7 +63,7 @@
     },
     "experience": {
       "status": "not-requested",
-      "evidence_ref": "尚未在客户 Windows 设备上人工验收"
+      "evidence_ref": "本次记录来自独立数据库和 Mac Ego Lite。未在客户原机人工验收。"
     }
   },
   "checks": [
@@ -87,13 +83,13 @@
       "id": "reset",
       "test_id": "恢复自动尺寸并跨屏",
       "result": "pass",
-      "evidence_ref": "docs/verification/t1497/visible-copy.json · 恢复自动大小"
+      "evidence_ref": "docs/verification/t1497/visible-copy.json · 恢复自动大小 3440"
     },
     {
       "id": "positioning",
       "test_id": "定位对话预填及发送区可见",
       "result": "pass",
-      "evidence_ref": "docs/verification/t1497/visible-copy.json · 定位预填保留"
+      "evidence_ref": "docs/verification/t1497/visible-copy.json · 定位预填保留 800"
     },
     {
       "id": "compose",
@@ -116,17 +112,17 @@
     {
       "condition": "最小窗口",
       "result": "pass",
-      "evidence_ref": "docs/verification/t1497/visible-copy.json · 恢复自动大小"
+      "evidence_ref": "docs/verification/t1497/visible-copy.json · 恢复自动大小 800"
     },
     {
       "condition": "超宽屏",
       "result": "pass",
-      "evidence_ref": "docs/verification/t1497/visible-copy.json · 恢复自动大小"
+      "evidence_ref": "docs/verification/t1497/visible-copy.json · 恢复自动大小 3440"
     },
     {
       "condition": "草稿保留",
       "result": "pass",
-      "evidence_ref": "docs/verification/t1497/visible-copy.json · 定位预填保留与组合输入"
+      "evidence_ref": "docs/verification/t1497/visible-copy.json · 定位预填保留 800、定位预填保留 3440"
     },
     {
       "condition": "中文组合输入",
@@ -136,7 +132,7 @@
   ],
   "visible_copy": {
     "artifact_path": "docs/verification/t1497/visible-copy.json",
-    "artifact_sha256": "4501c0e8435ed42ccce838b721ef4154c3963b95580a62d35015b9d2f8c4c300"
+    "artifact_sha256": "880e35ae7c3eb562dca66b51553f80342dc0bfa247eff93e08ffe2ef7ed746bb"
   },
   "tdd_red_ref": "docs/verification/t1497/red.txt",
   "open_defects": [],

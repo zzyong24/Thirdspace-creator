@@ -1,23 +1,17 @@
 # T-1495 助手窗口和定位对话验收
 
-用空白的本地数据库创建并刷新读取账号组，核对内容雷达打开助手、拖宽后刷新、按 Home 恢复自动大小和跨屏切换。定位对话选择从零开始，切换三种尺寸均保留预填草稿。八个检查点共用本次独立账号组，不发出模型请求。
+从内容雷达打开助手，拖宽后刷新，用 Home 恢复自动尺寸。进入账号定位，选择从零开始，核对不同窗口宽度下的预填内容。历史示例图片反映此前的设计。
 
-3440 × 1370 下默认助手为 1560 × 1123，拖宽并刷新后为 3010 × 1299，输入区域宽 1300 像素，输入字号均为 21 像素。普通窗口和 800 × 600 小窗口保持 16 像素。见[上一轮回归](../t1497/regression.txt)和[首段及界面实测](../../research/t1497-results.md)。
-
-[助手示例](assistant-preview.png)和[定位对话示例](positioning-preview.png)来自早期排版调试，用于对照历史设计。正式旅程的证据见[页面检查点](visible-copy.json)。Windows 目录行为另见 [Worker 回归](regression.txt)。Windows 关联检查及运行边界见[双平台回归](../../research/t1498-1499-results.md)。
-
-2026-12-27 在 Mac 上用 Ego Lite 和独立用户目录复验提交 `92a725386`，8 个检查点与 `8666f1fad` 逐项一致。历史计时、打包和原生检查仍对应各自报告中的构建。
-
-本页核验界面操作和实际显示内容。Windows 的 LED-053 中有一项 HyperFrames 命令行测试无法完成执行前隔离检查。快速只读对账还报告了范围外的 T-1434 官网历史回执摘要不符，以及看板大小和 T-1420 行长警告，详见[联合回归与限制](../t1502/regression.md)。
+本轮使用 Mac 的 Ego Lite、独立数据目录和提交 `f2ec1cbaf`。共核对 8 个[页面状态](visible-copy.json)。[运行记录](observation.json)保存采集时间、浏览器版本和已脱敏的账号组标识。旧版打包、计时与原生客户端结论不随本次复验更新。
 
 ```frontend-validation
 {
   "schema": "frontend-validation/v1",
   "task_id": "T-1495",
   "contract_path": "docs/features/t1495-model-failure.md",
-  "commit_sha": "92a725386082bbebb22f47b9f6da4881716f01a5",
+  "commit_sha": "f2ec1cbaf13d63031aafcd62491d02120e53c42b",
   "contract_sha": "79c80c96a442",
-  "observed_at": "2026-12-27T11:43:27.049Z",
+  "observed_at": "2026-12-27T16:46:24.548Z",
   "run": {
     "verify_key": "t1495-assistant:e2e",
     "command": "node docs/verification/t1495/verify-journey.mjs",
@@ -49,7 +43,7 @@
     "mode": "non-fixture",
     "witnesses": [
       {
-        "id": "925760dff8a0",
+        "id": "aea732e21d09",
         "role": "本次在独立数据库创建并刷新读回的空账号组，标识已脱敏"
       }
     ]
@@ -57,7 +51,7 @@
   "levels": {
     "logic": {
       "status": "pass",
-      "evidence_ref": "docs/verification/t1497/regression.txt"
+      "evidence_ref": "docs/verification/t1517/regression.md"
     },
     "surface": {
       "status": "pass",
@@ -69,7 +63,7 @@
     },
     "experience": {
       "status": "not-requested",
-      "evidence_ref": "尚未在客户 Windows 设备上人工验收"
+      "evidence_ref": "本次记录来自独立数据库和 Mac Ego Lite。未在客户原机人工验收。"
     }
   },
   "checks": [
@@ -89,13 +83,13 @@
       "id": "reset",
       "test_id": "恢复自动尺寸并跨屏",
       "result": "pass",
-      "evidence_ref": "docs/verification/t1495/visible-copy.json · 恢复自动大小"
+      "evidence_ref": "docs/verification/t1495/visible-copy.json · 恢复自动大小 3440"
     },
     {
       "id": "positioning",
       "test_id": "定位对话预填及发送区可见",
       "result": "pass",
-      "evidence_ref": "docs/verification/t1495/visible-copy.json · 定位预填保留"
+      "evidence_ref": "docs/verification/t1495/visible-copy.json · 定位预填保留 800"
     }
   ],
   "coverage": [
@@ -112,22 +106,22 @@
     {
       "condition": "最小窗口",
       "result": "pass",
-      "evidence_ref": "docs/verification/t1495/visible-copy.json · 恢复自动大小"
+      "evidence_ref": "docs/verification/t1495/visible-copy.json · 恢复自动大小 800"
     },
     {
       "condition": "超宽屏",
       "result": "pass",
-      "evidence_ref": "docs/verification/t1495/visible-copy.json · 恢复自动大小"
+      "evidence_ref": "docs/verification/t1495/visible-copy.json · 恢复自动大小 3440"
     },
     {
       "condition": "草稿保留",
       "result": "pass",
-      "evidence_ref": "docs/verification/t1495/visible-copy.json · 定位预填保留"
+      "evidence_ref": "docs/verification/t1495/visible-copy.json · 定位预填保留 800、定位预填保留 3440"
     }
   ],
   "visible_copy": {
     "artifact_path": "docs/verification/t1495/visible-copy.json",
-    "artifact_sha256": "7f9b4ab503c31950dbb2338b1835237dc07f884fde1ceedf61e52680af48d030"
+    "artifact_sha256": "6bd6900aa1bb56f334c0754d21ccabec2fc31e57de142437f51b639538b4fe5e"
   },
   "tdd_red_ref": "docs/verification/t1495/red.txt",
   "open_defects": [],

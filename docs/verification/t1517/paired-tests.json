@@ -1,0 +1,125 @@
+{
+  "node": "v25.9.0",
+  "vitest": "4.1.8",
+  "reproduce": "vitest run <filters> --maxWorkers=1 --retry=0 --no-cache",
+  "suites": [
+    {
+      "name": "worker",
+      "pkg": "ai-worker",
+      "filters": [
+        "src/execution/codex-native-turn.test.ts",
+        "src/execution/codex-external-chat-native-run.test.ts",
+        "src/execution/external-chat-recovery.test.ts",
+        "src/execution/external-chat-worker-run.test.ts",
+        "src/execution/codex-acp-worker-run.test.ts",
+        "src/execution/external-chat-tools.test.ts",
+        "src/execution/external-task-mcp-bridge.test.ts"
+      ],
+      "revision": "f6ecb1884",
+      "testFiles": 7,
+      "mac": {
+        "passed": 210,
+        "seconds": 3.7
+      },
+      "windows": {
+        "passed": 210,
+        "seconds": 9.15
+      }
+    },
+    {
+      "name": "backend",
+      "pkg": "backend",
+      "filters": [
+        "src/modules/execution/execution-stream.service.test.ts",
+        "src/modules/execution/execution-lease.service.test.ts",
+        "src/modules/execution/execution-codex-call.service.test.ts",
+        "src/modules/execution/execution-codex-chat-tool.test.ts",
+        "src/modules/execution/codex-read-recovery.test.ts",
+        "src/modules/ai-runtime/chat-assembly.test.ts",
+        "src/modules/ai-runtime/creative-context.test.ts",
+        "src/modules/ai-runtime/transcribe-runner.test.ts",
+        "src/modules/ai-runtime/transcribe-business-execution.service.test.ts",
+        "src/modules/scheduling/private-collector-wechat-admission.test.ts",
+        "src/modules/scheduling/private-collector-admission.service.test.ts",
+        "src/modules/execution/execution-model-identity.service.test.ts",
+        "src/modules/execution/execution-chat-model-identity.service.test.ts"
+      ],
+      "revision": "740b9cb05",
+      "testFiles": 13,
+      "mac": {
+        "passed": 320,
+        "seconds": 67.51
+      },
+      "windows": {
+        "passed": 320,
+        "seconds": 165.37
+      }
+    },
+    {
+      "name": "radar",
+      "pkg": "frontend",
+      "filters": [
+        "src/features/intelligence"
+      ],
+      "revision": "f6ecb1884",
+      "testFiles": 9,
+      "mac": {
+        "passed": 192,
+        "seconds": 15.48
+      },
+      "windows": {
+        "passed": 192,
+        "seconds": 46.88
+      }
+    },
+    {
+      "name": "assistant",
+      "pkg": "frontend",
+      "filters": [
+        "src/features/copilot/ai-copilot-interactions.test.tsx",
+        "src/features/copilot/ai-copilot-content.test.tsx",
+        "src/features/copilot/use-copilot-task-feed.test.tsx",
+        "src/features/copilot/task-notifications.test.ts",
+        "src/server/ai-runtime/live-chat-session.test.ts",
+        "src/server/ai-runtime/live-chat-session.consumer.test.tsx",
+        "src/features/settings/settings-page.test.tsx",
+        "src/features/settings/channel-model-configuration.test.tsx"
+      ],
+      "revision": "f6ecb1884",
+      "testFiles": 8,
+      "mac": {
+        "passed": 398,
+        "seconds": 44.53
+      },
+      "windows": {
+        "passed": 398,
+        "seconds": 96.31
+      }
+    },
+    {
+      "name": "ui",
+      "pkg": "frontend",
+      "filters": [
+        "src/features/copilot/ai-copilot-interactions.test.tsx",
+        "src/features/knowledge/knowledge-dump-zone.test.tsx",
+        "src/features/topics/topics-interactions.test.tsx",
+        "src/components/overlays/overlay-routing.test.tsx",
+        "src/lib/copilot-navigation.test.ts",
+        "src/features/copilot/chat-tool-trace.test.tsx",
+        "src/features/automations/run-controls.test.tsx",
+        "src/features/automations/cadence.test.ts",
+        "src/lib/layout-scale.test.ts"
+      ],
+      "revision": "f2ec1cbaf",
+      "testFiles": 9,
+      "mac": {
+        "passed": 308,
+        "seconds": 17.95
+      },
+      "windows": {
+        "passed": 308,
+        "seconds": 65.28
+      }
+    }
+  ]
+}
