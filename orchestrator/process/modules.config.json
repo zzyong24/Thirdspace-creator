@@ -18,6 +18,167 @@
     ]
   },
   "modules": {
+    "T-1516": {
+      "task_id": "T-1516",
+      "archetype": [
+        "orchestration"
+      ],
+      "tasks": [
+        "implementation"
+      ],
+      "depends_on": [],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t1516-harness.md",
+        "backend/package.json",
+        "contract/src/internal/chat-worker.ts",
+        "contract/src/internal/execution-worker.ts"
+      ],
+      "write_set": [
+        "backend/src/modules/execution/execution-stream.service.ts",
+        "backend/src/modules/execution/execution-lease.service.ts",
+        "backend/src/modules/execution/execution-stream.service.test.ts",
+        "backend/src/modules/execution/execution-lease.service.test.ts",
+        "docs/features/t1516-harness.md",
+        "docs/verification/t1516/**"
+      ],
+      "verify_commands": {
+        "implementation": [
+          "git diff --check",
+          "cd backend && node ./node_modules/vitest/vitest.mjs run src/modules/execution/execution-stream.service.test.ts src/modules/execution/execution-lease.service.test.ts --maxWorkers=1 --retry=0 --no-cache"
+        ]
+      }
+    },
+    "T-1518": {
+      "task_id": "T-1518",
+      "archetype": [
+        "user-authored"
+      ],
+      "tasks": [
+        "implementation"
+      ],
+      "depends_on": [],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t1518-interactions.md",
+        "frontend/package.json",
+        "docs/features/t1508-pi-retry-stop.md"
+      ],
+      "write_set": [
+        "frontend/src/features/copilot/ai-copilot-content.tsx",
+        "frontend/src/features/copilot/ai-copilot-content.test.tsx",
+        "frontend/src/features/copilot/ai-copilot-interactions.test.tsx",
+        "frontend/src/features/copilot/use-copilot-task-feed.ts",
+        "frontend/src/features/copilot/use-copilot-task-feed.test.tsx",
+        "frontend/src/features/copilot/task-notifications.ts",
+        "frontend/src/features/copilot/task-notifications.test.ts",
+        "docs/features/t1518-interactions.md",
+        "docs/verification/t1518/**",
+        "frontend/src/features/copilot/live-chat-session.ts",
+        "frontend/src/server/ai-runtime/live-chat-session.test.ts",
+        "frontend/src/server/ai-runtime/live-chat-session.consumer.test.tsx"
+      ],
+      "verify_commands": {
+        "implementation": [
+          "git diff --check",
+          "cd frontend && node ./node_modules/vitest/vitest.mjs run src/features/copilot/ai-copilot-interactions.test.tsx src/features/copilot/ai-copilot-content.test.tsx src/features/copilot/task-notifications.test.ts src/features/copilot/use-copilot-task-feed.test.tsx src/server/ai-runtime/live-chat-session.test.ts src/server/ai-runtime/live-chat-session.consumer.test.tsx --maxWorkers=1 --retry=0 --no-cache"
+        ]
+      }
+    },
+    "T-1517": {
+      "task_id": "T-1517",
+      "archetype": [
+        "user-authored"
+      ],
+      "tasks": [
+        "implementation"
+      ],
+      "depends_on": [],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t1517-typography.md",
+        "frontend/package.json",
+        "docs/features/t1498-responsive-ui.md"
+      ],
+      "write_set": [
+        "frontend/src/app/globals.css",
+        "frontend/src/styles/**",
+        "frontend/src/components/overlays/**",
+        "frontend/src/components/ui/**",
+        "frontend/src/components/ai/**",
+        "frontend/src/components/shell/**",
+        "frontend/src/features/copilot/positioning-conversation.module.css",
+        "frontend/src/features/copilot/chat-message.tsx",
+        "frontend/src/features/copilot/chat-message.test.tsx",
+        "frontend/src/features/production/production-script-markdown-panel.tsx",
+        "frontend/src/features/dashboard/dashboard-page.module.css",
+        "frontend/src/features/intelligence/intelligence-workbench.module.css",
+        "frontend/src/features/projects/projects-page.module.css",
+        "frontend/src/features/assets/assets-workspace.module.css",
+        "frontend/src/features/topics/topics-workflow.module.css",
+        "frontend/src/features/daily-report/daily-report.module.css",
+        "frontend/src/app/layout.tsx",
+        "frontend/src/lib/**",
+        "docs/verification/t1498/**",
+        "orchestrator/process/reconcile.config.json",
+        "docs/features/t1517-typography.md",
+        "docs/verification/t1517/**"
+      ],
+      "verify_commands": {
+        "implementation": [
+          "git diff --check",
+          "pnpm --dir frontend typecheck"
+        ]
+      }
+    },
+    "T-1519": {
+      "task_id": "T-1519",
+      "archetype": [
+        "user-authored"
+      ],
+      "tasks": [
+        "implementation"
+      ],
+      "depends_on": [],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t1519-cleanup.md",
+        "docs/features/t1516-harness.md",
+        "docs/features/t1517-typography.md",
+        "docs/features/t1518-interactions.md"
+      ],
+      "write_set": [
+        "docs/INDEX.md",
+        "docs/archive/**",
+        "docs/engineering/agent-rules.md",
+        "docs/project-progress-overview.md",
+        "docs/project-status-review.md",
+        "docs/development/README.md",
+        "docs/product-walkthrough-report.md",
+        "PROJECT_CONTEXT.md",
+        "orchestrator/SYSTEM_ARCHITECTURE.md",
+        "BACKLOG.md",
+        "BACKLOG-details.md",
+        "BACKLOG-archive.md",
+        "docs/features/t1519-cleanup.md",
+        "docs/verification/t1519/**",
+        "frontend/src/features/copilot/page-implementation-plan.md",
+        "frontend/src/features/publishing-center/page-implementation-plan.md",
+        "frontend/src/features/search/page-implementation-plan.md",
+        "frontend/src/features/settings/model-config-real-plan.md",
+        "frontend/src/features/settings/page-implementation-plan.md",
+        "frontend/src/features/settings/storage-local-fs-plan.md",
+        "backend/src/modules/ai-runtime/creative-context.ts",
+        "backend/src/modules/ai-runtime/transcribe-runner.ts",
+        "frontend/src/features/settings/multimodal-model-configuration.tsx"
+      ],
+      "verify_commands": {
+        "implementation": [
+          "git diff --check",
+          "node orchestrator/process/backlog-compact.mjs --dry-run"
+        ]
+      }
+    },
     "T-1508": {
       "task_id": "T-1508",
       "archetype": [

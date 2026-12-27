@@ -6,6 +6,10 @@
 
 |ID|任务|状态|审核|验收|文档|一句话|
 |---|---|---|---|---|---|---|
+|T-1516|核对功能入口与 AI 执行、恢复的一致性|🔨|—|—|[SPEC](docs/features/t1516-harness.md)|从功能入口追到任务执行、工具、账本和回读，消除已复现的无效工作或错误状态。|
+|T-1517|改善全应用中文排版和助手的阅读与输入|🔨|—|—|[SPEC](docs/features/t1517-typography.md)|按可用空间、阅读距离与文字层级改善全应用 UI，保留适配和创作尺寸。|
+|T-1518|减少应用交互和长会话中的重复工作|🔨|—|—|[SPEC](docs/features/t1518-interactions.md)|定位可测的渲染、轮询和数据读取浪费，修复状态不一致，验证实际交互。|
+|T-1519|归档过时指引和移除已证实的废弃代码|🔨|—|—|[SPEC](docs/features/t1519-cleanup.md)|依据生产引用、发布装配和验证入口清理历史噪声，保留可回溯依据。|
 |T-1515|修复 Windows 直连检测与 ES2017 类型检查的兼容性|✅|—|—|[SPEC](docs/features/t1515-codex-probe-types.md)|保持大整数校验精度与现有编译目标，双端回归后重新构建。|
 |T-1514|验证并缩短 Windows 慢连接的 Codex 账号确认|✅|—|—|[SPEC](docs/features/t1514-windows-account-routing.md)|限已确认的慢速直连。保留首次发现、代理优先级、登录重验、工具与账本约束。|
 |T-1513|定位并缩短 Windows 的 Codex 账号读取与会话初始化|✅|—|—|[SPEC](docs/features/t1513-codex-session-latency.md)|对比 Mac 与 Windows 实机，分离启动、配置、账号和建线程的耗时，验证根因，保留账号、权限、能力与恢复约束。|

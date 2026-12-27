@@ -4,13 +4,194 @@
     "work_branch": "main"
   },
   "summary": {
-    "verticals": 328,
+    "verticals": 332,
     "tasks_done": 89,
-    "tasks_total": 455,
-    "tasks_pending": 366,
+    "tasks_total": 459,
+    "tasks_pending": 370,
     "verticals_complete": 28
   },
   "verticals": [
+    {
+      "id": "T-1516",
+      "archetype": [
+        "orchestration"
+      ],
+      "task_id": "T-1516",
+      "tasks": [
+        {
+          "step": "implementation",
+          "status": "pending"
+        }
+      ],
+      "blocked_reason": null,
+      "depends_on": [],
+      "step_depends_on": {},
+      "write_set": [
+        "backend/src/modules/execution/execution-stream.service.ts",
+        "backend/src/modules/execution/execution-lease.service.ts",
+        "backend/src/modules/execution/execution-stream.service.test.ts",
+        "backend/src/modules/execution/execution-lease.service.test.ts",
+        "docs/features/t1516-harness.md",
+        "docs/verification/t1516/**"
+      ],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t1516-harness.md",
+        "backend/package.json",
+        "contract/src/internal/chat-worker.ts",
+        "contract/src/internal/execution-worker.ts"
+      ],
+      "exclusive_resources": [],
+      "step_write_set": {},
+      "step_read_set": {},
+      "step_exclusive_resources": {},
+      "commits": {}
+    },
+    {
+      "id": "T-1518",
+      "archetype": [
+        "user-authored"
+      ],
+      "task_id": "T-1518",
+      "tasks": [
+        {
+          "step": "implementation",
+          "status": "pending"
+        }
+      ],
+      "blocked_reason": null,
+      "depends_on": [],
+      "step_depends_on": {},
+      "write_set": [
+        "frontend/src/features/copilot/ai-copilot-content.tsx",
+        "frontend/src/features/copilot/ai-copilot-content.test.tsx",
+        "frontend/src/features/copilot/ai-copilot-interactions.test.tsx",
+        "frontend/src/features/copilot/use-copilot-task-feed.ts",
+        "frontend/src/features/copilot/use-copilot-task-feed.test.tsx",
+        "frontend/src/features/copilot/task-notifications.ts",
+        "frontend/src/features/copilot/task-notifications.test.ts",
+        "docs/features/t1518-interactions.md",
+        "docs/verification/t1518/**",
+        "frontend/src/features/copilot/live-chat-session.ts",
+        "frontend/src/server/ai-runtime/live-chat-session.test.ts",
+        "frontend/src/server/ai-runtime/live-chat-session.consumer.test.tsx"
+      ],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t1518-interactions.md",
+        "frontend/package.json",
+        "docs/features/t1508-pi-retry-stop.md"
+      ],
+      "exclusive_resources": [],
+      "step_write_set": {},
+      "step_read_set": {},
+      "step_exclusive_resources": {},
+      "commits": {}
+    },
+    {
+      "id": "T-1517",
+      "archetype": [
+        "user-authored"
+      ],
+      "task_id": "T-1517",
+      "tasks": [
+        {
+          "step": "implementation",
+          "status": "pending"
+        }
+      ],
+      "blocked_reason": null,
+      "depends_on": [],
+      "step_depends_on": {},
+      "write_set": [
+        "frontend/src/app/globals.css",
+        "frontend/src/styles/**",
+        "frontend/src/components/overlays/**",
+        "frontend/src/components/ui/**",
+        "frontend/src/components/ai/**",
+        "frontend/src/components/shell/**",
+        "frontend/src/features/copilot/positioning-conversation.module.css",
+        "frontend/src/features/copilot/chat-message.tsx",
+        "frontend/src/features/copilot/chat-message.test.tsx",
+        "frontend/src/features/production/production-script-markdown-panel.tsx",
+        "frontend/src/features/dashboard/dashboard-page.module.css",
+        "frontend/src/features/intelligence/intelligence-workbench.module.css",
+        "frontend/src/features/projects/projects-page.module.css",
+        "frontend/src/features/assets/assets-workspace.module.css",
+        "frontend/src/features/topics/topics-workflow.module.css",
+        "frontend/src/features/daily-report/daily-report.module.css",
+        "frontend/src/app/layout.tsx",
+        "frontend/src/lib/**",
+        "docs/verification/t1498/**",
+        "orchestrator/process/reconcile.config.json",
+        "docs/features/t1517-typography.md",
+        "docs/verification/t1517/**"
+      ],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t1517-typography.md",
+        "frontend/package.json",
+        "docs/features/t1498-responsive-ui.md"
+      ],
+      "exclusive_resources": [],
+      "step_write_set": {},
+      "step_read_set": {},
+      "step_exclusive_resources": {},
+      "commits": {}
+    },
+    {
+      "id": "T-1519",
+      "archetype": [
+        "user-authored"
+      ],
+      "task_id": "T-1519",
+      "tasks": [
+        {
+          "step": "implementation",
+          "status": "pending"
+        }
+      ],
+      "blocked_reason": null,
+      "depends_on": [],
+      "step_depends_on": {},
+      "write_set": [
+        "docs/INDEX.md",
+        "docs/archive/**",
+        "docs/engineering/agent-rules.md",
+        "docs/project-progress-overview.md",
+        "docs/project-status-review.md",
+        "docs/development/README.md",
+        "docs/product-walkthrough-report.md",
+        "PROJECT_CONTEXT.md",
+        "orchestrator/SYSTEM_ARCHITECTURE.md",
+        "BACKLOG.md",
+        "BACKLOG-details.md",
+        "BACKLOG-archive.md",
+        "docs/features/t1519-cleanup.md",
+        "docs/verification/t1519/**",
+        "frontend/src/features/copilot/page-implementation-plan.md",
+        "frontend/src/features/publishing-center/page-implementation-plan.md",
+        "frontend/src/features/search/page-implementation-plan.md",
+        "frontend/src/features/settings/model-config-real-plan.md",
+        "frontend/src/features/settings/page-implementation-plan.md",
+        "frontend/src/features/settings/storage-local-fs-plan.md",
+        "backend/src/modules/ai-runtime/creative-context.ts",
+        "backend/src/modules/ai-runtime/transcribe-runner.ts",
+        "frontend/src/features/settings/multimodal-model-configuration.tsx"
+      ],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t1519-cleanup.md",
+        "docs/features/t1516-harness.md",
+        "docs/features/t1517-typography.md",
+        "docs/features/t1518-interactions.md"
+      ],
+      "exclusive_resources": [],
+      "step_write_set": {},
+      "step_read_set": {},
+      "step_exclusive_resources": {},
+      "commits": {}
+    },
     {
       "id": "T-1508",
       "archetype": [
@@ -33,10 +214,18 @@
         "backend/src/modules/execution/pi-chat-retry.ts",
         "backend/src/modules/execution/pi-chat-retry.test.ts",
         "backend/src/modules/execution/pi-chat-retry.integration.test.ts",
+        "backend/src/modules/execution/execution-call-ledger.service.ts",
+        "backend/src/modules/execution/execution-call-ledger.service.test.ts",
+        "contract/src/internal/execution-worker.ts",
+        "contract/src/internal/execution-worker.test.ts",
+        "contract/vitest.config.ts",
+        "contract/tests/provider-error-detail.test.ts",
+        "frontend/src/server/ai-runtime/live-chat-session.consumer.test.tsx",
         "backend/src/modules/execution/execution-worker-outcome.service.ts",
         "backend/src/modules/execution/execution-worker-outcome.service.test.ts",
         "backend/src/modules/execution/persistent-task.service.ts",
         "backend/src/modules/execution/execution-generation-ports.service.ts",
+        "backend/src/modules/execution/execution-generation-ports.service.test.ts",
         "backend/src/modules/execution/execution-chat-fallback.service.ts",
         "backend/src/modules/execution/model-call-recovery.ts",
         "backend/src/modules/execution/chat-model-retry-anchor.test.ts",
@@ -44,6 +233,12 @@
         "ai-worker/src/execution/durable-stream-model.ts",
         "ai-worker/src/execution/durable-stream-model.test.ts",
         "ai-worker/src/execution/chat-generation-worker.test.ts",
+        "ai-worker/src/runtime/pi-provider.ts",
+        "ai-worker/src/runtime/pi-stream-transport.ts",
+        "ai-worker/src/runtime/provider-factory.ts",
+        "ai-worker/src/execution/pi-chat-transport.test.ts",
+        "patches/@earendil-works__pi-ai@0.80.7.patch",
+        "pnpm-lock.yaml",
         "contract/src/provider-error-detail.ts",
         "frontend/src/lib/ai-error-humanize.ts",
         "frontend/src/lib/ai-error-humanize.test.ts",
@@ -52,6 +247,8 @@
         "frontend/src/server/chat-execution-recovery.ts",
         "frontend/src/server/chat-observation-recovery.integration.test.ts",
         "frontend/src/features/copilot/ai-copilot-content.tsx",
+        "frontend/src/components/ai/task-runtime-actions.tsx",
+        "frontend/src/components/ai/task-runtime-actions.test.tsx",
         "frontend/src/features/copilot/ai-copilot-interactions.test.tsx",
         "frontend/src/features/copilot/chat-task-control.ts",
         "frontend/src/features/copilot/chat-task-control.test.ts",
@@ -274,6 +471,7 @@
         "frontend/src/server/chat-execution-stream.test.ts",
         "frontend/src/server/chat-execution-stream.ts",
         "docs/features/t1507-response-time.md",
+        "docs/verification/t1497/verify-model-flow.mjs",
         "backend/src/modules/execution/model-worker-dispatcher.ts",
         "backend/src/modules/execution/model-worker-dispatcher.test.ts",
         "backend/src/modules/execution/execution-chat-route.service.ts",
