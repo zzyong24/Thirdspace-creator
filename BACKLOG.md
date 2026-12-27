@@ -6,6 +6,7 @@
 
 |ID|任务|状态|审核|验收|文档|一句话|
 |---|---|---|---|---|---|---|
+|T-1511|保留 Mac 自动更新应用的公证与原签名|🔨|—|—|[SPEC](docs/features/t1511-update-notarization.md)|双端验收发现安装包通过但同批 Mac 更新应用被拒绝，修复重复签名，核实真实解包和启动。|
 |T-1510|修复素材、稿件与旧项目链接的回归测试|🔨|—|—|[SPEC](docs/features/t1510-frontend-regression.md)|复现 Verify 的三处失败，按现有契约核验接口清单、归属隔离和旧链接回退，双端复测。|
 |T-1509|主分支远端流水线和双端实机验证|🔨|—|—|[SPEC](docs/features/t1509-main-desktop-verification.md)|将本工作区完整提交合入远端 main，按同一版本核对流水线、Mac 与 Windows 独立安装和运行，保留可复核结果。|
 |T-1508|Pi 同一步连续失败三轮后等待用户继续|✅|—|PASS:a1d3fa982298|[SPEC](docs/features/t1508-pi-retry-stop.md)|持久记录同一步的重试轮次，保留进度和冷却，重启不重发，用户明确继续才放行下一轮。|

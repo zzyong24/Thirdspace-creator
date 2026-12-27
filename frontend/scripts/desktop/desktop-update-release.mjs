@@ -89,10 +89,14 @@ function run(bin, args, options = {}) {
     cwd: frontend,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "ignore"],
+    // 系统工具只校验和归档应用。仅下方独立的更新签名进程显式接收签名环境。
+    env: { PATH: "/usr/bin:/bin" },
     ...options,
   });
-  if (child.error || child.status !== 0)
-    throw Error("最终程序校验、压缩或更新签名失败，请核对当前平台的发行配置");
+  if (child.error || child.status !== 0) {
+    const stage = bin === "/usr/bin/xcrun" ? args.slice(0, 2).join(" ") : bin;
+    throw Error(`自动更新制品生成失败（${stage}），请核对当前平台的发行配置`);
+  }
   return child.stdout?.trim();
 }
 
@@ -116,6 +120,10 @@ export function packFinal({ bundle, folder, target, binaryName, displayName, ide
       "-verify_arch",
       target.endsWith("aarch64") ? "arm64" : "x86_64",
     ]);
+    // 更新归档不包含 DMG，需将同一签名的公证票据附到应用内，确保解包后仍可校验。
+    run("/usr/bin/xcrun", ["stapler", "staple", appDir]);
+    run("/usr/bin/xcrun", ["stapler", "validate", appDir]);
+    run("/usr/sbin/spctl", ["-a", "-t", "exec", appDir]);
     const file = join(folder, "final.app.tar.gz");
     run("/usr/bin/tar", ["-czf", file, "-C", dir, "--", app], {
       env: { COPYFILE_DISABLE: "1", PATH: "/usr/bin:/bin" },

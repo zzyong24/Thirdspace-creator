@@ -2,7 +2,7 @@
 // [T-147 P6 / T-164] 代码签名占位 —— SPEC §3.3。
 // 原则:**未配零副作用(且如实标 signed:false)、配了零改码**。拿到证书只填 env,不动脚本。
 //
-// mac:读 env APPLE_SIGNING_IDENTITY → codesign --deep --force --sign <identity> <app>。
+// mac:打包流程保留 Tauri 封盘前的签名，独立调用仍可签入指定身份。
 // win:读 env WINDOWS_CERTIFICATE_THUMBPRINT(+ signtool)→ signtool sign。
 // 未配 → skip 退 0 + 打印引导 + 在 release manifest 标 signed:false(防未签被下游误当已签)。
 
@@ -66,8 +66,21 @@ function printSkipGuide(cfg) {
   console.log("[codesign]   已在 release manifest 标 signed:false(防未签被下游/自动更新链误当已签)。");
 }
 
+// DMG 公证覆盖的是封盘时的代码签名。再次签名会使更新包丢失这份公证。
+export function macCodesignArgs(app, identity, verifyTauri) {
+  if (!verifyTauri) return ["--deep", "--force", "--options", "runtime", "--sign", identity, app];
+  const name = identity.trim();
+  // Developer ID Application 证书。指定完整证书名称时还须与 Tauri 的签入身份一致。
+  const requirement = "anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists";
+  const match = name.startsWith("Developer ID Application: ")
+    ? " and certificate leaf[subject.CN] = " + JSON.stringify(name)
+    : "";
+  return ["--verify", "--deep", "--strict", "-R=" + requirement + match, app];
+}
+
 export function main() {
   const cfg = codesignConfig();
+  const verifyTauri = cfg.platform === "darwin" && process.argv.includes("--verify-tauri");
 
   if (!cfg.configured) {
     printSkipGuide(cfg);
@@ -86,11 +99,12 @@ export function main() {
 
   let allOk = true;
   for (const art of artifacts) {
-    console.log(`[codesign] ▶ 签名 ${art}`);
+    console.log(`[codesign] ▶ ${verifyTauri ? "复验 Tauri 原签名" : "签名"} ${art}`);
     let r;
     if (cfg.platform === "darwin") {
-      r = spawnSync("codesign", ["--deep", "--force", "--options", "runtime", "--sign", cfg.identity, art], {
+      r = spawnSync("/usr/bin/codesign", macCodesignArgs(art, cfg.identity, verifyTauri), {
         stdio: "inherit",
+        ...(verifyTauri ? { env: { PATH: "/usr/bin:/bin" } } : {}),
       });
     } else if (cfg.platform === "win32") {
       r = spawnSync("signtool", ["sign", "/sha1", cfg.thumbprint, "/fd", "sha256", "/tr", "http://timestamp.digicert.com", "/td", "sha256", art], {

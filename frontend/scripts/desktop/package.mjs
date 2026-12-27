@@ -538,11 +538,14 @@ if (buildOnly) {
   console.log("[desktop:package] 额外冒烟、TLS 与产物扫描未运行；安装包继续构建，不声明已验收。");
 }
 
-// 4) [T-164 P6 / T-640] 代码签名(未配 env → skip 退 0 + 标 signed:false)。
+// Tauri 已在 DMG 封盘前签名。外部应用将用作自动更新，必须与 DMG 保持同一签名。
 step(
   "代码签名",
   process.execPath,
-  [join("scripts", "desktop", "codesign.mjs")],
+  [
+    join("scripts", "desktop", "codesign.mjs"),
+    ...(macSigningOverride && macSigningOverride.bundle.macOS.signingIdentity !== "-" ? ["--verify-tauri"] : []),
+  ],
   { CREATOROS_CARGO_PROFILE_DIR: CARGO_PROFILE_DIR },
 );
 
