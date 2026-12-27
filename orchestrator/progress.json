@@ -23515,7 +23515,10 @@
         "website/buy/products/creatoros.json",
         "website/buy/assets/rights.css",
         "website/sitemap.xml",
-        "website/buy/sitemap.xml"
+        "website/buy/sitemap.xml",
+        "docs/features/t1434-website-changelog-refresh.md",
+        "docs/verification/t1434/verify-website.mjs",
+        "docs/verification/t1434/r4/**"
       ],
       "read_set": [
         "AGENTS.md",
