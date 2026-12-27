@@ -17305,3 +17305,675 @@ T-1014仅迁移看板原说明，状态和验收未改：
   ]
 }
 ```
+
+<a id="t-1527"></a>
+
+<a id="m-6f944935"></a>
+```backlog-task-metadata
+{
+  "schema": "backlog-task-metadata/v1",
+  "id": "T-1527",
+  "title": "减少任务访问校验时的重复读取",
+  "narrative": "核对工作区和采集作业时只查询实际需要的字段，保留两次检查和所有权限约束。",
+  "documents": "[SPEC](docs/features/t1527-admission-read.md)",
+  "source_line": "|T-1527|减少任务访问校验时的重复读取|🔨|—|—|[SPEC](docs/features/t1527-admission-read.md)|核对工作区和采集作业时只查询实际需要的字段，保留两次检查和所有权限约束。|",
+  "source_sha256": "fd7e71c3c98f2dee46e458b02711df81b3757f625ed9ac3391fe0ae34b9e0e88",
+  "source_columns": [
+    "ID",
+    "任务",
+    "状态",
+    "审核",
+    "验收",
+    "文档",
+    "一句话"
+  ]
+}
+```
+
+<a id="t-1528"></a>
+
+<a id="m-8a540bc4"></a>
+```backlog-task-metadata
+{
+  "schema": "backlog-task-metadata/v1",
+  "id": "T-1528",
+  "title": "减少首次绑定模型身份的回传量",
+  "narrative": "保留原任务、模型和路由核验，首次绑定只写需要的身份信息。",
+  "documents": "[SPEC](docs/features/t1528-model-identity.md)",
+  "source_line": "|T-1528|减少首次绑定模型身份的回传量|🔨|—|—|[SPEC](docs/features/t1528-model-identity.md)|保留原任务、模型和路由核验，首次绑定只写需要的身份信息。|",
+  "source_sha256": "34e933a3f1cc0ce5fcc3a1fb599eb42ad8e0b92034ca99a36f9565aede8f629a",
+  "source_columns": [
+    "ID",
+    "任务",
+    "状态",
+    "审核",
+    "验收",
+    "文档",
+    "一句话"
+  ]
+}
+```
+
+<a id="t-1525"></a>
+
+<a id="m-9c89397f"></a>
+```backlog-task-metadata
+{
+  "schema": "backlog-task-metadata/v1",
+  "id": "T-1525",
+  "title": "快速切回账号组仍恢复原会话及暂停回执",
+  "narrative": "旧读取失效后重新核对原会话，保持显式继续和取消的权限。",
+  "documents": "[SPEC](docs/features/t1525-conversation-scope.md)",
+  "source_line": "|T-1525|快速切回账号组仍恢复原会话及暂停回执|🔨|—|—|[SPEC](docs/features/t1525-conversation-scope.md)|旧读取失效后重新核对原会话，保持显式继续和取消的权限。|",
+  "source_sha256": "81a6a18dcca197551db67c6526e0033354a80f9d76fae4c5986f4e20fcc880ac",
+  "source_columns": [
+    "ID",
+    "任务",
+    "状态",
+    "审核",
+    "验收",
+    "文档",
+    "一句话"
+  ]
+}
+```
+
+<a id="t-1526"></a>
+
+<a id="m-a25fb87a"></a>
+```backlog-task-metadata
+{
+  "schema": "backlog-task-metadata/v1",
+  "id": "T-1526",
+  "title": "关闭切换作品时雷达的旧详情回写窗口",
+  "narrative": "选择与刷新交叠时不把旧作品的状态、报错或轮询带到新选择。",
+  "documents": "[SPEC](docs/features/t1526-radar-selection.md)",
+  "source_line": "|T-1526|关闭切换作品时雷达的旧详情回写窗口|🔨|—|—|[SPEC](docs/features/t1526-radar-selection.md)|选择与刷新交叠时不把旧作品的状态、报错或轮询带到新选择。|",
+  "source_sha256": "ec463b2065eea851d393a838992ccf519e3648898b9e322ed55abb1f0aa5b23e",
+  "source_columns": [
+    "ID",
+    "任务",
+    "状态",
+    "审核",
+    "验收",
+    "文档",
+    "一句话"
+  ]
+}
+```
+
+<a id="t-1524"></a>
+
+<a id="m-55e2b090"></a>
+```backlog-task-metadata
+{
+  "schema": "backlog-task-metadata/v1",
+  "id": "T-1524",
+  "title": "缩减 Codex 用量、工具和回合绑定的重复写入",
+  "narrative": "保留原事务与预算校验，避免每次都向数据库传回整份图片。",
+  "documents": "[SPEC](docs/features/t1524-codex-bindings.md)",
+  "source_line": "|T-1524|缩减 Codex 用量、工具和回合绑定的重复写入|🔨|—|—|[SPEC](docs/features/t1524-codex-bindings.md)|保留原事务与预算校验，避免每次都向数据库传回整份图片。|",
+  "source_sha256": "f006303deb5dd061164d05c55b5a0447d602d7d5f2312bb88cf3ea7c8b6340e4",
+  "source_columns": [
+    "ID",
+    "任务",
+    "状态",
+    "审核",
+    "验收",
+    "文档",
+    "一句话"
+  ]
+}
+```
+
+<a id="t-1522"></a>
+
+<a id="m-c119d3f6"></a>
+```backlog-task-metadata
+{
+  "schema": "backlog-task-metadata/v1",
+  "id": "T-1522",
+  "title": "区分 Codex 正式答复与过程消息",
+  "narrative": "仅确认可结算的正文或图片，保留旧协议和断线恢复。",
+  "documents": "[SPEC](docs/features/t1522-codex-response.md)",
+  "source_line": "|T-1522|区分 Codex 正式答复与过程消息|🔨|—|—|[SPEC](docs/features/t1522-codex-response.md)|仅确认可结算的正文或图片，保留旧协议和断线恢复。|",
+  "source_sha256": "212df8386a1ac303e2426447f7223aef9219f4a61a111b4d40dceb4915df57bf",
+  "source_columns": [
+    "ID",
+    "任务",
+    "状态",
+    "审核",
+    "验收",
+    "文档",
+    "一句话"
+  ]
+}
+```
+
+<a id="t-1523"></a>
+
+<a id="m-c83d2ebe"></a>
+```backlog-task-metadata
+{
+  "schema": "backlog-task-metadata/v1",
+  "id": "T-1523",
+  "title": "接通功能操作到 Codex 工具选择",
+  "narrative": "让指定动作和顺序抵达当前已授权工具，保留审批和真实回执。",
+  "documents": "[SPEC](docs/features/t1523-codex-actions.md)",
+  "source_line": "|T-1523|接通功能操作到 Codex 工具选择|🔨|—|—|[SPEC](docs/features/t1523-codex-actions.md)|让指定动作和顺序抵达当前已授权工具，保留审批和真实回执。|",
+  "source_sha256": "7ac987839f8063067e938b578d911327b793a93d1e6a490c05ce0620adc8a84c",
+  "source_columns": [
+    "ID",
+    "任务",
+    "状态",
+    "审核",
+    "验收",
+    "文档",
+    "一句话"
+  ]
+}
+```
+
+<a id="t-1520"></a>
+
+<a id="m-7819054a"></a>
+```backlog-task-metadata
+{
+  "schema": "backlog-task-metadata/v1",
+  "id": "T-1520",
+  "title": "按实际目标选择并行任务，避免重复扫描",
+  "narrative": "无关历史多绑定不得拦截新任务，目标歧义、租约和写入边界仍拒绝。",
+  "documents": "[SPEC](docs/features/t1520-harness-selection.md)",
+  "source_line": "|T-1520|按实际目标选择并行任务，避免重复扫描|🔨|—|—|[SPEC](docs/features/t1520-harness-selection.md)|无关历史多绑定不得拦截新任务，目标歧义、租约和写入边界仍拒绝。|",
+  "source_sha256": "3b4aa393178bb3e722b7ad41132e8dbddd9342388e9c73bb5ddf163766b719bf",
+  "source_columns": [
+    "ID",
+    "任务",
+    "状态",
+    "审核",
+    "验收",
+    "文档",
+    "一句话"
+  ]
+}
+```
+
+<a id="t-1521"></a>
+
+<a id="m-cea82684"></a>
+```backlog-task-metadata
+{
+  "schema": "backlog-task-metadata/v1",
+  "id": "T-1521",
+  "title": "停止雷达历史任务无效轮询，隔离过期响应",
+  "narrative": "保留有效任务和历史回查，停止失效请求并允许用户重新读取。",
+  "documents": "[SPEC](docs/features/t1521-radar-refresh.md)",
+  "source_line": "|T-1521|停止雷达历史任务无效轮询，隔离过期响应|🔨|—|—|[SPEC](docs/features/t1521-radar-refresh.md)|保留有效任务和历史回查，停止失效请求并允许用户重新读取。|",
+  "source_sha256": "4db925865305a1afdb755ce83a1b78f56a8f3893e4d4e166b8f92d259f7f9ab4",
+  "source_columns": [
+    "ID",
+    "任务",
+    "状态",
+    "审核",
+    "验收",
+    "文档",
+    "一句话"
+  ]
+}
+```
+
+<a id="t-1516"></a>
+
+<a id="m-662bc18c"></a>
+```backlog-task-metadata
+{
+  "schema": "backlog-task-metadata/v1",
+  "id": "T-1516",
+  "title": "核对功能入口与 AI 执行、恢复的一致性",
+  "narrative": "从功能入口追到任务执行、工具、账本和回读，消除已复现的无效工作或错误状态。",
+  "documents": "[SPEC](docs/features/t1516-harness.md)",
+  "source_line": "|T-1516|核对功能入口与 AI 执行、恢复的一致性|🔨|—|—|[SPEC](docs/features/t1516-harness.md)|从功能入口追到任务执行、工具、账本和回读，消除已复现的无效工作或错误状态。|",
+  "source_sha256": "16345f1ef85abc54c25a62d0146baccfd88d3e589a80ecf099769e8b2b74dafa",
+  "source_columns": [
+    "ID",
+    "任务",
+    "状态",
+    "审核",
+    "验收",
+    "文档",
+    "一句话"
+  ]
+}
+```
+
+<a id="t-1518"></a>
+
+<a id="m-7c281078"></a>
+```backlog-task-metadata
+{
+  "schema": "backlog-task-metadata/v1",
+  "id": "T-1518",
+  "title": "减少应用交互和长会话中的重复工作",
+  "narrative": "定位可测的渲染、轮询和数据读取浪费，修复状态不一致，验证实际交互。",
+  "documents": "[SPEC](docs/features/t1518-interactions.md)",
+  "source_line": "|T-1518|减少应用交互和长会话中的重复工作|🔨|—|—|[SPEC](docs/features/t1518-interactions.md)|定位可测的渲染、轮询和数据读取浪费，修复状态不一致，验证实际交互。|",
+  "source_sha256": "c19314385029bf8f091c5631ad693264c84a1fc22cf08fbc561ff6f19a3c69c1",
+  "source_columns": [
+    "ID",
+    "任务",
+    "状态",
+    "审核",
+    "验收",
+    "文档",
+    "一句话"
+  ]
+}
+```
+
+<a id="t-1508"></a>
+
+<a id="m-609c82c2"></a>
+```backlog-task-metadata
+{
+  "schema": "backlog-task-metadata/v1",
+  "id": "T-1508",
+  "title": "Pi 同一步连续失败三轮后等待用户继续",
+  "narrative": "持久记录同一步的重试轮次，保留进度和冷却，重启不重发，用户明确继续才放行下一轮。",
+  "documents": "[SPEC](docs/features/t1508-pi-retry-stop.md)",
+  "source_line": "|T-1508|Pi 同一步连续失败三轮后等待用户继续|🔨|—|待验|[SPEC](docs/features/t1508-pi-retry-stop.md)|持久记录同一步的重试轮次，保留进度和冷却，重启不重发，用户明确继续才放行下一轮。|",
+  "source_sha256": "2e6e5062e8362b188dab9bd89a75221336c9bd2530cf9d298a472bda0869755f",
+  "source_columns": [
+    "ID",
+    "任务",
+    "状态",
+    "审核",
+    "验收",
+    "文档",
+    "一句话"
+  ]
+}
+```
+
+<a id="t-1507"></a>
+
+<a id="m-a4fb927d"></a>
+```backlog-task-metadata
+{
+  "schema": "backlog-task-metadata/v1",
+  "id": "T-1507",
+  "title": "缩短模型首段有效回复等待",
+  "narrative": "双端分段实测，优化模型调用前后等待，保留工具、校验与恢复预算。",
+  "documents": "[SPEC](docs/features/t1507-response-time.md)",
+  "source_line": "|T-1507|缩短模型首段有效回复等待|🔨|—|待验|[SPEC](docs/features/t1507-response-time.md)|双端分段实测，优化模型调用前后等待，保留工具、校验与恢复预算。|",
+  "source_sha256": "81e9183f3c7fd326d4124dcefe58285691088dcba8ee06201d641166f0e65148",
+  "source_columns": [
+    "ID",
+    "任务",
+    "状态",
+    "审核",
+    "验收",
+    "文档",
+    "一句话"
+  ]
+}
+```
+
+<a id="t-1504"></a>
+
+<a id="m-efa2f4b7"></a>
+```backlog-task-metadata
+{
+  "schema": "backlog-task-metadata/v1",
+  "id": "T-1504",
+  "title": "让检索、雷达与知识库保持最新选择",
+  "narrative": "修正切组与筛选竞态，命中直达、减少分面、目录统计和雷达读取开销。",
+  "documents": "[SPEC](docs/features/t1504-discovery.md)",
+  "source_line": "|T-1504|让检索、雷达与知识库保持最新选择|🔨|—|待验|[SPEC](docs/features/t1504-discovery.md)|修正切组与筛选竞态，命中直达、减少分面、目录统计和雷达读取开销。|",
+  "source_sha256": "040f8cace81adfcb7840633148d1b97e552853311f1172a9c45b51ddc8b6d0f0",
+  "source_columns": [
+    "ID",
+    "任务",
+    "状态",
+    "审核",
+    "验收",
+    "文档",
+    "一句话"
+  ]
+}
+```
+
+<a id="t-1500"></a>
+
+<a id="m-9c071fcf"></a>
+```backlog-task-metadata
+{
+  "schema": "backlog-task-metadata/v1",
+  "id": "T-1500",
+  "title": "定位对话按实际配置启用可选检索",
+  "narrative": "未配万有引擎也能定位，前置检查区分必需和可选项，避免检索失败重复提示，保留定位提案。",
+  "documents": "[SPEC](docs/features/t1500-positioning-readiness.md)",
+  "source_line": "|T-1500|定位对话按实际配置启用可选检索|🔨|—|待验|[SPEC](docs/features/t1500-positioning-readiness.md)|未配万有引擎也能定位，前置检查区分必需和可选项，避免检索失败重复提示，保留定位提案。|",
+  "source_sha256": "9d5aaca1bdfd1869be044248a0b444a6ea18bb584f6a9c7bf8ff417407dc26c9",
+  "source_columns": [
+    "ID",
+    "任务",
+    "状态",
+    "审核",
+    "验收",
+    "文档",
+    "一句话"
+  ]
+}
+```
+
+<a id="t-1498"></a>
+
+<a id="m-d3a00374"></a>
+```backlog-task-metadata
+{
+  "schema": "backlog-task-metadata/v1",
+  "id": "T-1498",
+  "title": "全应用字体与界面自适应",
+  "narrative": "覆盖全局窗口、页面、浮层和编辑器，保护画布与导出尺寸，验证 macOS 与 Windows。",
+  "documents": "[SPEC](docs/features/t1498-responsive-ui.md)",
+  "source_line": "|T-1498|全应用字体与界面自适应|🔨|—|待验|[SPEC](docs/features/t1498-responsive-ui.md)|覆盖全局窗口、页面、浮层和编辑器，保护画布与导出尺寸，验证 macOS 与 Windows。|",
+  "source_sha256": "d1eaeca8412604273c88d7d3ba97858a1dfb4b9d17d4597d91685289c775dfe1",
+  "source_columns": [
+    "ID",
+    "任务",
+    "状态",
+    "审核",
+    "验收",
+    "文档",
+    "一句话"
+  ]
+}
+```
+
+<a id="t-1497"></a>
+
+<a id="m-ec5a5fc5"></a>
+```backlog-task-metadata
+{
+  "schema": "backlog-task-metadata/v1",
+  "id": "T-1497",
+  "title": "优化首段回复、长对话与结构化输出重试",
+  "narrative": "按 T-1496 逐项实测，保留工具、权限、数据和资源边界，消除重复无效生成。",
+  "documents": "[SPEC](docs/features/t1497-assistant-performance.md)",
+  "source_line": "|T-1497|优化首段回复、长对话与结构化输出重试|🔨|—|待验|[SPEC](docs/features/t1497-assistant-performance.md)|按 T-1496 逐项实测，保留工具、权限、数据和资源边界，消除重复无效生成。|",
+  "source_sha256": "3e3d67814093a5edb847e4346ab289a595e269903f4a74fc277115dd210f45e0",
+  "source_columns": [
+    "ID",
+    "任务",
+    "状态",
+    "审核",
+    "验收",
+    "文档",
+    "一句话"
+  ]
+}
+```
+
+<a id="t-1495"></a>
+
+<a id="m-4876bd0d"></a>
+```backlog-task-metadata
+{
+  "schema": "backlog-task-metadata/v1",
+  "id": "T-1495",
+  "title": "排查官方模型和内置 Codex 同时报错",
+  "narrative": "修复 Windows Codex 执行和超宽屏 UI、字体，验证原任务恢复。",
+  "documents": "[SPEC](docs/features/t1495-model-failure.md)",
+  "source_line": "|T-1495|排查官方模型和内置 Codex 同时报错|🔨|—|待验|[SPEC](docs/features/t1495-model-failure.md)|修复 Windows Codex 执行和超宽屏 UI、字体，验证原任务恢复。|",
+  "source_sha256": "0c686a208bff6243d56a11f21c06bc3b6231a56499ec8b20138641ced87c7c7a",
+  "source_columns": [
+    "ID",
+    "任务",
+    "状态",
+    "审核",
+    "验收",
+    "文档",
+    "一句话"
+  ]
+}
+```
+
+<a id="t-1434"></a>
+
+<a id="m-95d24df6"></a>
+```backlog-task-metadata
+{
+  "schema": "backlog-task-metadata/v1",
+  "id": "T-1434",
+  "title": "官网与购买页真实截图及SEO优化",
+  "narrative": "用户授权两站使用14张原始实拍截图、无需脱敏，并优化搜索匹配；沿用v1.2.0/v1.3.0。",
+  "documents": "[SPEC](docs/features/t1434-website-changelog-refresh.md)",
+  "source_line": "|T-1434|官网与购买页真实截图及SEO优化|🔨|—|待验|[SPEC](docs/features/t1434-website-changelog-refresh.md)|用户授权两站使用14张原始实拍截图、无需脱敏，并优化搜索匹配；沿用v1.2.0/v1.3.0。|",
+  "source_sha256": "f7024666f1e71f818fea40224f16688676c43875e36c65ab649b17b059293aca",
+  "source_columns": [
+    "ID",
+    "任务",
+    "状态",
+    "审核",
+    "验收",
+    "文档",
+    "一句话"
+  ]
+}
+```
+
+<a id="t-1421"></a>
+
+<a id="m-6963b79a"></a>
+```backlog-task-metadata
+{
+  "schema": "backlog-task-metadata/v1",
+  "id": "T-1421",
+  "title": "理清剪辑转写与按文字剪辑入口",
+  "narrative": "明确导入视频、转成文字、按文字剪辑的用途和先后关系，保留真实能力。",
+  "documents": "[SPEC](docs/features/t1421-transcript-editing-clarity.md)",
+  "source_line": "|T-1421|理清剪辑转写与按文字剪辑入口|🔨|PASS[REV:ea60d1b6c009]|待验|[SPEC](docs/features/t1421-transcript-editing-clarity.md)|明确导入视频、转成文字、按文字剪辑的用途和先后关系，保留真实能力。|",
+  "source_sha256": "83ae061627d6c8baf5bcf48731d5fb77268be0c8618c79c5764d4b29fab13b00",
+  "source_columns": [
+    "ID",
+    "任务",
+    "状态",
+    "审核",
+    "验收",
+    "文档",
+    "一句话"
+  ]
+}
+```
+
+<a id="t-1427"></a>
+
+<a id="m-46f716f0"></a>
+```backlog-task-metadata
+{
+  "schema": "backlog-task-metadata/v1",
+  "id": "T-1427",
+  "title": "修复官方Pi与未通过验收并在通过后推送",
+  "narrative": "[D]",
+  "documents": "[SPEC](docs/features/t1427-official-pi-acceptance-and-push.md)",
+  "source_line": "|T-1427|修复官方Pi与未通过验收并在通过后推送|⏸️|PASS[REV:d56ad5c3ab9f]|待验|[SPEC](docs/features/t1427-official-pi-acceptance-and-push.md)|[D]|",
+  "source_sha256": "44db7875787c290f12ccb20adcd08b67ade215d02540609a6016486c894828a9",
+  "source_columns": [
+    "ID",
+    "任务",
+    "状态",
+    "审核",
+    "验收",
+    "文档",
+    "一句话"
+  ]
+}
+```
+
+<a id="t-1426"></a>
+
+<a id="m-996df9bd"></a>
+```backlog-task-metadata
+{
+  "schema": "backlog-task-metadata/v1",
+  "id": "T-1426",
+  "title": "修复CLI真实对话的组上下文、模型错误与开销",
+  "narrative": "[D]",
+  "documents": "[SPEC](docs/features/t1426-chat-model-combination-fixes.md)",
+  "source_line": "|T-1426|修复CLI真实对话的组上下文、模型错误与开销|🔨|PASS[REV:53f6deaf29e5]|—|[SPEC](docs/features/t1426-chat-model-combination-fixes.md)|[D]|",
+  "source_sha256": "5f2f73ecab7ac719d805e12ec395ed385098593c642bfe64ab5583ae458292e1",
+  "source_columns": [
+    "ID",
+    "任务",
+    "状态",
+    "审核",
+    "验收",
+    "文档",
+    "一句话"
+  ]
+}
+```
+
+<a id="t-1424"></a>
+
+<a id="m-737fd41a"></a>
+```backlog-task-metadata
+{
+  "schema": "backlog-task-metadata/v1",
+  "id": "T-1424",
+  "title": "沿用已确认账号并实测CLI对话组合",
+  "narrative": "[D]",
+  "documents": "[SPEC](docs/features/t1424-cli-chat-combination-acceptance.md)",
+  "source_line": "|T-1424|沿用已确认账号并实测CLI对话组合|⏸️|—|待验|[SPEC](docs/features/t1424-cli-chat-combination-acceptance.md)|[D]|",
+  "source_sha256": "677e750470048ce40291c5d75429f654ad200f11ddd4020d120cbe21eb5b9c72",
+  "source_columns": [
+    "ID",
+    "任务",
+    "状态",
+    "审核",
+    "验收",
+    "文档",
+    "一句话"
+  ]
+}
+```
+
+<a id="t-1423"></a>
+
+<a id="m-93abbf15"></a>
+```backlog-task-metadata
+{
+  "schema": "backlog-task-metadata/v1",
+  "id": "T-1423",
+  "title": "历史激活码无感升级模型权益与原授权恢复",
+  "narrative": "[D]",
+  "documents": "[SPEC](docs/features/t1423-legacy-license-one-click-upgrade.md)",
+  "source_line": "|T-1423|历史激活码无感升级模型权益与原授权恢复|🔨|PASS[REV:d36ef51c3a72]|待验|[SPEC](docs/features/t1423-legacy-license-one-click-upgrade.md)|[D]|",
+  "source_sha256": "643471ddefbf2d8a69fe00b3e023f5bb5499907a3efcbbcf01fac56bef7a85c8",
+  "source_columns": [
+    "ID",
+    "任务",
+    "状态",
+    "审核",
+    "验收",
+    "文档",
+    "一句话"
+  ]
+}
+```
+
+<a id="t-1422"></a>
+
+<a id="m-677346b2"></a>
+```backlog-task-metadata
+{
+  "schema": "backlog-task-metadata/v1",
+  "id": "T-1422",
+  "title": "接入试用设备一次模型权益与明确恢复",
+  "narrative": "[D]",
+  "documents": "[SPEC](docs/features/t1422-trial-device-model-benefits.md)",
+  "source_line": "|T-1422|接入试用设备一次模型权益与明确恢复|🔨|—|待验|[SPEC](docs/features/t1422-trial-device-model-benefits.md)|[D]|",
+  "source_sha256": "b8d85fb648710442ed1d7e3fa792884dd6318d020be016e5792772007b737617",
+  "source_columns": [
+    "ID",
+    "任务",
+    "状态",
+    "审核",
+    "验收",
+    "文档",
+    "一句话"
+  ]
+}
+```
+
+<a id="t-1408"></a>
+
+<a id="m-0c509b8a"></a>
+```backlog-task-metadata
+{
+  "schema": "backlog-task-metadata/v1",
+  "id": "T-1408",
+  "title": "默认无需抖音登录即可定位",
+  "narrative": "本地账号组生成候选、手动采纳及创建项目；用户已授权独立差量推送合main，整体验收未通过，不混入PR11。",
+  "documents": "[SPEC](docs/features/t1408-positioning-without-douyin-login.md)",
+  "source_line": "|T-1408|默认无需抖音登录即可定位|⏸️|—|待验|[SPEC](docs/features/t1408-positioning-without-douyin-login.md)|本地账号组生成候选、手动采纳及创建项目；用户已授权独立差量推送合main，整体验收未通过，不混入PR11。|",
+  "source_sha256": "5b7621827d6f17fb1437ed03bbe280bbcd7930b3204d7520b7edbcd5856087a5",
+  "source_columns": [
+    "ID",
+    "任务",
+    "状态",
+    "审核",
+    "验收",
+    "文档",
+    "一句话"
+  ]
+}
+```
+
+<a id="t-1406"></a>
+
+<a id="m-c2a42b28"></a>
+```backlog-task-metadata
+{
+  "schema": "backlog-task-metadata/v1",
+  "id": "T-1406",
+  "title": "修复新版安装验收发现的八项缺陷",
+  "narrative": "八项限定实机复验通过；整体PARTIAL及数据快照差异保留。2026-10-26用户授权合main，保全main正式发布workflow，合并与全量验收分开留证。",
+  "documents": "[SPEC](docs/features/t1406-installed-eight-defects.md)",
+  "source_line": "|T-1406|修复新版安装验收发现的八项缺陷|🔨|PASS[REV:dfe6653bd98e]|待验|[SPEC](docs/features/t1406-installed-eight-defects.md)|八项限定实机复验通过；整体PARTIAL及数据快照差异保留。2026-10-26用户授权合main，保全main正式发布workflow，合并与全量验收分开留证。|",
+  "source_sha256": "2ef13ab2e8cfdce6bbccfa11acba35f463c29373b9b2f56268c13a3bbb40ff27",
+  "source_columns": [
+    "ID",
+    "任务",
+    "状态",
+    "审核",
+    "验收",
+    "文档",
+    "一句话"
+  ]
+}
+```
+
+<a id="t-1403"></a>
+
+<a id="m-1ce0e1e8"></a>
+```backlog-task-metadata
+{
+  "schema": "backlog-task-metadata/v1",
+  "id": "T-1403",
+  "title": "修复 Windows 全流程实测失败与可本机解除的阻塞",
+  "narrative": "四条失败流程与本机缺口源码修复、限定回归和构建已过；Windows合法包/真机复验待既有持钥环境；quick对账未全绿，不伪造发布和外部验收。",
+  "documents": "[SPEC](docs/features/t1403-windows-flow-repair.md)",
+  "source_line": "|T-1403|修复 Windows 全流程实测失败与可本机解除的阻塞|⏸️|—|待验|[SPEC](docs/features/t1403-windows-flow-repair.md)|四条失败流程与本机缺口源码修复、限定回归和构建已过；Windows合法包/真机复验待既有持钥环境；quick对账未全绿，不伪造发布和外部验收。|",
+  "source_sha256": "d7070f6baed7d4292e7a5883e3a9edce9cebc4a934fdfafd3bd79c05ced9e5bf",
+  "source_columns": [
+    "ID",
+    "任务",
+    "状态",
+    "审核",
+    "验收",
+    "文档",
+    "一句话"
+  ]
+}
+```

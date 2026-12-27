@@ -2,6 +2,144 @@
   "schema": "complexity-ledger/v1",
   "entries": [
     {
+      "task_id": "T-1519",
+      "files": [
+        "docs/engineering/agent-rules.md"
+      ],
+      "categories": [
+        "language_toolchain"
+      ],
+      "disposition": "in-budget",
+      "decision": "修正文档位置变化后的相对链接",
+      "scope_source": "docs/features/t1519-cleanup.md",
+      "reason": "保留原工程规则与既有平台工具要求，修正链接。",
+      "acceptance": "核对原锚点和链接指向，未改变任务约束。",
+      "budget": {
+        "new_persistent_mechanisms": 0,
+        "new_runtime_dependencies": 0,
+        "new_credentials": 0,
+        "new_native_executables": 0
+      },
+      "file_sha256": "56940013034e5d46e91b5dac61f1264badad94f9b307374ad2941d8ae3b18f02"
+    },
+    {
+      "task_id": "T-1519",
+      "files": [
+        "docs/development/README.md"
+      ],
+      "categories": [
+        "language_toolchain"
+      ],
+      "disposition": "in-budget",
+      "decision": "核对现有开发依赖说明",
+      "scope_source": "docs/features/t1519-cleanup.md",
+      "reason": "原文已经列出桌面开发前提，本次只做索引核查。",
+      "acceptance": "原文与基线相同，核对相对链接。",
+      "budget": {
+        "new_persistent_mechanisms": 0,
+        "new_runtime_dependencies": 0,
+        "new_credentials": 0,
+        "new_native_executables": 0
+      },
+      "file_sha256": "1974c2d4d37c0d73890d35b93f6765fee66053a993f6f340e5d58cbe2394bcc4"
+    },
+    {
+      "task_id": "T-1519",
+      "files": [
+        "docs/RELEASING.md"
+      ],
+      "categories": [
+        "language_toolchain"
+      ],
+      "disposition": "in-budget",
+      "decision": "使用现有桌面打包流程及版本清单作为当前入口",
+      "scope_source": "docs/features/t1519-cleanup.md",
+      "reason": "原有构建清单是版本核对的依据，本次更新文档指引，无新的工具链和发布操作。",
+      "acceptance": "检查实际清单、流程与归档链接，不执行发布。",
+      "budget": {
+        "new_persistent_mechanisms": 0,
+        "new_runtime_dependencies": 0,
+        "new_credentials": 0,
+        "new_native_executables": 0
+      },
+      "file_sha256": "bb0bf5f14452ae1c4a66e532a8e0c7075bde0e287988aaac370450dda4c2bfc9"
+    },
+    {
+      "task_id": "T-1519",
+      "files": [
+        "docs/PROTECTION.md"
+      ],
+      "categories": [
+        "ipc",
+        "language_toolchain",
+        "os_signing"
+      ],
+      "disposition": "in-budget",
+      "decision": "注明已有保护说明适用的历史版本",
+      "scope_source": "docs/features/t1519-cleanup.md",
+      "reason": "保留原平台、签名及进程通信记录，删除过时的最新版本表述。",
+      "acceptance": "核对文字差异，签名、通信与构建配置无变更。",
+      "budget": {
+        "new_persistent_mechanisms": 0,
+        "new_runtime_dependencies": 0,
+        "new_credentials": 0,
+        "new_native_executables": 0
+      },
+      "file_sha256": "46079d3468c8d8352fbd39e7d0d9a58d159827de7338a511674abe37da03bf4c"
+    },
+    {
+      "task_id": "T-1519",
+      "files": [
+        "BACKLOG-details.md"
+      ],
+      "categories": [
+        "credential_store",
+        "installer_deploy",
+        "ipc",
+        "language_toolchain",
+        "os_signing"
+      ],
+      "disposition": "in-budget",
+      "decision": "将任务说明保留在原文索引",
+      "scope_source": "docs/features/t1519-cleanup.md",
+      "reason": "原有任务中的技术说明随元数据存放在详情页，不新增工作项或运行机制。",
+      "acceptance": "逐项对照调整前后 427 条未完成任务的顺序、标题、状态、审核、验收、说明与文档。",
+      "budget": {
+        "new_persistent_mechanisms": 0,
+        "new_runtime_dependencies": 0,
+        "new_credentials": 0,
+        "new_native_executables": 0
+      },
+      "file_sha256": "c83106765bf7fc363a6b6176d1095ad55599b2a9d9b0fdc6235dca0215472616"
+    },
+    {
+      "task_id": "T-1519",
+      "files": [
+        "BACKLOG-archive.md"
+      ],
+      "categories": [
+        "credential_store",
+        "evidence_protocol",
+        "installer_deploy",
+        "ipc",
+        "language_toolchain",
+        "native_executable",
+        "os_signing"
+      ],
+      "disposition": "in-budget",
+      "decision": "完成任务原文随表头移入历史记录",
+      "scope_source": "docs/features/t1519-cleanup.md",
+      "reason": "本次归档 26 条已经完成的任务。命中的术语均出自原任务的存档描述，不会执行其中的构建或部署步骤。",
+      "acceptance": "核对 26 条原行、原有归档内容和全部活动任务的 ID、状态、审核、验收与文档索引。",
+      "budget": {
+        "new_persistent_mechanisms": 0,
+        "new_runtime_dependencies": 0,
+        "new_credentials": 0,
+        "new_native_executables": 0
+      },
+      "file_sha256": "6827a621b4358e7a315331535fb544d9c088a7c529fd44881706d99ea7930013"
+    },
+    {
       "task_id": "T-1516",
       "files": [
         "docs/verification/t1516/README.md"

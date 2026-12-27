@@ -24115,7 +24115,7 @@
       "tasks": [
         {
           "step": "implementation",
-          "status": "pending"
+          "status": "done"
         }
       ],
       "blocked_reason": null,
@@ -24145,7 +24145,9 @@
       "step_write_set": {},
       "step_read_set": {},
       "step_exclusive_resources": {},
-      "commits": {}
+      "commits": {
+        "implementation": "740b9cb05d201a7012393202ea6c246ee582ae15"
+      }
     }
   ],
   "leases": {

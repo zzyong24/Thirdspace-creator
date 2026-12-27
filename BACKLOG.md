@@ -7,85 +7,53 @@
 |ID|任务|状态|审核|验收|文档|一句话|
 |---|---|---|---|---|---|---|
 |T-1529|保留历史字符串任务的局部绑定与事件归属|🔨|—|—|[SPEC](docs/features/t1529-legacy-payload.md)|同一层旧格式任务仍能绑定、读取合法内容，不能绕过宿主工具事件检查。|
-|T-1527|减少任务访问校验时的重复读取|🔨|—|—|[SPEC](docs/features/t1527-admission-read.md)|核对工作区和采集作业时只查询实际需要的字段，保留两次检查和所有权限约束。|
-|T-1528|减少首次绑定模型身份的回传量|🔨|—|—|[SPEC](docs/features/t1528-model-identity.md)|保留原任务、模型和路由核验，首次绑定只写需要的身份信息。|
-|T-1525|快速切回账号组仍恢复原会话及暂停回执|🔨|—|—|[SPEC](docs/features/t1525-conversation-scope.md)|旧读取失效后重新核对原会话，保持显式继续和取消的权限。|
-|T-1526|关闭切换作品时雷达的旧详情回写窗口|🔨|—|—|[SPEC](docs/features/t1526-radar-selection.md)|选择与刷新交叠时不把旧作品的状态、报错或轮询带到新选择。|
-|T-1524|缩减 Codex 用量、工具和回合绑定的重复写入|🔨|—|—|[SPEC](docs/features/t1524-codex-bindings.md)|保留原事务与预算校验，避免每次都向数据库传回整份图片。|
-|T-1522|区分 Codex 正式答复与过程消息|🔨|—|—|[SPEC](docs/features/t1522-codex-response.md)|仅确认可结算的正文或图片，保留旧协议和断线恢复。|
-|T-1523|接通功能操作到 Codex 工具选择|🔨|—|—|[SPEC](docs/features/t1523-codex-actions.md)|让指定动作和顺序抵达当前已授权工具，保留审批和真实回执。|
-|T-1520|按实际目标选择并行任务，避免重复扫描|🔨|—|—|[SPEC](docs/features/t1520-harness-selection.md)|无关历史多绑定不得拦截新任务，目标歧义、租约和写入边界仍拒绝。|
-|T-1521|停止雷达历史任务无效轮询，隔离过期响应|🔨|—|—|[SPEC](docs/features/t1521-radar-refresh.md)|保留有效任务和历史回查，停止失效请求并允许用户重新读取。|
-|T-1516|核对功能入口与 AI 执行、恢复的一致性|🔨|—|—|[SPEC](docs/features/t1516-harness.md)|从功能入口追到任务执行、工具、账本和回读，消除已复现的无效工作或错误状态。|
-|T-1517|改善全应用中文排版和助手的阅读与输入|🔨|—|待验|[SPEC](docs/features/t1517-typography.md)|按可用空间、阅读距离与文字层级改善全应用 UI，保留适配和创作尺寸。|
-|T-1518|减少应用交互和长会话中的重复工作|🔨|—|—|[SPEC](docs/features/t1518-interactions.md)|定位可测的渲染、轮询和数据读取浪费，修复状态不一致，验证实际交互。|
-|T-1519|归档过时指引和移除已证实的废弃代码|🔨|—|—|[SPEC](docs/features/t1519-cleanup.md)|依据生产引用、发布装配和验证入口清理历史噪声，保留可回溯依据。|
-|T-1515|修复 Windows 直连检测与 ES2017 类型检查的兼容性|✅|—|—|[SPEC](docs/features/t1515-codex-probe-types.md)|保持大整数校验精度与现有编译目标，双端回归后重新构建。|
-|T-1514|验证并缩短 Windows 慢连接的 Codex 账号确认|✅|—|—|[SPEC](docs/features/t1514-windows-account-routing.md)|限已确认的慢速直连。保留首次发现、代理优先级、登录重验、工具与账本约束。|
-|T-1513|定位并缩短 Windows 的 Codex 账号读取与会话初始化|✅|—|—|[SPEC](docs/features/t1513-codex-session-latency.md)|对比 Mac 与 Windows 实机，分离启动、配置、账号和建线程的耗时，验证根因，保留账号、权限、能力与恢复约束。|
-|T-1512|隔离流水线每次生成的桌面更新制品|✅|—|—|[SPEC](docs/features/t1512-update-staging.md)|缓存命中后更新生成被旧输出目录阻断。将本轮更新与编译缓存分开，双端重跑构建与验收。|
-|T-1511|保留 Mac 自动更新应用的公证与原签名|✅|—|—|[SPEC](docs/features/t1511-update-notarization.md)|双端验收发现安装包通过但同批 Mac 更新应用被拒绝，修复重复签名，核实真实解包和启动。|
-|T-1510|修复素材、稿件与旧项目链接的回归测试|✅|—|—|[SPEC](docs/features/t1510-frontend-regression.md)|复现 Verify 的三处失败，按现有契约核验接口清单、归属隔离和旧链接回退，双端复测。|
-|T-1509|主分支远端流水线和双端实机验证|✅|—|—|[SPEC](docs/features/t1509-main-desktop-verification.md)|将本工作区完整提交合入远端 main，按同一版本核对流水线、Mac 与 Windows 独立安装和运行，保留可复核结果。|
-|T-1508|Pi 同一步连续失败三轮后等待用户继续|🔨|—|待验|[SPEC](docs/features/t1508-pi-retry-stop.md)|持久记录同一步的重试轮次，保留进度和冷却，重启不重发，用户明确继续才放行下一轮。|
-|T-1506|浏览器自动化失效恢复与执行稳定性|✅|—|PASS:0341e0da4a2d|[SPEC](docs/features/t1506-browser-reliability.md)|优先复现断开、争用和取消，按证据选择实现，保留权限和副作用保护。|
-|T-1507|缩短模型首段有效回复等待|🔨|—|待验|[SPEC](docs/features/t1507-response-time.md)|双端分段实测，优化模型调用前后等待，保留工具、校验与恢复预算。|
-|T-1502|素材分页、项目归属与全流程性能验收|✅|—|PASS:885f1f97c097|[SPEC](docs/features/t1502-library.md)|按权限分页和取当前页，修正失效链接、更新排序与平台，联合 T-1503 至 T-1505 复测双端。|
-|T-1503|保护分镜草稿与稿件版本|✅|—|PASS:31b5fc2ef7ea|[SPEC](docs/features/t1503-authoring.md)|切稿不丢修改，当前作品导航不跳稿，按版本读取与取号保留冲突保护。|
-|T-1504|让检索、雷达与知识库保持最新选择|🔨|—|待验|[SPEC](docs/features/t1504-discovery.md)|修正切组与筛选竞态，命中直达、减少分面、目录统计和雷达读取开销。|
-|T-1505|精简发布与创作空间的重复工作|✅|—|PASS:7dfa1a01e923|[SPEC](docs/features/t1505-delivery.md)|发布与日报按需读，画布按活动状态刷新，旧视频恢复保持幂等，交付保留校验。|
-|T-1501|并行调查创作工作流的交互与性能极限|✅|—|—|[SPEC](docs/research/t1501-interaction-performance.md)|仅调研。对助手以外的主要功能建立运行基线，评估同资源百倍目标、设计取舍与验证方法。|
-|T-1500|定位对话按实际配置启用可选检索|🔨|—|待验|[SPEC](docs/features/t1500-positioning-readiness.md)|未配万有引擎也能定位，前置检查区分必需和可选项，避免检索失败重复提示，保留定位提案。|
-|T-1498|全应用字体与界面自适应|🔨|—|待验|[SPEC](docs/features/t1498-responsive-ui.md)|覆盖全局窗口、页面、浮层和编辑器，保护画布与导出尺寸，验证 macOS 与 Windows。|
-|T-1499|落地桌面自动更新及双平台回归|✅|—|PASS:9d6db080437c|[SPEC](docs/features/t1499-desktop-auto-update.md)|沿用现有分发渠道，验证自动检查、签名下载、可控安装重启及失败恢复。|
-|T-1497|优化首段回复、长对话与结构化输出重试|🔨|—|待验|[SPEC](docs/features/t1497-assistant-performance.md)|按 T-1496 逐项实测，保留工具、权限、数据和资源边界，消除重复无效生成。|
-|T-1496|评估助手首段回复、操作流畅度与稳定性提升空间|✅|—|—|[SPEC](docs/research/t1496-performance.md)|仅调研。核对真实链路与样本，在资源不增加、能力和正确性不退化的条件下评估百倍目标。|
-|T-1495|排查官方模型和内置 Codex 同时报错|🔨|—|待验|[SPEC](docs/features/t1495-model-failure.md)|修复 Windows Codex 执行和超宽屏 UI、字体，验证原任务恢复。|
-|T-1494|万有引擎替换 RedFox|✅|—|—|[SPEC](docs/features/t1494-everyinfra.md)|按确认的四期交付抖音、小红书、视频号查询、加入雷达、手动转写和历史兼容，真实 Key 由用户验收。|
-|T-1493|本地打包并替换当前 macOS 安装|✅|—|—|[SPEC](docs/features/t1493-local-macos-preview.md)|跳过官网验收，从当前源码出本机预览包，移除旧应用并用新包启动，保留用户数据。|
-|T-1492|放大编导生成过程与采纳内容的可读区域|✅|—|—|[SPEC](docs/features/t1492-director-reading-layout.md)|调整项目编导已有过程详情与候选的空间和滚动，保留现有操作与流程。|
-|T-1491|修复项目转写文章混入模型思考|✅|—|—|[SPEC](docs/features/t1491-transcription-article-body.md)|仅清理转写整理与已确认脚本生成文章时混入成稿的模型思考，保留入口、参数、预览、采纳和导出。|
-|T-1440|GitHub项目首页视觉与产品介绍更新|✅|—|—|[SPEC](docs/features/t1440-github-product-readme.md)|参考OpenMausBot，以真实截图、视频和清楚的产品入口重做README，保留开发指引及商业授权边界。|
-|T-1439|官网权益说明与产品演示视频|✅|—|—|[SPEC](docs/features/t1439-website-rights-video.md)|两站讲清分销和源码共创，在官网嵌入真实视频并完善购买引导。|
-|T-1438|释放编译产物与闲置worktree占用|✅|—|—|[SPEC](docs/features/t1438-storage-cleanup.md)|用户授权清理编译与worktree，保留源码、未提交内容及最新双端安装包。|
-|T-1437|飞书模型折扣与折后价更新|✅|—|—|[SPEC](docs/features/t1437-model-discount-price-docs.md)|核实当前型号与计价，按用户确认折扣补齐两篇文档。|
-|T-1436|飞书体验与正式交付文档更新|✅|—|—|[SPEC](docs/features/t1436-feishu-guides-refresh.md)|同步当前功能、模型说明及已验收双端安装包，保留历史附件。|
-|T-1435|双端CI接入sidecar签名密钥|✅|—|—|[SPEC](docs/features/t1435-ci-root-signing.md)|用户允许将既有根私钥接入GitHub Actions Secret，修复双端打包并重跑。|
-|T-1434|官网与购买页真实截图及SEO优化|🔨|—|待验|[SPEC](docs/features/t1434-website-changelog-refresh.md)|用户授权两站使用14张原始实拍截图、无需脱敏，并优化搜索匹配；沿用v1.2.0/v1.3.0。|
-|T-1433|重复发布同步不误改项目版本|✅|PASS[REV:22b8d85b13ac]|—|[SPEC](docs/features/t1433-project-noop-timestamps.md)|修复两个可复现空操作更新时间写入点。|
-|T-1432|修复接手看板重复与任务包生成阻塞|✅|PASS[REV:2cac63f1896c]|—|[SPEC](docs/features/t1432-handoff-control-repair.md)|用户授权逐条修复；原记录与审核票据保全，密钥和新Mac包不动。|
 
 |ID|状态|审核|验收|文档|
 |---|---|---|---|---|
+|T-1527|🔨|—|—|[D](BACKLOG-details.md#m-6f944935)|
+|T-1528|🔨|—|—|[D](BACKLOG-details.md#m-8a540bc4)|
+|T-1525|🔨|—|—|[D](BACKLOG-details.md#m-9c89397f)|
+|T-1526|🔨|—|—|[D](BACKLOG-details.md#m-a25fb87a)|
+|T-1524|🔨|—|—|[D](BACKLOG-details.md#m-55e2b090)|
+|T-1522|🔨|—|—|[D](BACKLOG-details.md#m-c119d3f6)|
+|T-1523|🔨|—|—|[D](BACKLOG-details.md#m-c83d2ebe)|
+|T-1520|🔨|—|—|[D](BACKLOG-details.md#m-7819054a)|
+|T-1521|🔨|—|—|[D](BACKLOG-details.md#m-cea82684)|
+|T-1516|🔨|—|—|[D](BACKLOG-details.md#m-662bc18c)|
+
+| ID | 任务 | 状态 | 审核 | 验收 | 文档 | 一句话 |
+|---|---|---|---|---|---|---|
+|T-1517|改善全应用中文排版和助手的阅读与输入|🔨|—|待验|[SPEC](docs/features/t1517-typography.md)|按可用空间、阅读距离与文字层级改善全应用 UI，保留适配和创作尺寸。|
+
+|ID|状态|审核|验收|文档|
+|---|---|---|---|---|
+|T-1518|🔨|—|—|[D](BACKLOG-details.md#m-7c281078)|
+
+| ID | 任务 | 状态 | 审核 | 验收 | 文档 | 一句话 |
+|---|---|---|---|---|---|---|
+|T-1519|归档过时指引和移除已证实的废弃代码|🔨|—|—|[SPEC](docs/features/t1519-cleanup.md)|依据生产引用、发布装配和验证入口清理历史噪声，保留可回溯依据。|
+
+|ID|状态|审核|验收|文档|
+|---|---|---|---|---|
+|T-1508|🔨|—|待验|[D](BACKLOG-details.md#m-609c82c2)|
+|T-1507|🔨|—|待验|[D](BACKLOG-details.md#m-a4fb927d)|
+|T-1504|🔨|—|待验|[D](BACKLOG-details.md#m-efa2f4b7)|
+|T-1500|🔨|—|待验|[D](BACKLOG-details.md#m-9c071fcf)|
+|T-1498|🔨|—|待验|[D](BACKLOG-details.md#m-d3a00374)|
+|T-1497|🔨|—|待验|[D](BACKLOG-details.md#m-ec5a5fc5)|
+|T-1495|🔨|—|待验|[D](BACKLOG-details.md#m-4876bd0d)|
+|T-1434|🔨|—|待验|[D](BACKLOG-details.md#m-95d24df6)|
 |T-1418|🔨|PASS[REV:8fc500f6763a]|待验|[D](BACKLOG-details.md#m-b390e375)|
 |T-1419|🔨|PASS[REV:66d05b52db53]|待验|[D](BACKLOG-details.md#m-ea2c717e)|
-
-| ID | 任务 | 状态 | 审核 | 验收 | 文档 | 一句话 |
-|---|---|---|---|---|---|---|
-|T-1420|以文生图生成小红书逐页配图与独立配文|⏸️|PASS[REV:a66a51f4d977]|待验|[SPEC](docs/features/t1420-graphic-post-content-structure.md)|用户2026-10-26再次明确：逐页图片必须调用AI文生图，不能用文字排版卡片冒充；复用已有组图生成、预览采纳与真实图片导出链。 接手检查与阻塞：[2026-10-28证据](docs/verification/t1420/handoff-20261028/README.md)。 本机账号组1经用户确认正确；独立验收两张真实图已生成采纳并精确回读，正文、旧安装界面与ZIP未通过，详见[重新验收](docs/verification/t1420/handoff-20261028/reverify-report.md)。 两个旧稿兼容原始样本已按用户提供的下载文件原样补回，兼容回归52/52通过。 测试文件仅去掉末尾多余空行以通过diff检查，断言未变。|
-|T-1421|理清剪辑转写与按文字剪辑入口|🔨|PASS[REV:ea60d1b6c009]|待验|[SPEC](docs/features/t1421-transcript-editing-clarity.md)|明确导入视频、转成文字、按文字剪辑的用途和先后关系，保留真实能力。|
-
-|ID|状态|审核|验收|文档|
-|---|---|---|---|---|
+|T-1420|⏸️|PASS[REV:a66a51f4d977]|待验|[D](BACKLOG-details.md#m-f9e9b2dc)|
+|T-1421|🔨|PASS[REV:ea60d1b6c009]|待验|[D](BACKLOG-details.md#m-6963b79a)|
 |T-1413|⏸️|PASS[REV:c1d93ff9d0e3]|—|[D](BACKLOG-details.md#m-19dc128e)|
-
-| ID | 任务 | 状态 | 审核 | 验收 | 文档 | 一句话 |
-|---|---|---|---|---|---|---|
-|T-1427|修复官方Pi与未通过验收并在通过后推送|⏸️|PASS[REV:d56ad5c3ab9f]|待验|[SPEC](docs/features/t1427-official-pi-acceptance-and-push.md)|[D]|
-
-|ID|状态|审核|验收|文档|
-|---|---|---|---|---|
+|T-1427|⏸️|PASS[REV:d56ad5c3ab9f]|待验|[D](BACKLOG-details.md#m-46f716f0)|
 |T-1407|⏸️|PASS[REV:9e869f1d693f]|待验|[D](BACKLOG-details.md#m-8782f861)|
-
-| ID | 任务 | 状态 | 审核 | 验收 | 文档 | 一句话 |
-|---|---|---|---|---|---|---|
-|T-1426|修复CLI真实对话的组上下文、模型错误与开销|🔨|PASS[REV:53f6deaf29e5]|—|[SPEC](docs/features/t1426-chat-model-combination-fixes.md)|[D]|
-|T-1424|沿用已确认账号并实测CLI对话组合|⏸️|—|待验|[SPEC](docs/features/t1424-cli-chat-combination-acceptance.md)|[D]|
-|T-1423|历史激活码无感升级模型权益与原授权恢复|🔨|PASS[REV:d36ef51c3a72]|待验|[SPEC](docs/features/t1423-legacy-license-one-click-upgrade.md)|[D]|
-|T-1422|接入试用设备一次模型权益与明确恢复|🔨|—|待验|[SPEC](docs/features/t1422-trial-device-model-benefits.md)|[D]|
-
-|ID|状态|审核|验收|文档|
-|---|---|---|---|---|
+|T-1426|🔨|PASS[REV:53f6deaf29e5]|—|[D](BACKLOG-details.md#m-996df9bd)|
+|T-1424|⏸️|—|待验|[D](BACKLOG-details.md#m-737fd41a)|
+|T-1423|🔨|PASS[REV:d36ef51c3a72]|待验|[D](BACKLOG-details.md#m-93abbf15)|
+|T-1422|🔨|—|待验|[D](BACKLOG-details.md#m-677346b2)|
 |T-1400|⏸️|—|待验|[D](BACKLOG-details.md#m-13a5c831)|
 |T-1399|⏸️|—|待验|[D](BACKLOG-details.md#m-f5da2329)|
 |T-1398|🔨|—|待验|[D](BACKLOG-details.md#m-62b0a1bf)|
@@ -249,24 +217,11 @@
 |T-1020|📋 待办|待审|待验|[D](BACKLOG-details.md#m-647d1b28)|
 |T-1017|🔨|PASS[REV:d2fb4541c82d]|待验|[D](BACKLOG-details.md#m-02b018a1)|
 |T-1409|📋|—|待验|[D](BACKLOG-details.md#m-0badad0a)|
-
-| ID | 任务 | 状态 | 审核 | 验收 | 文档 | 一句话 |
-|---|---|---|---|---|---|---|
-|T-1408|默认无需抖音登录即可定位|⏸️|—|待验|[SPEC](docs/features/t1408-positioning-without-douyin-login.md)|本地账号组生成候选、手动采纳及创建项目；用户已授权独立差量推送合main，整体验收未通过，不混入PR11。|
-|T-1406|修复新版安装验收发现的八项缺陷|🔨|PASS[REV:dfe6653bd98e]|待验|[SPEC](docs/features/t1406-installed-eight-defects.md)|八项限定实机复验通过；整体PARTIAL及数据快照差异保留。2026-10-26用户授权合main，保全main正式发布workflow，合并与全量验收分开留证。|
-
-|ID|状态|审核|验收|文档|
-|---|---|---|---|---|
+|T-1408|⏸️|—|待验|[D](BACKLOG-details.md#m-0c509b8a)|
+|T-1406|🔨|PASS[REV:dfe6653bd98e]|待验|[D](BACKLOG-details.md#m-c2a42b28)|
 |T-1405|🔨|—|待验|[D](BACKLOG-details.md#m-3c558c2e)|
 |T-1404|🔨|—|待验|[D](BACKLOG-details.md#m-93c8a8ac)|
-
-| ID | 任务 | 状态 | 审核 | 验收 | 文档 | 一句话 |
-|---|---|---|---|---|---|---|
-|T-1403|修复 Windows 全流程实测失败与可本机解除的阻塞|⏸️|—|待验|[SPEC](docs/features/t1403-windows-flow-repair.md)|四条失败流程与本机缺口源码修复、限定回归和构建已过；Windows合法包/真机复验待既有持钥环境；quick对账未全绿，不伪造发布和外部验收。|
-
-
-|ID|状态|审核|验收|文档|
-|---|---|---|---|---|
+|T-1403|⏸️|—|待验|[D](BACKLOG-details.md#m-1ce0e1e8)|
 |T-1015|🔨|—|—|[D](BACKLOG-details.md#m-b6004b1c)|
 |T-1004|📋 待办|—|—|[D](BACKLOG-details.md#m-17f5c5a3)|
 |T-1005|📋 待办|—|—|[D](BACKLOG-details.md#m-e1e63c81)|
