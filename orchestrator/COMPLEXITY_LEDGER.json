@@ -2,6 +2,27 @@
   "schema": "complexity-ledger/v1",
   "entries": [
     {
+      "task_id": "T-1516",
+      "files": [
+        "docs/verification/t1516/README.md"
+      ],
+      "categories": [
+        "ipc"
+      ],
+      "disposition": "in-budget",
+      "decision": "用户要求优化现有执行框架，无新增进程通信机制。",
+      "scope_source": "docs/features/t1516-harness.md",
+      "reason": "文档描述测量边界，明确排除了已存在的 Worker IPC 校验，代码不引入通信协议或端口。",
+      "acceptance": "仅计量真实流写入路径，保留应用现有进程间检查和回调。",
+      "budget": {
+        "new_persistent_mechanisms": 0,
+        "new_runtime_dependencies": 0,
+        "new_credentials": 0,
+        "new_native_executables": 0
+      },
+      "file_sha256": "e8fe8b56d56c6150765ce659526095feb07e23ed2bd060b792bc4b82703a7cc4"
+    },
+    {
       "task_id": "T-1502",
       "files": [
         "docs/engineering-notes/pitfalls.md"

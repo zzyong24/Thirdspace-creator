@@ -6,6 +6,9 @@
 
 |ID|任务|状态|审核|验收|文档|一句话|
 |---|---|---|---|---|---|---|
+|T-1524|缩减 Codex 用量、工具和回合绑定的重复写入|🔨|—|—|[SPEC](docs/features/t1524-codex-bindings.md)|保留原事务与预算校验，避免每次都向数据库传回整份图片。|
+|T-1522|区分 Codex 正式答复与过程消息|🔨|—|—|[SPEC](docs/features/t1522-codex-response.md)|仅确认可结算的正文或图片，保留旧协议和断线恢复。|
+|T-1523|接通功能操作到 Codex 工具选择|🔨|—|—|[SPEC](docs/features/t1523-codex-actions.md)|让指定动作和顺序抵达当前已授权工具，保留审批和真实回执。|
 |T-1520|按实际目标选择并行任务，避免重复扫描|🔨|—|—|[SPEC](docs/features/t1520-harness-selection.md)|无关历史多绑定不得拦截新任务，目标歧义、租约和写入边界仍拒绝。|
 |T-1521|停止雷达历史任务无效轮询，隔离过期响应|🔨|—|—|[SPEC](docs/features/t1521-radar-refresh.md)|保留有效任务和历史回查，停止失效请求并允许用户重新读取。|
 |T-1516|核对功能入口与 AI 执行、恢复的一致性|🔨|—|—|[SPEC](docs/features/t1516-harness.md)|从功能入口追到任务执行、工具、账本和回读，消除已复现的无效工作或错误状态。|
@@ -19,20 +22,20 @@
 |T-1511|保留 Mac 自动更新应用的公证与原签名|✅|—|—|[SPEC](docs/features/t1511-update-notarization.md)|双端验收发现安装包通过但同批 Mac 更新应用被拒绝，修复重复签名，核实真实解包和启动。|
 |T-1510|修复素材、稿件与旧项目链接的回归测试|✅|—|—|[SPEC](docs/features/t1510-frontend-regression.md)|复现 Verify 的三处失败，按现有契约核验接口清单、归属隔离和旧链接回退，双端复测。|
 |T-1509|主分支远端流水线和双端实机验证|✅|—|—|[SPEC](docs/features/t1509-main-desktop-verification.md)|将本工作区完整提交合入远端 main，按同一版本核对流水线、Mac 与 Windows 独立安装和运行，保留可复核结果。|
-|T-1508|Pi 同一步连续失败三轮后等待用户继续|✅|—|PASS:a1d3fa982298|[SPEC](docs/features/t1508-pi-retry-stop.md)|持久记录同一步的重试轮次，保留进度和冷却，重启不重发，用户明确继续才放行下一轮。|
+|T-1508|Pi 同一步连续失败三轮后等待用户继续|🔨|—|待验|[SPEC](docs/features/t1508-pi-retry-stop.md)|持久记录同一步的重试轮次，保留进度和冷却，重启不重发，用户明确继续才放行下一轮。|
 |T-1506|浏览器自动化失效恢复与执行稳定性|✅|—|PASS:0341e0da4a2d|[SPEC](docs/features/t1506-browser-reliability.md)|优先复现断开、争用和取消，按证据选择实现，保留权限和副作用保护。|
-|T-1507|缩短模型首段有效回复等待|✅|—|PASS:9ef34110a92d|[SPEC](docs/features/t1507-response-time.md)|双端分段实测，优化模型调用前后等待，保留工具、校验与恢复预算。|
+|T-1507|缩短模型首段有效回复等待|🔨|—|待验|[SPEC](docs/features/t1507-response-time.md)|双端分段实测，优化模型调用前后等待，保留工具、校验与恢复预算。|
 |T-1502|素材分页、项目归属与全流程性能验收|✅|—|PASS:885f1f97c097|[SPEC](docs/features/t1502-library.md)|按权限分页和取当前页，修正失效链接、更新排序与平台，联合 T-1503 至 T-1505 复测双端。|
 |T-1503|保护分镜草稿与稿件版本|✅|—|PASS:31b5fc2ef7ea|[SPEC](docs/features/t1503-authoring.md)|切稿不丢修改，当前作品导航不跳稿，按版本读取与取号保留冲突保护。|
 |T-1504|让检索、雷达与知识库保持最新选择|✅|—|PASS:5971f56ac2b1|[SPEC](docs/features/t1504-discovery.md)|修正切组与筛选竞态，命中直达、减少分面、目录统计和雷达读取开销。|
 |T-1505|精简发布与创作空间的重复工作|✅|—|PASS:7dfa1a01e923|[SPEC](docs/features/t1505-delivery.md)|发布与日报按需读，画布按活动状态刷新，旧视频恢复保持幂等，交付保留校验。|
 |T-1501|并行调查创作工作流的交互与性能极限|✅|—|—|[SPEC](docs/research/t1501-interaction-performance.md)|仅调研。对助手以外的主要功能建立运行基线，评估同资源百倍目标、设计取舍与验证方法。|
-|T-1500|定位对话按实际配置启用可选检索|✅|—|PASS:3f2f1c62677e|[SPEC](docs/features/t1500-positioning-readiness.md)|未配万有引擎也能定位，前置检查区分必需和可选项，避免检索失败重复提示，保留定位提案。|
+|T-1500|定位对话按实际配置启用可选检索|🔨|—|待验|[SPEC](docs/features/t1500-positioning-readiness.md)|未配万有引擎也能定位，前置检查区分必需和可选项，避免检索失败重复提示，保留定位提案。|
 |T-1498|全应用字体与界面自适应|✅|—|PASS:419faa5d5212|[SPEC](docs/features/t1498-responsive-ui.md)|覆盖全局窗口、页面、浮层和编辑器，保护画布与导出尺寸，验证 macOS 与 Windows。|
 |T-1499|落地桌面自动更新及双平台回归|✅|—|PASS:9d6db080437c|[SPEC](docs/features/t1499-desktop-auto-update.md)|沿用现有分发渠道，验证自动检查、签名下载、可控安装重启及失败恢复。|
-|T-1497|优化首段回复、长对话与结构化输出重试|✅|—|PASS:c6f4d5bd5498|[SPEC](docs/features/t1497-assistant-performance.md)|按 T-1496 逐项实测，保留工具、权限、数据和资源边界，消除重复无效生成。|
+|T-1497|优化首段回复、长对话与结构化输出重试|🔨|—|待验|[SPEC](docs/features/t1497-assistant-performance.md)|按 T-1496 逐项实测，保留工具、权限、数据和资源边界，消除重复无效生成。|
 |T-1496|评估助手首段回复、操作流畅度与稳定性提升空间|✅|—|—|[SPEC](docs/research/t1496-performance.md)|仅调研。核对真实链路与样本，在资源不增加、能力和正确性不退化的条件下评估百倍目标。|
-|T-1495|排查官方模型和内置 Codex 同时报错|✅|—|PASS:af9ec2e3f49a|[SPEC](docs/features/t1495-model-failure.md)|修复 Windows Codex 执行和超宽屏 UI、字体，验证原任务恢复。|
+|T-1495|排查官方模型和内置 Codex 同时报错|🔨|—|待验|[SPEC](docs/features/t1495-model-failure.md)|修复 Windows Codex 执行和超宽屏 UI、字体，验证原任务恢复。|
 |T-1494|万有引擎替换 RedFox|✅|—|—|[SPEC](docs/features/t1494-everyinfra.md)|按确认的四期交付抖音、小红书、视频号查询、加入雷达、手动转写和历史兼容，真实 Key 由用户验收。|
 |T-1493|本地打包并替换当前 macOS 安装|✅|—|—|[SPEC](docs/features/t1493-local-macos-preview.md)|跳过官网验收，从当前源码出本机预览包，移除旧应用并用新包启动，保留用户数据。|
 |T-1492|放大编导生成过程与采纳内容的可读区域|✅|—|—|[SPEC](docs/features/t1492-director-reading-layout.md)|调整项目编导已有过程详情与候选的空间和滚动，保留现有操作与流程。|

@@ -18,6 +18,100 @@
     ]
   },
   "modules": {
+    "T-1522": {
+      "task_id": "T-1522",
+      "archetype": [
+        "orchestration"
+      ],
+      "tasks": [
+        "implementation"
+      ],
+      "depends_on": [],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t1522-codex-response.md",
+        "ai-worker/package.json",
+        "ai-worker/src/execution/codex-app-server.ts"
+      ],
+      "write_set": [
+        "ai-worker/src/execution/codex-native-turn.ts",
+        "ai-worker/src/execution/codex-native-turn.test.ts",
+        "docs/features/t1522-codex-response.md",
+        "docs/verification/t1522/**"
+      ],
+      "verify_commands": {
+        "implementation": [
+          "git diff --check",
+          "cd ai-worker && node ./node_modules/vitest/vitest.mjs run src/execution/codex-native-turn.test.ts src/execution/codex-external-chat-native-run.test.ts src/execution/external-chat-recovery.test.ts --maxWorkers=1 --retry=0 --no-cache"
+        ]
+      }
+    },
+    "T-1523": {
+      "task_id": "T-1523",
+      "archetype": [
+        "orchestration"
+      ],
+      "tasks": [
+        "implementation"
+      ],
+      "depends_on": [],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t1523-codex-actions.md",
+        "ai-worker/package.json",
+        "ai-worker/src/execution/external-task-mcp-bridge.ts",
+        "contract/src/internal/chat-worker.ts",
+        "ai-worker/src/runtime/chat/chat-loop-policy.ts"
+      ],
+      "write_set": [
+        "ai-worker/src/execution/external-chat-worker-run.ts",
+        "ai-worker/src/execution/codex-acp-worker-run.ts",
+        "ai-worker/src/execution/external-chat-prompt.ts",
+        "ai-worker/src/execution/external-chat-worker-run.test.ts",
+        "ai-worker/src/execution/codex-external-chat-native-run.test.ts",
+        "ai-worker/src/execution/codex-acp-worker-run.test.ts",
+        "ai-worker/src/execution/external-chat-prompt.test.ts",
+        "backend/src/modules/ai-runtime/chat-assembly.ts",
+        "backend/src/modules/ai-runtime/chat-assembly.test.ts",
+        "docs/features/t1523-codex-actions.md",
+        "docs/verification/t1523/**"
+      ],
+      "verify_commands": {
+        "implementation": [
+          "git diff --check",
+          "(cd ai-worker && node ./node_modules/vitest/vitest.mjs run src/execution/external-chat-worker-run.test.ts src/execution/codex-external-chat-native-run.test.ts src/execution/codex-acp-worker-run.test.ts src/execution/external-chat-tools.test.ts src/execution/external-task-mcp-bridge.test.ts --maxWorkers=1 --retry=0 --no-cache) && (cd backend && node ./node_modules/vitest/vitest.mjs run src/modules/ai-runtime/chat-assembly.test.ts --maxWorkers=1 --retry=0 --no-cache)"
+        ]
+      }
+    },
+    "T-1524": {
+      "task_id": "T-1524",
+      "archetype": [
+        "orchestration"
+      ],
+      "tasks": [
+        "implementation"
+      ],
+      "depends_on": [],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t1524-codex-bindings.md",
+        "backend/package.json",
+        "backend/src/modules/execution/execution-lease.service.ts",
+        "contract/src/internal/chat-worker.ts"
+      ],
+      "write_set": [
+        "backend/src/modules/execution/execution-codex-call.service.ts",
+        "backend/src/modules/execution/execution-codex-call.service.test.ts",
+        "docs/features/t1524-codex-bindings.md",
+        "docs/verification/t1524/**"
+      ],
+      "verify_commands": {
+        "implementation": [
+          "git diff --check",
+          "cd backend && node ./node_modules/vitest/vitest.mjs run src/modules/execution/execution-codex-call.service.test.ts src/modules/execution/execution-codex-chat-tool.test.ts src/modules/execution/codex-read-recovery.test.ts --maxWorkers=1 --retry=0 --no-cache"
+        ]
+      }
+    },
     "T-1520": {
       "task_id": "T-1520",
       "archetype": [
