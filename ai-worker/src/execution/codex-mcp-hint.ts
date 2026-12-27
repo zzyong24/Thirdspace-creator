@@ -2,7 +2,7 @@ import { lstat } from "node:fs/promises";
 import { isAbsolute, join, normalize } from "node:path";
 
 // 仅供下一次启动提前禁用外部工具。没有授权、端点、项目配置或 RPC 对象。
-type Hint = { file: string; stamp: string; names: readonly string[] };
+type Hint = { file: string; stamp: string; names: readonly string[]; slowUntil?: number };
 let last: Hint | undefined;
 let generation = 0;
 
@@ -47,6 +47,12 @@ export async function beginCodexMcpHint(env: NodeJS.ProcessEnv) {
   const names = prior?.file === file && prior.stamp === before ? prior.names : [];
   return {
     names,
+    // 时间只决定能否尝试本机检测。用过即清除，须由本次成功读取重新确认。
+    slow: names.length > 0 && (prior?.slowUntil ?? 0) > performance.now(),
+    markSlow() {
+      if (generation === current && last?.file === file && last.stamp === before)
+        last.slowUntil = performance.now() + 5 * 60_000;
+    },
     async matches(config: unknown, actual: readonly string[]) {
       return actual.length === names.length && names.every(name => actual.includes(name)) &&
         fromUser(config, file, names, true) && await stamp(file) === before;
@@ -57,7 +63,7 @@ export async function beginCodexMcpHint(env: NodeJS.ProcessEnv) {
       if (generation === current) last = { file, stamp: before, names: [...actual] };
     },
     retain() {
-      if (generation === current) last = prior;
+      if (generation === current && prior) last = { ...prior, slowUntil: undefined };
     },
   };
 }

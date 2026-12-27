@@ -12,8 +12,10 @@ const fixture=vi.hoisted(()=>({
  artifactMetadata:'/t1294-locked-artifact/@openai/codex/package.json',
  platformMetadata:'/t1294-locked-artifact/platform/package.json',binary:'/t1294-locked-artifact/codex',
  requireInputs:[] as string[],resolveInputs:[] as string[],
+ supportsProbe:vi.fn(),direct:vi.fn(),finishProbe:vi.fn(),
  readFile:vi.fn(),realpath:vi.fn(),access:vi.fn(),execFile:vi.fn(),mkdtemp:vi.fn(),rm:vi.fn(),
 }));
+vi.mock('./codex-direct-check',()=>({supportsDirectCheck:fixture.supportsProbe,startDirectCheck:fixture.direct}));
 vi.mock('node:module',async original=>{
  const actual=await original<typeof import('node:module')>();
  return {...actual,createRequire:(file:string)=>{
@@ -119,6 +121,153 @@ describe('T1513 提前禁用工具不沿用上次授权或减弱本次校验',()
   fixture.secondConfig=settings(false);
  });
  afterEach(()=>rmSync(home,{recursive:true,force:true}));
+ describe('T1514 全新文字会话的慢连接复核',()=>{
+  let now=0;
+  const flag='features.system_proxy_fallback=false';
+  const fresh=(env:NodeJS.ProcessEnv={},c=new AbortController())=>
+   createControlledCodexSession('/fixture',c.signal,{CODEX_HOME:home,...env},false,true,false,'fresh-text');
+  const close=async(env:NodeJS.ProcessEnv={})=>{const s=await fresh(env);await s.rpc.close();return s;};
+  const routing={accountRoutingOverride:'NO_CONSTRAINT',backendOrigin:'https://chatgpt.com',chatgptAccountId:'fixture'};
+  const sample=(ms:number,plan='plus')=>({before:()=>{now+=ms;},value:{...account,account:{...account.account,email:null,planType:plan},workspaceRouting:routing}});
+  function text(enabled:boolean,applied=false){
+   const raw=settings(enabled);
+   Object.assign(raw.config.features,{code_mode:{enabled:false,direct_only_tool_namespaces:['functions']}});
+   if(applied){
+    Object.assign(raw.config.features,{system_proxy_fallback:false});
+    Object.assign(raw.origins,{'features.system_proxy_fallback':{name:{type:'sessionFlags'}}});
+   }
+   return raw;
+  }
+  const used=()=>fixture.sessions.filter(s=>s.args.includes(flag)).length;
+  const appliedAt=(index=3)=>fixture.overrides.push({session:index,method:'config/read',value:text(false,true)});
+  beforeEach(()=>{
+   now=100;vi.spyOn(performance,'now').mockImplementation(()=>now);
+   fixture.supportsProbe.mockReturnValue(true);
+   fixture.direct.mockReturnValue({finish:fixture.finishProbe});
+   fixture.finishProbe.mockReturnValue(true);
+   fixture.firstConfig=text(true);fixture.secondConfig=text(false);
+   fixture.steps=[sample(9000),sample(5100),sample(200)];
+  });
+  afterEach(()=>{vi.restoreAllMocks();});
+  it('默认发现慢读取，第二次先带完整名单按默认配置启动，直连才再启一次并核对当前账号',async()=>{
+   await close();expect(fixture.direct).not.toHaveBeenCalled();
+   appliedAt();await close();
+   expect(fixture.sessions).toHaveLength(4);
+   expect(fixture.direct).toHaveBeenCalledOnce();expect(fixture.finishProbe).toHaveBeenCalledOnce();
+   expect(session(2).args).toContain('mcp_servers={"fixture-mcp"={enabled=false}}');
+   expect(session(3).args).toEqual([...session(2).args,'-c',flag]);
+   expect(session(2).close.mock.invocationCallOrder[0]).toBeLessThan(session(3).initialized.mock.invocationCallOrder[0]!);
+   expect(requests(2).map(r=>r.method)).toEqual(['initialize','config/read']);
+   expect(requests(3).map(r=>r.method)).toEqual(['initialize','config/read','account/read']);
+   expect(fixture.sessions.every(s=>s.close.mock.calls.length===1)).toBe(true);
+   expect(calls('account/read')).toHaveLength(2);expect(calls('turn/start')).toHaveLength(0);
+  });
+  it.each(['短等待','过期','不确定','已切换到组织','未登录','未确认工作区','检测未完成','无MCP','本机代理','代理标记'])('保持原流程 %s',async mode=>{
+   if(mode==='短等待')fixture.steps[0]=sample(25);
+   if(mode==='已切换到组织')fixture.steps[0]=sample(9000,'enterprise');
+   if(mode==='不确定')fixture.steps[0]=sample(9000,'unknown');
+   if(mode==='未登录')fixture.steps[0]={before:()=>{now+=9000},value:{account:null,requiresOpenaiAuth:true}};
+   if(mode==='未确认工作区')fixture.steps[0]={before:()=>{now+=9000},value:account};
+   if(mode==='无MCP'){
+    const cfg=text(false);Object.assign(cfg.config,{mcp_servers:{}});Object.assign(cfg,{origins:{}});
+    fixture.firstConfig=fixture.secondConfig=cfg;
+   }
+   await close();
+   if(mode==='过期')now+=600_000;
+   if(mode==='检测未完成')fixture.finishProbe.mockReturnValueOnce(false);
+   await close(mode==='本机代理'?{HTTPS_PROXY:'http://proxy.invalid'}:mode==='代理标记'?{CREATOROS_CODEX_PROXY_ENV:'1'}:{});
+   expect(used()).toBe(0);
+   expect(fixture.sessions).toHaveLength(mode==='无MCP'?2:3);
+   expect(calls('account/read')).toHaveLength(2);
+  });
+  it.each(['system_proxy_fallback','respect_system_proxy','chatgpt_base_url','model_provider','openai_base_url','profile','额外来源','未知来源'])('显式配置和额外来源始终优先 %s',async field=>{
+   await close();const raw=text(false);
+   if(field.endsWith('来源'))Object.assign(raw.origins,{network:{name:{type:field==='额外来源'?'system':'unknown'}}});
+   else if(field.includes('proxy'))Object.assign(raw.config.features,{[field]:false});
+   else Object.assign(raw.config,{[field]:'custom'});
+   fixture.secondConfig=raw;
+   await close();expect(used()).toBe(0);expect(fixture.sessions).toHaveLength(3);
+  });
+  it.each([
+   {workspaceRouting:'unexpected'}, {workspaceRouting:[]}, {workspaceRouting:{}},
+   {workspaceRouting:{...routing,backendOrigin:'https://example.invalid'}},
+   {workspaceRouting:{...routing,accountRoutingOverride:'us'}},
+   {workspaceRouting:{...routing,chatgptAccountId:' '}},
+   {requiresOpenaiAuth:false}, {requiresOpenaiAuth:undefined}, {account:{type:'chatgpt',planType:'plus'}},
+  ])('个人登录和工作区未完整确认，不启动检查 %#',async invalid=>{
+   const step=sample(9100);
+   fixture.steps[0]={...step,value:{...step.value,...invalid}};
+   await close();await close();
+   expect(fixture.direct).not.toHaveBeenCalled();expect(calls('account/read')).toHaveLength(2);
+  });
+  it.each(['profiles','model_providers','modelProviders','另一份配置','缺文件名','缺少检测能力'])('不确定的连接条件不尝试变更 %s',async field=>{
+   const raw=text(false);
+   if(field==='缺少检测能力')fixture.supportsProbe.mockReturnValue(false);
+   else if(field==='另一份配置'||field==='缺文件名')
+    Object.assign(raw.origins,{other:{name:{type:'user',file:field==='另一份配置'?join(home,'other.toml'):undefined}}});
+   else Object.assign(raw.config,{[field]:[]});
+   fixture.secondConfig=raw;
+   await close();await close();
+   expect(fixture.direct).not.toHaveBeenCalled();expect(used()).toBe(0);
+  });
+  it('配置参数被拒绝时等待原进程回收完成再恢复',async()=>{
+   await close();
+   let release!:()=>void,closing!:()=>void;
+   const ready=new Promise<void>(resolve=>{closing=resolve;});
+   const pending=new Promise<void>(resolve=>{release=resolve;});
+   fixture.overrides.push({method:'config/read',session:3,error:rejected('config/read'),before:()=>{
+    session(3).close.mockImplementation(async()=>{closing();await pending;});
+   }});
+   const retry=close();
+   try{
+    await ready;
+    await new Promise<void>(resolve=>setImmediate(resolve));
+    expect(fixture.sessions).toHaveLength(4);expect(calls('account/read')).toHaveLength(1);
+   }finally{release();await retry;}
+   expect(fixture.sessions).toHaveLength(5);expect(session(4).args).toEqual(session(2).args);
+  });
+  it.each(['initialize','config/read'])('仅参数被 %s 明确拒绝，恢复一次默认策略，下一轮不再提速',async method=>{
+   await close();fixture.overrides.push({method,session:3,error:rejected(method)});
+   await close();expect(used()).toBe(1);
+   expect(session(4).args).toEqual(session(2).args);
+   await close();expect(used()).toBe(1);expect(calls('account/read')).toHaveLength(3);
+   expect(fixture.sessions.every(s=>s.close.mock.calls.length===1)).toBe(true);
+  });
+  it('读取失败只在同进程重读一次，停止沿用加速条件',async()=>{
+   await close();appliedAt();fixture.steps.splice(1,0,{error:internal()});
+   await close();await close();
+   expect(used()).toBe(1);expect(fixture.sessions).toHaveLength(5);
+   expect(requests(3).filter(r=>r.method==='account/read')).toHaveLength(2);
+  });
+  it('切换为托管账号后不继续沿用慢读取提示',async()=>{
+   await close();appliedAt();fixture.steps[1]=sample(9000,'business');
+   await close();await close();expect(used()).toBe(1);expect(fixture.sessions).toHaveLength(5);
+  });
+  it('账号明确拒绝时释放进程，不回退或重启',async()=>{
+   await close();appliedAt();fixture.steps[1]={error:rejected('account/read')};
+   await expect(fresh()).rejects.toMatchObject({rpcMethod:'account/read'});
+   expect(fixture.sessions).toHaveLength(4);expect(used()).toBe(1);
+   expect(calls('account/read')).toHaveLength(2);expect(session(3).close).toHaveBeenCalledOnce();
+  });
+  it('检测期间取消，回收检查和初始进程',async()=>{
+   await close();const c=new AbortController();
+   fixture.overrides.push({session:2,method:'config/read',value:text(false),before:()=>c.abort()});
+   await expect(fresh({},c)).rejects.toMatchObject({name:'AbortError'});
+   expect(fixture.finishProbe).toHaveBeenCalledOnce();
+   expect(session(2).close).toHaveBeenCalledOnce();expect(used()).toBe(0);expect(calls('account/read')).toHaveLength(1);
+  });
+  it.each(['权限变化','文件变化','来源变化','用户层变更'])('二次进程重新核验 %s，问题进程不能读取账号',async mode=>{
+   await close();const raw=text(false,true);
+   if(mode==='权限变化')raw.config.features.shell_tool=true;
+   if(mode==='来源变化')Object.assign(raw.origins,{'features.system_proxy_fallback':{name:{type:'user'}}});
+   if(mode==='用户层变更')Object.assign(raw.origins,{'mcp_servers.fixture-mcp.url':{name:{type:'project'}}});
+   fixture.overrides.push({session:3,method:'config/read',value:raw,before:()=>{
+    if(mode==='文件变化')writeFileSync(join(home,'config.toml'),'# different config');
+   }});
+   await expect(fresh()).rejects.toBeInstanceOf(CodexHostError);
+   expect(used()).toBe(1);expect(calls('account/read')).toHaveLength(1);expect(session(3).close).toHaveBeenCalledOnce();
+  });
+ });
  async function learn(){
   const current=await open();
   expect(current.authenticated).toBe(true);

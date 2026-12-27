@@ -101,6 +101,18 @@ function preAdmissionFixture(options:{reservation?:unknown;reserveError?:unknown
 async function preAdmissionError(task:Promise<unknown>){return task.then(()=>{throw Error('EXPECTED_PRE_ADMISSION_FAILURE');},error=>error);}
 function expectNoNewTurn(){expect(boundaries.native).not.toHaveBeenCalled();expect(boundaries.read).not.toHaveBeenCalled();}
 
+it.each(['当前文字','携带图片','历史协议','未知结果'] as const)('仅新建的 V2 文字助手可申请检查直连，%s',async kind=>{
+ const f=preAdmissionFixture({v2:kind!=='历史协议',...(kind==='未知结果'?{reservation:{
+  callId:'original-root',status:'unknown',protocolKind:'codex-app-server',protocolVersion:1,sessionId:'original-thread',providerTurnId:'original-turn',
+ }}:{})});
+ const source=kind==='携带图片'?{...f.source,messages:input.messages}:f.source;
+ const error=await preAdmissionError(runExternalChatInWorker(source,new AbortController().signal,f.ports));
+ expect(error).toBeInstanceOf(PreAdmissionFailure);
+ expect(boundaries.session).toHaveBeenCalledOnce();
+ expect(boundaries.session.mock.calls[0]?.[6]).toBe(kind==='当前文字'?'fresh-text':undefined);
+ expectNoNewTurn();
+});
+
 it('clean reserved本地握手拒绝只结算原call，严格ACK后投预检查阶段，零turn且不重reserve',async()=>{
  const f=preAdmissionFixture();
  const error=await preAdmissionError(runExternalChatInWorker(f.source,new AbortController().signal,f.ports));

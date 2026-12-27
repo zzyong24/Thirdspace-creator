@@ -1,4 +1,5 @@
-import { mkdtempSync,rmSync,mkdirSync,writeFileSync,readFileSync,copyFileSync } from "node:fs";
+import { mkdtempSync,rmSync,mkdirSync,writeFileSync,readFileSync,copyFileSync,existsSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { join,resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { fork } from "node:child_process";
@@ -6,6 +7,38 @@ import { describe,it,expect } from "vitest";
 import { stageMissingDependencies,stageScopedWorkerDependencies } from "../../../tools/windows-closure-rat/stage-layered-workers.mjs";
 import { stageExecutionWorkerRuntime,assertExecutionWorkerRuntime,assertWorkerExternalPackages,workerExternalPackages } from "./execution-worker-runtime.mjs";
 describe("随包Worker入口资源",()=>{
+  it.each(["valid","missing","stale","mismatch","darwin","arm64"])("可选的 Windows 直连检测只装配本轮摘要对应的文件 %s",mode=>{
+    const root=mkdtempSync(join(tmpdir(),"worker-probe-"));
+    try {
+      const dist=join(root,"ai-worker/dist"),runtime=join(root,"frontend/runtime");
+      mkdirSync(dist,{recursive:true});
+      mkdirSync(join(root,"ai-worker/scripts"),{recursive:true});
+      mkdirSync(runtime,{recursive:true});
+      for(const entry of ["codex-acp","codex-status-worker","execution-worker","agentic-worker","intelligence-generation-worker","intelligence-transcript-worker","embedding-worker","flywheel-generation-worker","model-probe-worker","video-visual-review-worker"]){
+        writeFileSync(join(dist,entry+".cjs"),"fixture");
+      }
+      const name="codex-direct-check.exe",target=join(runtime,name);
+      const bytes=Buffer.from("MZ-test-only");
+      const digest=createHash("sha256").update(bytes).digest("hex");
+      writeFileSync(target,"old runtime");
+      if(mode!=="missing") writeFileSync(join(dist,name),mode==="mismatch"?"modified":bytes);
+      const win=mode!=="darwin"&&mode!=="arm64";
+      writeFileSync(join(root,"ai-worker/scripts/build.mjs"),`
+        import { writeFileSync } from "node:fs";
+        writeFileSync("requested", String(process.argv.includes("--windows-probe")));
+        process.stdout.write(${JSON.stringify(mode==="stale"?"":digest)});
+      `);
+      const entry=stageExecutionWorkerRuntime({
+        repoRoot:root,runtimeRoot:root,
+        targetPlatform:mode==="darwin"?"darwin":"win32",targetArch:mode==="arm64"?"arm64":"x64",
+      });
+      expect(readFileSync(join(root,"requested"),"utf8")).toBe(String(win));
+      expect(entry).toBe(join(runtime,"execution-worker.cjs"));
+      if(mode==="valid") expect(readFileSync(target)).toEqual(bytes);
+      else expect(existsSync(target)).toBe(false);
+      expect(assertExecutionWorkerRuntime(root)).toBe(entry);
+    } finally {rmSync(root,{recursive:true,force:true});}
+  });
   it("复制固定 Worker 与 ACP 入口并保留旧返回路径，普通Worker仍可独立启动",async()=>{
     const root=mkdtempSync(join(tmpdir(),"worker-runtime-"));let child;let errors="";
     try{

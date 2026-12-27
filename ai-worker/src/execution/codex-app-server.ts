@@ -5,6 +5,8 @@ import {dirname,join} from 'node:path';
 import {execFile} from 'node:child_process';
 import {CodexHostError,CodexRpcSession} from './codex-app-server-protocol';
 import {beginCodexMcpHint} from './codex-mcp-hint';
+import {hasProxyEnvironment,matchesOfficialRoute,slowPersonalRead,usesDefaultModelEndpoint} from './codex-account-route';
+import {startDirectCheck,supportsDirectCheck} from './codex-direct-check';
 export {CodexHostError,CodexRpcSession};
 export const CODEX_RUNTIME_VERSION='0.159.3';
 export interface CodexDynamicTool {name:string;description:string;inputSchema:Record<string,unknown>}
@@ -76,11 +78,6 @@ export async function resolveBundledCodex():Promise<string>{
   }));
   return binary;
 }
-async function initialized(binary:string,cwd:string,names:readonly string[],signal:AbortSignal,env:NodeJS.ProcessEnv,imageGeneration=false,taskTools=false,omitAutomaticSkillInstructions=false){
-  const rpc=new CodexRpcSession(binary,codexProcessArguments(names,imageGeneration,taskTools,omitAutomaticSkillInstructions),{cwd,env,signal});
-  try {await rpc.request('initialize',{clientInfo:{name:'creatoros',title:'CreatorOS',version:'1'},capabilities:{experimentalApi:true}});rpc.initialized();return rpc;}
-  catch(error){await rpc.close();throw error;}
-}
 type CodexWorkspace=string|(()=>Promise<string>);
 /** 每次请求独立核验随包版本。只读探针可在确认已安装后再创建临时目录。 */
 async function prepareCodexRuntime(workspace:CodexWorkspace,signal:AbortSignal,probeEnv?:NodeJS.ProcessEnv){
@@ -94,21 +91,22 @@ function rejectedConfigParameters(error:unknown) {
     (error.rpcMethod==='initialize'||error.rpcMethod==='config/read');
 }
 /** 禁用提示只能节省一次发现进程，实际配置和账号始终由本次新进程核验。 */
-async function openVerifiedConfig(runtime:Awaited<ReturnType<typeof prepareCodexRuntime>>,imageMode:boolean|'status',taskTools=false,omitAutomaticSkillInstructions=false){
+async function openVerifiedConfig(runtime:Awaited<ReturnType<typeof prepareCodexRuntime>>,imageMode:boolean|'status',taskTools=false,omitAutomaticSkillInstructions=false,checkSlowRoute=false){
   const {binary,cwd,signal,env}=runtime;
   const imageGeneration=imageMode!==false;
   signal.throwIfAborted();
   const hint=await beginCodexMcpHint(env);
-  const readConfig=async(session:CodexRpcSession)=>{
-    const raw=await session.request('config/read',{includeLayers:false,cwd});
+  const discover=async (disabled:readonly string[],direct=false)=>{
     signal.throwIfAborted();
-    return {raw,summary:readCodexConfigSummary(raw)};
-  };
-  const discover=async (disabled:readonly string[])=>{
-    signal.throwIfAborted();
-    const first=await initialized(binary,cwd,disabled,signal,env,imageGeneration,taskTools,omitAutomaticSkillInstructions);
+    const args=codexProcessArguments(disabled,imageGeneration,taskTools,omitAutomaticSkillInstructions);
+    if(direct)args.push('-c','features.system_proxy_fallback=false');
+    const first=new CodexRpcSession(binary,args,{cwd,env,signal});
     try {
-      return {first,config:await readConfig(first)};
+      await first.request('initialize',{clientInfo:{name:'creatoros',title:'CreatorOS',version:'1'},capabilities:{experimentalApi:true}});
+      first.initialized();
+      const raw=await first.request('config/read',{includeLayers:false,cwd});
+      signal.throwIfAborted();
+      return {first,config:{raw,summary:readCodexConfigSummary(raw)}};
     }catch(error){await first.close();throw error;}
   };
   const tryHint=async()=>{
@@ -129,35 +127,56 @@ async function openVerifiedConfig(runtime:Awaited<ReturnType<typeof prepareCodex
     if(await hint.matches(result.config.raw,servers.map(s=>s.name)))return result;
     await result.first.close();
   };
-  const hinted=await tryHint();
+  // 只利用默认进程的启动窗口。取消、异常或检测来不及完成都不能让登录等待。
+  const check=checkSlowRoute&&hint?.slow?startDirectCheck(signal):undefined;
+  let hinted:Awaited<ReturnType<typeof tryHint>>,confirmed=false;
+  try{hinted=await tryHint();}finally{confirmed=check?.finish()===true;}
   const {first,config}=hinted??await discover([]);
   const {mcpServers}=config.summary;
   const names=mcpServers.map(server=>server.name);
-  // 无 MCP 或已全部显式关闭时复用当前进程。保留全名单，配置、账号和线程权限仍逐一验证。
-  let rpc=first;
+  let current={first,config},direct=false;
   if(mcpServers.some(server=>server.enabled)){
     await first.close();
-    signal.throwIfAborted();
-    rpc=await initialized(binary,cwd,names,signal,env,imageGeneration,taskTools,omitAutomaticSkillInstructions);
+    current=await discover(names);
+  }else if(hinted&&confirmed&&matchesOfficialRoute(config.raw,false)){
+    // 两个进程严格串行，逐名禁用完全相同。先按默认策略核对，绝不盖掉用户的选择。
+    try{assertConfiguration(config.summary,names,imageMode,taskTools,omitAutomaticSkillInstructions);}
+    finally{await first.close();}
+    try{
+      current=await discover(names,true);
+      direct=true;
+    }catch(error){
+      signal.throwIfAborted();
+      if(!rejectedConfigParameters(error))throw error;
+      current=await discover(names);
+    }
   }
+  const {first:rpc,config:{raw:effective,summary}}=current;
   try {
-    const {raw:effective,summary}=rpc===first?config:await readConfig(rpc);
     assertConfiguration(summary,names,imageMode,taskTools,omitAutomaticSkillInstructions);
     signal.throwIfAborted();
+    const mcpNames=summary.mcpServers.map(server=>server.name);
+    if(hinted&&rpc!==first&&(!await hint?.matches(effective,mcpNames)||!matchesOfficialRoute(effective,direct)))
+      throw new CodexHostError('CODEX_CONFIG_CHANGED');
     if(hinted)hint?.retain();
     else if(rpc!==first && summary.mcpServers.length===names.length)await hint?.remember(config.raw,effective,names);
     signal.throwIfAborted();
     const imageErrorCode:string|undefined=imageMode==='status'&&summary.features.image_generation===false?'CODEX_CAPABILITY_UNVERIFIED':undefined;
-    const route=record(record(effective).config);
-    // 仅投影是否覆盖官方地址，不让自定义路径或查询参数跨出受控进程。
-    const defaultModelEndpoint=route.openai_base_url==null && route.openaiBaseUrl==null &&
-      !Object.hasOwn(record(route.model_providers),"openai") && !Object.hasOwn(record(route.modelProviders),"openai");
-    return {rpc,defaultModelEndpoint,mcpNames:summary.mcpServers.map(server=>server.name),imageErrorCode};
+    const observe=checkSlowRoute&&hint&&(!check||direct)&&matchesOfficialRoute(effective,direct)
+      ? (result:Record<string,unknown>,ms:number)=>{
+          if(!signal.aborted&&slowPersonalRead(result,ms,direct))hint.markSlow();
+        }:undefined;
+    return {rpc,defaultModelEndpoint:usesDefaultModelEndpoint(effective),mcpNames,imageErrorCode,observe};
   }catch(error){await rpc.close();throw error;}
 }
-async function readAccount(rpc:CodexRpcSession,signal:AbortSignal){
+async function readAccount(rpc:CodexRpcSession,signal:AbortSignal,observe?:(value:Record<string,unknown>,ms:number)=>void){
   const params={refreshToken:false};
-  try{return record(await rpc.request('account/read',params));}
+  const start=performance.now();
+  try{
+    const result=record(await rpc.request('account/read',params));
+    observe?.(result,performance.now()-start);
+    return result;
+  }
   catch(error){
     // SEMANTIC_BOUNDARY_ALLOW: 固定非付费协议错误只决定一次原RPC重读，不做内容选择。
     if(!(error instanceof CodexHostError)||error.code!=='CODEX_RPC_REJECTED'||error.rpcMethod!=='account/read'||error.rpcCode!==-32603)throw error;
@@ -179,11 +198,13 @@ function verifyImageModel(raw:unknown){
   if(!Array.isArray(models.data)||!models.data.some(raw=>{const model=record(raw);return model.isDefault===true&&Array.isArray(model.inputModalities)&&model.inputModalities.includes('image');}))throw new CodexHostError('CODEX_IMAGE_MODEL_UNAVAILABLE');
 }
 /** 执行型调用仍严格要求所选能力，不能因状态探针允许文本降级而放宽。 */
-export async function createControlledCodexSession(cwd:string,signal:AbortSignal,probeEnv?:NodeJS.ProcessEnv,imageGeneration=false,taskTools=false,omitAutomaticSkillInstructions=false):Promise<{rpc:CodexRpcSession;authenticated:boolean;loginStatus:"authenticated"|"not-required"|"unauthenticated";defaultModelEndpoint:boolean;mcpNames:string[]}>{
+export async function createControlledCodexSession(cwd:string,signal:AbortSignal,probeEnv?:NodeJS.ProcessEnv,imageGeneration=false,taskTools=false,omitAutomaticSkillInstructions=false,purpose?:'fresh-text'):Promise<{rpc:CodexRpcSession;authenticated:boolean;loginStatus:"authenticated"|"not-required"|"unauthenticated";defaultModelEndpoint:boolean;mcpNames:string[]}>{
   const runtime=await prepareCodexRuntime(cwd,signal,probeEnv);
-  const {rpc,defaultModelEndpoint,mcpNames}=await openVerifiedConfig(runtime,imageGeneration,taskTools,omitAutomaticSkillInstructions);
+  const checkSlowRoute=purpose==='fresh-text'&&!imageGeneration&&taskTools&&!omitAutomaticSkillInstructions&&
+    supportsDirectCheck()&&!hasProxyEnvironment(probeEnv??process.env);
+  const {rpc,defaultModelEndpoint,mcpNames,observe}=await openVerifiedConfig(runtime,imageGeneration,taskTools,omitAutomaticSkillInstructions,checkSlowRoute);
   try{
-    const account=await readAccount(rpc,signal);
+    const account=await readAccount(rpc,signal,observe);
     if(imageGeneration){
       await verifyImageProvider(rpc,account);
       verifyImageModel(await rpc.request('model/list',{includeHidden:false}));

@@ -1,11 +1,20 @@
 import { build as esbuild } from "esbuild";
+import { fileURLToPath } from "node:url";
 import { piRuntimeInitializationPlugin } from "./pi-runtime-bundle.mjs";
 const build = options => esbuild({...options, plugins: [...(options.plugins ?? []), piRuntimeInitializationPlugin()]});
-import { fileURLToPath } from "node:url";
+
+const stageProbe = process.platform === "win32" && process.arch === "x64" && process.argv.includes("--windows-probe");
+let probeDigest = "";
+if (process.platform === "win32") {
+  const { buildWindowsProbe } = await import("./windows-probe.mjs");
+  const dist = fileURLToPath(new URL("../dist/", import.meta.url));
+  probeDigest = buildWindowsProbe(dist, { enabled: stageProbe });
+}
 await build({
   entryPoints: [fileURLToPath(new URL("../src/execution/worker-entry.ts", import.meta.url))],
   outfile: fileURLToPath(new URL("../dist/execution-worker.cjs", import.meta.url)),
   bundle: true, platform: "node", target: "node24", format: "cjs", logLevel: "warning",
+  ...(stageProbe ? { define: { __CREATOROS_DIRECT_PROBE_SHA256__: JSON.stringify(probeDigest) } } : {}),
   external: ["@openclaw/fs-safe", "mammoth", "pdf-parse", "@playwright/test", "jsdom", "@mozilla/readability", "@xenova/transformers"],
 });
 
@@ -57,3 +66,6 @@ await build({entryPoints:[fileURLToPath(new URL("../vendor/codex-acp/src/index.t
 
 // 原成片任务的可选视觉审核，独立Worker共用原父任务期限与持久调用账本。
 await build({entryPoints:[fileURLToPath(new URL("../src/execution/video-visual-review-worker-entry.ts",import.meta.url))],outfile:fileURLToPath(new URL("../dist/video-visual-review-worker.cjs",import.meta.url)),bundle:true,platform:"node",target:"node24",format:"cjs",logLevel:"warning",external:["@openclaw/fs-safe"]});
+
+// 仅最终装配使用 stdout 交接本次编入 execution-worker 的摘要。
+if (stageProbe) process.stdout.write(probeDigest);

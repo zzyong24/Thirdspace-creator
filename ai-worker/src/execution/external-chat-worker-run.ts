@@ -147,7 +147,12 @@ async function runExternalTurn(input:ChatInput,signal:AbortSignal,call:Call,onTe
   if(!('engine' in selected)||selected.engine!=='codex'||selected.requestedModel!==input.requestedModel)throw new GenerationFailure('waiting_user','MODEL_ROUTE_IDENTITY_CHANGED');
  }
  const nativeImages=input.modelRoutingVersion!==2;
- try{owned=await createControlledCodexSession(cwd,signal,undefined,nativeImages,true);}catch(error){
+ const freshText=!nativeImages&&reservation.status==='reserved'&&!images.length;
+ try{
+  owned=freshText
+   ? await createControlledCodexSession(cwd,signal,undefined,false,true,false,'fresh-text')
+   : await createControlledCodexSession(cwd,signal,undefined,nativeImages,true);
+ }catch(error){
   if(!nativeImages||!(error instanceof CodexHostError)||!['CODEX_IMAGE_CAPABILITY_UNAVAILABLE','CODEX_IMAGE_MODEL_UNAVAILABLE'].includes(error.code))throw error;
   owned=await createControlledCodexSession(cwd,signal,undefined,false,true);
  }

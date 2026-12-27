@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
-import { existsSync,mkdirSync,copyFileSync,realpathSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync,mkdirSync,copyFileSync,lstatSync,readFileSync,realpathSync,rmSync,writeFileSync } from "node:fs";
 import { join,dirname,relative,isAbsolute } from "node:path";
 import { createRequire } from "node:module";
 export const workerExternalPackages = ["jsdom", "@mozilla/readability", "mammoth", "@openai/codex/package.json", "@openclaw/fs-safe",`@openai/codex-${process.platform}-${process.arch}/package.json`];
@@ -11,12 +12,38 @@ export function assertExecutionWorkerRuntime(runtimeRoot){
   }
   return entry;
 }
-export function stageExecutionWorkerRuntime({repoRoot,runtimeRoot}){
-  const result=spawnSync(process.execPath,[join(repoRoot,"ai-worker/scripts/build.mjs")],{cwd:repoRoot,stdio:"pipe"});
+// 不将可选的检测程序列为 Worker 入口。旧目录、缺编译器或输出失配均不提供加速。
+function stageWindowsProbe(source, target, digest) {
+  if (!/^[0-9a-f]{64}$/.test(digest)) return false;
+  try {
+    const stat = lstatSync(source);
+    if (!stat.isFile() || stat.size > 1024 * 1024) return false;
+    const bytes = readFileSync(source);
+    if (createHash("sha256").update(bytes).digest("hex") !== digest) return false;
+    writeFileSync(target, bytes, { flag: "wx" });
+    return true;
+  } catch {
+    rmSync(target, { force: true });
+    return false;
+  }
+}
+
+export function stageExecutionWorkerRuntime({repoRoot,runtimeRoot,targetPlatform=process.platform,targetArch=process.arch}){
+  const withProbe=targetPlatform==="win32" && targetArch==="x64";
+  const args=[join(repoRoot,"ai-worker/scripts/build.mjs")];
+  if(withProbe) args.push("--windows-probe");
+  const result=spawnSync(process.execPath,args,{cwd:repoRoot,stdio:"pipe"});
   if(result.status!==0)throw new Error("执行Worker构建失败");
   for(const filename of workerEntries){
     const target=join(runtimeRoot,"frontend/runtime",filename);
     mkdirSync(dirname(target),{recursive:true});copyFileSync(join(repoRoot,"ai-worker/dist",filename),target);
+  }
+  const name="codex-direct-check.exe",target=join(runtimeRoot,"frontend/runtime",name);
+  rmSync(target,{force:true});
+  if(withProbe){
+    const digest=result.stdout.toString("utf8").trim();
+    const staged=stageWindowsProbe(join(repoRoot,"ai-worker/dist",name),target,digest);
+    console.log(staged ? "[Worker] 已装配 Windows 直连检测 SHA-256="+digest : "[Worker] 未装配 Windows 直连检测，保留默认连接策略");
   }
   return assertExecutionWorkerRuntime(runtimeRoot);
 }

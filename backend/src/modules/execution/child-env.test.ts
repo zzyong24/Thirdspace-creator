@@ -1,6 +1,21 @@
 import { describe, it, expect } from "vitest";
 import { execFile } from "node:child_process";
 import { buildChildEnv } from "./child-env";
+import { localCodexWorkerEnv } from "./local-codex-worker-env";
+
+it.each(["ALL_PROXY", "all_proxy", "No_proxy", "https_proxy"])(
+  "遇到已过滤的 %s 时只投影放弃直连优化的标记",
+  (key) => {
+    const source = { [key]: "http://proxy.invalid", OTHER: "other" };
+    const worker = buildChildEnv(localCodexWorkerEnv(source), source);
+    expect(worker).toEqual({ CREATOROS_CODEX_PROXY_ENV: "1" });
+    expect(localCodexWorkerEnv({ OTHER: "other" })).toEqual({});
+    expect(localCodexWorkerEnv({ HTTP_PROXY: source[key] })).toEqual({
+      HTTP_PROXY: source[key],
+      CREATOROS_CODEX_PROXY_ENV: "1",
+    });
+  },
+);
 
 // [RT-H06] env 收窄单测:allowlist 生效(密钥/DB/S3/master key/NODE_OPTIONS 结构性
 // 排除)+ 真子进程断言(child 的 process.env 里确实没有 secrets —— 不止测纯函数)。
