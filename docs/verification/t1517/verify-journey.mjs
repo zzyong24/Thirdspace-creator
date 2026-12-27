@@ -79,12 +79,14 @@ async function checkTypography(name, origin, { viewports }, destination) {
           .filter(Boolean).join("\n");
         if (!text.includes("历史记录") || !text.includes("新对话")) throw Error("缺少对话操作");
         const height = visible(input, "输入框");
+        const inputWidth = Math.round(bounds(input).width);
+        if (inputWidth > 1300) throw Error(check + " 输入区过宽 " + inputWidth + "px");
         const send = visible(submit, "发送按钮");
         visible(slot("ai-copilot-close"), "关闭按钮");
         if (bounds(area).height < 92 || area.scrollWidth - area.clientWidth > 1 ||
             (check === "position" && innerHeight <= 500 && bounds(area).width < bounds(slot("ai-copilot-dialog")).width * .85))
           throw Error("消息区不可读");
-        return { text, viewport, fontSize: font(input), height, send };
+        return { text, viewport, fontSize: font(input), inputWidth, height, send };
       }, { check, draft });
       captures.push({ checkpoint: check + " " + viewport.width, check_ids: [check], ...row });
     }

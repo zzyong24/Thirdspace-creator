@@ -30,7 +30,10 @@
   font-size: var(--chat-copy);
   gap: .75em;
 }
-[data-slot="ai-copilot-dialog"] [data-slot="prompt-form"] { max-width: calc(62 * var(--chat-copy)); margin-inline: auto; }
+[data-slot="ai-copilot-dialog"] [data-slot="prompt-form"] {
+  max-width: min(1300px, 62 * var(--chat-copy));
+  margin-inline: auto;
+}
 [data-slot="ai-copilot-dialog"] :is([data-slot="copilot-message-text"], [data-slot="copilot-markdown"], [data-slot="prompt-input"], [data-slot="copilot-thinking"], [data-slot="copilot-empty"] > p:first-of-type) {
   font-size: var(--chat-copy);
   line-height: var(--creatoros-prose-leading);
