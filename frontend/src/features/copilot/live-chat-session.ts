@@ -44,14 +44,37 @@ function protectedSession(session: ManagedSession): boolean {
   });
 }
 
+// 只缓存已经订阅变更的 Chat。SDK 写入时清除旧引用，另用数组身份防止漏掉整批替换。
+// 没有消息通知的适配器可能原地改写，仍逐轮计量。
+const idleSizes = new WeakMap<ManagedChat, { messages?: ManagedMessage[]; bytes: number }>();
+
+function idleMessageBytes(chat: ManagedChat): number {
+  const messages = chat.messages;
+  const cache = idleSizes.get(chat);
+  if (messages && cache?.messages === messages) return cache.bytes;
+  const bytes = JSON.stringify(messages ?? []).length * 2;
+  if (cache) {
+    cache.messages = messages;
+    cache.bytes = bytes;
+  }
+  return bytes;
+}
+
 function pruneLiveChatSessions(except?: ManagedSession): void {
-  const idle = [...sessions.entries()].map(([key,session]) => [key,session as ManagedSession] as const).filter(([,session]) => !protectedSession(session));
-  let bytes = idle.reduce((sum,[,session]) => sum + JSON.stringify(session.chat.messages ?? []).length * 2, 0);
+  const idle = [];
+  let bytes = 0;
+  for (const [key, value] of sessions) {
+    const session = value as ManagedSession;
+    if (protectedSession(session)) continue;
+    const size = idleMessageBytes(session.chat);
+    bytes += size;
+    idle.push({ key, session, size });
+  }
   let count = idle.length;
-  for (const [key,session] of idle) {
+  for (const { key, session, size } of idle) {
     if (count <= MAX_IDLE_SESSIONS && bytes <= MAX_IDLE_MESSAGE_BYTES) break;
     if (session === except) continue;
-    bytes -= JSON.stringify(session.chat.messages ?? []).length * 2; count -= 1;
+    bytes -= size; count -= 1;
     sessions.delete(key);
     session.disposeListeners?.(); session.disposeListeners = undefined;
     session.transport = undefined; session.shouldResume = undefined;
@@ -91,9 +114,18 @@ export function getLiveChatSession<TChat, TTransport, TMessage>(
   session.chat = createChat(session);
   if (typeof window !== 'undefined') {
     const chat = session.chat as unknown as ManagedChat;
-    const offMessages = chat["~registerMessagesCallback"]?.(queuePrune);
+    const offMessages = chat["~registerMessagesCallback"]?.(() => {
+      const cache = idleSizes.get(chat);
+      if (cache) cache.messages = undefined;
+      queuePrune();
+    });
+    if (offMessages) idleSizes.set(chat, { bytes: 0 });
     const offStatus = chat["~registerStatusCallback"]?.(queuePrune);
-    if (offMessages || offStatus) session.disposeListeners = () => {offMessages?.();offStatus?.();};
+    if (offMessages || offStatus) session.disposeListeners = () => {
+      idleSizes.delete(chat);
+      offMessages?.();
+      offStatus?.();
+    };
     sessions.set(key, session); pruneLiveChatSessions(session as unknown as ManagedSession);
   }
   return session;

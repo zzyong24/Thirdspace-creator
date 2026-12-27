@@ -32,6 +32,67 @@ function resourceSession(key: string) {
   }));
 }
 afterEach(()=>vi.resetModules());
+
+it("[T-1518] 读取当前会话不再序列化已计量的闲置正文，修改后仍按容量淘汰", async () => {
+  const idle = Array.from({ length: 12 }, (_, i) => resourceSession("t1518-idle-" + i));
+  // 真实 Chat 历史。计数器只观测闲置正文的实际读取，不替换全局 JSON 方法。
+  const text = "测".repeat(160_000);
+  let reads = 0;
+  idle.forEach(({ chat }, i) => {
+    chat.messages = [{ id: "m" + i, role: "assistant", parts: [{
+      type: "text", get text() { reads++; return text; },
+    }] }];
+  });
+  const active = resourceSession("t1518-active");
+  const release = sessions.acquireLiveChatSession("t1518-active", active);
+  try {
+    await Promise.resolve();
+    expect(idle.every(s => s.chat.messages.length === 1)).toBe(true);
+    expect(reads).toBeGreaterThanOrEqual(idle.length);
+    reads = 0;
+    const timings = [];
+    for (let i = 0; i < 80; i++) {
+      const start = performance.now();
+      const current = resourceSession("t1518-active");
+      timings.push(performance.now() - start);
+      expect(current).toBe(active);
+    }
+    timings.sort((a, b) => a - b);
+    console.info(JSON.stringify({ case: "idle-history", reads, p50Ms: timings[39], p95Ms: timings[75] }));
+    expect(reads).toBe(0);
+
+    const changed = idle.at(-1)!;
+    changed.chat.messages = [{ id: "large", role: "assistant", parts: [{
+      type: "text", text: "长".repeat(2 * 1024 * 1024),
+    }] }];
+    await Promise.resolve();
+    expect(changed.chat.messages).toEqual([]);
+    expect(changed.disposeListeners).toBeUndefined();
+  } finally {
+    release();
+  }
+});
+
+it.each(["同引用通知", "替换引用", "无监听"] as const)("[T-1518] %s 后重新核对闲置容量", async (mode) => {
+  let changed: (() => void) | undefined;
+  const chat = {
+    messages: [{ role: "assistant", parts: [{ type: "text", text: "短" }] }],
+    "~registerMessagesCallback": mode === "无监听" ? undefined : (listener: () => void) => {
+      changed = listener;
+      return () => { changed = undefined; };
+    },
+  };
+  const idle = getLiveChatSession("mutable-" + mode, () => chat);
+  const large = { role: "assistant", parts: [{ type: "text", text: "长".repeat(2 * 1024 * 1024) }] };
+  if (mode === "替换引用") chat.messages = [large];
+  else chat.messages[0] = large;
+  if (mode === "同引用通知") changed?.();
+  resourceSession("t1518-active");
+  await Promise.resolve();
+  expect(idle.chat.messages).toEqual([]);
+  expect(changed).toBeUndefined();
+});
+
 it('T-1073 100个已完成闲置scope数量和消息容量有界，淘汰解除回调且不删服务端指针',()=>{
  const originals=[];
  for(let i=0;i<100;i++){

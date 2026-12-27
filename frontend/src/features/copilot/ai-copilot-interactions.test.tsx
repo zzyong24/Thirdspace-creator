@@ -2305,7 +2305,75 @@ describe("AI Copilot composer behavior (useChat-driven, T-004)", () => {
     expect(window.localStorage.getItem("copilot:conv:global")).toBeNull();
   });
 
+  async function switchGroup() {
+    await act(async () => {
+      window.localStorage.setItem("creatoros:current-group", "second-group");
+      window.dispatchEvent(new Event("creatoros:accounts-changed"));
+    });
+  }
+
   describe("T-039b @项目引用", () => {
+    it("[T-1518] 切组丢弃迟到的旧组项目，重新按当前组加载候选", async () => {
+      let finish!: (rows: unknown[]) => void;
+      listProjects.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
+        .mockResolvedValue([{ id: "b", title: "新组项目" }]);
+      const user = userEvent.setup();
+      render(<AICopilotContent viewModel={VM} />);
+      const textarea = screen.getByLabelText("我能帮你做什么");
+      await user.type(textarea, "@");
+      await switchGroup();
+      await user.clear(textarea);
+      await user.type(textarea, "@");
+      await act(async () => { finish([{ id: "a", title: "旧组项目" }]); });
+      expect(listProjects).toHaveBeenCalledTimes(2);
+      expect(screen.queryByText("旧组项目")).toBeNull();
+      expect(screen.getByText("新组项目")).not.toBeNull();
+    });
+
+    it("[T-1518] 同一批事件中切走再切回，也不能接收切走前的项目和任务响应", async () => {
+      let finishProjects!: (rows: unknown[]) => void;
+      let finishTasks!: (rows: unknown[]) => void;
+      listProjects.mockImplementationOnce(() => new Promise(resolve => { finishProjects = resolve; }))
+        .mockResolvedValue([{ id: "current", title: "最新项目" }]);
+      listTasks.mockImplementationOnce(() => new Promise(resolve => { finishTasks = resolve; }))
+        .mockResolvedValue([]);
+      const user = userEvent.setup();
+      render(<AICopilotContent viewModel={VM} />);
+      const textarea = screen.getByLabelText("我能帮你做什么");
+      await user.type(textarea, "@");
+      await act(async () => {
+        for (const group of ["second-group", "fixture-valid-empty-group"]) {
+          window.localStorage.setItem("creatoros:current-group", group);
+          window.dispatchEvent(new Event("creatoros:accounts-changed"));
+        }
+      });
+      await user.clear(textarea);
+      await user.type(textarea, "@");
+      await act(async () => {
+        finishProjects([{ id: "stale", title: "切走前的旧项目" }]);
+        finishTasks([{ id: "t", taskType: "script.draft", status: "running", executionTaskId: "e", runtimeStatus: "paused" }]);
+      });
+      expect(screen.queryByText("切走前的旧项目")).toBeNull();
+      expect(screen.getByText("最新项目")).not.toBeNull();
+      expect(document.querySelector('[data-slot="task-notification"]')).toBeNull();
+      expect(listTasks).toHaveBeenCalledTimes(2);
+    });
+
+    it("[T-1518] 切组后移除选中的旧项目引用，不带入新组的发送上下文", async () => {
+      listProjects.mockResolvedValue([{ id: "old", title: "旧组项目" }]);
+      const user = userEvent.setup();
+      render(<AICopilotContent viewModel={VM} />);
+      await user.type(screen.getByLabelText("我能帮你做什么"), "@");
+      await user.click(await screen.findByText("旧组项目"));
+      const chip = () => document.querySelector('[data-slot="context-chip"][data-project-id="old"]');
+      expect(chip()).not.toBeNull();
+      await switchGroup();
+      expect(chip()).toBeNull();
+      const body = await (initialChatTransport!.body as () => { chatContext: Record<string, unknown> })();
+      expect(body.chatContext.projectId).toBeUndefined();
+      expect(body.chatContext.selection).toBeUndefined();
+    });
+
     it("输入 @ → 懒加载真项目列表(client.listProjects)并弹出补全下拉", async () => {
       const user = userEvent.setup();
       listProjects.mockResolvedValue([
@@ -2466,6 +2534,136 @@ describe("AI Copilot composer behavior (useChat-driven, T-004)", () => {
       mockStatus = "ready";
       rerender(<AICopilotContent viewModel={VM} />);
     }
+
+    describe("[T-1518] 后台任务刷新", () => {
+      beforeEach(() => {
+        vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
+      });
+      afterEach(() => { vi.useRealTimers(); });
+
+      const tick = () => act(async () => { await vi.advanceTimersByTimeAsync(8_000); });
+
+      it("前六项均已结束时，仍跟踪第七项直到通知一次，然后停止刷新", async () => {
+        const done = Array.from({ length: 6 }, (_, i) => wireTask({ id: "done-" + i, status: "succeeded" }));
+        listTasks.mockResolvedValueOnce([...done, wireTask({ id: "seven" })])
+          .mockResolvedValue([...done, wireTask({ id: "seven", status: "succeeded" })]);
+        render(<AICopilotContent viewModel={VM} />);
+        await act(async () => {});
+        await tick();
+        await tick();
+        expect(listTasks).toHaveBeenCalledTimes(2);
+        expect(document.querySelectorAll('[data-task-id="seven"]')).toHaveLength(1);
+      });
+
+      it("首屏慢读期间连续结束两轮对话，只补读一次并通知新完成的任务", async () => {
+        let finish!: (rows: unknown[]) => void;
+        listTasks.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
+          .mockResolvedValue([wireTask({ status: "succeeded" })]);
+        const { rerender } = render(<AICopilotContent viewModel={VM} />);
+        await driveStreamingEnd(rerender);
+        await driveStreamingEnd(rerender);
+        expect(listTasks).toHaveBeenCalledTimes(1);
+        await act(async () => { finish([]); });
+        expect(listTasks).toHaveBeenCalledTimes(2);
+        expect(document.querySelector('[data-task-id="t1"]')).not.toBeNull();
+      });
+
+      it("慢轮询期间继续原任务，等待补读完成再解除忙碌，与同一时刻结束的对话共用一次刷新", async () => {
+        let finishPoll!: (rows: unknown[]) => void;
+        let finishRefresh!: (rows: unknown[]) => void;
+        const paused = wireTask({ executionTaskId: "exec-wait", runtimeStatus: "paused" });
+        listTasks.mockResolvedValueOnce([paused])
+          .mockImplementationOnce(() => new Promise(resolve => { finishPoll = resolve; }))
+          .mockImplementationOnce(() => new Promise(resolve => { finishRefresh = resolve; }));
+        commandExecutionTasks.mockResolvedValue({});
+        const { rerender } = render(<AICopilotContent viewModel={VM} />);
+        await act(async () => {});
+        await tick();
+        const button = screen.getByRole("button", { name: "继续原任务" }) as HTMLButtonElement;
+        await act(async () => { fireEvent.click(button); });
+        await driveStreamingEnd(rerender);
+        expect(commandExecutionTasks).toHaveBeenCalledTimes(1);
+        expect(button.disabled).toBe(true);
+        expect(listTasks).toHaveBeenCalledTimes(2);
+        await act(async () => { finishPoll([paused]); });
+        expect(listTasks).toHaveBeenCalledTimes(3);
+        expect(button.disabled).toBe(true);
+        await act(async () => { finishRefresh([{ ...paused, status: "succeeded", runtimeStatus: "succeeded" }]); });
+        expect(screen.queryByRole("button", { name: "继续原任务" })).toBeNull();
+        expect(document.querySelector('[data-task-id="t1"]')?.getAttribute("data-status")).toBe("succeeded");
+        await tick();
+        expect(listTasks).toHaveBeenCalledTimes(3);
+      });
+
+      it("切组立即读取新组，不接纳旧组迟到的进度或旧组待补的刷新", async () => {
+        let finish!: (rows: unknown[]) => void;
+        listTasks.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
+          .mockResolvedValue([wireTask({ status: "succeeded" })]);
+        const { rerender } = render(<AICopilotContent viewModel={VM} />);
+        await driveStreamingEnd(rerender);
+        await switchGroup();
+        expect(listTasks).toHaveBeenCalledTimes(2);
+        await act(async () => { finish([wireTask({})]); });
+        await tick();
+        expect(listTasks).toHaveBeenCalledTimes(2);
+        expect(document.querySelector('[data-slot="task-notification"]')).toBeNull();
+      });
+
+      it("当前组已经显示的通知在切组时立即消失，新组首次读取独立播种", async () => {
+        let finish!: (rows: unknown[]) => void;
+        listTasks.mockResolvedValueOnce([wireTask({ executionTaskId: "t1-exec", runtimeStatus: "paused" })])
+          .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+        render(<AICopilotContent viewModel={VM} />);
+        await act(async () => {});
+        expect(screen.queryByRole("button", { name: "继续原任务" })).not.toBeNull();
+        await switchGroup();
+        expect(document.querySelector('[data-slot="task-notification"]')).toBeNull();
+        await act(async () => { finish([wireTask({ status: "succeeded" })]); });
+        await tick();
+        expect(listTasks).toHaveBeenCalledTimes(2);
+        expect(document.querySelector('[data-slot="task-notification"]')).toBeNull();
+      });
+
+      it("卸载后回来的慢请求不能触发排队刷新或新的轮询", async () => {
+        let finish!: (rows: unknown[]) => void;
+        listTasks.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+        const { rerender, unmount } = render(<AICopilotContent viewModel={VM} />);
+        await driveStreamingEnd(rerender);
+        unmount();
+        await act(async () => { finish([wireTask({})]); });
+        await tick();
+        expect(listTasks).toHaveBeenCalledTimes(1);
+      });
+
+      it("长对话收到十次相同进度，不重复提交渲染", async () => {
+        mockMessages = Array.from({ length: 100 }, (_, i) => ({
+          id: "m" + i, role: i % 2 ? "assistant" : "user",
+          parts: [{ type: "text", text: "一个普通的输入和答复用于工作测试，不应每一轮重新渲染。" }],
+        }));
+        listTasks.mockImplementation(async () => [
+          wireTask({}),
+          wireTask({ id: "paused", executionTaskId: "ep", runtimeStatus: "paused" }),
+          wireTask({ id: "chat", taskType: "copilot.assist", executionTaskId: "et", runtimeStatus: "running",
+            inputData: { kind: "chat.run", conversationId: "another", sourceMessageId: "old" } }),
+        ]);
+        const commits: number[] = [];
+        render(
+          <React.Profiler id="copilot" onRender={(_, __, duration) => { commits.push(duration); }}>
+            <AICopilotContent viewModel={VM} />
+          </React.Profiler>,
+        );
+        await act(async () => {});
+        const initialCommits = commits.length;
+        await tick();
+        const afterFirstPoll = commits.length;
+        commits.length = 0;
+        for (let i = 0; i < 10; i++) await tick();
+        expect(listTasks).toHaveBeenCalledTimes(12);
+        console.info(JSON.stringify({ case: "unchanged-feed", commits: commits.length, renderMs: commits.reduce((sum, ms) => sum + ms, 0) }));
+        expect(afterFirstPoll).toBe(initialCommits);
+        expect(commits).toHaveLength(0);
+      });
+    });
 
     it("[T-976] 聊天未知结果不变成后台核对通知，其他创作任务仍可通知", async () => {
       listTasks.mockResolvedValue([

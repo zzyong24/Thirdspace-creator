@@ -17,10 +17,10 @@ import {CanvasChatResult} from "@/features/creative-canvas/canvas-chat-result";
  * `/api/chat` 只提交持久 chat.run 并订阅事件，模型和工具循环由独立 Worker 执行。
  * useChat 保留为消息协议与 UI 状态适配；停止订阅与取消后台任务分别处理。
  * 候选经用户采纳后由 backend 落库，完成消息也由 backend 持久化。
- * 最近任务读取真实 ai.tasks.list，恢复与取消使用原 executionTaskId；空列表显示空态。
+ * 任务通知读取 ai.tasks.list，恢复与取消使用原 executionTaskId。
  */
 
-import {TaskRuntimeActions,taskRuntimeStatus} from "@/components/ai/task-runtime-actions";
+import {TaskRuntimeActions} from "@/components/ai/task-runtime-actions";
 import {ExecutionTaskCard} from "./execution-task-card";
 import {WorkbenchPlanCard} from "./workbench-plan-card";
 import {WorkbenchArtifactCard} from "./workbench-artifact-card";
@@ -210,7 +210,7 @@ import {
   humanizeAiErrorMessage,
   describeUserError,
 } from "@/lib/ai-error-humanize";
-import { CHAT_MODEL_RETRY_PAUSED, isCodexTurnStopCode } from "@creatoros/contract/provider-error-detail";
+import { CHAT_MODEL_RETRY_PAUSED } from "@creatoros/contract/provider-error-detail";
 import { openAiCreditCenter } from "@/lib/open-ai-credit-center";
 import { client } from "@/lib/contract-client";
 import {useDraftChatRequest,type PreparedEditorTurn} from "@/features/draft-workbench/draft-chat-request";
@@ -233,12 +233,8 @@ import {
 } from "./conversation-persistence";
 // [T-096] 会话作用域:入口参数 → scope(纯函数),历史/恢复/新对话全按它分桶。
 import { resolveChatScope, scopeHistoryLabel } from "./chat-scope";
-// [T-239g] 长任务完成 → 对话内通知卡:纯检测逻辑(轮询 feed 检出「新到终态」的任务)。
-import {
-  detectTaskNotifications,
-  mergeTaskNotifications,
-  type TaskNotification,
-} from "./task-notifications";
+import type { TaskNotification } from "./task-notifications";
+import { chatTurnReceipts, useCopilotTaskFeed, type TurnReceipt } from "./use-copilot-task-feed";
 import {
   detectMentionQuery,
   filterProjectOptions,
@@ -393,54 +389,6 @@ type EmbeddedDraftChatRequest = Exclude<
   null | undefined
 >;
 
-// The wire shape of an AITask as returned by the global feed op (ai.tasks.list). Cast
-// structurally so the island has no contract-package type dependency (mirrors other
-// list call sites). The chat thread itself is now driven by useChat's UIMessage (T-004).
-interface WireTask {
-  readonly id: string;
-  readonly projectId: string | null;
-  readonly taskType: string;
-  readonly status:
-    | "queued"
-    | "running"
-    | "awaiting_confirmation"
-    | "succeeded"
-    | "failed"
-    | "cancelled"
-    | "partial";
-  readonly executionTaskId?:string|null;
-  readonly runtimeStatus?:string|null;
-  readonly errorCode?:string|null;
-  readonly inputData?: Readonly<Record<string, unknown>>;
-  readonly requestedAt: string;
-  // [T-239g] 失败通知需诚实带原因 —— ai.tasks.list 返回 aiTaskResource 已含 errorMessage,
-  // 此前 WireTask cast 未取(feed 用不到);通知卡要读它,故在此补齐(老调用侧零影响)。
-  readonly errorMessage?: string | null;
-}
-
-// 已有任务列表按时间倒序。每条原始消息只认最新一次执行，防止已修正的任务复活旧错误。
-function chatTurnReceipts(rows: readonly WireTask[]) {
-  const seen = new Set<string>();
-  const receipts = [];
-  for (const row of rows) {
-    const data = row.inputData;
-    if (row.taskType !== "copilot.assist" || data?.kind !== "chat.run" ||
-        typeof data.conversationId !== "string" || typeof data.sourceMessageId !== "string") continue;
-    if (seen.has(data.sourceMessageId)) continue;
-    seen.add(data.sourceMessageId);
-    if (!row.executionTaskId) continue;
-    const stopped = (row.runtimeStatus === "waiting_user" && row.errorCode === CHAT_MODEL_RETRY_PAUSED) ||
-      (row.runtimeStatus === "unknown_result" && isCodexTurnStopCode(row.errorCode)) ||
-      (row.runtimeStatus === "failed" && row.errorCode === "STRUCTURED_OUTPUT_INVALID");
-    receipts.push({
-      conversationId:data.conversationId, sourceId:data.sourceMessageId,
-      taskId:row.executionTaskId, businessId:row.id, status:row.runtimeStatus, code:stopped ? row.errorCode : undefined,
-      observe:["queued","running","retry_wait","succeeded","partial"].includes(row.runtimeStatus ?? ""),
-    });
-  }
-  return receipts;
-}
-
 function savedChatTaskId(source: UIMessage | undefined) {
   if (source?.role !== "user") return;
   const id = (source.metadata as {chatTaskId?:unknown} | undefined)?.chatTaskId;
@@ -592,15 +540,6 @@ function parentDirOf(p: string): string {
 
 
 
-// [T-095③] Copilot 首屏「最近任务/继续任务」只显与创作直接相关的 AI 任务 —— 调度采集任务
-// (scheduled.*)是后台巡航噪音,已有自动化页承载,这里过滤掉,避免首屏被
-// 「作品明细采集 ×N」刷屏、真正的创作任务(出题/诊断/复盘…)被挤出视野。
-function isCreativeTask(t: WireTask): boolean {
-  // 聊天回合的进度和错误由当前对话展示，不再重复通知用户去后台刷新核对。
-  // SEMANTIC_BOUNDARY_ALLOW: 按服务端任务协议 kind 分配展示位置，不判断内容语义。
-  return !t.taskType.startsWith("scheduled.") && t.inputData?.kind !== "chat.run";
-}
-
 // 历史会话的时间戳 → 简洁本地时间(YYYY-MM-DD HH:mm)。非法/空串回退原串,不抛。
 function formatConvTime(iso: string): string {
   if (!iso) return "";
@@ -611,19 +550,6 @@ function formatConvTime(iso: string): string {
     d.getHours(),
   )}:${pad(d.getMinutes())}`;
 }
-
-// In-progress statuses that belong in the 「继续任务」 feed. A user can resume any
-// task that is queued / running / awaiting their confirmation; terminal states
-// (succeeded/failed/cancelled) live in the 最近任务 feed instead.
-const CONTINUING_STATUSES: ReadonlySet<WireTask["status"]> = new Set([
-  "queued",
-  "running",
-  "awaiting_confirmation",
-]);
-
-// [T-239g] 在途任务存在时,以此间隔轮询 ai.tasks.list 检测其到终态 → 推通知(无在途则不轮询,
-// 见下方 effect)。8s 比 ExecutionTaskCard 的 4s 宽松 —— 通知不追求秒级实时,省网络。
-const TASK_FEED_POLL_MS = 8000;
 
 // [T-239g] 通知卡按状态选文案 + 配色 token(复用全站 success/destructive/amber 语义,不手搓颜色)。
 const NOTIFY_STATUS_META: Record<
@@ -1040,8 +966,21 @@ export function AICopilotContent({
         }
       : null,
   });
-  const [sessionOwner,setSessionOwner]=React.useState(()=>conversationStorageOwner());
-  React.useEffect(()=>{const sync=()=>setSessionOwner(conversationStorageOwner());window.addEventListener("creatoros:accounts-changed",sync);window.addEventListener("storage",sync);return ()=>{window.removeEventListener("creatoros:accounts-changed",sync);window.removeEventListener("storage",sync);};},[]);
+  // 即使两个切组事件被 React 合并为一次渲染，切回原组也是一次新的数据读取。
+  const [sessionScope, setSessionScope] = React.useState(() => ({ owner: conversationStorageOwner() }));
+  const sessionOwner = sessionScope.owner;
+  React.useEffect(() => {
+    const sync = () => {
+      const owner = conversationStorageOwner();
+      setSessionScope(previous => previous.owner === owner ? previous : { owner });
+    };
+    window.addEventListener("creatoros:accounts-changed", sync);
+    window.addEventListener("storage", sync);
+    return () => {
+      window.removeEventListener("creatoros:accounts-changed", sync);
+      window.removeEventListener("storage", sync);
+    };
+  }, []);
   const liveSessionKey = JSON.stringify([sessionOwner, scope]);
   const assistantEngine = useAssistantEngine(positioning ? "positioning.generate" : "copilot.assist");
   const sessionAccountId = readCurrentAccountId();
@@ -1652,9 +1591,9 @@ export function AICopilotContent({
   // (装配期 4xx 等路径),这里再过一次共享映射兜底。命中「换模型可解」类附「去设置」链接。
   const terminalScriptSelectionError = isTerminalScriptSelectionError(error);
   const receiptForRecovery=preparedReceipt.current;
-  type TurnReceipt = ReturnType<typeof chatTurnReceipts>[number];
-  // 最近任务只含一页。另保留正在阅读的那一轮，后续同一条消息的新回执优先。
-  const [turnIndex,setTurnIndex] = React.useState<{recent:TurnReceipt[]; checked?:TurnReceipt}>({recent:[]});
+  const {
+    turnIndex, recentChatTurns, rememberChecked, taskNotifications, dismissTaskNotification, refreshRecentTasks,
+  } = useCopilotTaskFeed(sessionScope, streaming);
   type TaskCheck = {read:HistoryRead} & (
     {state:"checking"|"unavailable"|"mismatch"} | {state:"verified";turn:TurnReceipt}
   );
@@ -1693,7 +1632,7 @@ export function AICopilotContent({
       const {businessId,taskId,sourceId,conversationId} = inspectionTarget;
       const task = await client.getTask({params:{taskId:businessId},query:undefined,body:undefined});
       if (!ownsHistoryRead(read)) return;
-      const turn = task && chatTurnReceipts([task as unknown as WireTask])[0];
+      const turn = task && chatTurnReceipts([task])[0];
       if (!turn || turn.businessId !== businessId || turn.conversationId !== conversationId ||
           turn.sourceId !== sourceId || (taskId && turn.taskId !== taskId)) {
         setTaskCheck({read,state:"mismatch"});
@@ -2453,7 +2392,6 @@ export function AICopilotContent({
   }, [liveSession]);
 
   // 首次读历史与最近任务可先后到达。只共享轻量身份，任务被截出列表时再定点核对。
-  const recentChatTurns = React.useRef<Promise<ReturnType<typeof chatTurnReceipts>> | null>(null);
   const reconnectHistory = React.useCallback(async (
     conversation: string, source: UIMessage, read: HistoryRead,
   ) => {
@@ -2470,17 +2408,16 @@ export function AICopilotContent({
     if (!turn) {
       const task = await client.getTask({params:{taskId:businessId},query:undefined,body:undefined});
       if (!task || !owns()) return;
-      turn = chatTurnReceipts([task as unknown as WireTask])[0];
+      turn = chatTurnReceipts([task])[0];
     }
     if (!turn || turn.businessId !== businessId || turn.conversationId !== conversation ||
         turn.sourceId !== source.id || !owns()) return;
     if (turn.code) {
-      const checked = turn;
-      setTurnIndex(prev => prev.recent.some(row => row.sourceId === source.id) ? prev : {...prev,checked});
+      rememberChecked(turn);
       return;
     }
     if (turn.observe) await observeSavedTurn(turn);
-  }, [liveSession, ownsHistoryRead, observeSavedTurn]);
+  }, [liveSession, ownsHistoryRead, observeSavedTurn, recentChatTurns, rememberChecked]);
   const checkSavedTurn = React.useCallback((read: HistoryRead) => {
     const source = liveSession.chat.messages.at(-1);
     if (source?.role !== "user" || !liveSession.conversationId || liveSession.control.originalTask || !ownsHistoryRead(read)) return;
@@ -2517,7 +2454,7 @@ export function AICopilotContent({
           source.metadata = {chatTaskId};
         }
         clearError?.();setComposerLifecycleError(null);resetRecoveryBudget();
-        setTurnIndex(prev => prev.checked ? {recent:prev.recent} : prev);
+        rememberChecked();
         // [T-239e] 会话成本角标的历史底数:落库行 token 列累计(老行/无 usage 行 null 跳过)。
         // 读回的 UIMessage 不带 metadata.usage → 与下方流式增量(sumStreamedUsage)天然不重复计。
         setHistoryUsage(sumUsageTokens(rows ?? []));
@@ -2537,7 +2474,7 @@ export function AICopilotContent({
         return false;
       }
     },
-    [setMessages, scope, liveSession,sessionOwner, ownsHistoryRead,clearError,resetRecoveryBudget,checkSavedTurn],
+    [setMessages, scope, liveSession,sessionOwner, ownsHistoryRead,clearError,resetRecoveryBudget,checkSavedTurn,rememberChecked],
   );
 
   // 历史记录面板状态(声明提前:下方 scope 恢复 effect 在 scope 切换时要重置它)。
@@ -2722,124 +2659,18 @@ export function AICopilotContent({
     );
   }, [applyQuickPrompt, startNewConversation]);
 
-  // GAP-COP-feed: 最近任务 is now backed by the REAL global task feed (ai.tasks.list) —
-  // the user's cross-project AI tasks, newest first. `recentTasks` is null while loading,
-  // [] when the feed is genuinely empty (honest empty state — no fixture rows).
-  const [recentTasks, setRecentTasks] = React.useState<
-    ReadonlyArray<WireTask> | null
-  >(null);
-  // [T-239g] 长任务完成 → 对话内通知卡:轮询 feed 检出「新到终态」的任务。
-  //   - notifSnapshotRef:上一轮 taskId→status 快照(纯 diff 的对比基线,不进 render);
-  //   - notifSeededRef:首帧只播种不通知(避免每次进面板把历史已完成任务刷成一堆通知);
-  //   - taskNotifications:待展示的通知(用户可逐条关掉;同 taskId 后续迁移覆盖同一条)。
-  const notifSnapshotRef = React.useRef<Map<string, string>>(new Map());
-  const notifSeededRef = React.useRef(false);
-  const [taskNotifications, setTaskNotifications] = React.useState<
-    ReadonlyArray<TaskNotification>
-  >([]);
-  const dismissTaskNotification = React.useCallback((taskId: string) => {
-    // 关掉仅移出展示;快照已记该 status → 同状态不会二次通知,后续「不同状态迁移」
-    // (如 awaiting_confirmation→succeeded)仍会再推(那是新事件,理应再知会)。
-    setTaskNotifications((prev) => prev.filter((n) => n.taskId !== taskId));
-  }, []);
-  // [T-248B①] 拉取逻辑抽成可复用回调:首屏 useEffect 用它,任务「取消」成功后也用它
-  // 重拉刷新 feed(与本文件其它「变更后重拉」模式一致,不引入第二套刷新机制)。
-  const tasksFetchEpochRef = React.useRef(0);
-  const tasksFetchPendingRef = React.useRef(false);
-  const refreshRecentTasks = React.useCallback(() => {
-    // 慢请求尚未返回时不叠加轮询，否则不断推进epoch会令所有结果过期。
-    if (tasksFetchPendingRef.current) return;
-    tasksFetchPendingRef.current = true;
-    const epoch = ++tasksFetchEpochRef.current;
-    void (async () => {
-      try {
-        // [T-095③] 多拉一页(24)再过滤+截 6:调度采集任务高频刷屏,只拉 6 条会被它占满,
-        // 过滤后创作任务反而显示不出来。
-        const feed = Promise.resolve(client.listAITasks({
-          params: undefined,
-          query: { page: 1, pageSize: 24 },
-          body: undefined,
-        })) as unknown as Promise<ReadonlyArray<WireTask> | null | undefined>;
-        const turns = feed.then(rows => chatTurnReceipts(rows ?? []), () => []);
-        recentChatTurns.current = turns;
-        const [rows, receipts] = await Promise.all([feed, turns]);
-        // null→[] 收敛:若 op 成功 resolve 但返回 null/undefined(空 DB 的某些 transport
-        // 路径),仍要把状态推进到空数组,否则 spinner 会一直转。empty array 触发诚实空态。
-        if (epoch !== tasksFetchEpochRef.current) return; // 过期请求(有更新的在途)——丢弃
-        setTurnIndex(prev => ({
-          recent:receipts,
-          checked:prev.checked && !receipts.some(row => row.sourceId === prev.checked?.sourceId)
-            ? prev.checked : undefined,
-        }));
-        const creative = (rows ?? []).filter(isCreativeTask);
-        setRecentTasks(creative.slice(0, 6));
-        // [T-239g] 状态迁移检测:在**全量创作任务**(非仅 top 6)上 diff,避免通知被截断漏掉。
-        // scheduled.* 已被 isCreativeTask 滤掉(巡航噪音有自动化页承载,不进对话通知)。
-        const { notifications, nextSnapshot } = detectTaskNotifications(
-          notifSnapshotRef.current,
-          creative,
-          notifSeededRef.current,
-        );
-        notifSnapshotRef.current = nextSnapshot;
-        notifSeededRef.current = true;
-        {
-          setTaskNotifications((prev) => {
-            // 同 taskId 用最新一条覆盖(awaiting_confirmation→succeeded 就地更新文案),
-            // 新任务追加在后。保持插入顺序。
-            return mergeTaskNotifications(prev.filter(n=>{const current=creative.find(row=>row.id===n.taskId);return !n.executionTaskId||!current||taskRuntimeStatus(current)===n.status;}), notifications);
-          });
-        }
-      } catch {
-        // Feed unavailable (e.g. unauthenticated dispatch) — fall back to an empty,
-        // honest feed rather than fixture rows.
-        if (epoch === tasksFetchEpochRef.current) {
-          setRecentTasks([]);
-          setTurnIndex({recent:[]});
-        }
-      } finally {
-        if (epoch === tasksFetchEpochRef.current) tasksFetchPendingRef.current = false;
-      }
-    })();
-  }, []);
-  React.useEffect(() => {
-    refreshRecentTasks();
-    return () => {
-      // 卸载后推进 epoch,使在途请求的 setState 失效(等价于原 active 标记)。
-      tasksFetchEpochRef.current += 1;
-      tasksFetchPendingRef.current = false;
-    };
-  }, [refreshRecentTasks]);
-
-
-  // [T-239g] 有在途任务时才轮询 feed(检测其到终态 → 推通知);全部终态即停,省网络、不空转。
-  // 一旦某在途任务转终态,通知已推 + 它移出 continuingTasks → 无在途则本 effect 清 interval。
-  const hasInflightTasks = (recentTasks ?? []).some((t) =>
-    (t.executionTaskId?["queued","running","retry_wait","pause_requested","cancel_requested","paused","waiting_user","unknown_result"].includes(taskRuntimeStatus(t)):CONTINUING_STATUSES.has(t.status)),
-  );
-  React.useEffect(() => {
-    if (!hasInflightTasks) return;
-    const timer = setInterval(refreshRecentTasks, TASK_FEED_POLL_MS);
-    return () => clearInterval(timer);
-  }, [hasInflightTasks, refreshRecentTasks]);
-
-  // [T-239g] 每轮对话结束(streaming→ready)刷新 feed:本轮可能经工具 dispatch 了后台长任务
-  // (拆片/渲染/审核),早点纳入轮询,其完成时才能推通知。仅在「刚从流式落回」的沿触发一次。
-  const prevStreamingRef = React.useRef(false);
-  React.useEffect(() => {
-    if (prevStreamingRef.current && !streaming) refreshRecentTasks();
-    prevStreamingRef.current = streaming;
-  }, [streaming, refreshRecentTasks]);
-
   // ── @项目引用(T-039b)────────────────────────────────────────────────────
   // 项目列表懒加载:首次输入 `@` 触发一次拉取(复用现有只读 op client.listProjects,不新造 repo
   // 方法)。null=未加载/加载中,[]=空库(诚实引导先建项目),有值=可补全的候选。
   const [projectOptions, setProjectOptions] = React.useState<
     ReadonlyArray<ProjectOption> | null
   >(null);
-  const projectsRequestedRef = React.useRef(false);
+  const projectsRequestedRef = React.useRef<symbol | null>(null);
   const ensureProjectsLoaded = React.useCallback(() => {
-    if (projectsRequestedRef.current) return;
-    projectsRequestedRef.current = true;
+    if (projectsRequestedRef.current || conversationStorageOwner() !== sessionOwner) return;
+    const request = Symbol();
+    projectsRequestedRef.current = request;
+    const current = () => projectsRequestedRef.current === request && conversationStorageOwner() === sessionOwner;
     void (async () => {
       try {
         const rows = (await client.listProjects({
@@ -2847,16 +2678,15 @@ export function AICopilotContent({
           query: { page: 1, pageSize: 100, sort: "updatedAt" },
           body: undefined,
         })) as unknown as ReadonlyArray<WireProject> | null | undefined;
-        setProjectOptions(
-          (rows ?? []).map((p) => ({ id: p.id, title: p.title })),
-        );
+        if (current()) setProjectOptions((rows ?? []).map(p => ({ id: p.id, title: p.title })));
       } catch (err) {
+        if (!current()) return;
         // 拉取失败 → 诚实空列表(下拉显示空态引导),不弹错、不摆假行。
         console.error("[copilot] list projects failed:", err);
         setProjectOptions([]);
       }
     })();
-  }, []);
+  }, [sessionOwner]);
 
   // @ 提及态:下拉是否开、当前 @query 的 [start,end) 范围、query 串、键盘高亮下标。
   const textareaRef = React.useRef<HTMLTextAreaElement | null>(null);
@@ -2867,6 +2697,17 @@ export function AICopilotContent({
   } | null>(null);
   const [mentionQuery, setMentionQuery] = React.useState("");
   const [mentionIndex, setMentionIndex] = React.useState(0);
+
+  // 切组时，旧项目不能留在下一次发送的上下文中。请求标记也能隔离 A→B→A 的迟到响应。
+  React.useLayoutEffect(() => {
+    setMentionedProject(null);
+    setProjectOptions(null);
+    setMentionOpen(false);
+    setMentionRange(null);
+    setMentionQuery("");
+    setMentionIndex(0);
+    return () => { projectsRequestedRef.current = null; };
+  }, [sessionScope]);
 
   // 过滤后的候选(空库时给空数组;截断到 MENTION_MAX_OPTIONS)。empty 标识用于诚实空态文案。
   const mentionOptions = React.useMemo<ReadonlyArray<ProjectOption>>(() => {
