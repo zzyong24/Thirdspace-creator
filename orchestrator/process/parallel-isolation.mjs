@@ -243,7 +243,6 @@ function loadModules(root) {
     if (typeof taskId !== "string" || !taskId || taskId !== taskId.trim()) {
       fail("MODULE_CONFIG_INVALID", `modules.${moduleId}.task_id 必须是非空 string`);
     }
-    if (byTask.has(taskId)) fail("DUPLICATE_TASK_ID", `task_id 重复: ${taskId}`);
     const declaredSteps = stringArray(config.tasks, `modules.${moduleId}.tasks`);
     const step = steps.get(moduleId) ?? null;
     if (step && !declaredSteps.includes(step)) fail("PROGRESS_CONFIG_DRIFT", `${moduleId}:${step} 不在当前 modules.config tasks 中`);
@@ -256,7 +255,7 @@ function loadModules(root) {
         ? config[stepField][step]
         : config[field]
     );
-    byTask.set(taskId, {
+    const binding = {
       module_id: moduleId,
       task_id: taskId,
       step,
@@ -267,9 +266,18 @@ function loadModules(root) {
         `modules.${moduleId}.${step ? `step_exclusive_resources.${step}` : "exclusive_resources"}`,
         { resources: true },
       ),
-    });
+    };
+    // 同一历史任务可分属多个模块。仍检查每个模块，但禁止用歧义 ID 领取或合入。
+    byTask.set(taskId, byTask.has(taskId) ? null : binding);
   }
   return byTask;
+}
+
+function uniqueBinding(modules, id) {
+  const task = modules.get(id);
+  if (task === null) fail("DUPLICATE_TASK_ID", `task_id 重复: ${id}`);
+  if (!task) fail("TASK_NOT_FOUND", `模块配置中不存在 task_id: ${id}`);
+  return task;
 }
 
 function requestedTasks(raw, modules) {
@@ -278,11 +286,7 @@ function requestedTasks(raw, modules) {
     fail("TASKS_INVALID", "--tasks 必须是逗号分隔的非空 task_id");
   }
   if (new Set(ids).size !== ids.length) fail("TASKS_INVALID", "--tasks 不得包含重复 task_id");
-  return ids.map((id) => {
-    const task = modules.get(id);
-    if (!task) fail("TASK_NOT_FOUND", `模块配置中不存在 task_id: ${id}`);
-    return task;
-  });
+  return ids.map((id) => uniqueBinding(modules, id));
 }
 
 function patternsOverlap(left, right) {
@@ -586,8 +590,7 @@ function validateCandidate(root, values) {
   if (dirtyRoot.length) fail("INTEGRATION_DIRTY", "integration workspace 含未提交业务改动", { dirty_paths: dirtyRoot });
   const modules = loadModules(root);
   const taskId = requireValue(values, "task");
-  const task = modules.get(taskId);
-  if (!task) fail("TASK_NOT_FOUND", `模块配置中不存在 task_id: ${taskId}`);
+  const task = uniqueBinding(modules, taskId);
   const { lease } = coordinatorLease(root, task);
   const isolation = requireValue(values, "isolation");
   if (!new Set(["branch", "worktree"]).has(isolation)) {

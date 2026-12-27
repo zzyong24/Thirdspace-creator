@@ -256,8 +256,8 @@ function effectiveBoundary(vertical, step, field, stepField) {
   return Array.isArray(vertical?.[field]) ? vertical[field] : [];
 }
 const governanceEnabled = existsSync(resolve(ORCH, 'SCOPE_AUTHORIZATIONS.json')) || existsSync(resolve(ORCH, 'COMPLEXITY_LEDGER.json'));
-const governanceErrors = (vertical, step) => governanceEnabled
-  ? taskGovernanceErrors(REPO, controlTaskId(vertical), effectiveBoundary(vertical, step, 'write_set', 'step_write_set')) : [];
+const governanceErrors = (vertical, step, options) => governanceEnabled
+  ? taskGovernanceErrors(REPO, controlTaskId(vertical), effectiveBoundary(vertical, step, 'write_set', 'step_write_set'), options) : [];
 
 function effectiveDependencies(vertical, step) {
   const stepDeps = modCfg[vertical.id]?.step_depends_on ?? vertical.step_depends_on;
@@ -270,36 +270,40 @@ function dependencyDone(dep) {
   return !!target && (depStep ? target.tasks.find(t => t.step === depStep)?.status === 'done' : target.tasks.every(t => t.status === 'done'));
 }
 
-function transitionErrors(vertical, step, { agent = '', allowOwnedLease = false } = {}) {
+function transitionErrors(vertical, step, { agent = '', allowOwnedLease = false, firstFailure = false } = {}) {
   const errors = []; const current = vertical.tasks.find(t => t.status !== 'done')?.step;
   if (current !== step) errors.push(`${vertical.id}:${step} is not the current pending step`);
   if (vertical.blocked_reason) errors.push(`${vertical.id}:${step} is blocked: ${vertical.blocked_reason}`);
-  errors.push(...taskWatchdogErrors(REPO, controlTaskId(vertical)));
-  errors.push(...governanceErrors(vertical, step));
   for (const dep of effectiveDependencies(vertical, step)) if (!dependencyDone(dep)) errors.push(`${vertical.id}:${step} dependency not done: ${dep}`);
   const lease = leases[`${vertical.id}:${step}`];
   if (lease && !(allowOwnedLease && agent && lease.agent === agent)) errors.push(`${vertical.id}:${step} is leased by ${lease.agent}; pass matching --agent to done or release it`);
+  if (firstFailure && errors.length) return errors;
+  errors.push(...taskWatchdogErrors(REPO, controlTaskId(vertical)));
+  if (firstFailure && errors.length) return errors;
+  errors.push(...governanceErrors(vertical, step, { firstFailure }));
   return errors;
 }
 
-function ready() {
-  const out = [];
+function* ready() {
+  const pending = [];
   for (const v of doc.verticals) {
-    const i = v.tasks.findIndex(t => t.status !== 'done');
-    if (i < 0) continue;
-    const step = v.tasks[i].step;
-    if (transitionErrors(v, step).length) continue;
-    out.push({
+    const task = v.tasks.find(t => t.status !== 'done');
+    if (task) pending.push({ v, step: task.step, doneCount: v.tasks.filter(t => t.status === 'done').length });
+  }
+  // 先稳定排序再做逐项检查。next/batch 取够即停，schedule 仍单独列出全部隔离项。
+  pending.sort((a, b) => b.doneCount - a.doneCount);
+  for (const { v, step, doneCount } of pending) {
+    if (transitionErrors(v, step, { firstFailure: true }).length) continue;
+    yield {
       v: v.id,
-      task: v.tasks[i].step,
+      task: step,
       task_id: controlTaskId(v),
-      doneCount: v.tasks.filter(t => t.status === 'done').length,
+      doneCount,
       write_set: effectiveBoundary(v, step, 'write_set', 'step_write_set'),
       read_set: effectiveBoundary(v, step, 'read_set', 'step_read_set'),
       exclusive_resources: effectiveBoundary(v, step, 'exclusive_resources', 'step_exclusive_resources'),
-    });
+    };
   }
-  return out.sort((a, b) => b.doneCount - a.doneCount);
 }
 
 function patternParts(pattern) {
@@ -337,8 +341,8 @@ function isolationFor(task) {
 function conflictFreeBatch(limit) {
   const selected = [];
   for (const candidate of ready()) {
-    if (selected.length >= limit) break;
     if (!selected.some(existing => tasksConflict(existing, candidate))) selected.push(candidate);
+    if (selected.length >= limit) break;
   }
   return selected;
 }
@@ -349,28 +353,29 @@ if (cmd === 'status') {
   process.exit(0);
 }
 if (cmd === 'next') {
-  const r = ready(); if (!r.length) {
+  const [next] = ready();
+  if (!next) {
     const pending = doc.verticals.some(v => v.tasks.some(t => t.status !== 'done'));
     console.log(pending ? 'HOLD (pending tasks are blocked, leased, or dependency-gated).' : 'ALL DONE.'); process.exit(0);
   }
-  console.log(`NEXT: ${r[0].v}:${r[0].task}`);
-  console.log(`  see: progress.mjs show ${r[0].v}   |   isolation: ONE fresh \`claude -p\` session; this task only, verify, commit, stop.`);
+  console.log(`NEXT: ${next.v}:${next.task}`);
+  console.log(`  see: progress.mjs show ${next.v}   |   isolation: ONE fresh \`claude -p\` session; this task only, verify, commit, stop.`);
   process.exit(0);
 }
 if (cmd === 'schedule') {
-  const r = ready();
+  const [next] = ready();
   const blocked = doc.verticals.flatMap(v => v.blocked_reason ? v.tasks.filter(t => t.status !== 'done').slice(0, 1).map(t => `${v.id}:${t.step}`) : []);
   const quarantined = doc.verticals.flatMap(v => !v.blocked_reason && v.tasks.some(t => t.status !== 'done') && taskWatchdogErrors(REPO, controlTaskId(v)).length
     ? v.tasks.filter(t => t.status !== 'done').slice(0, 1).map(t => `${v.id}:${t.step}`) : []);
   const quarantinedGovernance = doc.verticals.flatMap(v => {
     const pending = v.tasks.find(t => t.status !== 'done');
-    return !v.blocked_reason && pending && governanceErrors(v, pending.step).length ? [`${v.id}:${pending.step}`] : [];
+    return !v.blocked_reason && pending && governanceErrors(v, pending.step, { firstFailure: true }).length ? [`${v.id}:${pending.step}`] : [];
   });
-  if (!r.length) {
+  if (!next) {
     const pending = doc.verticals.some(v => v.tasks.some(t => t.status !== 'done'));
     console.log(JSON.stringify({ status: pending ? 'hold' : 'done', task: null, bypassed_blocked: blocked, quarantined, quarantined_governance: quarantinedGovernance })); process.exit(0);
   }
-  console.log(JSON.stringify({ status: 'ready', task: `${r[0].v}:${r[0].task}`, write_set: r[0].write_set, bypassed_blocked: blocked, quarantined, quarantined_governance: quarantinedGovernance })); process.exit(0);
+  console.log(JSON.stringify({ status: 'ready', task: `${next.v}:${next.task}`, write_set: next.write_set, bypassed_blocked: blocked, quarantined, quarantined_governance: quarantinedGovernance })); process.exit(0);
 }
 if (cmd === 'batch') {
   const args = process.argv.slice(3); const json = args.includes('--json');

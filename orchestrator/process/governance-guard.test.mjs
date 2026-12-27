@@ -6,6 +6,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
+import { auditGovernance, taskGovernanceErrors } from "./governance-guard.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const GUARD = path.join(HERE, "governance-guard.mjs");
@@ -18,6 +19,33 @@ function fixture() {
   return root;
 }
 function run(root, args = ["check", "--root", root]) { return spawnSync(process.execPath, [GUARD, ...args], { cwd: root, encoding: "utf8" }); }
+
+test("单任务仅遍历声明目录，完整检查仍覆盖其他目录且保留排除项", (t) => {
+  const root = fixture();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  for (const folder of ["src/a", "src/ab", "src/ab/nested", "archive", "other"]) {
+    fs.mkdirSync(path.join(root, folder), { recursive: true });
+    fs.writeFileSync(path.join(root, folder, "spec.md"), "[REV-ADD] FR-102 example\n");
+  }
+  const visited = [];
+  const readdir = fs.readdirSync;
+  t.mock.method(fs, "readdirSync", (dir, ...args) => {
+    visited.push(path.relative(root, dir));
+    return readdir(dir, ...args);
+  });
+  const paths = ["./src/ab/**", "archive/**"];
+  const results = taskGovernanceErrors(root, "T-1", paths).join("\n");
+  assert.match(results, /src\/ab\/spec.md/);
+  assert.match(results, /src\/ab\/nested\/spec.md/);
+  assert.doesNotMatch(results, /other|archive|src\/a\//);
+  assert.deepEqual(visited, ["", "src", path.join("src", "ab"), path.join("src", "ab", "nested")]);
+  const exact = taskGovernanceErrors(root, "T-1", ["src\\a\\spec.md"]).join("\n");
+  assert.match(exact, /src\/a\/spec.md/);
+  assert.doesNotMatch(exact, /src\/ab/);
+  const all = auditGovernance(root).join("\n");
+  assert.match(all, /other\/spec.md/);
+  assert.doesNotMatch(all, /archive/);
+});
 
 test("[REV-ADD] 不能被继续推进/scope-envelope 批量洗成 approved scope", () => {
   const root = fixture();

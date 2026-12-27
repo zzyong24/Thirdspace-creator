@@ -18,6 +18,66 @@
     ]
   },
   "modules": {
+    "T-1520": {
+      "task_id": "T-1520",
+      "archetype": [
+        "user-authored"
+      ],
+      "tasks": [
+        "implementation"
+      ],
+      "depends_on": [],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t1520-harness-selection.md",
+        "orchestrator/process/modules.config.json"
+      ],
+      "write_set": [
+        "orchestrator/process/parallel-isolation.mjs",
+        "orchestrator/process/parallel-isolation.test.mjs",
+        "orchestrator/process/governance-guard.mjs",
+        "orchestrator/process/governance-guard.test.mjs",
+        "orchestrator/process/progress.mjs",
+        "orchestrator/process/progress.test.mjs",
+        "docs/features/t1520-harness-selection.md",
+        "docs/verification/t1520/**"
+      ],
+      "verify_commands": {
+        "implementation": [
+          "git diff --check",
+          "node --test orchestrator/process/parallel-isolation.test.mjs orchestrator/process/governance-guard.test.mjs orchestrator/process/progress.test.mjs"
+        ]
+      }
+    },
+    "T-1521": {
+      "task_id": "T-1521",
+      "archetype": [
+        "user-authored"
+      ],
+      "tasks": [
+        "implementation"
+      ],
+      "depends_on": [],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t1521-radar-refresh.md",
+        "frontend/package.json",
+        "frontend/src/features/intelligence/intelligence-workbench.tsx",
+        "frontend/src/features/intelligence/use-radar-items.ts"
+      ],
+      "write_set": [
+        "frontend/src/features/intelligence/use-topic-preview.ts",
+        "frontend/src/features/intelligence/use-topic-preview.test.tsx",
+        "docs/features/t1521-radar-refresh.md",
+        "docs/verification/t1521/**"
+      ],
+      "verify_commands": {
+        "implementation": [
+          "git diff --check",
+          "cd frontend && node ./node_modules/vitest/vitest.mjs run src/features/intelligence/use-topic-preview.test.tsx --retry=0 --maxWorkers=1 --no-cache"
+        ]
+      }
+    },
     "T-1516": {
       "task_id": "T-1516",
       "archetype": [
@@ -81,7 +141,7 @@
       "verify_commands": {
         "implementation": [
           "git diff --check",
-          "cd frontend && node ./node_modules/vitest/vitest.mjs run src/features/copilot/ai-copilot-interactions.test.tsx src/features/copilot/ai-copilot-content.test.tsx src/features/copilot/task-notifications.test.ts src/features/copilot/use-copilot-task-feed.test.tsx src/server/ai-runtime/live-chat-session.test.ts src/server/ai-runtime/live-chat-session.consumer.test.tsx --maxWorkers=1 --retry=0 --no-cache"
+          "cd frontend && node ./node_modules/vitest/vitest.mjs run src/features/copilot/ai-copilot-interactions.test.tsx src/features/copilot/ai-copilot-content.test.tsx src/features/copilot/task-notifications.test.ts src/features/copilot/use-copilot-task-feed.test.tsx src/server/ai-runtime/live-chat-session.test.ts src/server/ai-runtime/live-chat-session.consumer.test.tsx src/server/ai-runtime/live-chat-session.test.ts src/server/ai-runtime/live-chat-session.consumer.test.tsx --maxWorkers=1 --retry=0 --no-cache"
         ]
       }
     },
@@ -170,7 +230,12 @@
         "frontend/src/features/settings/storage-local-fs-plan.md",
         "backend/src/modules/ai-runtime/creative-context.ts",
         "backend/src/modules/ai-runtime/transcribe-runner.ts",
-        "frontend/src/features/settings/multimodal-model-configuration.tsx"
+        "frontend/src/features/settings/multimodal-model-configuration.tsx",
+        "docs/RELEASING.md",
+        "docs/PROTECTION.md",
+        "docs/SHARED-CHANGE-REQUEST.md",
+        "frontend/src/lib/account-error-copy.ts",
+        "frontend/src/features/intelligence/topic-task-controls.tsx"
       ],
       "verify_commands": {
         "implementation": [
@@ -6906,9 +6971,6 @@
           "docs/verification/t1307/acceptance/candidate/candidate-binding.json",
           "docs/verification/t1311/DEC.md",
           "docs/features/t1311-group-review-completion.md",
-          "backend/src/modules/review/execution-review-report.service.ts",
-          "backend/src/modules/review/execution-work-review.service.ts",
-          "backend/src/modules/review/execution-review-report.service.test.ts",
           "backend/src/modules/review/execution-work-review.service.test.ts",
           "frontend/src/server/__module_integration__/group-review-completion.persistence-client.test.ts",
           "docs/verification/t1311/runtime/**",
@@ -11152,7 +11214,6 @@
         "docs/superpowers/specs/2026-08-04-copilot-project-lifecycle-tool-closure.md",
         "docs/superpowers/specs/2026-08-04-channel-package-factory-and-incremental-update.md",
         "docs/superpowers/specs/2026-08-02-desktop-verdict-basic-hardening.md",
-        "docs/superpowers/specs/2026-08-01-positioning-pre-interview-workflow.md",
         "docs/superpowers/specs/2026-08-02-capability-scoped-channel-model-authority.md",
         "docs/superpowers/specs/2026-08-01-content-radar-creative-handoff.md",
         "docs/superpowers/specs/2026-07-30-growth-product-identity-binding.md"
@@ -14427,10 +14488,6 @@
           "docs/verification/t1300/acceptance/runs/final-dc46cfa/a-functional/actions/U05-daily-topic/action-result.json",
           "docs/features/t1309-group-daily-topic-completion.md",
           "docs/verification/t1309/DEC.md",
-          "backend/src/modules/ai/daily-topic-completion.service.ts",
-          "frontend/src/server/persistence-client.ts",
-          "backend/src/modules/ai/daily-topic-completion.service.test.ts",
-          "backend/src/integration/daily-topic-completion.test.ts",
           "frontend/src/server/__module_integration__/daily-topic-supply.persistence-client.test.ts",
           "docs/verification/t1309/runtime/**",
           "docs/verification/t1309/IMPLEMENTATION_RESULT.md",

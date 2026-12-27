@@ -407,6 +407,48 @@ test("batch --json 只返回 write/read/resource 互不冲突的可并行集", (
   }
 });
 
+test("取够候选后停止审核，先选有进展的模块，同分维持声明顺序", (t) => {
+  const f = initAutonomousFixture("progress-ready-", {
+    rejected: { tasks: ["work"], write_set: ["rejected/**"] },
+    alpha: { tasks: ["work"], write_set: ["alpha.md"] },
+    beta: { tasks: ["prepare", "work"], write_set: ["beta.md"] },
+    last: { tasks: ["work"], write_set: ["last.md"] },
+  }, ["| rejected | 📋 |", "| alpha | 📋 |", "| beta | 📋 |", "| last | 📋 |"]);
+  t.after(() => fs.rmSync(f.root, { recursive: true, force: true }));
+  assert.equal(f.run("generate").status, 0);
+  const progressPath = path.join(f.root, "orchestrator", "progress.json");
+  const progress = JSON.parse(fs.readFileSync(progressPath, "utf8"));
+  progress.verticals.find(v => v.id === "beta").tasks[0].status = "done";
+  fs.writeFileSync(progressPath, JSON.stringify(progress));
+  fs.writeFileSync(path.join(f.root, "orchestrator", "SCOPE_AUTHORIZATIONS.json"), JSON.stringify({ schema: "scope-authorizations/v1", authorizations: [] }));
+  fs.mkdirSync(path.join(f.root, "rejected"));
+  for (const name of ["first", "second"]) fs.writeFileSync(path.join(f.root, "rejected", name + ".md"), "[REV-ADD] FR-102 example\n");
+  for (const name of ["alpha", "beta", "last"]) fs.writeFileSync(path.join(f.root, name + ".md"), "# Scope\n");
+  const probe = path.join(f.root, "probe.mjs");
+  fs.writeFileSync(probe, `
+    import fs from "node:fs";
+    import path from "node:path";
+    const read = fs.readFileSync;
+    fs.readFileSync = function(file, ...args) {
+      const name = path.basename(String(file));
+      if (["alpha.md", "beta.md", "last.md"].includes(name)) console.error(name);
+      if (path.basename(path.dirname(String(file))) === "rejected") console.error("rejected file");
+      return read.call(this, file, ...args);
+    };
+  `);
+  const check = (...args) => spawnSync(process.execPath, ["--import", probe, path.join(f.proc, "progress.mjs"), ...args], { cwd: f.root, encoding: "utf8" });
+  const batch = check("batch", "--json", "2");
+  assert.equal(batch.status, 0, batch.stderr);
+  assert.deepEqual(JSON.parse(batch.stdout).tasks.map(item => item.task), ["beta:work", "alpha:work"]);
+  assert.doesNotMatch(batch.stderr, /last\.md/);
+  assert.equal(batch.stderr.match(/rejected file/g)?.length, 1);
+  assert.equal(check("claim", "rejected:work", "--agent", "test").stderr.match(/rejected file/g)?.length, 2);
+  const next = check("next");
+  assert.match(next.stdout, /NEXT: beta:work/);
+  assert.doesNotMatch(next.stderr, /alpha\.md|last\.md/);
+  assert.match(check("schedule").stderr, /last\.md/);
+});
+
 test("batch reads current modules config instead of stale generated boundaries", () => {
   const f = initAutonomousFixture("progress-batch-current-config-", {
     alpha: {

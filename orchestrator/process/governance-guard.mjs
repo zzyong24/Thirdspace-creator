@@ -27,18 +27,21 @@ const readJson = (file, fallback) => {
   try { return JSON.parse(fs.readFileSync(file, "utf8")); }
   catch (error) { throw new Error(`${path.basename(file)} invalid JSON: ${error.message}`); }
 };
-function filesUnder(root) {
-  const out = [];
-  const walk = (dir) => {
+function* filesUnder(root, writeSet = null) {
+  const prefixes = writeSet?.map(declaredPrefix).filter(Boolean);
+  if (prefixes?.length === 0) return;
+  function* walk(dir, parent = "") {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       if ([".git", "node_modules", "orchestrator", "archive", ".next", "dist", "build"].includes(entry.name)) continue;
-      const absolute = path.join(dir, entry.name);
-      if (entry.isDirectory()) walk(absolute);
-      else if (/\.(md|json|ya?ml|toml|swift|ts|js|py|rs|go|sh)$/i.test(entry.name) || ["Package.swift", "Dockerfile"].includes(entry.name)) out.push(absolute);
+      const relative = parent + entry.name;
+      // 只沿声明路径的父目录向下查找，仍从 Dirent 判定目录，避免跟随目录链接。
+      if (prefixes && !prefixes.some(prefix => relative === prefix || relative.startsWith(prefix + "/")
+        || (entry.isDirectory() && prefix.startsWith(relative + "/")))) continue;
+      if (entry.isDirectory()) yield* walk(path.join(dir, entry.name), relative + "/");
+      else if (/\.(md|json|ya?ml|toml|swift|ts|js|py|rs|go|sh)$/i.test(entry.name) || ["Package.swift", "Dockerfile"].includes(entry.name)) yield path.join(dir, entry.name);
     }
-  };
-  walk(root);
-  return out;
+  }
+  yield* walk(root);
 }
 const MARKERS = {
   runtime: /\b(new runtime|runtime service|Deno|Bun|JVM|\.NET runtime)\b/i,
@@ -131,11 +134,9 @@ function signalsFor(root, file, taskId, threatModel) {
     threat_tuples: taskThreats(threatModel, taskId, relative),
   };
 }
-function pathMatches(relative, declared) {
+function declaredPrefix(declared) {
   const normalized = String(declared).replace(/^\.\//, "").replace(/\\/g, "/");
-  const prefix = normalized.split("*", 1)[0].replace(/\/$/, "");
-  if (!prefix) return false;
-  return normalized.includes("*") ? relative === prefix || relative.startsWith(`${prefix}/`) : relative === normalized || relative.startsWith(`${normalized}/`);
+  return normalized.includes("*") ? normalized.split("*", 1)[0].replace(/\/$/, "") : normalized;
 }
 function activeBinding(root, requestedTask, requestedWriteSet) {
   if (requestedTask) return { taskId: String(requestedTask).split(":", 1)[0], writeSet: requestedWriteSet ?? [] };
@@ -211,15 +212,17 @@ export function auditGovernance(root, options = {}) {
   const errors = [...state.errors];
   let binding = { taskId: options.taskId ?? "", writeSet: options.writeSet ?? [] };
   if (options.scope === "active") binding = activeBinding(root, "", []);
-  const all = filesUnder(root);
   const files = binding.taskId
-    ? all.filter((file) => (binding.writeSet ?? []).some((declared) => pathMatches(relPath(root, file), declared)))
-    : options.scope === "active" ? [] : all;
-  for (const file of files) errors.push(...errorsForFile(root, file, binding.taskId, state));
+    ? filesUnder(root, binding.writeSet ?? [])
+    : options.scope === "active" ? [] : filesUnder(root);
+  for (const file of files) {
+    errors.push(...errorsForFile(root, file, binding.taskId, state));
+    if (options.firstFailure && errors.length) break;
+  }
   return errors;
 }
-export function taskGovernanceErrors(root, taskId, writeSet) {
-  return auditGovernance(root, { taskId, writeSet });
+export function taskGovernanceErrors(root, taskId, writeSet, { firstFailure = false } = {}) {
+  return auditGovernance(root, { taskId, writeSet, firstFailure });
 }
 export function governanceDebtReport(root) {
   const state = loadState(root);

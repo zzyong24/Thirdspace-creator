@@ -127,6 +127,28 @@ function addWorktree(root, target, branch, base) {
   return target;
 }
 
+test("历史多模块绑定仅阻止选择和合入该歧义任务，其他模块仍独立校验", (t) => {
+  const { root } = fixture(t);
+  const file = path.join(root, "orchestrator", "process", "modules.config.json");
+  const doc = JSON.parse(fs.readFileSync(file, "utf8"));
+  doc.modules.legacy = { ...doc.modules.frontend, write_set: ["legacy/**"] };
+  fs.writeFileSync(file, JSON.stringify(doc));
+  git(root, ["add", file]);
+  git(root, ["commit", "-m", "historical multi-module task"]);
+  for (const args of [
+    ["select", "--tasks", "T-BACKEND,T-FRONTEND", "--requested", "serial"],
+    ["validate-candidate", "--task", "T-FRONTEND"],
+  ]) {
+    assert.equal(rejection(run(root, [...args, "--root", root, "--json"])).error.code, "DUPLICATE_TASK_ID");
+  }
+  assert.equal(select(root, ["T-READ-A"], "shared").selected_mode, "shared");
+  assert.equal(select(root, ["T-BACKEND"], "serial").selected_mode, "serial");
+  doc.modules.legacy.write_set = ["../escape"];
+  fs.writeFileSync(file, JSON.stringify(doc));
+  const bad = rejection(run(root, ["select", "--tasks", "T-BACKEND", "--requested", "serial", "--root", root, "--json"]));
+  assert.match(bad.error.code, /PATH|CONFIG/);
+});
+
 function writeParallelLease(root, taskId, workspace, branch, base, isolation = "worktree") {
   const modules = JSON.parse(
     fs.readFileSync(path.join(root, "orchestrator", "process", "modules.config.json"), "utf8"),
