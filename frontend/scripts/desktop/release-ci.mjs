@@ -1,5 +1,5 @@
 // 原始PEM仅存在于本入口；构建链只接收受控临时路径。
-import { mkdtempSync, writeFileSync, rmSync, realpathSync, readdirSync } from 'node:fs';
+import { appendFileSync, lstatSync, mkdtempSync, writeFileSync, rmSync, realpathSync, readdirSync } from 'node:fs';
 import { resolve, join, relative, isAbsolute, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { userInfo } from 'node:os';
@@ -21,6 +21,26 @@ function tempRoot(env, workspace) {
   if (!rel || (!isAbsolute(rel) && rel !== '..' && !rel.startsWith('..' + (process.platform === 'win32' ? '\\' : '/')))) throw Error('签名临时目录不得位于工作区');
   return root;
 }
+
+// Rust 缓存会恢复 target 下的旧制品。更新包在签名目录之外独立生成，上传只接收本次成功的路径。
+function launchUpdate(root, env, launch) {
+  const { GITHUB_OUTPUT: output, ...child } = env;
+  if (!output || !isAbsolute(output) || /[\r\n]/.test(root + output)) throw Error('更新步骤输出位置无效');
+  const work = mkdtempSync(join(root, 'creatoros-update-'));
+  const out = join(work, 'part');
+  let ready = false;
+  try {
+    const status = launch({ ...child, CREATOROS_CI_UPDATE_DIR: out });
+    if (status !== 0) return status;
+    if (!lstatSync(out).isDirectory()) throw Error('未生成本轮更新目录');
+    appendFileSync(output, `update_dir=${out}\n`);
+    ready = true;
+    return 0;
+  } finally {
+    if (!ready) rmSync(work, { recursive: true, force: true });
+  }
+}
+
 export function runCIRelease({ env = process.env, workspace = env.GITHUB_WORKSPACE ?? repo,
   validate = path => assertSidecarSigningKey({ privateKeyPath: path }),
   launch = childEnv => {
@@ -31,6 +51,7 @@ export function runCIRelease({ env = process.env, workspace = env.GITHUB_WORKSPA
   let pem = env[secretName];
   delete env[secretName];
   delete env[pathName];
+  delete env.CREATOROS_CI_UPDATE_DIR;
   if (env.CREATOROS_SIGNED_SIDECAR_CAPSULE_PATH) return launch({ ...env });
   if (!pem?.trim()) throw Error('缺少CI签名Secret');
   const root = tempRoot(env, workspace);
@@ -45,7 +66,11 @@ export function runCIRelease({ env = process.env, workspace = env.GITHUB_WORKSPA
     pem = undefined;
     validate(path);
     console.log('[release-ci] 既有信任根预检通过，原始密钥环境已剥离');
-    return launch({ ...env, [pathName]: path });
+    const child = { ...env, [pathName]: path };
+    if (env.GITHUB_ACTIONS === 'true' && env.CREATOROS_GENERATE_UPDATE_ONLY === '1') {
+      return launchUpdate(root, child, launch);
+    }
+    return launch(child);
   } finally { pem = undefined; rmSync(dir, { recursive: true, force: true }); }
 }
 function cleanup(env = process.env) {

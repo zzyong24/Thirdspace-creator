@@ -156,7 +156,7 @@ export function emitDesktopPart({
   identity = officialIdentity,
   binaryName = config.mainBinaryName,
   displayName = config.productName,
-  out = join(frontend, "src-tauri/target/auto-update"),
+  out: localOut = join(frontend, "src-tauri/target/auto-update"),
 }) {
   assertRoot(root);
   if (!process.env.TAURI_SIGNING_PRIVATE_KEY || process.env.CREATOROS_LOCAL_PACKAGE === "1") {
@@ -164,6 +164,10 @@ export function emitDesktopPart({
   }
   if (/[\\/]/.test(displayName) || !/^[A-Za-z][A-Za-z0-9_-]{1,63}$/.test(binaryName))
     throw Error("程序名称不合法");
+  const out = process.env.GITHUB_ACTIONS === "true" && process.env.CREATOROS_GENERATE_UPDATE_ONLY === "1"
+    ? process.env.CREATOROS_CI_UPDATE_DIR
+    : localOut;
+  if (!out) throw Error("缺少本轮更新构建输出位置");
   if (existsSync(out)) throw Error("请使用空的更新构建输出位置，不能混用历史目标");
   mkdirSync(dirname(out), { recursive: true });
   const temp = mkdtempSync(join(dirname(out), ".update-"));

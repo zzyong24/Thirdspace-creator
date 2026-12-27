@@ -427,6 +427,7 @@ jobs:
           retention-days: 14
 
       - name: 从已验收渠道包生成独立的更新制品
+        id: desktop-update
         if: inputs.generate_updates == true
         working-directory: frontend
         env:
@@ -445,7 +446,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: channel-update-input-${{ matrix.target }}
-          path: frontend/src-tauri/target/package-flavors/${{ inputs.package_ref }}/${{ matrix.target }}/auto-update/
+          path: ${{ steps.desktop-update.outputs.update_dir }}
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
