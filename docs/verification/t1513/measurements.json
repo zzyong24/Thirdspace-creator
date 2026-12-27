@@ -1,0 +1,2818 @@
+{
+  "baseline": "e0b4599ec6fa67b3f60c424564d3b80c9582c3f4",
+  "production": {
+    "codex-app-server.ts": "518229b78d5eb3a1e719dbf76267a18d8d4e810f49ed391a4e17ceb61cf6dd12",
+    "codex-app-server-protocol.ts": "3110cc16930c31b7b65a3fa60cf4ce63ab09e10af8bfde57846a2901cbec60a8",
+    "codex-mcp-hint.ts": "8d13a5d2f13335534b5ae52a4fe0e3da24518c3a05b2c8e7a822d2020e6e5dea",
+    "codex-native-turn.ts": "86c39fed7a7ca43930c0febe23a1b3204e9d08789f5adaaafabc81f651966173"
+  },
+  "networkFields": [
+    "http",
+    "nameLookupSec",
+    "connectSec",
+    "appConnectSec",
+    "firstByteSec",
+    "totalSec"
+  ],
+  "darwin": {
+    "system": "macOS 26.2",
+    "hardware": "Apple M2 Pro, 32 GiB",
+    "bundles": {
+      "base": "5618ddc2224c4a09ae710c430ba3aa1a678cf5dbcec76d0b2b0efdcd5d393d7c",
+      "change": "420eb32b347790d5cf0fbb7d211874df354bd8fcbe66860e3d3e687eddc29da2"
+    },
+    "catalog": {
+      "visible": 6,
+      "matched": [
+        "gpt-6.1-terra",
+        "gpt-6.1-sol"
+      ],
+      "default": "gpt-6.1-terra"
+    },
+    "network": [
+      [405, 0.003074, 0.003538, 0.580684, 0.848456, 0.849249],
+      [405, 0.005939, 0.006489, 0.635091, 0.880874, 0.881178],
+      [405, 0.007818, 0.008697, 0.582164, 0.828186, 0.828275],
+      [405, 0.002626, 0.00295, 0.567107, 0.810127, 0.810566],
+      [405, 0.005428, 0.00615, 0.597213, 0.844618, 0.845084]
+    ],
+    "setup": {
+      "before": {
+        "os": "darwin",
+        "arch": "arm64",
+        "version": "0.159.3",
+        "node": "v25.9.0",
+        "mode": "stub",
+        "rows": [
+          {
+            "ms": 524.94,
+            "initializations": 2,
+            "disabled": 2,
+            "phases": [
+              [
+                "initialize",
+                381.53
+              ],
+              [
+                "config/read",
+                9.96
+              ],
+              [
+                "close",
+                22.95
+              ],
+              [
+                "initialize",
+                24.66
+              ],
+              [
+                "config/read",
+                2.94
+              ],
+              [
+                "account/read",
+                2.21
+              ],
+              [
+                "close",
+                2.77
+              ]
+            ]
+          },
+          {
+            "ms": 61.95,
+            "initializations": 2,
+            "disabled": 2,
+            "phases": [
+              [
+                "initialize",
+                20.3
+              ],
+              [
+                "config/read",
+                2.7
+              ],
+              [
+                "close",
+                2.44
+              ],
+              [
+                "initialize",
+                20.35
+              ],
+              [
+                "config/read",
+                2.65
+              ],
+              [
+                "account/read",
+                1.05
+              ],
+              [
+                "close",
+                5.88
+              ]
+            ]
+          },
+          {
+            "ms": 65.54,
+            "initializations": 2,
+            "disabled": 2,
+            "phases": [
+              [
+                "initialize",
+                20.63
+              ],
+              [
+                "config/read",
+                2.95
+              ],
+              [
+                "close",
+                4.32
+              ],
+              [
+                "initialize",
+                21.55
+              ],
+              [
+                "config/read",
+                2.65
+              ],
+              [
+                "account/read",
+                1.42
+              ],
+              [
+                "close",
+                2.37
+              ]
+            ]
+          },
+          {
+            "ms": 60.15,
+            "initializations": 2,
+            "disabled": 2,
+            "phases": [
+              [
+                "initialize",
+                20.69
+              ],
+              [
+                "config/read",
+                2.6
+              ],
+              [
+                "close",
+                2.07
+              ],
+              [
+                "initialize",
+                19.26
+              ],
+              [
+                "config/read",
+                2.65
+              ],
+              [
+                "account/read",
+                1.04
+              ],
+              [
+                "close",
+                2.15
+              ]
+            ]
+          },
+          {
+            "ms": 60.78,
+            "initializations": 2,
+            "disabled": 2,
+            "phases": [
+              [
+                "initialize",
+                19.39
+              ],
+              [
+                "config/read",
+                2.56
+              ],
+              [
+                "close",
+                2.01
+              ],
+              [
+                "initialize",
+                20.85
+              ],
+              [
+                "config/read",
+                3.02
+              ],
+              [
+                "account/read",
+                1.09
+              ],
+              [
+                "close",
+                2.14
+              ]
+            ]
+          },
+          {
+            "ms": 62.41,
+            "initializations": 2,
+            "disabled": 2,
+            "phases": [
+              [
+                "initialize",
+                20.76
+              ],
+              [
+                "config/read",
+                2.72
+              ],
+              [
+                "close",
+                2.14
+              ],
+              [
+                "initialize",
+                20.48
+              ],
+              [
+                "config/read",
+                3.12
+              ],
+              [
+                "account/read",
+                1.39
+              ],
+              [
+                "close",
+                5.63
+              ]
+            ]
+          },
+          {
+            "ms": 63.79,
+            "initializations": 2,
+            "disabled": 2,
+            "phases": [
+              [
+                "initialize",
+                21.62
+              ],
+              [
+                "config/read",
+                2.95
+              ],
+              [
+                "close",
+                2.32
+              ],
+              [
+                "initialize",
+                19.97
+              ],
+              [
+                "config/read",
+                3.15
+              ],
+              [
+                "account/read",
+                1.16
+              ],
+              [
+                "close",
+                24.04
+              ]
+            ]
+          },
+          {
+            "ms": 86.03,
+            "initializations": 2,
+            "disabled": 2,
+            "phases": [
+              [
+                "initialize",
+                40.19
+              ],
+              [
+                "config/read",
+                3.31
+              ],
+              [
+                "close",
+                4.4
+              ],
+              [
+                "initialize",
+                21.17
+              ],
+              [
+                "config/read",
+                3.05
+              ],
+              [
+                "account/read",
+                1.19
+              ],
+              [
+                "close",
+                2.27
+              ]
+            ]
+          },
+          {
+            "ms": 67.79,
+            "initializations": 2,
+            "disabled": 2,
+            "phases": [
+              [
+                "initialize",
+                22.64
+              ],
+              [
+                "config/read",
+                3.34
+              ],
+              [
+                "close",
+                2.58
+              ],
+              [
+                "initialize",
+                21.85
+              ],
+              [
+                "config/read",
+                2.93
+              ],
+              [
+                "account/read",
+                1.14
+              ],
+              [
+                "close",
+                2.23
+              ]
+            ]
+          },
+          {
+            "ms": 66.93,
+            "initializations": 2,
+            "disabled": 2,
+            "phases": [
+              [
+                "initialize",
+                21.56
+              ],
+              [
+                "config/read",
+                3.14
+              ],
+              [
+                "close",
+                3.11
+              ],
+              [
+                "initialize",
+                21.56
+              ],
+              [
+                "config/read",
+                2.99
+              ],
+              [
+                "account/read",
+                1.12
+              ],
+              [
+                "close",
+                2.98
+              ]
+            ]
+          },
+          {
+            "ms": 88.52,
+            "initializations": 2,
+            "disabled": 2,
+            "phases": [
+              [
+                "initialize",
+                21.67
+              ],
+              [
+                "config/read",
+                3.08
+              ],
+              [
+                "close",
+                2.34
+              ],
+              [
+                "initialize",
+                43.76
+              ],
+              [
+                "config/read",
+                3.22
+              ],
+              [
+                "account/read",
+                1.56
+              ],
+              [
+                "close",
+                2.34
+              ]
+            ]
+          },
+          {
+            "ms": 63.62,
+            "initializations": 2,
+            "disabled": 2,
+            "phases": [
+              [
+                "initialize",
+                21.2
+              ],
+              [
+                "config/read",
+                2.57
+              ],
+              [
+                "close",
+                2.06
+              ],
+              [
+                "initialize",
+                20.76
+              ],
+              [
+                "config/read",
+                2.83
+              ],
+              [
+                "account/read",
+                1.14
+              ],
+              [
+                "close",
+                4.33
+              ]
+            ]
+          }
+        ]
+      },
+      "after": {
+        "os": "darwin",
+        "arch": "arm64",
+        "version": "0.159.3",
+        "node": "v25.9.0",
+        "mode": "stub",
+        "rows": [
+          {
+            "ms": 232.51,
+            "initializations": 2,
+            "disabled": 2,
+            "phases": [
+              [
+                "initialize",
+                110.27
+              ],
+              [
+                "config/read",
+                3.34
+              ],
+              [
+                "close",
+                5.04
+              ],
+              [
+                "initialize",
+                93.68
+              ],
+              [
+                "config/read",
+                3.14
+              ],
+              [
+                "account/read",
+                1.12
+              ],
+              [
+                "close",
+                2.61
+              ]
+            ]
+          },
+          {
+            "ms": 39.35,
+            "initializations": 1,
+            "disabled": 2,
+            "phases": [
+              [
+                "initialize",
+                21.22
+              ],
+              [
+                "config/read",
+                2.98
+              ],
+              [
+                "account/read",
+                1.1
+              ],
+              [
+                "close",
+                2.84
+              ]
+            ]
+          },
+          {
+            "ms": 37,
+            "initializations": 1,
+            "disabled": 2,
+            "phases": [
+              [
+                "initialize",
+                20.79
+              ],
+              [
+                "config/read",
+                3.21
+              ],
+              [
+                "account/read",
+                1.11
+              ],
+              [
+                "close",
+                2.4
+              ]
+            ]
+          },
+          {
+            "ms": 37.44,
+            "initializations": 1,
+            "disabled": 2,
+            "phases": [
+              [
+                "initialize",
+                20.96
+              ],
+              [
+                "config/read",
+                2.97
+              ],
+              [
+                "account/read",
+                1.19
+              ],
+              [
+                "close",
+                2.52
+              ]
+            ]
+          },
+          {
+            "ms": 39.04,
+            "initializations": 1,
+            "disabled": 2,
+            "phases": [
+              [
+                "initialize",
+                22.66
+              ],
+              [
+                "config/read",
+                2.98
+              ],
+              [
+                "account/read",
+                1.11
+              ],
+              [
+                "close",
+                2.4
+              ]
+            ]
+          },
+          {
+            "ms": 35.05,
+            "initializations": 1,
+            "disabled": 2,
+            "phases": [
+              [
+                "initialize",
+                19.85
+              ],
+              [
+                "config/read",
+                2.94
+              ],
+              [
+                "account/read",
+                1.12
+              ],
+              [
+                "close",
+                2.6
+              ]
+            ]
+          },
+          {
+            "ms": 37.45,
+            "initializations": 1,
+            "disabled": 2,
+            "phases": [
+              [
+                "initialize",
+                21.22
+              ],
+              [
+                "config/read",
+                2.56
+              ],
+              [
+                "account/read",
+                1.07
+              ],
+              [
+                "close",
+                2.16
+              ]
+            ]
+          },
+          {
+            "ms": 36.1,
+            "initializations": 1,
+            "disabled": 2,
+            "phases": [
+              [
+                "initialize",
+                20.77
+              ],
+              [
+                "config/read",
+                2.74
+              ],
+              [
+                "account/read",
+                1.13
+              ],
+              [
+                "close",
+                2.2
+              ]
+            ]
+          },
+          {
+            "ms": 38.71,
+            "initializations": 1,
+            "disabled": 2,
+            "phases": [
+              [
+                "initialize",
+                21.64
+              ],
+              [
+                "config/read",
+                3.39
+              ],
+              [
+                "account/read",
+                1.33
+              ],
+              [
+                "close",
+                2.49
+              ]
+            ]
+          },
+          {
+            "ms": 36.34,
+            "initializations": 1,
+            "disabled": 2,
+            "phases": [
+              [
+                "initialize",
+                20.91
+              ],
+              [
+                "config/read",
+                2.85
+              ],
+              [
+                "account/read",
+                1.1
+              ],
+              [
+                "close",
+                3.35
+              ]
+            ]
+          },
+          {
+            "ms": 35.67,
+            "initializations": 1,
+            "disabled": 2,
+            "phases": [
+              [
+                "initialize",
+                20.93
+              ],
+              [
+                "config/read",
+                2.9
+              ],
+              [
+                "account/read",
+                1.06
+              ],
+              [
+                "close",
+                2.19
+              ]
+            ]
+          },
+          {
+            "ms": 35.15,
+            "initializations": 1,
+            "disabled": 2,
+            "phases": [
+              [
+                "initialize",
+                20.24
+              ],
+              [
+                "config/read",
+                2.88
+              ],
+              [
+                "account/read",
+                1.08
+              ],
+              [
+                "close",
+                2.2
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    "paired": {
+      "os": "darwin",
+      "arch": "arm64",
+      "node": "v25.9.0",
+      "codex": "0.159.3",
+      "rows": [
+        {
+          "version": "before",
+          "round": 1,
+          "ok": true,
+          "starts": 2,
+          "closed": 2,
+          "account": [1333.25],
+          "preAccount": 115.79,
+          "routed": true,
+          "ready": 1448.98,
+          "thread": 2321.08,
+          "verified": 3777.26,
+          "total": 3911.92
+        },
+        {
+          "version": "after",
+          "round": 1,
+          "ok": true,
+          "starts": 2,
+          "closed": 2,
+          "account": [1743.69],
+          "preAccount": 95.77,
+          "routed": true,
+          "ready": 1839.78,
+          "thread": 144.61,
+          "verified": 1991.36,
+          "total": 2120.68
+        },
+        {
+          "version": "after",
+          "round": 2,
+          "ok": true,
+          "starts": 1,
+          "closed": 1,
+          "account": [1670.81],
+          "preAccount": 51.43,
+          "routed": true,
+          "ready": 1722.27,
+          "thread": 135.6,
+          "verified": 1864.09,
+          "total": 1990.22
+        },
+        {
+          "version": "before",
+          "round": 2,
+          "ok": true,
+          "starts": 2,
+          "closed": 2,
+          "account": [1385.83],
+          "preAccount": 88.74,
+          "routed": true,
+          "ready": 1474.63,
+          "thread": 143.86,
+          "verified": 1624.94,
+          "total": 1750.52
+        },
+        {
+          "version": "before",
+          "round": 3,
+          "ok": true,
+          "starts": 2,
+          "closed": 2,
+          "account": [1706.99],
+          "preAccount": 92.21,
+          "routed": true,
+          "ready": 1799.25,
+          "thread": 145.17,
+          "verified": 1950.65,
+          "total": 2075.88
+        },
+        {
+          "version": "after",
+          "round": 3,
+          "ok": true,
+          "starts": 1,
+          "closed": 1,
+          "account": [1354.78],
+          "preAccount": 50.19,
+          "routed": true,
+          "ready": 1404.98,
+          "thread": 144,
+          "verified": 1555.36,
+          "total": 1686.39
+        },
+        {
+          "version": "after",
+          "round": 4,
+          "ok": true,
+          "starts": 1,
+          "closed": 1,
+          "account": [1319.8],
+          "preAccount": 49.29,
+          "routed": true,
+          "ready": 1369.15,
+          "thread": 140.44,
+          "verified": 1515.88,
+          "total": 1642.36
+        },
+        {
+          "version": "before",
+          "round": 4,
+          "ok": true,
+          "starts": 2,
+          "closed": 2,
+          "account": [1441.09],
+          "preAccount": 87.55,
+          "routed": true,
+          "ready": 1528.69,
+          "thread": 135.96,
+          "verified": 1671.04,
+          "total": 1795.54
+        },
+        {
+          "version": "before",
+          "round": 5,
+          "ok": true,
+          "starts": 2,
+          "closed": 2,
+          "account": [1646.24],
+          "preAccount": 94.32,
+          "routed": true,
+          "ready": 1740.62,
+          "thread": 145.21,
+          "verified": 1891.95,
+          "total": 2016.13
+        },
+        {
+          "version": "after",
+          "round": 5,
+          "ok": true,
+          "starts": 1,
+          "closed": 1,
+          "account": [1384.61],
+          "preAccount": 50.76,
+          "routed": true,
+          "ready": 1435.43,
+          "thread": 140.58,
+          "verified": 1582.35,
+          "total": 1708.69
+        },
+        {
+          "version": "after",
+          "round": 6,
+          "ok": true,
+          "starts": 1,
+          "closed": 1,
+          "account": [1385.7],
+          "preAccount": 49.5,
+          "routed": true,
+          "ready": 1435.27,
+          "thread": 139.39,
+          "verified": 1580.76,
+          "total": 1707.11
+        },
+        {
+          "version": "before",
+          "round": 6,
+          "ok": true,
+          "starts": 2,
+          "closed": 2,
+          "account": [1398.36],
+          "preAccount": 88.66,
+          "routed": true,
+          "ready": 1487.09,
+          "thread": 142.99,
+          "verified": 1636.29,
+          "total": 1762.48
+        }
+      ]
+    },
+    "initialControlled": {
+      "before": {
+        "os": "darwin",
+        "arch": "arm64",
+        "node": "v25.9.0",
+        "engine": "codex",
+        "columns": [
+          "submit",
+          "claim",
+          "toUpstream",
+          "untilStop",
+          "fromUpstream",
+          "first",
+          "done",
+          "lookup",
+          "selects",
+          "transactions",
+          "requests",
+          "ledger",
+          "hostCpu",
+          "hostRssMiB"
+        ],
+        "rows": [
+          [16.221, 8.539, 1058.373, 552.927, 637.029, 1695.402, 1698.703, 1.793, 1, 34, 1, 1, 303.396, 1274.109],
+          [10.349, 3.146, 372.186, 552.517, 629.714, 1001.9, 1002.006, 0.92, 1, 33, 1, 1, 240.618, 1274.734],
+          [8.728, 2.849, 172.301, 551.608, 627.095, 799.396, 799.514, 0.883, 1, 33, 1, 1, 235.02, 1275.266],
+          [9.464, 2.898, 189.795, 552.354, 629.039, 818.834, 818.959, 0.909, 1, 33, 1, 1, 223.693, 1275.672],
+          [8.136, 2.886, 170.974, 552.889, 617.596, 788.571, 788.672, 0.908, 1, 33, 1, 1, 197.502, 1276.047],
+          [9.378, 3.139, 180.713, 551.842, 587.497, 768.21, 768.289, 0.906, 1, 33, 1, 1, 181.742, 1277.25],
+          [7.326, 2.686, 178.924, 552.522, 629.062, 807.986, 808.077, 0.825, 1, 33, 1, 1, 202.32, 1277.375],
+          [7.938, 2.827, 173.382, 552.037, 626.47, 799.851, 799.965, 0.855, 1, 33, 1, 1, 196.346, 1277.438],
+          [8.322, 2.914, 203.448, 552.331, 625.423, 828.871, 828.979, 0.846, 1, 33, 1, 1, 203.461, 1277.969],
+          [8.158, 2.946, 186.245, 552.256, 632.793, 819.037, 819.194, 0.872, 1, 33, 1, 1, 203.422, 1278.109],
+          [8, 2.879, 190.838, 552.79, 626.537, 817.375, 817.474, 0.904, 1, 33, 1, 1, 209.506, 1278.188],
+          [7.987, 2.845, 167.931, 552.89, 627.572, 795.503, 795.612, 0.823, 1, 33, 1, 1, 191.07, 1278.234]
+        ]
+      },
+      "after": {
+        "os": "darwin",
+        "arch": "arm64",
+        "node": "v25.9.0",
+        "engine": "codex",
+        "columns": [
+          "submit",
+          "claim",
+          "toUpstream",
+          "untilStop",
+          "fromUpstream",
+          "first",
+          "done",
+          "lookup",
+          "selects",
+          "transactions",
+          "requests",
+          "ledger",
+          "hostCpu",
+          "hostRssMiB"
+        ],
+        "rows": [
+          [17.496, 7.855, 666.203, 552.646, 593.902, 1260.105, 1262.305, 1.527, 1, 34, 1, 1, 248.284, 1265.453],
+          [9.604, 2.977, 392.455, 550.224, 586.31, 978.766, 978.856, 1.036, 1, 33, 1, 1, 190.42, 1266.125],
+          [9.21, 2.874, 148.976, 552.475, 586.78, 735.755, 735.851, 0.993, 1, 33, 1, 1, 183.212, 1266.656],
+          [8.981, 2.905, 154.438, 552.178, 615.371, 769.809, 769.938, 0.965, 1, 33, 1, 1, 209.755, 1267.125],
+          [8.207, 2.886, 143.43, 552.551, 623.058, 766.487, 766.612, 0.89, 1, 33, 1, 1, 213.109, 1267.5],
+          [8.018, 2.915, 143.044, 552.733, 628.565, 771.61, 771.719, 0.86, 1, 33, 1, 1, 229.932, 1267.719],
+          [8.021, 2.945, 141.185, 552.605, 626.967, 768.152, 768.247, 0.846, 1, 33, 1, 1, 206.429, 1267.859],
+          [8.299, 3.119, 145.737, 553.851, 627.226, 772.963, 773.088, 0.875, 1, 33, 1, 1, 203.811, 1267.922],
+          [8.142, 2.929, 142.699, 551.885, 630.31, 773.009, 773.132, 0.858, 1, 33, 1, 1, 204.285, 1268.406],
+          [8.564, 3.068, 144.211, 552.399, 624.748, 768.96, 769.101, 0.868, 1, 33, 1, 1, 204.848, 1268.563],
+          [8.118, 2.868, 139.189, 552.552, 626.045, 765.234, 765.327, 0.838, 1, 33, 1, 1, 210.99, 1268.672],
+          [7.876, 2.822, 145.92, 549.961, 626.534, 772.455, 772.578, 0.95, 1, 33, 1, 1, 195.335, 1268.719]
+        ]
+      }
+    },
+    "controlled": {
+      "before": {
+        "os": "darwin",
+        "arch": "arm64",
+        "node": "v25.9.0",
+        "engine": "codex",
+        "columns": [
+          "submit",
+          "claim",
+          "toUpstream",
+          "untilStop",
+          "fromUpstream",
+          "first",
+          "done",
+          "lookup",
+          "selects",
+          "transactions",
+          "requests",
+          "ledger",
+          "hostCpu",
+          "hostRssMiB"
+        ],
+        "rows": [
+          [15.997, 7.521, 649.056, 552.019, 636.913, 1285.969, 1288.365, 1.434, 1, 34, 1, 1, 321.723, 1272.078],
+          [9.302, 3.138, 370.144, 552.297, 630.467, 1000.611, 1000.718, 0.935, 1, 33, 1, 1, 251.691, 1272.797],
+          [9.337, 2.899, 174.17, 552.298, 587.366, 761.536, 761.632, 0.934, 1, 33, 1, 1, 182.874, 1273.359],
+          [8.91, 2.866, 172.051, 551.614, 625.765, 797.816, 797.939, 0.923, 1, 33, 1, 1, 218.741, 1273.813],
+          [8.381, 2.961, 165.561, 552.832, 630.75, 796.311, 796.425, 0.865, 1, 33, 1, 1, 218.694, 1274.172],
+          [8.23, 2.869, 178.767, 552.036, 632.255, 811.022, 811.126, 0.982, 1, 33, 1, 1, 221.237, 1274.531],
+          [8.127, 2.769, 186.011, 553.974, 625.914, 811.924, 812.025, 0.94, 1, 33, 1, 1, 205.157, 1274.656],
+          [8.058, 2.87, 198.805, 550.744, 624.339, 823.144, 823.248, 0.865, 1, 33, 1, 1, 209.762, 1274.734],
+          [7.914, 2.774, 176.966, 552.001, 627.889, 804.855, 804.967, 0.871, 1, 33, 1, 1, 205.172, 1275.156],
+          [8.264, 2.93, 186.809, 550.64, 623.775, 810.585, 810.723, 0.851, 1, 33, 1, 1, 202.092, 1275.313],
+          [8.097, 2.895, 171.52, 551.911, 625.498, 797.018, 797.117, 0.861, 1, 33, 1, 1, 210.874, 1275.406],
+          [7.941, 2.856, 178.501, 551.399, 625.841, 804.342, 804.457, 0.805, 1, 33, 1, 1, 192.031, 1275.453]
+        ]
+      },
+      "after": {
+        "os": "darwin",
+        "arch": "arm64",
+        "node": "v25.9.0",
+        "engine": "codex",
+        "columns": [
+          "submit",
+          "claim",
+          "toUpstream",
+          "untilStop",
+          "fromUpstream",
+          "first",
+          "done",
+          "lookup",
+          "selects",
+          "transactions",
+          "requests",
+          "ledger",
+          "hostCpu",
+          "hostRssMiB"
+        ],
+        "rows": [
+          [15.591, 8.275, 1078.587, 552.931, 638.209, 1716.795, 1719.624, 1.453, 1, 34, 1, 1, 308.186, 1251.75],
+          [9.928, 3.25, 384.162, 551.522, 629.462, 1013.624, 1013.726, 0.902, 1, 33, 1, 1, 242.039, 1252.375],
+          [8.865, 2.767, 141.323, 552.482, 629.653, 770.976, 771.095, 0.885, 1, 33, 1, 1, 239.797, 1252.906],
+          [9.118, 2.906, 142.332, 551.986, 625.918, 768.25, 768.377, 0.919, 1, 33, 1, 1, 224.36, 1253.359],
+          [8.751, 3.024, 142.973, 552.062, 634.335, 777.308, 777.422, 0.908, 1, 33, 1, 1, 225.045, 1253.766],
+          [8.138, 2.959, 140.915, 552.06, 626.752, 767.667, 767.759, 0.872, 1, 33, 1, 1, 220.907, 1254],
+          [7.709, 2.809, 136.62, 550.911, 626.919, 763.539, 763.653, 0.816, 1, 33, 1, 1, 199.298, 1254.141],
+          [7.958, 2.868, 139.969, 551.202, 628.17, 768.139, 768.254, 0.855, 1, 33, 1, 1, 199.58, 1254.203],
+          [8.007, 2.899, 138.985, 552.3, 630.689, 769.674, 769.787, 0.85, 1, 33, 1, 1, 207.751, 1254.75],
+          [7.947, 2.98, 140.479, 552.199, 629.596, 770.076, 770.214, 0.886, 1, 33, 1, 1, 209.391, 1254.891],
+          [7.744, 2.799, 133.42, 552.26, 627.443, 760.862, 760.972, 0.87, 1, 33, 1, 1, 207.7, 1254.984],
+          [7.967, 2.861, 132.843, 550.194, 621.378, 754.221, 754.326, 0.824, 1, 33, 1, 1, 183.88, 1255.031]
+        ]
+      }
+    },
+    "defaultModel": {
+      "before": {
+        "os": "darwin",
+        "arch": "arm64",
+        "node": "v25.9.0",
+        "engine": "codex",
+        "model": "gpt-6.1-terra",
+        "batch": 1,
+        "errors": 0,
+        "rows": [
+          {
+            "submit": 13.86,
+            "claim": 12.014,
+            "first": 6079.107,
+            "ok": true,
+            "done": 6081.234,
+            "lookup": 1.409,
+            "selects": 1,
+            "transactions": 38,
+            "ledger": 1,
+            "hostCpu": 556.014,
+            "hostRssMiB": 1272.531
+          },
+          {
+            "submit": 7.866,
+            "claim": 2.96,
+            "first": 6346.598,
+            "ok": true,
+            "done": 6346.746,
+            "lookup": 0.907,
+            "selects": 1,
+            "transactions": 39,
+            "ledger": 1,
+            "hostCpu": 1072.719,
+            "hostRssMiB": 797.984
+          },
+          {
+            "submit": 10.034,
+            "claim": 3.638,
+            "first": 6870.353,
+            "ok": true,
+            "done": 6870.523,
+            "lookup": 1.026,
+            "selects": 1,
+            "transactions": 39,
+            "ledger": 1,
+            "hostCpu": 401.912,
+            "hostRssMiB": 360.891
+          },
+          {
+            "submit": 8.796,
+            "claim": 3.626,
+            "first": 5951.196,
+            "ok": true,
+            "done": 5951.326,
+            "lookup": 0.896,
+            "selects": 1,
+            "transactions": 38,
+            "ledger": 1,
+            "hostCpu": 522.055,
+            "hostRssMiB": 368.828
+          }
+        ]
+      },
+      "after": {
+        "os": "darwin",
+        "arch": "arm64",
+        "node": "v25.9.0",
+        "engine": "codex",
+        "model": "gpt-6.1-terra",
+        "batch": 1,
+        "errors": 0,
+        "rows": [
+          {
+            "submit": 14.428,
+            "claim": 12.804,
+            "first": 7039.491,
+            "ok": true,
+            "done": 7041.517,
+            "lookup": 1.477,
+            "selects": 1,
+            "transactions": 39,
+            "ledger": 1,
+            "hostCpu": 584.799,
+            "hostRssMiB": 1256.469
+          },
+          {
+            "submit": 8.244,
+            "claim": 3.602,
+            "first": 6306.559,
+            "ok": true,
+            "done": 6306.842,
+            "lookup": 0.969,
+            "selects": 1,
+            "transactions": 39,
+            "ledger": 1,
+            "hostCpu": 478.607,
+            "hostRssMiB": 252.859
+          },
+          {
+            "submit": 8.751,
+            "claim": 3.618,
+            "first": 6200.121,
+            "ok": true,
+            "done": 6200.272,
+            "lookup": 1.007,
+            "selects": 1,
+            "transactions": 39,
+            "ledger": 1,
+            "hostCpu": 875.545,
+            "hostRssMiB": 380.766
+          },
+          {
+            "submit": 10.482,
+            "claim": 4.171,
+            "first": 9662.302,
+            "ok": true,
+            "done": 9662.404,
+            "lookup": 0.927,
+            "selects": 1,
+            "transactions": 42,
+            "ledger": 1,
+            "hostCpu": 738.126,
+            "hostRssMiB": 394.297
+          }
+        ]
+      }
+    },
+    "fixedModel": {
+      "before": {
+        "os": "darwin",
+        "arch": "arm64",
+        "node": "v25.9.0",
+        "engine": "codex",
+        "model": "gpt-6.1-sol",
+        "batch": 2,
+        "errors": 0,
+        "rows": [
+          {
+            "submit": 17.323,
+            "claim": 13.678,
+            "first": 6455.312,
+            "ok": true,
+            "done": 6457.43,
+            "lookup": 1.545,
+            "selects": 1,
+            "transactions": 39,
+            "ledger": 1,
+            "hostCpu": 751.448,
+            "hostRssMiB": 1277.438
+          },
+          {
+            "submit": 21.819,
+            "claim": 4.004,
+            "first": 6579.048,
+            "ok": true,
+            "done": 6579.27,
+            "lookup": 1.118,
+            "selects": 1,
+            "transactions": 39,
+            "ledger": 1,
+            "hostCpu": 566.808,
+            "hostRssMiB": 229.438
+          },
+          {
+            "submit": 9.166,
+            "claim": 3.657,
+            "first": 5935.177,
+            "ok": true,
+            "done": 5935.343,
+            "lookup": 1.028,
+            "selects": 1,
+            "transactions": 38,
+            "ledger": 1,
+            "hostCpu": 530.963,
+            "hostRssMiB": 312.828
+          },
+          {
+            "submit": 8.895,
+            "claim": 2.732,
+            "first": 6578.334,
+            "ok": true,
+            "done": 6578.455,
+            "lookup": 0.983,
+            "selects": 1,
+            "transactions": 39,
+            "ledger": 1,
+            "hostCpu": 606.867,
+            "hostRssMiB": 343.063
+          }
+        ]
+      },
+      "after": {
+        "os": "darwin",
+        "arch": "arm64",
+        "node": "v25.9.0",
+        "engine": "codex",
+        "model": "gpt-6.1-sol",
+        "batch": 2,
+        "errors": 0,
+        "rows": [
+          {
+            "submit": 20.915,
+            "claim": 15.107,
+            "first": 7132.823,
+            "ok": true,
+            "done": 7134.867,
+            "lookup": 1.463,
+            "selects": 1,
+            "transactions": 40,
+            "ledger": 1,
+            "hostCpu": 637.506,
+            "hostRssMiB": 1265.828
+          },
+          {
+            "submit": 7.643,
+            "claim": 2.959,
+            "first": 6960.924,
+            "ok": true,
+            "done": 6961.072,
+            "lookup": 0.864,
+            "selects": 1,
+            "transactions": 39,
+            "ledger": 1,
+            "hostCpu": 470.78,
+            "hostRssMiB": 1266.688
+          },
+          {
+            "submit": 7.94,
+            "claim": 3.214,
+            "first": 6042.9,
+            "ok": true,
+            "done": 6043.053,
+            "lookup": 0.946,
+            "selects": 1,
+            "transactions": 38,
+            "ledger": 1,
+            "hostCpu": 812.729,
+            "hostRssMiB": 335.219
+          },
+          {
+            "submit": 9.149,
+            "claim": 3.311,
+            "first": 6335.05,
+            "ok": true,
+            "done": 6335.162,
+            "lookup": 1.006,
+            "selects": 1,
+            "transactions": 39,
+            "ledger": 1,
+            "hostCpu": 560.017,
+            "hostRssMiB": 348.031
+          }
+        ]
+      }
+    }
+  },
+  "win32": {
+    "system": "Windows 10.0.26300",
+    "hardware": "Intel i5-1035G1, 16 GiB",
+    "bundles": {
+      "base": "a97a223e108799979c29bc5354fc2ba65aff531f235476b5c84f18f11e47ea02",
+      "change": "00c37be697d63fc29533ba3fcb0841c78132888698bcdf5a35953221c6c1d431"
+    },
+    "catalog": {
+      "visible": 6,
+      "matched": [
+        "gpt-6.1-terra",
+        "gpt-6.1-sol"
+      ],
+      "default": "gpt-6.1-terra"
+    },
+    "network": [
+      [405, 0.011557, 0.012374, 4.533299, 4.823095, 4.823162],
+      [405, 0.008296, 0.009107, 5.113618, 5.291602, 5.291662],
+      [405, 0.008843, 0.00964, 5.239278, 5.416975, 5.417043],
+      [405, 0.014459, 0.01517, 5.575646, 5.762582, 5.762648],
+      [405, 0.008838, 0.009645, 6.092256, 6.705088, 6.705148]
+    ],
+    "setup": {
+      "before": {
+        "os": "win32",
+        "arch": "x64",
+        "version": "0.159.3",
+        "node": "v25.9.0",
+        "mode": "stub",
+        "rows": [
+          {
+            "ms": 633.47,
+            "initializations": 2,
+            "disabled": 2,
+            "phases": [
+              [
+                "initialize",
+                218.38
+              ],
+              [
+                "config/read",
+                13.67
+              ],
+              [
+                "close",
+                226.8
+              ],
+              [
+                "initialize",
+                104.25
+              ],
+              [
+                "config/read",
+                8.42
+              ],
+              [
+                "account/read",
+                4.47
+              ],
+              [
+                "close",
+                167.75
+              ]
+            ]
+          },
+          {
+            "ms": 450.42,
+            "initializations": 2,
+            "disabled": 2,
+            "phases": [
+              [
+                "initialize",
+                106.2
+              ],
+              [
+                "config/read",
+                8.63
+              ],
+              [
+                "close",
+                173.5
+              ],
+              [
+                "initialize",
+                103.76
+              ],
+              [
+                "config/read",
+                8.07
+              ],
+              [
+                "account/read",
+                4.17
+              ],
+              [
+                "close",
+                181.03
+              ]
+            ]
+          },
+          {
+            "ms": 432.29,
+            "initializations": 2,
+            "disabled": 2,
+            "phases": [
+              [
+                "initialize",
+                98.07
+              ],
+              [
+                "config/read",
+                8.21
+              ],
+              [
+                "close",
+                171.61
+              ],
+              [
+                "initialize",
+                98.35
+              ],
+              [
+                "config/read",
+                8.54
+              ],
+              [
+                "account/read",
+                4.15
+              ],
+              [
+                "close",
+                169.22
+              ]
+            ]
+          },
+          {
+            "ms": 426.08,
+            "initializations": 2,
+            "disabled": 2,
+            "phases": [
+              [
+                "initialize",
+                96.09
+              ],
+              [
+                "config/read",
+                8.02
+              ],
+              [
+                "close",
+                168.59
+              ],
+              [
+                "initialize",
+                99.24
+              ],
+              [
+                "config/read",
+                8.66
+              ],
+              [
+                "account/read",
+                3.91
+              ],
+              [
+                "close",
+                166.15
+              ]
+            ]
+          },
+          {
+            "ms": 466.09,
+            "initializations": 2,
+            "disabled": 2,
+            "phases": [
+              [
+                "initialize",
+                122.63
+              ],
+              [
+                "config/read",
+                7.89
+              ],
+              [
+                "close",
+                172.04
+              ],
+              [
+                "initialize",
+                107.22
+              ],
+              [
+                "config/read",
+                9.01
+              ],
+              [
+                "account/read",
+                3.92
+              ],
+              [
+                "close",
+                164.47
+              ]
+            ]
+          },
+          {
+            "ms": 429.75,
+            "initializations": 2,
+            "disabled": 2,
+            "phases": [
+              [
+                "initialize",
+                101.23
+              ],
+              [
+                "config/read",
+                9.32
+              ],
+              [
+                "close",
+                163.85
+              ],
+              [
+                "initialize",
+                101.24
+              ],
+              [
+                "config/read",
+                7.96
+              ],
+              [
+                "account/read",
+                4.66
+              ],
+              [
+                "close",
+                164.58
+              ]
+            ]
+          },
+          {
+            "ms": 436.91,
+            "initializations": 2,
+            "disabled": 2,
+            "phases": [
+              [
+                "initialize",
+                100.38
+              ],
+              [
+                "config/read",
+                8.22
+              ],
+              [
+                "close",
+                168.74
+              ],
+              [
+                "initialize",
+                103.67
+              ],
+              [
+                "config/read",
+                8.02
+              ],
+              [
+                "account/read",
+                5.12
+              ],
+              [
+                "close",
+                165.89
+              ]
+            ]
+          },
+          {
+            "ms": 431.83,
+            "initializations": 2,
+            "disabled": 2,
+            "phases": [
+              [
+                "initialize",
+                102.91
+              ],
+              [
+                "config/read",
+                8.7
+              ],
+              [
+                "close",
+                163.56
+              ],
+              [
+                "initialize",
+                102.09
+              ],
+              [
+                "config/read",
+                7.84
+              ],
+              [
+                "account/read",
+                4.54
+              ],
+              [
+                "close",
+                164.45
+              ]
+            ]
+          },
+          {
+            "ms": 454.34,
+            "initializations": 2,
+            "disabled": 2,
+            "phases": [
+              [
+                "initialize",
+                114.54
+              ],
+              [
+                "config/read",
+                7.76
+              ],
+              [
+                "close",
+                167.43
+              ],
+              [
+                "initialize",
+                109.38
+              ],
+              [
+                "config/read",
+                7.81
+              ],
+              [
+                "account/read",
+                5.41
+              ],
+              [
+                "close",
+                165.05
+              ]
+            ]
+          },
+          {
+            "ms": 448.64,
+            "initializations": 2,
+            "disabled": 2,
+            "phases": [
+              [
+                "initialize",
+                102.8
+              ],
+              [
+                "config/read",
+                8.62
+              ],
+              [
+                "close",
+                179.28
+              ],
+              [
+                "initialize",
+                103.09
+              ],
+              [
+                "config/read",
+                8.14
+              ],
+              [
+                "account/read",
+                4.01
+              ],
+              [
+                "close",
+                167.27
+              ]
+            ]
+          },
+          {
+            "ms": 436.64,
+            "initializations": 2,
+            "disabled": 2,
+            "phases": [
+              [
+                "initialize",
+                105.35
+              ],
+              [
+                "config/read",
+                8.54
+              ],
+              [
+                "close",
+                164.43
+              ],
+              [
+                "initialize",
+                104.14
+              ],
+              [
+                "config/read",
+                7.74
+              ],
+              [
+                "account/read",
+                4.57
+              ],
+              [
+                "close",
+                164.75
+              ]
+            ]
+          },
+          {
+            "ms": 426.73,
+            "initializations": 2,
+            "disabled": 2,
+            "phases": [
+              [
+                "initialize",
+                101.43
+              ],
+              [
+                "config/read",
+                8.18
+              ],
+              [
+                "close",
+                168.31
+              ],
+              [
+                "initialize",
+                96.02
+              ],
+              [
+                "config/read",
+                8.33
+              ],
+              [
+                "account/read",
+                4.01
+              ],
+              [
+                "close",
+                164.03
+              ]
+            ]
+          }
+        ]
+      },
+      "after": {
+        "os": "win32",
+        "arch": "x64",
+        "version": "0.159.3",
+        "node": "v25.9.0",
+        "mode": "stub",
+        "rows": [
+          {
+            "ms": 583.78,
+            "initializations": 2,
+            "disabled": 2,
+            "phases": [
+              [
+                "initialize",
+                212.47
+              ],
+              [
+                "config/read",
+                10.86
+              ],
+              [
+                "close",
+                182.57
+              ],
+              [
+                "initialize",
+                104.98
+              ],
+              [
+                "config/read",
+                9.34
+              ],
+              [
+                "account/read",
+                4.48
+              ],
+              [
+                "close",
+                166.37
+              ]
+            ]
+          },
+          {
+            "ms": 154.42,
+            "initializations": 1,
+            "disabled": 2,
+            "phases": [
+              [
+                "initialize",
+                102.18
+              ],
+              [
+                "config/read",
+                8.21
+              ],
+              [
+                "account/read",
+                4.09
+              ],
+              [
+                "close",
+                166.15
+              ]
+            ]
+          },
+          {
+            "ms": 179.83,
+            "initializations": 1,
+            "disabled": 2,
+            "phases": [
+              [
+                "initialize",
+                127.35
+              ],
+              [
+                "config/read",
+                8.84
+              ],
+              [
+                "account/read",
+                4.18
+              ],
+              [
+                "close",
+                169.17
+              ]
+            ]
+          },
+          {
+            "ms": 161.06,
+            "initializations": 1,
+            "disabled": 2,
+            "phases": [
+              [
+                "initialize",
+                109.81
+              ],
+              [
+                "config/read",
+                8.33
+              ],
+              [
+                "account/read",
+                3.74
+              ],
+              [
+                "close",
+                167.83
+              ]
+            ]
+          },
+          {
+            "ms": 152.35,
+            "initializations": 1,
+            "disabled": 2,
+            "phases": [
+              [
+                "initialize",
+                101.28
+              ],
+              [
+                "config/read",
+                8.71
+              ],
+              [
+                "account/read",
+                4.08
+              ],
+              [
+                "close",
+                165.91
+              ]
+            ]
+          },
+          {
+            "ms": 154.34,
+            "initializations": 1,
+            "disabled": 2,
+            "phases": [
+              [
+                "initialize",
+                103.48
+              ],
+              [
+                "config/read",
+                7.88
+              ],
+              [
+                "account/read",
+                3.83
+              ],
+              [
+                "close",
+                170.2
+              ]
+            ]
+          },
+          {
+            "ms": 154.46,
+            "initializations": 1,
+            "disabled": 2,
+            "phases": [
+              [
+                "initialize",
+                103.38
+              ],
+              [
+                "config/read",
+                8.63
+              ],
+              [
+                "account/read",
+                3.74
+              ],
+              [
+                "close",
+                165
+              ]
+            ]
+          },
+          {
+            "ms": 152.28,
+            "initializations": 1,
+            "disabled": 2,
+            "phases": [
+              [
+                "initialize",
+                103.31
+              ],
+              [
+                "config/read",
+                8.73
+              ],
+              [
+                "account/read",
+                3.81
+              ],
+              [
+                "close",
+                164.92
+              ]
+            ]
+          },
+          {
+            "ms": 151.14,
+            "initializations": 1,
+            "disabled": 2,
+            "phases": [
+              [
+                "initialize",
+                100.89
+              ],
+              [
+                "config/read",
+                8.61
+              ],
+              [
+                "account/read",
+                3.92
+              ],
+              [
+                "close",
+                166.17
+              ]
+            ]
+          },
+          {
+            "ms": 155.27,
+            "initializations": 1,
+            "disabled": 2,
+            "phases": [
+              [
+                "initialize",
+                103.31
+              ],
+              [
+                "config/read",
+                9.3
+              ],
+              [
+                "account/read",
+                4.2
+              ],
+              [
+                "close",
+                170.03
+              ]
+            ]
+          },
+          {
+            "ms": 168.95,
+            "initializations": 1,
+            "disabled": 2,
+            "phases": [
+              [
+                "initialize",
+                115.7
+              ],
+              [
+                "config/read",
+                8.77
+              ],
+              [
+                "account/read",
+                5.32
+              ],
+              [
+                "close",
+                166.18
+              ]
+            ]
+          },
+          {
+            "ms": 151.48,
+            "initializations": 1,
+            "disabled": 2,
+            "phases": [
+              [
+                "initialize",
+                101.74
+              ],
+              [
+                "config/read",
+                8
+              ],
+              [
+                "account/read",
+                4.77
+              ],
+              [
+                "close",
+                166.36
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    "paired": {
+      "os": "win32",
+      "arch": "x64",
+      "node": "v25.9.0",
+      "codex": "0.159.3",
+      "rows": [
+        {
+          "version": "before",
+          "round": 1,
+          "ok": true,
+          "starts": 2,
+          "closed": 2,
+          "account": [4344.75],
+          "preAccount": 494.35,
+          "routed": true,
+          "ready": 4838.24,
+          "thread": 77.79,
+          "verified": 4926.87,
+          "total": 5098.1
+        },
+        {
+          "version": "after",
+          "round": 1,
+          "ok": true,
+          "starts": 2,
+          "closed": 2,
+          "account": [4392.45],
+          "preAccount": 477.16,
+          "routed": true,
+          "ready": 4869.71,
+          "thread": 87.49,
+          "verified": 4967.08,
+          "total": 5150.34
+        },
+        {
+          "version": "after",
+          "round": 2,
+          "ok": true,
+          "starts": 1,
+          "closed": 1,
+          "account": [4862.61],
+          "preAccount": 166.59,
+          "routed": true,
+          "ready": 5029.2,
+          "thread": 77.12,
+          "verified": 5116.68,
+          "total": 5306.29
+        },
+        {
+          "version": "before",
+          "round": 2,
+          "ok": true,
+          "starts": 2,
+          "closed": 2,
+          "account": [11311.32],
+          "preAccount": 476.73,
+          "routed": true,
+          "ready": 11788.09,
+          "thread": 80.22,
+          "verified": 11878.71,
+          "total": 12071.85
+        },
+        {
+          "version": "before",
+          "round": 3,
+          "ok": true,
+          "starts": 2,
+          "closed": 2,
+          "account": [12352.95],
+          "preAccount": 467.43,
+          "routed": true,
+          "ready": 12820.39,
+          "thread": 80.64,
+          "verified": 12910.81,
+          "total": 13097.22
+        },
+        {
+          "version": "after",
+          "round": 3,
+          "ok": true,
+          "starts": 1,
+          "closed": 1,
+          "account": [8134.02],
+          "preAccount": 165.15,
+          "routed": true,
+          "ready": 8299.2,
+          "thread": 78.5,
+          "verified": 8387.23,
+          "total": 8577.36
+        },
+        {
+          "version": "after",
+          "round": 4,
+          "ok": true,
+          "starts": 1,
+          "closed": 1,
+          "account": [10164.86],
+          "preAccount": 162.28,
+          "routed": true,
+          "ready": 10327.14,
+          "thread": 79,
+          "verified": 10416.68,
+          "total": 10611.77
+        },
+        {
+          "version": "before",
+          "round": 4,
+          "ok": true,
+          "starts": 2,
+          "closed": 2,
+          "account": [10994.86],
+          "preAccount": 478.77,
+          "routed": true,
+          "ready": 11473.63,
+          "thread": 76.59,
+          "verified": 11562.18,
+          "total": 11748.98
+        },
+        {
+          "version": "before",
+          "round": 5,
+          "ok": true,
+          "starts": 2,
+          "closed": 2,
+          "account": [4034.35],
+          "preAccount": 504.76,
+          "routed": true,
+          "ready": 4539.13,
+          "thread": 76.72,
+          "verified": 4629.29,
+          "total": 4908.64
+        },
+        {
+          "version": "after",
+          "round": 5,
+          "ok": true,
+          "starts": 1,
+          "closed": 1,
+          "account": [10215.81],
+          "preAccount": 171.34,
+          "routed": true,
+          "ready": 10387.17,
+          "thread": 78.92,
+          "verified": 10476.4,
+          "total": 10663.87
+        },
+        {
+          "version": "after",
+          "round": 6,
+          "ok": true,
+          "starts": 1,
+          "closed": 1,
+          "account": [4862.1],
+          "preAccount": 172.16,
+          "routed": true,
+          "ready": 5034.26,
+          "thread": 80.27,
+          "verified": 5124.56,
+          "total": 5309.5
+        },
+        {
+          "version": "before",
+          "round": 6,
+          "ok": true,
+          "starts": 2,
+          "closed": 2,
+          "account": [10953.43],
+          "preAccount": 472.87,
+          "routed": true,
+          "ready": 11426.3,
+          "thread": 79.15,
+          "verified": 11514.87,
+          "total": 11701.19
+        }
+      ]
+    },
+    "initialControlled": {
+      "before": {
+        "os": "win32",
+        "arch": "x64",
+        "node": "v25.9.0",
+        "engine": "codex",
+        "columns": [
+          "submit",
+          "claim",
+          "toUpstream",
+          "untilStop",
+          "fromUpstream",
+          "first",
+          "done",
+          "lookup",
+          "selects",
+          "transactions",
+          "requests",
+          "ledger",
+          "hostCpu",
+          "hostRssMiB"
+        ],
+        "rows": [
+          [43.685, 23.108, 1607.879, 552.082, 691.23, 2299.109, 2302.52, 4.169, 1, 36, 1, 1, 656, 1085.641],
+          [27.56, 9.118, 1269.411, 551.626, 680.538, 1949.949, 1950.196, 2.346, 1, 35, 1, 1, 515, 1086],
+          [27.348, 8.334, 780.637, 550.38, 669.858, 1450.495, 1450.728, 2.45, 1, 34, 1, 1, 547, 1086.547],
+          [26.139, 9.104, 783.421, 552.693, 671.691, 1455.112, 1455.396, 2.933, 1, 34, 1, 1, 485, 1086.695],
+          [25.814, 9.384, 768.586, 549.315, 677.647, 1446.233, 1446.45, 2.22, 1, 34, 1, 1, 390, 1087.156],
+          [24.668, 8.627, 772.096, 550.334, 666.428, 1438.524, 1438.699, 2.68, 1, 34, 1, 1, 453, 1088.266],
+          [23.468, 9.556, 777.466, 551.972, 673.156, 1450.622, 1450.782, 2.125, 1, 34, 1, 1, 406, 1088.355],
+          [23.862, 9.644, 772.146, 550.514, 665.387, 1437.533, 1437.724, 2.167, 1, 34, 1, 1, 468, 1088.527],
+          [24.535, 8.153, 759.552, 549.609, 664.274, 1423.826, 1424.042, 2.248, 1, 34, 1, 1, 485, 1088.941],
+          [23.577, 9.373, 770.89, 549.959, 663.183, 1434.072, 1434.415, 2.228, 1, 34, 1, 1, 406, 1089.117],
+          [22.971, 10.062, 753.881, 550.473, 668.135, 1422.015, 1422.194, 2.124, 1, 34, 1, 1, 470, 1089.156],
+          [24.604, 8.18, 763.927, 550.201, 670.101, 1434.028, 1434.247, 2.196, 1, 34, 1, 1, 452, 1089.273]
+        ]
+      },
+      "after": {
+        "os": "win32",
+        "arch": "x64",
+        "node": "v25.9.0",
+        "engine": "codex",
+        "columns": [
+          "submit",
+          "claim",
+          "toUpstream",
+          "untilStop",
+          "fromUpstream",
+          "first",
+          "done",
+          "lookup",
+          "selects",
+          "transactions",
+          "requests",
+          "ledger",
+          "hostCpu",
+          "hostRssMiB"
+        ],
+        "rows": [
+          [44.074, 20.819, 1528.336, 551.176, 689.135, 2217.471, 2220.501, 3.688, 1, 36, 1, 1, 641, 1075.789],
+          [26.743, 10.628, 1279.063, 549.739, 674.445, 1953.509, 1953.717, 3.057, 1, 35, 1, 1, 546, 1076.207],
+          [28.036, 8.367, 487.451, 550.029, 673.139, 1160.591, 1160.851, 2.416, 1, 33, 1, 1, 469, 1077.063],
+          [25.324, 9.207, 477.911, 550.827, 670.026, 1147.936, 1148.23, 2.329, 1, 33, 1, 1, 454, 1078.414],
+          [24.372, 9.297, 479.153, 550.986, 670.263, 1149.415, 1149.643, 2.204, 1, 33, 1, 1, 484, 1080.063],
+          [31.204, 8.882, 479.694, 550.68, 667.458, 1147.153, 1147.388, 2.188, 1, 33, 1, 1, 516, 1083.098],
+          [23.339, 8.522, 481.625, 549.979, 669.937, 1151.562, 1151.771, 2.24, 1, 33, 1, 1, 438, 1084.297],
+          [25.142, 8.948, 476.279, 550.367, 668.46, 1144.739, 1144.941, 2.33, 1, 33, 1, 1, 516, 1085.543],
+          [24.652, 8.106, 479.585, 551.348, 671.558, 1151.143, 1151.359, 2.297, 1, 33, 1, 1, 500, 1087.301],
+          [24.713, 8.091, 472.278, 549.628, 673.365, 1145.643, 1146.011, 2.227, 1, 33, 1, 1, 469, 1089.172],
+          [25.035, 8.007, 470.209, 550.344, 666.2, 1136.409, 1136.612, 2.178, 1, 33, 1, 1, 453, 1091.414],
+          [24.275, 7.921, 472.134, 550.847, 668.202, 1140.336, 1140.634, 2.253, 1, 33, 1, 1, 438, 1093.477]
+        ]
+      }
+    },
+    "controlled": {
+      "before": {
+        "os": "win32",
+        "arch": "x64",
+        "node": "v25.9.0",
+        "engine": "codex",
+        "columns": [
+          "submit",
+          "claim",
+          "toUpstream",
+          "untilStop",
+          "fromUpstream",
+          "first",
+          "done",
+          "lookup",
+          "selects",
+          "transactions",
+          "requests",
+          "ledger",
+          "hostCpu",
+          "hostRssMiB"
+        ],
+        "rows": [
+          [44.849, 22.899, 1494.28, 550.744, 687.794, 2182.074, 2185.266, 3.574, 1, 36, 1, 1, 671, 1090.789],
+          [26.833, 8.988, 1289.705, 550.353, 684.544, 1974.249, 1974.465, 2.388, 1, 35, 1, 1, 641, 1091.223],
+          [29.923, 8.221, 768.451, 550.188, 668.78, 1437.231, 1437.509, 2.876, 1, 34, 1, 1, 516, 1091.719],
+          [25.863, 8.548, 787.37, 551.068, 672.464, 1459.834, 1460.157, 2.246, 1, 34, 1, 1, 438, 1091.918],
+          [41.447, 16.126, 982.453, 550.156, 667.081, 1649.533, 1649.858, 2.763, 1, 34, 1, 1, 531, 1092.188],
+          [24.328, 8.918, 765.598, 550.475, 669.793, 1435.39, 1435.577, 2.279, 1, 34, 1, 1, 485, 1093.398],
+          [23.524, 8.907, 777.755, 550.34, 666.803, 1444.557, 1444.725, 2.352, 1, 34, 1, 1, 422, 1093.551],
+          [23.966, 9.288, 751.824, 550.908, 664.25, 1416.075, 1416.279, 2.197, 1, 34, 1, 1, 390, 1093.652],
+          [22.995, 7.926, 758.659, 549.845, 664.806, 1423.466, 1423.685, 2.276, 1, 34, 1, 1, 453, 1094.121],
+          [23.304, 8.955, 755.12, 550.097, 665.859, 1420.979, 1421.297, 2.239, 1, 34, 1, 1, 422, 1094.195],
+          [25.856, 8.258, 762.991, 550.691, 669.118, 1432.109, 1432.271, 2.218, 1, 34, 1, 1, 500, 1094.234],
+          [25.129, 7.828, 760.263, 550.144, 672.048, 1432.311, 1432.564, 2.096, 1, 34, 1, 1, 484, 1094.355]
+        ]
+      },
+      "after": {
+        "os": "win32",
+        "arch": "x64",
+        "node": "v25.9.0",
+        "engine": "codex",
+        "columns": [
+          "submit",
+          "claim",
+          "toUpstream",
+          "untilStop",
+          "fromUpstream",
+          "first",
+          "done",
+          "lookup",
+          "selects",
+          "transactions",
+          "requests",
+          "ledger",
+          "hostCpu",
+          "hostRssMiB"
+        ],
+        "rows": [
+          [42.962, 22.837, 1495.664, 552.497, 688.461, 2184.125, 2187.438, 3.586, 1, 36, 1, 1, 640, 1080.152],
+          [26.866, 8.948, 1256.178, 550.108, 673.677, 1929.855, 1930.083, 2.299, 1, 35, 1, 1, 546, 1080.543],
+          [27.534, 8.681, 482.495, 551.873, 671.571, 1154.066, 1154.332, 2.312, 1, 33, 1, 1, 438, 1081.156],
+          [25.289, 8.698, 478.12, 552.788, 676.494, 1154.613, 1154.897, 2.684, 1, 33, 1, 1, 500, 1081.305],
+          [25.568, 10.07, 491.008, 549.729, 668.044, 1159.052, 1159.289, 2.242, 1, 33, 1, 1, 609, 1081.594],
+          [27.606, 9.275, 483.868, 552.696, 671.024, 1154.891, 1155.068, 2.668, 1, 33, 1, 1, 531, 1082.848],
+          [25.113, 8.118, 494.519, 550.691, 666.598, 1161.117, 1161.289, 2.462, 1, 33, 1, 1, 484, 1082.945],
+          [23.877, 8.269, 469.584, 549.636, 664.984, 1134.567, 1134.888, 2.188, 1, 33, 1, 1, 407, 1083.035],
+          [24.849, 8.236, 481.2, 551.602, 669.892, 1151.092, 1151.402, 2.462, 1, 33, 1, 1, 500, 1083.602],
+          [24.822, 8.228, 477.475, 550.342, 667.338, 1144.813, 1145.116, 2.265, 1, 33, 1, 1, 437, 1083.605],
+          [22.711, 8.6, 475.137, 549.643, 666.471, 1141.608, 1141.763, 2.201, 1, 33, 1, 1, 437, 1083.691],
+          [24.198, 8.071, 487.218, 549.951, 665.295, 1152.513, 1153.356, 2.14, 1, 33, 1, 1, 454, 1083.723]
+        ]
+      }
+    },
+    "defaultModel": {
+      "before": {
+        "os": "win32",
+        "arch": "x64",
+        "node": "v25.9.0",
+        "engine": "codex",
+        "model": "gpt-6.1-sol",
+        "batch": 1,
+        "errors": 0,
+        "rows": [
+          {
+            "submit": 44.374,
+            "claim": 36.417,
+            "first": 25588.911,
+            "ok": true,
+            "done": 25592.469,
+            "lookup": 4.083,
+            "selects": 1,
+            "transactions": 62,
+            "ledger": 1,
+            "hostCpu": 1594,
+            "hostRssMiB": 552.52
+          },
+          {
+            "submit": 26.586,
+            "claim": 10.827,
+            "first": 24408.877,
+            "ok": true,
+            "done": 24409.159,
+            "lookup": 2.896,
+            "selects": 1,
+            "transactions": 61,
+            "ledger": 1,
+            "hostCpu": 1547,
+            "hostRssMiB": 562.48
+          },
+          {
+            "submit": 25.092,
+            "claim": 8.977,
+            "first": 15478.238,
+            "ok": true,
+            "done": 15478.502,
+            "lookup": 2.252,
+            "selects": 1,
+            "transactions": 50,
+            "ledger": 1,
+            "hostCpu": 874,
+            "hostRssMiB": 573.723
+          },
+          {
+            "submit": 24.638,
+            "claim": 8.274,
+            "first": 19009.509,
+            "ok": true,
+            "done": 19009.724,
+            "lookup": 3.049,
+            "selects": 1,
+            "transactions": 53,
+            "ledger": 1,
+            "hostCpu": 1063,
+            "hostRssMiB": 574.547
+          }
+        ]
+      },
+      "after": {
+        "os": "win32",
+        "arch": "x64",
+        "node": "v25.9.0",
+        "engine": "codex",
+        "model": "gpt-6.1-terra",
+        "batch": 1,
+        "errors": 0,
+        "rows": [
+          {
+            "submit": 44.275,
+            "claim": 37.422,
+            "first": 24830.238,
+            "ok": true,
+            "done": 24833.502,
+            "lookup": 3.77,
+            "selects": 1,
+            "transactions": 61,
+            "ledger": 1,
+            "hostCpu": 1578,
+            "hostRssMiB": 550.02
+          },
+          {
+            "submit": 27.354,
+            "claim": 9.272,
+            "first": 21462.634,
+            "ok": true,
+            "done": 21462.912,
+            "lookup": 2.239,
+            "selects": 1,
+            "transactions": 58,
+            "ledger": 1,
+            "hostCpu": 1657,
+            "hostRssMiB": 561.945
+          },
+          {
+            "submit": 26.924,
+            "claim": 9.482,
+            "first": 16903.615,
+            "ok": true,
+            "done": 16903.961,
+            "lookup": 2.315,
+            "selects": 1,
+            "transactions": 51,
+            "ledger": 1,
+            "hostCpu": 1217,
+            "hostRssMiB": 571.172
+          },
+          {
+            "submit": 24.03,
+            "claim": 10.605,
+            "first": 23606.981,
+            "ok": true,
+            "done": 23607.233,
+            "lookup": 2.168,
+            "selects": 1,
+            "transactions": 60,
+            "ledger": 1,
+            "hostCpu": 1173,
+            "hostRssMiB": 436.82
+          }
+        ]
+      }
+    },
+    "fixedModel": {
+      "before": {
+        "os": "win32",
+        "arch": "x64",
+        "node": "v25.9.0",
+        "engine": "codex",
+        "model": "gpt-6.1-sol",
+        "batch": 2,
+        "errors": 0,
+        "rows": [
+          {
+            "submit": 38.196,
+            "claim": 34.065,
+            "first": 18804.775,
+            "ok": true,
+            "done": 18808.056,
+            "lookup": 3.864,
+            "selects": 1,
+            "transactions": 53,
+            "ledger": 1,
+            "hostCpu": 1579,
+            "hostRssMiB": 722.109
+          },
+          {
+            "submit": 26.455,
+            "claim": 10.824,
+            "first": 30053.674,
+            "ok": true,
+            "done": 30053.948,
+            "lookup": 2.314,
+            "selects": 1,
+            "transactions": 66,
+            "ledger": 1,
+            "hostCpu": 2359,
+            "hostRssMiB": 550.598
+          },
+          {
+            "submit": 27.895,
+            "claim": 9.876,
+            "first": 15194.501,
+            "ok": true,
+            "done": 15194.758,
+            "lookup": 2.779,
+            "selects": 1,
+            "transactions": 49,
+            "ledger": 1,
+            "hostCpu": 985,
+            "hostRssMiB": 559.961
+          },
+          {
+            "submit": 25.747,
+            "claim": 9.246,
+            "first": 37987.714,
+            "ok": true,
+            "done": 37988.252,
+            "lookup": 2.206,
+            "selects": 1,
+            "transactions": 76,
+            "ledger": 1,
+            "hostCpu": 1984,
+            "hostRssMiB": 577.148
+          }
+        ]
+      },
+      "after": {
+        "os": "win32",
+        "arch": "x64",
+        "node": "v25.9.0",
+        "engine": "codex",
+        "model": "gpt-6.1-sol",
+        "batch": 2,
+        "errors": 0,
+        "rows": [
+          {
+            "submit": 42.754,
+            "claim": 37.223,
+            "first": 23566.338,
+            "ok": true,
+            "done": 23569.621,
+            "lookup": 3.756,
+            "selects": 1,
+            "transactions": 60,
+            "ledger": 1,
+            "hostCpu": 1469,
+            "hostRssMiB": 549.539
+          },
+          {
+            "submit": 37.003,
+            "claim": 12.169,
+            "first": 21851.24,
+            "ok": true,
+            "done": 21851.436,
+            "lookup": 2.588,
+            "selects": 1,
+            "transactions": 58,
+            "ledger": 1,
+            "hostCpu": 1516,
+            "hostRssMiB": 560.281
+          },
+          {
+            "submit": 23.868,
+            "claim": 10.188,
+            "first": 16267.933,
+            "ok": true,
+            "done": 16268.217,
+            "lookup": 2.273,
+            "selects": 1,
+            "transactions": 51,
+            "ledger": 1,
+            "hostCpu": 1312,
+            "hostRssMiB": 581.109
+          },
+          {
+            "submit": 26.885,
+            "claim": 9.659,
+            "first": 30728.09,
+            "ok": true,
+            "done": 30728.419,
+            "lookup": 2.991,
+            "selects": 1,
+            "transactions": 69,
+            "ledger": 1,
+            "hostCpu": 1859,
+            "hostRssMiB": 615.465
+          }
+        ]
+      }
+    }
+  },
+  "experiment": {
+    "os": "win32",
+    "node": "v25.9.0",
+    "codex": "0.159.3",
+    "rows": [
+      {
+        "mode": "default",
+        "configs": 2,
+        "ms": [8285.84],
+        "implicit": true,
+        "routed": true,
+        "ready": 8949.21,
+        "ok": true,
+        "total": 9136.1
+      },
+      {
+        "mode": "single",
+        "configs": 2,
+        "ms": [4380.6],
+        "implicit": true,
+        "applied": true,
+        "readback": true,
+        "routed": true,
+        "ready": 4847.74,
+        "ok": true,
+        "total": 5032.7
+      },
+      {
+        "mode": "single",
+        "configs": 2,
+        "ms": [4352.03],
+        "implicit": true,
+        "applied": true,
+        "readback": true,
+        "routed": true,
+        "ready": 4813.74,
+        "ok": true,
+        "total": 4999.67
+      },
+      {
+        "mode": "default",
+        "configs": 2,
+        "ms": [9933.52],
+        "implicit": true,
+        "routed": true,
+        "ready": 10393.29,
+        "ok": true,
+        "total": 10573.59
+      },
+      {
+        "mode": "default",
+        "configs": 2,
+        "ms": [10886.27],
+        "implicit": true,
+        "routed": true,
+        "ready": 11358.57,
+        "ok": true,
+        "total": 11542.21
+      },
+      {
+        "mode": "single",
+        "configs": 2,
+        "ms": [5871.41],
+        "implicit": true,
+        "applied": true,
+        "readback": true,
+        "routed": true,
+        "ready": 6360.34,
+        "ok": true,
+        "total": 6546.09
+      },
+      {
+        "mode": "single",
+        "configs": 2,
+        "ms": [7059.78],
+        "implicit": true,
+        "applied": true,
+        "readback": true,
+        "routed": true,
+        "ready": 7522.89,
+        "ok": true,
+        "total": 7713.83
+      },
+      {
+        "mode": "default",
+        "configs": 2,
+        "ms": [2862.06],
+        "implicit": true,
+        "routed": true,
+        "ready": 3330.83,
+        "ok": true,
+        "total": 3515.25
+      },
+      {
+        "mode": "default",
+        "configs": 2,
+        "ms": [11039.35],
+        "implicit": true,
+        "routed": true,
+        "ready": 11508.78,
+        "ok": true,
+        "total": 11698.36
+      },
+      {
+        "mode": "single",
+        "configs": 2,
+        "ms": [5370.36],
+        "implicit": true,
+        "applied": true,
+        "readback": true,
+        "routed": true,
+        "ready": 5838.78,
+        "ok": true,
+        "total": 6021.41
+      },
+      {
+        "mode": "single",
+        "configs": 2,
+        "ms": [4989.03],
+        "implicit": true,
+        "applied": true,
+        "readback": true,
+        "routed": true,
+        "ready": 5461.46,
+        "ok": true,
+        "total": 5649.26
+      },
+      {
+        "mode": "default",
+        "configs": 2,
+        "ms": [10712.06],
+        "implicit": true,
+        "routed": true,
+        "ready": 11173.51,
+        "ok": true,
+        "total": 11353.8
+      }
+    ]
+  }
+}

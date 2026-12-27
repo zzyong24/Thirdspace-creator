@@ -4,7 +4,7 @@
 
 [性能和可靠性实测](../../research/t1497-results.md)及[复测方法](README.md)另列使用本地固定模型回包的对照测试。长历史试验使用模拟会话。两类控制实验不计入下面的正式页面回执。
 
-2026-12-27 在 Mac 上用 Ego Lite 和独立用户目录复验提交 `8666f1fad`，9 个检查点与 `73908c51e` 逐项一致。历史计时、打包和原生检查仍对应各自报告中的构建。
+2026-12-27 在 Mac 上用 Ego Lite 和独立用户目录复验提交 `049c79433`，9 个检查点与 `8666f1fad` 逐项一致。历史计时、打包和原生检查仍对应各自报告中的构建。
 
 本页核验界面操作和实际显示内容。Windows 的 LED-053 中有一项 HyperFrames 命令行测试无法完成执行前隔离检查。快速只读对账还报告了范围外的 T-1434 官网历史回执摘要不符，以及看板大小和 T-1420 行长警告，详见[联合回归与限制](../t1502/regression.md)。
 
@@ -13,9 +13,9 @@
   "schema": "frontend-validation/v1",
   "task_id": "T-1497",
   "contract_path": "docs/features/t1497-assistant-performance.md",
-  "commit_sha": "8666f1fad0ce34ea55241677f683faa8ae763b50",
+  "commit_sha": "049c79433343d5e67c6ba277ca7af762950654d7",
   "contract_sha": "2d237ce8e6cc",
-  "observed_at": "2026-12-26T18:50:23.803Z",
+  "observed_at": "2026-12-27T10:29:46.933Z",
   "run": {
     "verify_key": "t1497-assistant:e2e",
     "command": "node docs/verification/t1497/verify-journey.mjs",
@@ -136,7 +136,7 @@
   ],
   "visible_copy": {
     "artifact_path": "docs/verification/t1497/visible-copy.json",
-    "artifact_sha256": "33f4fed52541193b93c49c12a1323b3d8d39b9d057ef331de8a0087a472afdd7"
+    "artifact_sha256": "b218902883419db484bf2b8b98ef85f229e0829df221ffb18189b1e1daa5b52d"
   },
   "tdd_red_ref": "docs/verification/t1497/red.txt",
   "open_defects": [],
