@@ -6,6 +6,7 @@
 
 |ID|任务|状态|审核|验收|文档|一句话|
 |---|---|---|---|---|---|---|
+|T-1515|修复 Windows 直连检测与 ES2017 类型检查的兼容性|🔨|—|—|[SPEC](docs/features/t1515-codex-probe-types.md)|保持大整数校验精度与现有编译目标，双端回归后重新构建。|
 |T-1514|验证并缩短 Windows 慢连接的 Codex 账号确认|🔨|—|—|[SPEC](docs/features/t1514-windows-account-routing.md)|限已确认的慢速直连。保留首次发现、代理优先级、登录重验、工具与账本约束。|
 |T-1513|定位并缩短 Windows 的 Codex 账号读取与会话初始化|✅|—|—|[SPEC](docs/features/t1513-codex-session-latency.md)|对比 Mac 与 Windows 实机，分离启动、配置、账号和建线程的耗时，验证根因，保留账号、权限、能力与恢复约束。|
 |T-1512|隔离流水线每次生成的桌面更新制品|✅|—|—|[SPEC](docs/features/t1512-update-staging.md)|缓存命中后更新生成被旧输出目录阻断。将本轮更新与编译缓存分开，双端重跑构建与验收。|

@@ -572,7 +572,10 @@ it.each([
   expect(f.messages.find(m=>m.type==='stopped')).toMatchObject({reason:outcome});
   expect(f.messages.some(m=>m.type==='consumed')).toBe(true);
   expect(calls.every(m=>m.execution.executionTaskId===execution.executionTaskId&&m.execution.fenceToken===execution.fenceToken&&Number.isInteger(m.callSeq))).toBe(true);
-  if(mode==='local'){expect(f.session).toHaveBeenCalledTimes(1);expect(f.session).toHaveBeenCalledWith(expect.any(String),expect.any(AbortSignal),undefined,false,true);}else expect(f.session).not.toHaveBeenCalled();
+  if(mode==='local'){
+   expect(f.session).toHaveBeenCalledTimes(1);
+   expect(f.session).toHaveBeenCalledWith(expect.any(String),expect.any(AbortSignal),undefined,false,true,false,'fresh-text');
+  }else expect(f.session).not.toHaveBeenCalled();
   expect(f.native).not.toHaveBeenCalled();expect(f.read).not.toHaveBeenCalled();
   expect(JSON.stringify(f.messages)).not.toContain('WORKER_EXECUTION_INTERRUPTED');
  }finally{f.restore();}

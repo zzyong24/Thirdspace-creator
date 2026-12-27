@@ -8,11 +8,13 @@ declare const __CREATOROS_DIRECT_PROBE_SHA256__: string;
 
 // 只读同包小程序。限制读取量，核对路径、已打开句柄和启动前文件是否指向同一份内容。
 async function verified(file: string, digest: string) {
+  // 前端的 ES2017 类型检查也会加载此模块。保留完整的 bigint 文件标识。
+  const one = BigInt(1);
   const initial = await lstat(file, { bigint: true });
-  const same = (s: BigIntStats) => s.isFile() && !s.isSymbolicLink() && s.nlink === 1n &&
-    s.ino !== 0n && s.ino === initial.ino && s.dev === initial.dev && s.size === initial.size &&
+  const same = (s: BigIntStats) => s.isFile() && !s.isSymbolicLink() && s.nlink === one &&
+    s.ino !== BigInt(0) && s.ino === initial.ino && s.dev === initial.dev && s.size === initial.size &&
     s.ctimeNs === initial.ctimeNs && s.mtimeNs === initial.mtimeNs;
-  if (!same(initial) || initial.size < 1n || initial.size > 128n * 1024n ||
+  if (!same(initial) || initial.size < one || initial.size > BigInt(128 * 1024) ||
       relative(file, await realpath(file)) !== "") return false;
   const handle = await open(file, "r");
   try {
@@ -56,9 +58,11 @@ export function startDirectCheck(signal: AbortSignal): { finish(): boolean } {
   const file = join(__dirname, "codex-direct-check.exe");
   void verified(file, __CREATOROS_DIRECT_PROBE_SHA256__).then(valid => {
     if (!valid || finished || signal.aborted) return finish();
+    // Next 在宿主类型中要求 NODE_ENV。原生检测程序只接收 SYSTEMROOT。
+    const env: NodeJS.ProcessEnv = Object.create(null);
+    env.SYSTEMROOT = root;
     const child = spawn(file, [], {
-      cwd: __dirname, shell: false, windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
-      env: { SYSTEMROOT: root },
+      cwd: __dirname, shell: false, windowsHide: true, stdio: ["ignore", "pipe", "pipe"], env,
     });
     stop = () => {
       child.stdout?.destroy();

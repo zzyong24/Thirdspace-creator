@@ -86,6 +86,19 @@ it.each(["darwin", "arm64", "absent", "invalid", "cancelled"])("平台或构建�
   expect(io.spawn).not.toHaveBeenCalled();
 });
 
+it("超过安全整数范围后仍能识别相邻的文件编号", async () => {
+  const ino = BigInt("9007199254740992");
+  io.lstat.mockResolvedValue({ ...stat, ino });
+  io.open.mockResolvedValue({
+    stat: async () => ({ ...stat, ino: ino + BigInt(1) }), close,
+    read: async (buffer: Buffer) => ({ bytesRead: bytes.copy(buffer) }),
+  });
+  const pending = await check();
+  expect(close).toHaveBeenCalledOnce();
+  expect(pending.finish()).toBe(false);
+  expect(io.spawn).not.toHaveBeenCalled();
+});
+
 it.each(["missing", "directory", "symlink", "hardlink", "redirect", "oversize", "empty", "corrupt", "changed"])(
   "文件不可信时不运行 %s", async fault => {
     if (fault === "missing") io.lstat.mockRejectedValue(new Error("missing"));
