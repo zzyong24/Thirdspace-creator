@@ -1,9 +1,9 @@
-import { beforeAll, afterAll, it, expect } from "vitest";
+import { beforeAll, afterAll, it, expect, vi } from "vitest";
 import { createDb, executionTasks, eq, type Db } from "@creatoros/backend";
 import { createPersistentTaskService } from "./persistent-task.service";
 import { createExecutionModelIdentityService } from "./execution-model-identity.service";
 let db: Db,
-  close: () => Promise<void>,
+  client: Awaited<ReturnType<typeof createDb>>["client"],
   seq = 0;
 const now = () => "2026-09-06T10:00:00.000Z";
 const ctx = {
@@ -21,10 +21,10 @@ const spec = {
 beforeAll(async () => {
   const f = await createDb();
   db = f.db;
-  close = () => f.client.close();
+  client = f.client;
 });
-afterAll(async () => close());
-async function fixture() {
+afterAll(async () => client?.close());
+async function fixture(extra: Record<string, unknown> = {}) {
   const tasks = createPersistentTaskService(db, { now }),
     id = `identity-${++seq}`;
   const modelInput = {
@@ -39,7 +39,7 @@ async function fixture() {
     ownerType: "ai_task",
     ownerId: id,
     idempotencyKey: id,
-    payload: { modelInput, unrelated: { keep: true } },
+    payload: { ...extra, modelInput, unrelated: { keep: true } },
   });
   const claim = (await tasks.claimTask({
     taskId: task.id,
@@ -59,6 +59,44 @@ async function fixture() {
     identity: createExecutionModelIdentityService(db, { now }),
   };
 }
+it("[T-1528] 首次绑定只回传无凭据身份，原任务、未知字段、锁和重放规则不变", async () => {
+  const f = await fixture({ future: { values: [null, false, 0, { 中文: "原文" }], attachment: "x".repeat(131072) } });
+  const stored = async () => (await db.select().from(executionTasks).where(eq(executionTasks.id, f.task.id)))[0]!;
+  const original = await stored();
+  const transaction = client.transaction.bind(client);
+  const writes: string[] = [];
+  let locks = 0;
+  const spy = vi.spyOn(client, "transaction").mockImplementation(callback =>
+    transaction(async tx => {
+      const query = tx.query.bind(tx);
+      tx.query = async <T>(...args: Parameters<typeof query>) => {
+        if (/from "execution_tasks"[\s\S]*order by [\s\S]*"id" asc for update/i.test(args[0])) locks++;
+        if (/^update "execution_tasks"/i.test(args[0].trim())) writes.push(JSON.stringify(args[1]));
+        return query<T>(...args);
+      };
+      return callback(tx);
+    }),
+  );
+  try {
+    await expect(f.identity.pin(f.ref, "script", spec)).resolves.toEqual(spec);
+    const rotated = { ...spec, token: "rotated-fixture" };
+    await expect(f.identity.pin(f.ref, "script", rotated)).resolves.toEqual(rotated);
+    await expect(f.identity.pin(f.ref, "script", { ...spec, model: "changed" })).rejects.toThrow("模型配置与原执行身份不符");
+  } finally {
+    spy.mockRestore();
+  }
+  const modelIdentity = await f.identity.read(f.ref);
+  expect(await stored()).toStrictEqual({
+    ...original, payload: { ...original.payload as object, modelIdentity },
+  });
+  expect(locks).toBe(3);
+  expect(writes).toHaveLength(1);
+  expect(writes[0]).not.toContain(spec.token);
+  expect(writes[0]).not.toContain(spec.baseUrl);
+  expect(Buffer.byteLength(writes[0]!)).toBeLessThan(1024);
+  expect(writes[0]).not.toContain("modelInput");
+  expect(writes[0]).not.toContain("future");
+});
 it("身份固定不改变原请求幂等，调用者不能预设宿主模型身份", async () => {
   const f = await fixture();
   await f.identity.pin(f.ref, "script", spec);

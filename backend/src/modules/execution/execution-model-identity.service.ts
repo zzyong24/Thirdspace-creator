@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { and, eq, aiTasks, executionTasks, type Db } from "@creatoros/backend";
+import { and, eq, sql, aiTasks, executionTasks, type Db } from "@creatoros/backend";
 import {
   workerModelSpecSchema,executionModelSpecSchema,codexModelSpecSchema,projectPreparationGenerationTargetSchema,
   assetProcessingInputSchema,workerTaskInputSchema,agenticWorkerInputSchema,chatWorkerInputSchema,executionRouteSchema,frozenModelRouteSchema,assetGenerationInputSchema,structuredGenerationInputSchema,intelligenceRewriteInputSchema,coverImagePreparationSchema,transcribePostprocessPlanSchema,videoFrozenSchema,readFrozenModelRoute,type FrozenModelRoute,
@@ -253,10 +253,10 @@ export function createExecutionModelIdentityService(
             throw new ConflictError("模型配置与原执行身份不符");
           return;
         }
-        // 仅补充宿主执行元数据；原 modelInput 与 hostContext 及其摘要均保持原样。
+        // 在同一行锁内只补写已核实的无凭据身份，原输入、附件和未知字段留在库内。
         await tx
           .update(executionTasks)
-          .set({ payload: { ...payload, modelIdentity: identity } })
+          .set({ payload: sql`jsonb_set(${executionTasks.payload}, '{modelIdentity}', ${JSON.stringify(identity)}::jsonb, true)` })
           .where(eq(executionTasks.id, task.id));
       });
       return credential;
