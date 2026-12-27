@@ -5,11 +5,24 @@ const toolCall=z.object({threadId:z.string(),turnId:z.string(),callId:z.string()
 export interface NativeTurnResult{sessionId:string;providerTurnId:string;text:string;images?:Array<{id:string;base64:string}>;model?:string;modelProvider?:string;usage:{inputTokens:number|null;outputTokens:number|null;totalTokens:number|null;cachedReadTokens:number|null;thoughtTokens:number|null}|null}
 function completedResult(threadId:string,turn:Record<string,unknown>,usage:NativeTurnResult['usage']):NativeTurnResult{
  if(turn.status!=='completed'||typeof turn.id!=='string'||!Array.isArray(turn.items)||(turn.itemsView!==undefined&&turn.itemsView!=='full'))throw new CodexHostError('CODEX_TURN_RESULT_UNKNOWN');
- const messages=turn.items.map(record).filter(item=>item.type==='agentMessage'&&typeof item.text==='string');
- const final=messages.filter(item=>item.phase==='final_answer');
- const text=(final.length?final:messages).map(item=>item.text as string).join('\n\n');
- const images=turn.items.map(record).filter(item=>item.type==='imageGeneration'&&item.status==='completed'&&typeof item.result==='string'&&typeof item.id==='string').map(item=>({id:item.id as string,base64:item.result as string}));
- if((!text.trim()&&!images.length)||text.length>2_000_000)throw new CodexHostError('CODEX_TURN_RESULT_UNKNOWN');
+ // 同编号冲突已在合并时校验。只有旧协议省略 phase 或明确为 null 的消息可以兜底。
+ const final:string[]=[],legacy:string[]=[];
+ const images:NonNullable<NativeTurnResult['images']>=[];
+ for(const raw of turn.items){
+  const item=record(raw);
+  if(item.type==='agentMessage'&&typeof item.text==='string'){
+   if(item.phase==='final_answer')final.push(item.text);
+   else if(item.phase===undefined||item.phase===null)legacy.push(item.text);
+  }else if(item.type==='imageGeneration'&&item.status==='completed'&&typeof item.result==='string'&&typeof item.id==='string'){
+   images.push({id:item.id,base64:item.result});
+  }
+ }
+ // 明确终答即使为空也不回退到旧消息。先计入分段换行再拼接，保留正文原有缩进。
+ const parts=final.length?final:legacy;
+ const length=parts.reduce((size,part)=>size+part.length,0)+Math.max(0,parts.length-1)*2;
+ if(length>2_000_000)throw new CodexHostError('CODEX_TURN_RESULT_UNKNOWN');
+ const text=parts.some(part=>part.trim())?parts.join('\n\n'):'';
+ if(!text&&!images.length)throw new CodexHostError('CODEX_TURN_RESULT_UNKNOWN');
  return {sessionId:threadId,providerTurnId:turn.id,text,usage,...(images.length?{images}:{})};
 }
 function mergeCompletedItems(items:Record<string,unknown>[],observed:Iterable<Record<string,unknown>>):Record<string,unknown>[] {

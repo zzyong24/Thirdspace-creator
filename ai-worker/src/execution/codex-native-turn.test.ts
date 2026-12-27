@@ -229,3 +229,133 @@ it('T1271 临时原会话已丢失时只读原ID，不能新建线程或回合',
  expect(f.rpc.request.mock.calls).toEqual([['thread/read',{threadId:'original-ephemeral-thread',includeTurns:true}]]);
  expect(f.callbacks.onTool).not.toHaveBeenCalled();
 });
+
+describe('T-1522 原生回合只交付结构化正文与图片', () => {
+ const progress = msg('过程记录', 'commentary', 'progress');
+ const legacy = {id:'legacy', type:'agentMessage', text:'旧正文'};
+ const nullable = {...legacy, id:'legacy-null', phase:null, text:'第二段'};
+ const image = {id:'image', type:'imageGeneration', status:'completed', result:'aW1hZ2U='};
+ const expectedImage = [{id:image.id, base64:image.result}];
+ const future = msg('未知阶段', 'future', 'future');
+ const full = (items:unknown[]) => ({id:V, status:'completed', itemsView:'full', items});
+ const cases: Array<{name:string;items:unknown[];text?:string;images?:typeof expectedImage}> = [
+  {name:'只有过程',items:[progress]},
+  {name:'只有未知阶段',items:[future]},
+  {name:'非法阶段不能降级为旧协议',items:['',false,0,{}].map((phase,i)=>({...legacy,id:String(i),phase}))},
+  {name:'过程加空白旧正文',items:[progress,{...legacy,text:'  \n'}]},
+  {name:'明确终答只有空白时不借用旧消息',items:[legacy,msg(' \n ')]},
+  {name:'过程与未知阶段均不混入旧正文',items:[progress,legacy,future,nullable],text:'旧正文\n\n第二段'},
+  {name:'明确终答优先且保留段落和缩进',items:[legacy,msg('  甲','final_answer','a'),progress,nullable,msg('乙  ','final_answer','b')],text:'  甲\n\n乙  '},
+  {name:'不依据词义判断正文',items:[msg('已完成','commentary','x'),msg('过程记录')],text:'过程记录'},
+  {name:'纯图片不附带过程和空白',items:[progress,image,{...nullable,text:'  '}],text:'',images:expectedImage},
+  {name:'图文保留真实旧正文',items:[image,future,nullable],text:'第二段',images:expectedImage},
+  {name:'同编号旧消息省略与空阶段只输出一次',items:[legacy,{...legacy,phase:null}],text:'旧正文'},
+  {name:'过滤前先拒绝同编号过程消息冲突',items:[legacy,progress,{...progress,text:'矛盾'}]},
+ ];
+ for(const route of ['full','recover'] as const){
+  it.each(cases)(route+' · $name',async({items,text,images})=>{
+   if(route==='recover'){
+    const {rpc}=fixture();
+    rpc.request.mockResolvedValueOnce({thread:{id:T,turns:[full(items)]}});
+    const work=recover(rpc,T,V);
+    if(text===undefined)await expect(work).rejects.toMatchObject({code:'CODEX_TURN_RESULT_UNKNOWN'});
+    else {
+     const value=await work;
+     expect(value).toMatchObject({text,sessionId:T,providerTurnId:V,usage:null});
+     expect(value.images).toEqual(images);
+    }
+    expect(rpc.request.mock.calls).toEqual([['thread/read',{threadId:T,includeTurns:true}]]);
+    return;
+   }
+   const f=externalProtocolFixture();
+   await f.ready;
+   await notify(f,'turn/completed',{turn:full(items)});
+   if(text===undefined)await unknown(f);
+   else expect((await finish(f,text)).images).toEqual(images);
+   expect(f.calls.some(call=>call.method==='thread/read')).toBe(false);
+  });
+ }
+
+ for(const view of ['summary','notLoaded']){
+  it(view+' · 增量与过程都不能补造正文，回读同一回合仍只有过程则保留未知',async()=>{
+   const f=externalProtocolFixture(turn('full',[progress]));
+   await f.ready;
+   await notify(f,'item/agentMessage/delta',{turnId:V,itemId:'d',delta:'尚未确认',phase:'final_answer'});
+   await notify(f,'item/completed',{turnId:V,item:progress});
+   await complete(f,turn(view,[msg('仅供展示')]));
+   await unknown(f);
+   expect(f.calls.filter(call=>call.method==='thread/read').map(call=>call.params)).toEqual([{threadId:T,includeTurns:true}]);
+   expect(f.tools).toEqual([]);
+  });
+
+  it(view+' · 仅有旧版完成事件时核对原回合，空阶段与未标记属于同一条',async()=>{
+   const f=externalProtocolFixture(undefined,{read:async()=>({thread:{id:T,turns:[full([progress,{...legacy,phase:null}])]}})});
+   await f.ready;
+   await notify(f,'item/completed',{turnId:V,item:legacy});
+   await complete(f,turn(view,[]));
+   await finish(f,legacy.text);
+   expect(f.calls.filter(call=>call.method==='thread/read')).toHaveLength(1);
+  });
+
+  it(view+' · 已完成的图片不夹带过程，不额外读取',async()=>{
+   const f=externalProtocolFixture();
+   await f.ready;
+   for(const item of [progress,image])await notify(f,'item/completed',{turnId:V,item});
+   await complete(f,turn(view,[]));
+   expect((await finish(f,'')).images).toEqual(expectedImage);
+   expect(f.calls.some(call=>call.method==='thread/read')).toBe(false);
+  });
+ }
+
+ it('增量和完成片段均不能提早交付，未结束的回合保持未知',async()=>{
+  const f=externalProtocolFixture();
+  await f.ready;
+  const settled=vi.fn();
+  void f.outcome.then(settled);
+  await notify(f,'item/agentMessage/delta',{turnId:V,itemId:'d',delta:'未确认增量'});
+  await notify(f,'item/completed',{turnId:V,item:msg('仍未确认的终答')});
+  expect(settled).not.toHaveBeenCalled();
+  await complete(f,turn('notLoaded',[],'inProgress'));
+  await unknown(f);
+  expect(f.calls.some(call=>call.method==='thread/read')).toBe(false);
+ });
+
+ it('只有增量而无可信完成内容，即使回合已结束也不构造回复',async()=>{
+  const f=externalProtocolFixture();
+  await f.ready;
+  await notify(f,'item/agentMessage/delta',{turnId:V,itemId:'d',delta:'未确认增量'});
+  await complete(f,turn('full',[]));
+  await unknown(f);
+  expect(f.calls.some(call=>call.method==='thread/read')).toBe(false);
+ });
+
+ it('同回合混合工具、用量和完成事件，去重后只保留旧正文',async()=>{
+  const f=externalProtocolFixture();
+  await f.ready;
+  // ready 表示已经收到 ID，工具授权还需等原 onTurn 持久化完成。
+  await notify(f,'turn/started',{turn:{id:V}});
+  expect(f.turns).toEqual([V]);
+  const answer=await f.rpc.onRequest('item/tool/call',{threadId:T,turnId:V,callId:'read',tool:'read_project',arguments:{}});
+  expect(answer).toEqual({contentItems:[{type:'inputText',text:'fixture实际外部工具回执'}],success:true});
+  await notify(f,'thread/tokenUsage/updated',{turnId:V,tokenUsage:{total:{inputTokens:3,outputTokens:4,totalTokens:7}}});
+  await notify(f,'item/completed',{turnId:V,item:progress});
+  await notify(f,'item/completed',{turnId:V,item:legacy});
+  await notify(f,'turn/completed',{turn:full([legacy,nullable])});
+  expect((await f.outcome).value).toMatchObject({text:'旧正文\n\n第二段',usage:{totalTokens:7}});
+  expect(f.tools).toHaveLength(1);
+  expect(f.calls.filter(call=>call.method==='turn/start')).toHaveLength(1);
+  expect(f.calls.some(call=>call.method==='thread/read')).toBe(false);
+ });
+
+ it('两段之间的换行计入两百万字符上限',async()=>{
+  const part=msg('x'.repeat(1_999_997),'final_answer','a');
+  const {rpc}=fixture();
+  for(const text of ['y','yy']){
+   rpc.request.mockResolvedValueOnce({thread:{id:T,turns:[full([part,msg(text,'final_answer','b')])]}});
+   const work=recover(rpc,T,V);
+   if(text==='y')expect((await work).text).toHaveLength(2_000_000);
+   else await expect(work).rejects.toMatchObject({code:'CODEX_TURN_RESULT_UNKNOWN'});
+  }
+  expect(rpc.request.mock.calls.map(([method]:string[])=>method)).toEqual(['thread/read','thread/read']);
+ });
+});
