@@ -6,6 +6,7 @@
 
 |ID|任务|状态|审核|验收|文档|一句话|
 |---|---|---|---|---|---|---|
+|T-1513|定位并缩短 Windows 的 Codex 账号读取与会话初始化|🔨|—|—|[SPEC](docs/features/t1513-codex-session-latency.md)|对比 Mac 与 Windows 实机，分离启动、配置、账号和建线程的耗时，验证根因，保留账号、权限、能力与恢复约束。|
 |T-1512|隔离流水线每次生成的桌面更新制品|✅|—|—|[SPEC](docs/features/t1512-update-staging.md)|缓存命中后更新生成被旧输出目录阻断。将本轮更新与编译缓存分开，双端重跑构建与验收。|
 |T-1511|保留 Mac 自动更新应用的公证与原签名|✅|—|—|[SPEC](docs/features/t1511-update-notarization.md)|双端验收发现安装包通过但同批 Mac 更新应用被拒绝，修复重复签名，核实真实解包和启动。|
 |T-1510|修复素材、稿件与旧项目链接的回归测试|✅|—|—|[SPEC](docs/features/t1510-frontend-regression.md)|复现 Verify 的三处失败，按现有契约核验接口清单、归属隔离和旧链接回退，双端复测。|

@@ -1,0 +1,440 @@
+{
+  "darwin": {
+    "os": "darwin",
+    "arch": "arm64",
+    "version": "0.159.3",
+    "node": "v25.9.0",
+    "mode": "local",
+    "rows": [
+      {
+        "ms": 1909.52,
+        "initializations": 2,
+        "disabled": 6,
+        "phases": [
+          [
+            "initialize",
+            248.38
+          ],
+          [
+            "config/read",
+            17.5
+          ],
+          [
+            "close",
+            15.59
+          ],
+          [
+            "initialize",
+            28.77
+          ],
+          [
+            "config/read",
+            9.35
+          ],
+          [
+            "account/read",
+            1463.41
+          ],
+          [
+            "close",
+            11.78
+          ]
+        ]
+      },
+      {
+        "ms": 1547.48,
+        "initializations": 2,
+        "disabled": 6,
+        "phases": [
+          [
+            "initialize",
+            38.56
+          ],
+          [
+            "config/read",
+            10.04
+          ],
+          [
+            "close",
+            3.18
+          ],
+          [
+            "initialize",
+            29.65
+          ],
+          [
+            "config/read",
+            10.18
+          ],
+          [
+            "account/read",
+            1426.46
+          ],
+          [
+            "close",
+            16.13
+          ]
+        ]
+      },
+      {
+        "ms": 1500.36,
+        "initializations": 2,
+        "disabled": 6,
+        "phases": [
+          [
+            "initialize",
+            39.67
+          ],
+          [
+            "config/read",
+            10.93
+          ],
+          [
+            "close",
+            3
+          ],
+          [
+            "initialize",
+            28.95
+          ],
+          [
+            "config/read",
+            10.19
+          ],
+          [
+            "account/read",
+            1381.51
+          ],
+          [
+            "close",
+            4.04
+          ]
+        ]
+      },
+      {
+        "ms": 1524.41,
+        "initializations": 2,
+        "disabled": 6,
+        "phases": [
+          [
+            "initialize",
+            30.03
+          ],
+          [
+            "config/read",
+            10.29
+          ],
+          [
+            "close",
+            2.79
+          ],
+          [
+            "initialize",
+            29.77
+          ],
+          [
+            "config/read",
+            10.29
+          ],
+          [
+            "account/read",
+            1426.91
+          ],
+          [
+            "close",
+            9.92
+          ]
+        ]
+      },
+      {
+        "ms": 1479.06,
+        "initializations": 2,
+        "disabled": 6,
+        "phases": [
+          [
+            "initialize",
+            39.87
+          ],
+          [
+            "config/read",
+            9.67
+          ],
+          [
+            "close",
+            3.04
+          ],
+          [
+            "initialize",
+            30.74
+          ],
+          [
+            "config/read",
+            9.47
+          ],
+          [
+            "account/read",
+            1358.66
+          ],
+          [
+            "close",
+            10.57
+          ]
+        ]
+      },
+      {
+        "ms": 1612.41,
+        "initializations": 2,
+        "disabled": 6,
+        "phases": [
+          [
+            "initialize",
+            38.91
+          ],
+          [
+            "config/read",
+            10.16
+          ],
+          [
+            "close",
+            3.2
+          ],
+          [
+            "initialize",
+            30.84
+          ],
+          [
+            "config/read",
+            10.02
+          ],
+          [
+            "account/read",
+            1491.71
+          ],
+          [
+            "close",
+            14.54
+          ]
+        ]
+      }
+    ]
+  },
+  "win32": {
+    "os": "win32",
+    "arch": "x64",
+    "version": "0.159.3",
+    "node": "v25.9.0",
+    "mode": "local",
+    "rows": [
+      {
+        "ms": 11952.08,
+        "initializations": 2,
+        "disabled": 1,
+        "phases": [
+          [
+            "initialize",
+            488.62
+          ],
+          [
+            "config/read",
+            37.27
+          ],
+          [
+            "close",
+            248.2
+          ],
+          [
+            "initialize",
+            119.78
+          ],
+          [
+            "config/read",
+            14.79
+          ],
+          [
+            "account/read",
+            10857.89
+          ],
+          [
+            "close",
+            180.93
+          ]
+        ]
+      },
+      {
+        "ms": 4895.7,
+        "initializations": 2,
+        "disabled": 1,
+        "phases": [
+          [
+            "initialize",
+            114.77
+          ],
+          [
+            "config/read",
+            14.98
+          ],
+          [
+            "close",
+            177.91
+          ],
+          [
+            "initialize",
+            115.26
+          ],
+          [
+            "config/read",
+            16.32
+          ],
+          [
+            "account/read",
+            4410.81
+          ],
+          [
+            "close",
+            182.06
+          ]
+        ]
+      },
+      {
+        "ms": 10138.09,
+        "initializations": 2,
+        "disabled": 1,
+        "phases": [
+          [
+            "initialize",
+            111.46
+          ],
+          [
+            "config/read",
+            12
+          ],
+          [
+            "close",
+            171.57
+          ],
+          [
+            "initialize",
+            120.67
+          ],
+          [
+            "config/read",
+            14.86
+          ],
+          [
+            "account/read",
+            9664.07
+          ],
+          [
+            "close",
+            185.59
+          ]
+        ]
+      },
+      {
+        "ms": 12411.37,
+        "initializations": 2,
+        "disabled": 1,
+        "phases": [
+          [
+            "initialize",
+            113.98
+          ],
+          [
+            "config/read",
+            15.38
+          ],
+          [
+            "close",
+            173.92
+          ],
+          [
+            "initialize",
+            113.92
+          ],
+          [
+            "config/read",
+            14
+          ],
+          [
+            "account/read",
+            11937.27
+          ],
+          [
+            "close",
+            205.37
+          ]
+        ]
+      },
+      {
+        "ms": 4149.98,
+        "initializations": 2,
+        "disabled": 1,
+        "phases": [
+          [
+            "initialize",
+            110.11
+          ],
+          [
+            "config/read",
+            14.74
+          ],
+          [
+            "close",
+            178.07
+          ],
+          [
+            "initialize",
+            109.28
+          ],
+          [
+            "config/read",
+            14.68
+          ],
+          [
+            "account/read",
+            3679.51
+          ],
+          [
+            "close",
+            185.13
+          ]
+        ]
+      },
+      {
+        "ms": 11384.8,
+        "initializations": 2,
+        "disabled": 1,
+        "phases": [
+          [
+            "initialize",
+            116.22
+          ],
+          [
+            "config/read",
+            14.71
+          ],
+          [
+            "close",
+            175.8
+          ],
+          [
+            "initialize",
+            112.02
+          ],
+          [
+            "config/read",
+            15.09
+          ],
+          [
+            "account/read",
+            10909.38
+          ],
+          [
+            "close",
+            182.22
+          ]
+        ]
+      }
+    ]
+  }
+}

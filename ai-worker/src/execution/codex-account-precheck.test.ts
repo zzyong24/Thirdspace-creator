@@ -1,5 +1,7 @@
-import {beforeEach,describe,expect,it,vi,type Mock} from 'vitest';
-import {constants} from 'node:fs';
+import {afterEach,beforeEach,describe,expect,it,vi,type Mock} from 'vitest';
+import {constants,mkdtempSync,rmSync,writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 
 type Step={value?:unknown;error?:unknown;before?:()=>void};
 type SessionRecord={binary:string;args:string[];options:{cwd:string;env:NodeJS.ProcessEnv;signal:AbortSignal};requests:Array<{method:string;params:unknown;timeout?:number}>;initialized:Mock<()=>void>;close:Mock<()=>Promise<void>>};
@@ -95,6 +97,122 @@ beforeEach(()=>{
  fixture.realpath.mockImplementation(async(file:string)=>{expect(file.replaceAll('\\','/')).toMatch(/vendor\/.+\/bin\/codex(?:\.exe)?$/);return fixture.binary;});
  fixture.access.mockResolvedValue(undefined);
  fixture.execFile.mockImplementation((...args:unknown[])=>{const callback=args[3] as (error:Error|null,stdout:string,stderr:string)=>void;callback(null,'codex-cli 0.159.3\n','');});
+});
+
+describe('T1513 提前禁用工具不沿用上次授权或减弱本次校验',()=>{
+ let home:string;
+ const open=(c=new AbortController())=>createControlledCodexSession('/fixture',c.signal,{CODEX_HOME:home});
+ const calls=(method:string)=>fixture.sessions.flatMap(s=>s.requests).filter(r=>r.method===method);
+ const rejected=(rpcMethod:string)=>new CodexHostError('CODEX_RPC_REJECTED',{rpcMethod,rpcCode:-32602});
+ function settings(enabled:boolean,source='user'){
+  const raw=configuration();
+  raw.config.mcp_servers['fixture-mcp'].enabled=enabled;
+  return {...raw,origins:{
+   'mcp_servers.fixture-mcp.url':{name:{type:source,file:join(home,'config.toml')}},
+   'mcp_servers.fixture-mcp.enabled':{name:{type:enabled?source:'sessionFlags',file:join(home,'config.toml')}},
+  }};
+ }
+ beforeEach(()=>{
+  home=mkdtempSync(join(tmpdir(),'creatoros-mcp-'));
+  writeFileSync(join(home,'config.toml'),'# fixture');
+  fixture.firstConfig=settings(true);
+  fixture.secondConfig=settings(false);
+ });
+ afterEach(()=>rmSync(home,{recursive:true,force:true}));
+ async function learn(){
+  const current=await open();
+  expect(current.authenticated).toBe(true);
+  await current.rpc.close();
+  expect(fixture.sessions).toHaveLength(2);
+  fixture.steps.push({value:{account:null,requiresOpenaiAuth:true}});
+ }
+ it('命中禁用提示后退出登录，仍读取新进程的真实状态',async()=>{
+  await learn();
+  const owned=await open();
+  expect(owned.loginStatus).toBe('unauthenticated');
+  expect(fixture.sessions).toHaveLength(3);
+  expect(session(2).args).toContain('mcp_servers={"fixture-mcp"={enabled=false}}');
+  expect(requests(2).map(r=>r.method)).toEqual(['initialize','config/read','account/read']);
+  expect(fixture.execFile).toHaveBeenCalledTimes(2);
+  await owned.rpc.close();
+ });
+ it.each(['project','unknown','sessionFlags'])('不从 %s 层学习名字',async source=>{
+  fixture.firstConfig=settings(true,source);
+  await learn();
+  fixture.overrides=[{method:'config/read',session:2,value:settings(true)}];
+  await (await open()).rpc.close();
+  expect(fixture.sessions).toHaveLength(4);
+  expect(session(2).args.some(v=>v.startsWith('mcp_servers='))).toBe(false);
+ });
+ it('命中后发现同名项目级覆盖，丢弃提示，重新按当次配置发现',async()=>{
+  await learn();
+  fixture.overrides=[
+   {method:'config/read',session:2,value:settings(false,'project')},
+   {method:'config/read',session:3,value:settings(true,'project')},
+   {method:'config/read',session:4,value:settings(false,'project')},
+  ];
+  await (await open()).rpc.close();
+  expect(fixture.sessions).toHaveLength(5);
+  expect(session(2).close).toHaveBeenCalledTimes(1);
+  expect(session(3).args.some(v=>v.startsWith('mcp_servers='))).toBe(false);
+  expect(calls('account/read')).toHaveLength(2);
+ });
+ it('工作目录带来新服务时按新旧全名单关闭，未验证的进程不读账号',async()=>{
+  await learn();
+  function added(original:boolean,enabled:boolean){
+   const raw=settings(original);
+   Object.assign(raw.config.mcp_servers,{'extra':{enabled}});
+   Object.assign(raw.origins,{'mcp_servers.extra.url':{name:{type:'project'}}});
+   return raw;
+  }
+  fixture.overrides=[
+   {method:'config/read',session:2,value:added(false,true)},
+   {method:'config/read',session:3,value:added(true,true)},
+   {method:'config/read',session:4,value:added(false,false)},
+  ];
+  const current=await open();
+  expect(current.mcpNames).toEqual(['fixture-mcp','extra']);
+  expect(session(4).args).toContain('mcp_servers={"fixture-mcp"={enabled=false},"extra"={enabled=false}}');
+  expect(fixture.sessions.slice(2,4).every(s=>s.close.mock.calls.length===1&&
+   s.requests.every(r=>r.method!=='account/read'))).toBe(true);
+  expect(calls('account/read')).toHaveLength(2);
+  await current.rpc.close();
+ });
+ it('用户配置增删服务后不保留旧名单',async()=>{
+  await learn();
+  writeFileSync(join(home,'config.toml'),'# new version');
+  fixture.overrides=[{method:'config/read',session:2,value:settings(true)}];
+  const current=await open();
+  expect(session(2).args.some(v=>v.startsWith('mcp_servers='))).toBe(false);
+  expect(fixture.sessions).toHaveLength(4);
+  await current.rpc.close();
+ });
+ it.each(['initialize','config/read'])('仅提示参数被 %s 明确拒绝可退回一次，不能重发账号或回合',async method=>{
+  await learn();
+  fixture.overrides=[
+   {method,session:2,error:rejected(method)},
+   {method:'config/read',session:3,value:settings(true)},
+  ];
+  await (await open()).rpc.close();
+  expect(fixture.sessions).toHaveLength(5);
+  expect(session(2).close).toHaveBeenCalledTimes(1);
+  expect(session(3).args.some(v=>v.startsWith('mcp_servers='))).toBe(false);
+  expect(calls('account/read')).toHaveLength(2);
+  expect(calls('turn/start')).toHaveLength(0);
+ });
+ it.each(['permission','timeout','abort','account'] as const)('命中后 %s 不另启进程或扩大重试',async mode=>{
+  await learn();
+  const c=new AbortController();
+  if(mode==='permission')fixture.secondConfig=settings(true);
+  if(mode==='timeout')fixture.overrides=[{method:'initialize',session:2,error:new CodexHostError('CODEX_RPC_TIMEOUT')}];
+  if(mode==='abort')fixture.overrides=[{method:'config/read',session:2,error:rejected('config/read'),before:()=>c.abort()}];
+  if(mode==='account')fixture.steps=[{value:account},{error:internal()},{error:internal()}];
+  const failure={permission:'CODEX_CAPABILITY_UNVERIFIED',timeout:'CODEX_RPC_TIMEOUT',abort:'',account:'CODEX_RPC_REJECTED'};
+  await expect(open(c)).rejects.toMatchObject(mode==='abort'?{name:'AbortError'}:{code:failure[mode]});
+  expect(fixture.sessions).toHaveLength(3);
+  expect(session(2).close).toHaveBeenCalledTimes(1);
+  expect(requests(2).filter(x=>x.method==='account/read')).toHaveLength(mode==='account'?2:0);
+ });
 });
 
 describe('T1507 只读状态复用同一次已验证的账号和模型读取',()=>{

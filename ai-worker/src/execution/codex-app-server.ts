@@ -4,6 +4,7 @@ import {createRequire} from 'node:module';
 import {dirname,join} from 'node:path';
 import {execFile} from 'node:child_process';
 import {CodexHostError,CodexRpcSession} from './codex-app-server-protocol';
+import {beginCodexMcpHint} from './codex-mcp-hint';
 export {CodexHostError,CodexRpcSession};
 export const CODEX_RUNTIME_VERSION='0.159.3';
 export interface CodexDynamicTool {name:string;description:string;inputSchema:Record<string,unknown>}
@@ -32,8 +33,7 @@ export function readCodexConfigSummary(raw:unknown){
     features:Object.fromEntries(DISABLED_FEATURES.map(name=>[name,(features[name]===false||name==='code_mode'&&record(features[name]).enabled===false)?false:features[name]===true?true:null]))};
 }
 class DisabledImageNamespace extends CodexHostError {}
-function assertConfiguration(raw:unknown,names:readonly string[],imageMode:boolean|'status',taskTools:boolean,omitAutomaticSkillInstructions:boolean){
-  const summary=readCodexConfigSummary(raw);
+function assertConfiguration(summary:ReturnType<typeof readCodexConfigSummary>,names:readonly string[],imageMode:boolean|'status',taskTools:boolean,omitAutomaticSkillInstructions:boolean){
   const imageGeneration=imageMode==='status'?summary.features.image_generation===true:imageMode;
   if((omitAutomaticSkillInstructions===true&&summary.automaticSkillInstructions!==false)||
      !summary.notificationMedia||summary.webSearch!=='disabled'||summary.mcpServers.some(server=>server.enabled)||
@@ -47,7 +47,6 @@ function assertConfiguration(raw:unknown,names:readonly string[],imageMode:boole
     }
     throw new CodexHostError('CODEX_CAPABILITY_UNVERIFIED');
   }
-  return summary;
 }
 export function assertCodexMcpDisabled(raw:unknown,expectedNames:readonly string[]){
   const data=record(raw).data;
@@ -90,17 +89,49 @@ async function prepareCodexRuntime(workspace:CodexWorkspace,signal:AbortSignal,p
   const cwd=typeof workspace==='string'?workspace:await workspace();
   return {binary,cwd,signal,env:codexRuntimeEnvironment(probeEnv)};
 }
-/** 同一探针重验文本配置时仍从头发现配置、禁用 MCP 和读回权限。 */
+function rejectedConfigParameters(error:unknown) {
+  return error instanceof CodexHostError && error.code==='CODEX_RPC_REJECTED' && error.rpcCode===-32602 &&
+    (error.rpcMethod==='initialize'||error.rpcMethod==='config/read');
+}
+/** 禁用提示只能节省一次发现进程，实际配置和账号始终由本次新进程核验。 */
 async function openVerifiedConfig(runtime:Awaited<ReturnType<typeof prepareCodexRuntime>>,imageMode:boolean|'status',taskTools=false,omitAutomaticSkillInstructions=false){
   const {binary,cwd,signal,env}=runtime;
   const imageGeneration=imageMode!==false;
   signal.throwIfAborted();
-  const first=await initialized(binary,cwd,[],signal,env,imageGeneration,taskTools,omitAutomaticSkillInstructions);
-  const readConfig=(session:CodexRpcSession)=>session.request('config/read',{includeLayers:false,cwd});
-  let config:unknown;
-  try {config=await readConfig(first);signal.throwIfAborted();}
-  catch(error){await first.close();throw error;}
-  const {mcpServers}=readCodexConfigSummary(config);
+  const hint=await beginCodexMcpHint(env);
+  const readConfig=async(session:CodexRpcSession)=>{
+    const raw=await session.request('config/read',{includeLayers:false,cwd});
+    signal.throwIfAborted();
+    return {raw,summary:readCodexConfigSummary(raw)};
+  };
+  const discover=async (disabled:readonly string[])=>{
+    signal.throwIfAborted();
+    const first=await initialized(binary,cwd,disabled,signal,env,imageGeneration,taskTools,omitAutomaticSkillInstructions);
+    try {
+      return {first,config:await readConfig(first)};
+    }catch(error){await first.close();throw error;}
+  };
+  const tryHint=async()=>{
+    if(!hint?.names.length)return;
+    let result:Awaited<ReturnType<typeof discover>>;
+    try {result=await discover(hint.names);}
+    catch(error){
+      signal.throwIfAborted();
+      // 仅启动参数被明确拒绝时允许去掉提示，恢复一次原发现流程。
+      if(rejectedConfigParameters(error))return;
+      throw error;
+    }
+    const servers=result.config.summary.mcpServers;
+    if(servers.some(s=>s.enabled&&hint.names.includes(s.name))){
+      await result.first.close();
+      throw new CodexHostError('CODEX_CAPABILITY_UNVERIFIED');
+    }
+    if(await hint.matches(result.config.raw,servers.map(s=>s.name)))return result;
+    await result.first.close();
+  };
+  const hinted=await tryHint();
+  const {first,config}=hinted??await discover([]);
+  const {mcpServers}=config.summary;
   const names=mcpServers.map(server=>server.name);
   // 无 MCP 或已全部显式关闭时复用当前进程。保留全名单，配置、账号和线程权限仍逐一验证。
   let rpc=first;
@@ -110,8 +141,12 @@ async function openVerifiedConfig(runtime:Awaited<ReturnType<typeof prepareCodex
     rpc=await initialized(binary,cwd,names,signal,env,imageGeneration,taskTools,omitAutomaticSkillInstructions);
   }
   try {
-    const effective=rpc===first?config:await readConfig(rpc);
-    const summary=assertConfiguration(effective,names,imageMode,taskTools,omitAutomaticSkillInstructions);
+    const {raw:effective,summary}=rpc===first?config:await readConfig(rpc);
+    assertConfiguration(summary,names,imageMode,taskTools,omitAutomaticSkillInstructions);
+    signal.throwIfAborted();
+    if(hinted)hint?.retain();
+    else if(rpc!==first && summary.mcpServers.length===names.length)await hint?.remember(config.raw,effective,names);
+    signal.throwIfAborted();
     const imageErrorCode:string|undefined=imageMode==='status'&&summary.features.image_generation===false?'CODEX_CAPABILITY_UNVERIFIED':undefined;
     const route=record(record(effective).config);
     // 仅投影是否覆盖官方地址，不让自定义路径或查询参数跨出受控进程。
@@ -193,9 +228,7 @@ export async function createCodexStatusProbe(workspace:CodexWorkspace,signal:Abo
     // 认证、MCP 校验、超时或取消失败绝不借此重新发起账户读取。
     signal.throwIfAborted();
     if(!(error instanceof CodexHostError))throw error;
-    const rejectedConfig=error.code==='CODEX_RPC_REJECTED'&&error.rpcCode===-32602&&
-       (error.rpcMethod==='initialize'||error.rpcMethod==='config/read');
-    if(!rejectedConfig&&!(error instanceof DisabledImageNamespace))throw error;
+    if(!rejectedConfigParameters(error)&&!(error instanceof DisabledImageNamespace))throw error;
     config=await openVerifiedConfig(runtime,false);
     config.imageErrorCode=error.code;
   }

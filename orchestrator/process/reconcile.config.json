@@ -493,6 +493,7 @@
     "t1508-workflow:e2e": "node docs/verification/t1502/verify-journey.mjs --task T-1508 --reuse"
   },
   "research_verify_commands": {
+    "t1513-session": "node docs/research/t1513/verify.mjs",
     "t987-baseline-timing": "node docs/research/t987/verify-baseline.mjs timing",
     "t987-baseline-scope": "node docs/research/t987/verify-baseline.mjs scope",
     "t915-resource-guardian-probe": "node -e \"if(process.platform!=='darwin')process.exit(1)\" && pnpm --filter @creatoros/backend test src/modules/execution/browser-resource-guardian.probe.test.ts",
