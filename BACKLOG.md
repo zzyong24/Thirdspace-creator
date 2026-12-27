@@ -6,10 +6,10 @@
 
 |ID|任务|状态|审核|验收|文档|一句话|
 |---|---|---|---|---|---|---|
-|T-1512|隔离流水线每次生成的桌面更新制品|🔨|—|—|[SPEC](docs/features/t1512-update-staging.md)|缓存命中后更新生成被旧输出目录阻断。将本轮更新与编译缓存分开，双端重跑构建与验收。|
-|T-1511|保留 Mac 自动更新应用的公证与原签名|🔨|—|—|[SPEC](docs/features/t1511-update-notarization.md)|双端验收发现安装包通过但同批 Mac 更新应用被拒绝，修复重复签名，核实真实解包和启动。|
-|T-1510|修复素材、稿件与旧项目链接的回归测试|🔨|—|—|[SPEC](docs/features/t1510-frontend-regression.md)|复现 Verify 的三处失败，按现有契约核验接口清单、归属隔离和旧链接回退，双端复测。|
-|T-1509|主分支远端流水线和双端实机验证|🔨|—|—|[SPEC](docs/features/t1509-main-desktop-verification.md)|将本工作区完整提交合入远端 main，按同一版本核对流水线、Mac 与 Windows 独立安装和运行，保留可复核结果。|
+|T-1512|隔离流水线每次生成的桌面更新制品|✅|—|—|[SPEC](docs/features/t1512-update-staging.md)|缓存命中后更新生成被旧输出目录阻断。将本轮更新与编译缓存分开，双端重跑构建与验收。|
+|T-1511|保留 Mac 自动更新应用的公证与原签名|✅|—|—|[SPEC](docs/features/t1511-update-notarization.md)|双端验收发现安装包通过但同批 Mac 更新应用被拒绝，修复重复签名，核实真实解包和启动。|
+|T-1510|修复素材、稿件与旧项目链接的回归测试|✅|—|—|[SPEC](docs/features/t1510-frontend-regression.md)|复现 Verify 的三处失败，按现有契约核验接口清单、归属隔离和旧链接回退，双端复测。|
+|T-1509|主分支远端流水线和双端实机验证|✅|—|—|[SPEC](docs/features/t1509-main-desktop-verification.md)|将本工作区完整提交合入远端 main，按同一版本核对流水线、Mac 与 Windows 独立安装和运行，保留可复核结果。|
 |T-1508|Pi 同一步连续失败三轮后等待用户继续|✅|—|PASS:a1d3fa982298|[SPEC](docs/features/t1508-pi-retry-stop.md)|持久记录同一步的重试轮次，保留进度和冷却，重启不重发，用户明确继续才放行下一轮。|
 |T-1506|浏览器自动化失效恢复与执行稳定性|✅|—|PASS:0341e0da4a2d|[SPEC](docs/features/t1506-browser-reliability.md)|优先复现断开、争用和取消，按证据选择实现，保留权限和副作用保护。|
 |T-1507|缩短模型首段有效回复等待|✅|—|PASS:d7e7c46dbf31|[SPEC](docs/features/t1507-response-time.md)|双端分段实测，优化模型调用前后等待，保留工具、校验与恢复预算。|
@@ -20,7 +20,7 @@
 |T-1501|并行调查创作工作流的交互与性能极限|✅|—|—|[SPEC](docs/research/t1501-interaction-performance.md)|仅调研。对助手以外的主要功能建立运行基线，评估同资源百倍目标、设计取舍与验证方法。|
 |T-1500|定位对话按实际配置启用可选检索|✅|—|PASS:3f2f1c62677e|[SPEC](docs/features/t1500-positioning-readiness.md)|未配万有引擎也能定位，前置检查区分必需和可选项，避免检索失败重复提示，保留定位提案。|
 |T-1498|全应用字体与界面自适应|✅|—|PASS:419faa5d5212|[SPEC](docs/features/t1498-responsive-ui.md)|覆盖全局窗口、页面、浮层和编辑器，保护画布与导出尺寸，验证 macOS 与 Windows。|
-|T-1499|落地桌面自动更新及双平台回归|✅|—|PASS:1cff779c3cb5|[SPEC](docs/features/t1499-desktop-auto-update.md)|沿用现有分发渠道，验证自动检查、签名下载、可控安装重启及失败恢复。|
+|T-1499|落地桌面自动更新及双平台回归|✅|—|PASS:9d6db080437c|[SPEC](docs/features/t1499-desktop-auto-update.md)|沿用现有分发渠道，验证自动检查、签名下载、可控安装重启及失败恢复。|
 |T-1497|优化首段回复、长对话与结构化输出重试|✅|—|PASS:813d69dc3b33|[SPEC](docs/features/t1497-assistant-performance.md)|按 T-1496 逐项实测，保留工具、权限、数据和资源边界，消除重复无效生成。|
 |T-1496|评估助手首段回复、操作流畅度与稳定性提升空间|✅|—|—|[SPEC](docs/research/t1496-performance.md)|仅调研。核对真实链路与样本，在资源不增加、能力和正确性不退化的条件下评估百倍目标。|
 |T-1495|排查官方模型和内置 Codex 同时报错|✅|—|PASS:fff5e86e1914|[SPEC](docs/features/t1495-model-failure.md)|修复 Windows Codex 执行和超宽屏 UI、字体，验证原任务恢复。|
