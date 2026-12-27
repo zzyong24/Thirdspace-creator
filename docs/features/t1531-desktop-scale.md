@@ -8,12 +8,16 @@
 
 先用独立桌面实测验证故障及修复，核对工作台标题、入口高度、草稿、发送和控件五点命中。对已返回布局尺寸的 WebView 保留分栏原宽，指针移动仍按实际缩放折算。运行前端类型检查、LED-047、相关界面旅程及双端实际窗口回归，连同旧数据、命令、版本和测试限制一并记录。
 
+同一轮原生验证还暴露了说明行高未随文字放大、设置中的菜单与触发按钮偏离的问题。首帧按引擎提供的坐标能力选择浮层换算方式，不增加窗口监听。工作台检查说明行高，实测超宽窗口分栏往返拖动与设置菜单的对齐和命中，确保不写入用户偏好。
+
 ```frontend-journey-contract
 {
   "schema": "frontend-journey-contract/v2",
   "task_id": "T-1531",
   "watched_paths": [
     "docs/features/t1531-desktop-scale.md",
+    "frontend/src/app/layout.tsx",
+    "frontend/src/components/shell/pre-hydration-scripts.test.tsx",
     "frontend/src/styles/creatoros-system.css",
     "frontend/src/lib/layout-scale.ts",
     "docs/verification/t1530/layout.mjs",

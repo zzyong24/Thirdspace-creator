@@ -299,8 +299,13 @@ html {
 }
 @media screen and (min-width: 1441px) and (min-height: 865px) {
   body { zoom: var(--creatoros-ui-scale); }
+  html[data-zoom-rect="layout"] body {
+    /* WKWebView 在 body 缩放后仍按未缩放的根字号计算 rem。
+     * 让 Tailwind 的间距、图标和固定行高与文字一起缩放。 */
+    --spacing: var(--creatoros-space-1);
+  }
   @supports (zoom: tan(atan2(1px, 1px))) {
-    html {
+    html:where([data-zoom-rect="viewport"]) {
       --creatoros-width-scale: calc(1 + tan(atan2(100vw - 1440px, 4000px)));
       --creatoros-height-scale: tan(atan2(100dvh, 864px));
       --creatoros-ui-scale: clamp(1, min(var(--creatoros-width-scale), var(--creatoros-height-scale)), 1.5);
@@ -327,16 +332,16 @@ html {
 [data-ui="dialog-content"][data-fullscreen-editor] { max-height: var(--creatoros-window-height); max-width: var(--creatoros-window-width); }
 [data-canvas-coordinates] > [data-canvas-welcome] { zoom: var(--creatoros-ui-scale); }
 
-/* Radix 的定位外壳使用视口坐标，内部内容使用布局尺寸。先在外壳计算
- * 触发器与碰撞边界，再向内容传递，防止 transform 与锚点宽度放大两次。 */
-[data-radix-popper-content-wrapper] {
+/* 仅当 DOMRect 返回视口坐标时，才为 Radix 定位壳抵消外层缩放。
+ * 返回布局坐标的引擎已对齐触发器，重复换算会使菜单偏向左上方。 */
+:where(html[data-zoom-rect="viewport"]) [data-radix-popper-content-wrapper] {
   zoom: calc(1 / var(--creatoros-ui-scale));
   --creatoros-anchor-width: calc(var(--radix-popper-anchor-width) / var(--creatoros-ui-scale));
   --creatoros-anchor-height: calc(var(--radix-popper-anchor-height) / var(--creatoros-ui-scale));
   --creatoros-popup-width: calc(var(--radix-popper-available-width) / var(--creatoros-ui-scale));
   --creatoros-popup-height: calc(var(--radix-popper-available-height) / var(--creatoros-ui-scale));
 }
-[data-radix-popper-content-wrapper] > * {
+:where(html[data-zoom-rect="viewport"]) [data-radix-popper-content-wrapper] > * {
   zoom: var(--creatoros-ui-scale);
   --radix-popper-anchor-width: var(--creatoros-anchor-width);
   --radix-popper-anchor-height: var(--creatoros-anchor-height);

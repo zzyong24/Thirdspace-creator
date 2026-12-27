@@ -26,11 +26,25 @@ afterEach(() => {
   localStorage.clear();
   delete document.documentElement.dataset.theme;
   delete document.documentElement.dataset.density;
+  delete document.documentElement.dataset.zoomRect;
   document.documentElement.classList.remove("dark");
   vi.restoreAllMocks();
 });
 
 describe("PreHydrationScripts", () => {
+  it.each(["layout", "viewport"])("首帧为浮层保留 %s 坐标，且不触发布局读取", (rect) => {
+    const root = document.createElement("html");
+    if (rect === "viewport") {
+      Object.defineProperty(root, "currentCSSZoom", {
+        get() { throw new Error("只需检查 API 是否存在"); },
+      });
+    }
+    const { container } = render(<PreHydrationScripts />);
+    const script = container.querySelector("script")!.textContent!;
+    runInNewContext(script, { document: { documentElement: root } });
+    expect(root.dataset.zoomRect).toBe(rect);
+  });
+
   it("uses Next beforeInteractive scripts in theme-then-handshake order", () => {
     const { container } = render(<PreHydrationScripts />);
     const scripts = Array.from(container.querySelectorAll("script"));

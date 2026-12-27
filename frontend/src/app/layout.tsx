@@ -34,13 +34,16 @@ const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('creatoros
 //   · 覆盖 string/URL/Request 三种 input:Request 走 `new Request(input,{headers})` 克隆保 method/body。
 const HANDSHAKE_FETCH_SCRIPT = `(function(){try{var t=window.__CREATOROS_HANDSHAKE_TOKEN__;if(typeof t!=='string'||!t||window.__CREATOROS_FETCH_PATCHED__)return;window.__CREATOROS_FETCH_PATCHED__=true;var H='x-creatoros-handshake',O=window.location.origin,of=window.fetch.bind(window);function same(u){try{return new URL(u,O).origin===O;}catch(e){return false;}}window.fetch=function(input,init){try{var url=typeof input==='string'?input:(input instanceof URL?input.href:(input&&input.url)?input.url:'');if(same(url)){if(typeof input==='string'||input instanceof URL){var h=new Headers((init&&init.headers)||undefined);if(!h.has(H)){h.set(H,t);init=Object.assign({},init,{headers:h});}}else if(input&&input.headers){var rh=new Headers(input.headers);if(!rh.has(H)){rh.set(H,t);input=new Request(input,{headers:rh});}}}}catch(e){}return of(input,init);};}catch(e){}})();`;
 
+// 老 WKWebView 的 DOMRect 已是布局坐标。首帧只检查 API，避免读取布局或判断浏览器名称。
+const ZOOM_RECT_INIT_SCRIPT = `document.documentElement.dataset.zoomRect='currentCSSZoom' in document.documentElement?'viewport':'layout';`;
+
 export function PreHydrationScripts() {
   return (
     <>
       <Script
         id="creatoros-theme-init"
         strategy="beforeInteractive"
-        dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }}
+        dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT + ZOOM_RECT_INIT_SCRIPT }}
       />
       <Script
         id="creatoros-handshake-fetch"

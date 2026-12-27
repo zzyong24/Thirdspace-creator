@@ -1,8 +1,16 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { layoutScale, layoutWidth, draggedRailWidth } from "./layout-scale";
 
 describe("窗口与布局坐标", () => {
+  it("缩放工作台时，通用间距和固定行高沿用同一套布局单位", () => {
+    // WKWebView 的实际尺寸与五点命中另由 T-1531 原生窗口回归覆盖。
+    const css = readFileSync("src/styles/creatoros-system.css", "utf8");
+    const rule = css.match(/html\[data-zoom-rect="layout"\]\s+body\s*\{[^{}]*\}/)?.[0];
+    expect(rule).toMatch(/--spacing:\s*var\(--creatoros-space-1\)/);
+  });
+
   it.each([1, 1.04, 1.12, 1.28, 1.5])("缩放 %s 的分栏宽度和指针落点一致", (scale) => {
     const el = document.createElement("div");
     Object.defineProperty(el, "currentCSSZoom", { value: scale });
