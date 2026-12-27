@@ -9,19 +9,9 @@
 }
 [data-slot="app-page-content"] { min-width: 0; }
 [data-slot="app-page-content"] > :is(main, section, div) { min-width: 0; }
-[data-slot="app-page-content"] :is(main > header, [data-page] > header) h1 {
-  font-size: 24px;
-  line-height: 1.4;
-  font-weight: 600;
-  letter-spacing: 0;
-}
 [data-slot="app-page-content"] :is(main, [data-page]) > header { min-width: 0; }
 
 /* Labelled navigation remains quiet; all destinations and accessible names stay. */
-[data-slot="app-sidebar"] { padding-top: 20px; padding-bottom: 20px; }
-[data-slot="sidebar-primary-nav"] { gap: 2px; }
-[data-slot="sidebar-nav-item"] { height: 36px; font-size: 14px; border-radius: var(--creatoros-radius-control); }
-[data-slot="sidebar-nav-item"][data-active="true"] { background: var(--creatoros-brand-soft); color: var(--creatoros-brand-hover); }
 [data-slot="sidebar-contextual-card"] { background: var(--creatoros-surface-subtle); box-shadow: none; }
 [data-slot="app-top-header"] :is(a, button) { box-shadow: none; }
 [data-slot="header-actions"] { min-width: 0; }

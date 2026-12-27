@@ -235,7 +235,7 @@
       "verify_commands": {
         "implementation": [
           "git diff --check",
-          "cd frontend && node ./node_modules/vitest/vitest.mjs run src/features/copilot/ai-copilot-interactions.test.tsx src/features/copilot/ai-copilot-content.test.tsx src/features/copilot/task-notifications.test.ts src/features/copilot/use-copilot-task-feed.test.tsx src/server/ai-runtime/live-chat-session.test.ts src/server/ai-runtime/live-chat-session.consumer.test.tsx src/server/ai-runtime/live-chat-session.test.ts src/server/ai-runtime/live-chat-session.consumer.test.tsx --maxWorkers=1 --retry=0 --no-cache"
+          "cd frontend && node ./node_modules/vitest/vitest.mjs run src/features/copilot/ai-copilot-interactions.test.tsx src/features/copilot/ai-copilot-content.test.tsx src/features/copilot/task-notifications.test.ts src/features/copilot/use-copilot-task-feed.test.tsx src/server/ai-runtime/live-chat-session.test.ts src/server/ai-runtime/live-chat-session.consumer.test.tsx --maxWorkers=1 --retry=0 --no-cache"
         ]
       }
     },
@@ -22737,6 +22737,71 @@
       "verify_commands": {
         "implementation": [
           "git diff --check"
+        ]
+      }
+    },
+    "T-1525": {
+      "task_id": "T-1525",
+      "archetype": [
+        "user-authored"
+      ],
+      "tasks": [
+        "implementation"
+      ],
+      "depends_on": [],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t1525-conversation-scope.md",
+        "frontend/package.json",
+        "docs/features/t1518-interactions.md"
+      ],
+      "write_set": [
+        "frontend/src/features/copilot/ai-copilot-content.tsx",
+        "frontend/src/features/copilot/ai-copilot-content.test.tsx",
+        "frontend/src/features/copilot/ai-copilot-interactions.test.tsx",
+        "frontend/src/features/copilot/use-copilot-task-feed.ts",
+        "frontend/src/features/copilot/use-copilot-task-feed.test.tsx",
+        "docs/features/t1525-conversation-scope.md",
+        "docs/verification/t1525/**"
+      ],
+      "verify_commands": {
+        "implementation": [
+          "git diff --check",
+          "cd frontend && node ./node_modules/vitest/vitest.mjs run src/features/copilot/ai-copilot-interactions.test.tsx src/features/copilot/ai-copilot-content.test.tsx src/features/copilot/use-copilot-task-feed.test.tsx src/features/copilot/task-notifications.test.ts --maxWorkers=1 --retry=0 --no-cache"
+        ]
+      }
+    },
+    "T-1526": {
+      "task_id": "T-1526",
+      "archetype": [
+        "user-authored"
+      ],
+      "tasks": [
+        "implementation"
+      ],
+      "depends_on": [],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t1526-radar-selection.md",
+        "frontend/package.json",
+        "docs/features/t1521-radar-refresh.md"
+      ],
+      "write_set": [
+        "frontend/src/features/intelligence/intelligence-workbench.tsx",
+        "frontend/src/features/intelligence/intelligence-workbench.test.tsx",
+        "frontend/src/features/intelligence/use-topic-preview.ts",
+        "frontend/src/features/intelligence/use-topic-preview.test.tsx",
+        "frontend/src/features/intelligence/use-radar-items.ts",
+        "frontend/src/features/intelligence/use-radar-items.test.tsx",
+        "frontend/src/features/intelligence/use-transcript-refresh.ts",
+        "frontend/src/features/intelligence/use-transcript-refresh.test.tsx",
+        "docs/features/t1526-radar-selection.md",
+        "docs/verification/t1526/**"
+      ],
+      "verify_commands": {
+        "implementation": [
+          "git diff --check",
+          "cd frontend && node ./node_modules/vitest/vitest.mjs run src/features/intelligence --maxWorkers=1 --retry=0 --no-cache"
         ]
       }
     }

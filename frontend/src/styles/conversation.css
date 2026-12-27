@@ -1,0 +1,53 @@
+/* 助手、定位和项目内对话共用。只限制连续文字的行长，宽表和代码用自己的滚动区。 */
+[data-slot="copilot-markdown"] {
+  overflow-wrap: anywhere;
+  line-height: var(--creatoros-prose-leading);
+  color: var(--creatoros-text);
+
+  & > :is(p, blockquote, ul, ol) {
+    max-inline-size: var(--creatoros-reading-width);
+    text-autospace: normal;
+    line-break: strict;
+  }
+  & :is(p, li) { line-height: inherit; }
+  & p { margin-block: 0 .72em; }
+  & :is(p, ul, ol):last-child { margin-bottom: 0; }
+  & :is(h1, h2, h3, h4, h5, h6) {
+    margin-block: 1.1em .35em;
+    line-height: var(--creatoros-title-leading);
+    max-inline-size: var(--creatoros-reading-width);
+    text-wrap: balance;
+    font-weight: 650;
+    letter-spacing: normal;
+    text-autospace: normal;
+  }
+  & h1 { font-size: 1.375em; }
+  & h2 { font-size: 1.1875em; }
+  & h3 { font-size: 1.0625em; }
+  & :is(ul, ol) { margin-block: .5em .82em; margin-inline-start: 1.55em; }
+  & li + li { margin-top: .24em; }
+  & li::marker { color: var(--creatoros-text-muted); font-variant-numeric: tabular-nums; }
+  & blockquote { margin-block: .82em; padding-inline-start: .85em; border-color: var(--creatoros-border-strong); }
+  & > :first-child { margin-top: 0; }
+  & > :last-child { margin-bottom: 0; }
+  & :is(pre, code) {
+    font-size: .9em;
+    line-height: 1.55;
+    text-autospace: no-autospace;
+    font-variant-ligatures: none;
+  }
+  & pre { max-width: 100%; margin-block: .75em; padding: .75em 1em; }
+  & pre code { padding: 0; font-size: inherit; }
+  & table { font-size: max(var(--creatoros-label-size), .9em); line-height: 1.55; }
+  & table :is(th, td) { padding: .4em .65em; font-size: inherit; color: inherit; font-variant-numeric: tabular-nums; }
+  & thead th { font-weight: 600; background: var(--creatoros-surface-subtle); }
+}
+[data-role="assistant"] [data-slot="copilot-message-text"][aria-busy] {
+  max-inline-size: calc(var(--creatoros-reading-width) + 1.25rem);
+  line-height: var(--creatoros-prose-leading);
+  overflow-wrap: anywhere;
+}
+[data-role="user"] [data-slot="copilot-message-text"] {
+  max-inline-size: calc(var(--creatoros-reading-width) + 1.5rem);
+  text-autospace: normal;
+}

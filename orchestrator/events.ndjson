@@ -2191,3 +2191,9 @@
 {"ts":"2026-12-27T15:16:54.186Z","actor":"taskctl","action":"start","task":"T-1522","status_before":"📋","status_after":"🔨","sha_before":"86e5eea357a8","sha_after":"71784bd7676f"}
 {"ts":"2026-12-27T15:16:54.492Z","actor":"taskctl","action":"start","task":"T-1523","status_before":"📋","status_after":"🔨","sha_before":"71784bd7676f","sha_after":"c6d2379042c0"}
 {"ts":"2026-12-27T15:16:54.807Z","actor":"taskctl","action":"start","task":"T-1524","status_before":"📋","status_after":"🔨","sha_before":"c6d2379042c0","sha_after":"37e34765edb1"}
+{"ts":"2026-12-27T15:34:29.458Z","actor":"taskctl","action":"block","task":"T-1498","reason":"T-1517 调整全局文字与窗口布局，之前绑定源码的页面验收需重新执行","status_before":"✅","status_after":"⏸️","invalidated_acceptance":"PASS:419faa5d5212","sha_before":"37e34765edb1","sha_after":"1c1a83951e92"}
+{"ts":"2026-12-27T15:34:29.540Z","actor":"taskctl","action":"resume","task":"T-1498","reason":"本轮已备妥隔离数据、Ego Lite 工作区和原旅程命令，将按已改源码重新采集并验证","status_before":"⏸️","status_after":"🔨","sha_before":"1c1a83951e92","sha_after":"e52b79062410"}
+{"ts":"2026-12-27T15:34:56.813Z","actor":"taskctl","action":"block","task":"T-1504","reason":"T-1526 将在雷达工作台验证切换作品与旧详情回写竞态，之前绑定源码的页面验收需重新执行","status_before":"✅","status_after":"⏸️","invalidated_acceptance":"PASS:5971f56ac2b1","sha_before":"e52b79062410","sha_after":"799f18e7b7ab"}
+{"ts":"2026-12-27T15:34:56.892Z","actor":"taskctl","action":"resume","task":"T-1504","reason":"本轮已备妥隔离数据、Ego Lite 工作区和原旅程命令，将按已改源码重新采集并验证","status_before":"⏸️","status_after":"🔨","sha_before":"799f18e7b7ab","sha_after":"3665bffb7759"}
+{"ts":"2026-12-27T15:35:15.909Z","actor":"taskctl","action":"start","task":"T-1525","status_before":"📋","status_after":"🔨","sha_before":"2107f3cad8e9","sha_after":"3ee618a52077"}
+{"ts":"2026-12-27T15:35:16.261Z","actor":"taskctl","action":"start","task":"T-1526","status_before":"📋","status_after":"🔨","sha_before":"3ee618a52077","sha_after":"ef3905576293"}

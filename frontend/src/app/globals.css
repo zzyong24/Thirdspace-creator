@@ -5,6 +5,7 @@
 @import "../styles/creatoros-polish.css";
 @import "../styles/creatoros-studio.css";
 @import "../styles/creatoros-system.css";
+@import "../styles/conversation.css";
 
 @custom-variant dark (&:is(.dark *));
 

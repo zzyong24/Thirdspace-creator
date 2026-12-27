@@ -34,12 +34,19 @@
     "Noto Sans SC Variable", "Noto Sans SC", "Microsoft YaHei UI", "Microsoft YaHei",
     ui-sans-serif, system-ui,
     -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  /* 界面数字与西文优先本机字体。中文仍走随包字体，独立作品使用原 font-sans。 */
+  --creatoros-ui-font: "Segoe UI Variable Text", "Helvetica Neue", "Segoe UI", var(--creatoros-font-sans);
   --creatoros-text-xs: 12px;
   --creatoros-text-sm: 14px;
   --creatoros-text-md: 16px;
   --creatoros-text-lg: 18px;
   --creatoros-text-xl: 24px;
   --creatoros-text-2xl: 32px;
+
+  --creatoros-label-size: .8125rem;
+  --creatoros-prose-leading: 1.75;
+  --creatoros-title-leading: 1.35;
+  --creatoros-reading-width: 40em;
 
   --creatoros-shadow-card: none;
   --creatoros-shadow-popover:
@@ -99,4 +106,9 @@
   --creatoros-chart-4: #ffd08b;
   --creatoros-chart-5: #f2a7d9;
   --creatoros-shadow-popover: 0 12px 32px rgb(0 0 0 / .35);
+}
+
+/* 中文段落按汉字宽度排。回退值也随使用者的字号变化。 */
+@supports (width: 1ic) {
+  :root { --creatoros-reading-width: 40ic; }
 }

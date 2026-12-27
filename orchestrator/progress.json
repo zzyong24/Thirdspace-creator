@@ -4,11 +4,11 @@
     "work_branch": "main"
   },
   "summary": {
-    "verticals": 337,
-    "tasks_done": 93,
-    "tasks_total": 464,
-    "tasks_pending": 371,
-    "verticals_complete": 32
+    "verticals": 339,
+    "tasks_done": 96,
+    "tasks_total": 466,
+    "tasks_pending": 370,
+    "verticals_complete": 35
   },
   "verticals": [
     {
@@ -20,7 +20,7 @@
       "tasks": [
         {
           "step": "implementation",
-          "status": "pending"
+          "status": "done"
         }
       ],
       "blocked_reason": null,
@@ -42,7 +42,9 @@
       "step_write_set": {},
       "step_read_set": {},
       "step_exclusive_resources": {},
-      "commits": {}
+      "commits": {
+        "implementation": "9016e3fe8639a782d04046dfe565b8025f233851"
+      }
     },
     {
       "id": "T-1523",
@@ -53,7 +55,7 @@
       "tasks": [
         {
           "step": "implementation",
-          "status": "pending"
+          "status": "done"
         }
       ],
       "blocked_reason": null,
@@ -84,7 +86,9 @@
       "step_write_set": {},
       "step_read_set": {},
       "step_exclusive_resources": {},
-      "commits": {}
+      "commits": {
+        "implementation": "cf26cea20cdc6f530625f6974cc66ce50fd749b9"
+      }
     },
     {
       "id": "T-1524",
@@ -95,7 +99,7 @@
       "tasks": [
         {
           "step": "implementation",
-          "status": "pending"
+          "status": "done"
         }
       ],
       "blocked_reason": null,
@@ -118,7 +122,9 @@
       "step_write_set": {},
       "step_read_set": {},
       "step_exclusive_resources": {},
-      "commits": {}
+      "commits": {
+        "implementation": "beab8173561140f87071768ccd46ee7c37b71ede"
+      }
     },
     {
       "id": "T-1520",
@@ -23952,6 +23958,81 @@
         "website/buy/products/creatoros.json",
         "package.json",
         "frontend/package.json"
+      ],
+      "exclusive_resources": [],
+      "step_write_set": {},
+      "step_read_set": {},
+      "step_exclusive_resources": {},
+      "commits": {}
+    },
+    {
+      "id": "T-1525",
+      "archetype": [
+        "user-authored"
+      ],
+      "task_id": "T-1525",
+      "tasks": [
+        {
+          "step": "implementation",
+          "status": "pending"
+        }
+      ],
+      "blocked_reason": null,
+      "depends_on": [],
+      "step_depends_on": {},
+      "write_set": [
+        "frontend/src/features/copilot/ai-copilot-content.tsx",
+        "frontend/src/features/copilot/ai-copilot-content.test.tsx",
+        "frontend/src/features/copilot/ai-copilot-interactions.test.tsx",
+        "frontend/src/features/copilot/use-copilot-task-feed.ts",
+        "frontend/src/features/copilot/use-copilot-task-feed.test.tsx",
+        "docs/features/t1525-conversation-scope.md",
+        "docs/verification/t1525/**"
+      ],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t1525-conversation-scope.md",
+        "frontend/package.json",
+        "docs/features/t1518-interactions.md"
+      ],
+      "exclusive_resources": [],
+      "step_write_set": {},
+      "step_read_set": {},
+      "step_exclusive_resources": {},
+      "commits": {}
+    },
+    {
+      "id": "T-1526",
+      "archetype": [
+        "user-authored"
+      ],
+      "task_id": "T-1526",
+      "tasks": [
+        {
+          "step": "implementation",
+          "status": "pending"
+        }
+      ],
+      "blocked_reason": null,
+      "depends_on": [],
+      "step_depends_on": {},
+      "write_set": [
+        "frontend/src/features/intelligence/intelligence-workbench.tsx",
+        "frontend/src/features/intelligence/intelligence-workbench.test.tsx",
+        "frontend/src/features/intelligence/use-topic-preview.ts",
+        "frontend/src/features/intelligence/use-topic-preview.test.tsx",
+        "frontend/src/features/intelligence/use-radar-items.ts",
+        "frontend/src/features/intelligence/use-radar-items.test.tsx",
+        "frontend/src/features/intelligence/use-transcript-refresh.ts",
+        "frontend/src/features/intelligence/use-transcript-refresh.test.tsx",
+        "docs/features/t1526-radar-selection.md",
+        "docs/verification/t1526/**"
+      ],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t1526-radar-selection.md",
+        "frontend/package.json",
+        "docs/features/t1521-radar-refresh.md"
       ],
       "exclusive_resources": [],
       "step_write_set": {},

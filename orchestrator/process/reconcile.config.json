@@ -490,7 +490,8 @@
     "t1505-workflow:e2e": "node docs/verification/t1502/verify-journey.mjs --task T-1505 --reuse",
     "t1506-workflow:e2e": "node docs/verification/t1502/verify-journey.mjs --task T-1506 --reuse",
     "t1507-workflow:e2e": "node docs/verification/t1502/verify-journey.mjs --task T-1507 --reuse",
-    "t1508-workflow:e2e": "node docs/verification/t1502/verify-journey.mjs --task T-1508 --reuse"
+    "t1508-workflow:e2e": "node docs/verification/t1502/verify-journey.mjs --task T-1508 --reuse",
+    "t1517-typography:e2e": "node docs/verification/t1517/verify-journey.mjs --reuse"
   },
   "research_verify_commands": {
     "t1513-session": "node docs/research/t1513/verify.mjs",

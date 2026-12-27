@@ -153,6 +153,7 @@
 }
 @media (max-height:500px) {
   .guide { display:none; }
-  .workspace :global([data-slot="copilot-conversation"]) { overflow-y:auto; }
-  .workspace :global([data-slot="copilot-message-scroll"]) { flex:none; min-height:200px; }
+  /* 保留起点选项可操作的高度，超出时只滚动对话正文。 */
+  .workspace :global([data-slot="copilot-message-scroll"]) { flex:1 1 0; min-height:96px; }
+  .workspace :global([data-slot="prompt-input"]) { max-height:3.25em; }
 }

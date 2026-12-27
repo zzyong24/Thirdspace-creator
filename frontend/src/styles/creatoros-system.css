@@ -1,4 +1,4 @@
-/* CreatorOS UI/UX Pro Max 系统：共享界面规则。
+/* CreatorOS 共享界面规则。
  * 颜色只取 tokens.css；页面构图仍由原有功能组件与 CSS modules 负责。
  * 编辑内容、画布节点、视频时间轴、文章排版和图文成品不在全局尺寸规则内。
  */
@@ -28,11 +28,12 @@ html.dark { color-scheme:dark; }
   background:var(--creatoros-surface); border-right:1px solid var(--creatoros-border);
   /* 主导航独立于各页内容的固有宽度，不参与主区的 flex 分配。 */
   width:var(--creatoros-sidebar-width); max-width:var(--creatoros-sidebar-width); min-width:0; flex:0 0 auto;
-  padding:24px 12px 16px;
+  padding:20px 12px 16px; gap:12px;
 }
 [data-design="manuscript"] [data-slot="app-sidebar"][data-collapsed="true"] { width:64px; max-width:64px; }
 [data-design="manuscript"] [data-slot="sidebar-nav-item"] {
-  min-height:40px; height:auto; padding-block:8px; font-size:14px;
+  min-height:40px; height:auto; padding-block:6px; font-size:var(--creatoros-text-sm);
+  color:var(--creatoros-text-muted); line-height:1.45;
   border-radius:var(--creatoros-radius-control);
   transition:background-color var(--creatoros-motion-fast),color var(--creatoros-motion-fast);
 }
@@ -40,7 +41,21 @@ html.dark { color-scheme:dark; }
 [data-design="manuscript"] [data-slot="sidebar-nav-item"][data-active="true"] {
   color:var(--creatoros-brand-hover); background:var(--creatoros-brand-soft); font-weight:600;
 }
-[data-design="manuscript"] [data-slot="sidebar-nav-group"] { padding:20px 10px 8px; font-size:12px; letter-spacing:.04em; }
+[data-design="manuscript"] [data-slot="sidebar-primary-nav"] { gap:2px; }
+[data-design="manuscript"] [data-slot="sidebar-nav-group"] {
+  padding:14px 10px 4px; font-size:var(--creatoros-label-size); font-weight:500;
+  line-height:1.4; color:var(--creatoros-text-subtle);
+}
+/* 按导航实际剩余高度调整留白。侧栏底部反馈、账号区的高度随页面变化。 */
+[data-slot="sidebar-scroll-region"] { container: sidebar-nav / size; }
+@container sidebar-nav (max-height:710px) {
+  [data-design="manuscript"] [data-slot="sidebar-primary-nav"] { gap:1px; }
+  [data-design="manuscript"] [data-slot="sidebar-nav-group"] { padding-block:7px 2px; }
+  [data-design="manuscript"] [data-slot="sidebar-nav-item"] { min-height:clamp(32px, calc(7.5cqh - 10px), 40px); padding-block:4px; }
+}
+@media (pointer:coarse) {
+  [data-design="manuscript"] [data-slot="sidebar-nav-item"] { min-height:44px; }
+}
 [data-design="manuscript"] [data-slot="app-top-header"] {
   min-height:var(--creatoros-header-height); height:var(--creatoros-header-height);
   background:var(--creatoros-surface); border-bottom:1px solid var(--creatoros-border); padding-inline:32px;
@@ -52,21 +67,37 @@ html.dark { color-scheme:dark; }
 }
 [data-design="manuscript"] [data-slot="app-page-content"][data-fill="true"] { padding:24px; max-width:none; }
 [data-design="manuscript"] [data-slot="app-page-content"] :is(main > header,[data-page] > header) h1 {
-  font-size:28px; line-height:1.35; font-weight:650; letter-spacing:-.02em; text-wrap:balance;
+  font-size:clamp(1.5rem, 1.25rem + .5vw, 1.75rem);
+  line-height:var(--creatoros-title-leading); font-weight:650; letter-spacing:normal; text-wrap:balance;
 }
 [data-design="manuscript"] [data-slot="app-page-content"] :is(main > header,[data-page] > header) > p {
-  font-size:14px; line-height:1.6; color:var(--creatoros-text-muted); max-width:68ch;
+  font-size:var(--creatoros-text-sm); line-height:var(--creatoros-line-height);
+  color:var(--creatoros-text-muted); max-width:var(--creatoros-reading-width);
 }
 :is([data-slot="section-card"],[data-slot="card"],[data-slot="metric-card"]) {
   border-radius:var(--creatoros-radius-card); box-shadow:none;
 }
-[data-slot="card-title"] { line-height:1.5; font-weight:600; }
+/* 限于交互界面。文字间距不写入输入内容、代码、导出文稿或画布。 */
+@media screen {
+  :where([data-slot="app-sidebar"], [data-slot="app-top-header"], [data-slot="card-title"],
+    [data-slot="card-description"], [data-slot="metric-card"], [data-slot="table"],
+    [data-slot="settings-dialog"], [data-slot="dialog-title"], [data-slot="dialog-description"],
+    [data-slot="ai-copilot-content"], [data-ui="button"], [data-ui="select-trigger"],
+    [data-slot="app-page-content"] :is(main, [data-page]) > header) {
+    font-family:var(--creatoros-ui-font);
+  }
+  :where([data-slot="card-description"], [data-slot="dialog-description"],
+    [data-slot="app-page-content"] :is(main, [data-page]) > header > p) {
+    text-autospace:normal; overflow-wrap:anywhere;
+  }
+}
+[data-slot="card-title"] { line-height:1.45; font-weight:600; }
 [data-slot="card-description"] { color:var(--creatoros-text-muted); line-height:1.6; }
 
 /* One control vocabulary across pages and overlays. Preserve every real handler. */
 :is([data-ui="button"],[data-slot="button"]) { border-radius:var(--creatoros-radius-control); transition-duration:var(--creatoros-motion-fast); cursor:pointer; }
 :is([data-ui="button"],[data-slot="button"]):is([data-size="default"],[data-size="lg"]) { min-height:var(--creatoros-control-height); padding-inline:16px; }
-:is([data-ui="button"],[data-slot="button"])[data-size="sm"] { min-height:var(--creatoros-control-compact); font-size:13px; padding-inline:12px; }
+:is([data-ui="button"],[data-slot="button"])[data-size="sm"] { min-height:var(--creatoros-control-compact); font-size:var(--creatoros-label-size); padding-inline:12px; }
 :is([data-ui="button"],[data-slot="button"])[data-size="xs"] { min-height:28px; }
 :is([data-ui="button"],[data-slot="button"])[data-size="icon"] { min-width:40px; min-height:40px; }
 :is([data-ui="button"],[data-slot="button"])[data-size="icon-lg"] { min-width:44px; min-height:44px; }

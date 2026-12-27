@@ -6,13 +6,15 @@
 
 |ID|任务|状态|审核|验收|文档|一句话|
 |---|---|---|---|---|---|---|
+|T-1525|快速切回账号组仍恢复原会话及暂停回执|🔨|—|—|[SPEC](docs/features/t1525-conversation-scope.md)|旧读取失效后重新核对原会话，保持显式继续和取消的权限。|
+|T-1526|关闭切换作品时雷达的旧详情回写窗口|🔨|—|—|[SPEC](docs/features/t1526-radar-selection.md)|选择与刷新交叠时不把旧作品的状态、报错或轮询带到新选择。|
 |T-1524|缩减 Codex 用量、工具和回合绑定的重复写入|🔨|—|—|[SPEC](docs/features/t1524-codex-bindings.md)|保留原事务与预算校验，避免每次都向数据库传回整份图片。|
 |T-1522|区分 Codex 正式答复与过程消息|🔨|—|—|[SPEC](docs/features/t1522-codex-response.md)|仅确认可结算的正文或图片，保留旧协议和断线恢复。|
 |T-1523|接通功能操作到 Codex 工具选择|🔨|—|—|[SPEC](docs/features/t1523-codex-actions.md)|让指定动作和顺序抵达当前已授权工具，保留审批和真实回执。|
 |T-1520|按实际目标选择并行任务，避免重复扫描|🔨|—|—|[SPEC](docs/features/t1520-harness-selection.md)|无关历史多绑定不得拦截新任务，目标歧义、租约和写入边界仍拒绝。|
 |T-1521|停止雷达历史任务无效轮询，隔离过期响应|🔨|—|—|[SPEC](docs/features/t1521-radar-refresh.md)|保留有效任务和历史回查，停止失效请求并允许用户重新读取。|
 |T-1516|核对功能入口与 AI 执行、恢复的一致性|🔨|—|—|[SPEC](docs/features/t1516-harness.md)|从功能入口追到任务执行、工具、账本和回读，消除已复现的无效工作或错误状态。|
-|T-1517|改善全应用中文排版和助手的阅读与输入|🔨|—|—|[SPEC](docs/features/t1517-typography.md)|按可用空间、阅读距离与文字层级改善全应用 UI，保留适配和创作尺寸。|
+|T-1517|改善全应用中文排版和助手的阅读与输入|🔨|—|待验|[SPEC](docs/features/t1517-typography.md)|按可用空间、阅读距离与文字层级改善全应用 UI，保留适配和创作尺寸。|
 |T-1518|减少应用交互和长会话中的重复工作|🔨|—|—|[SPEC](docs/features/t1518-interactions.md)|定位可测的渲染、轮询和数据读取浪费，修复状态不一致，验证实际交互。|
 |T-1519|归档过时指引和移除已证实的废弃代码|🔨|—|—|[SPEC](docs/features/t1519-cleanup.md)|依据生产引用、发布装配和验证入口清理历史噪声，保留可回溯依据。|
 |T-1515|修复 Windows 直连检测与 ES2017 类型检查的兼容性|✅|—|—|[SPEC](docs/features/t1515-codex-probe-types.md)|保持大整数校验精度与现有编译目标，双端回归后重新构建。|
@@ -27,11 +29,11 @@
 |T-1507|缩短模型首段有效回复等待|🔨|—|待验|[SPEC](docs/features/t1507-response-time.md)|双端分段实测，优化模型调用前后等待，保留工具、校验与恢复预算。|
 |T-1502|素材分页、项目归属与全流程性能验收|✅|—|PASS:885f1f97c097|[SPEC](docs/features/t1502-library.md)|按权限分页和取当前页，修正失效链接、更新排序与平台，联合 T-1503 至 T-1505 复测双端。|
 |T-1503|保护分镜草稿与稿件版本|✅|—|PASS:31b5fc2ef7ea|[SPEC](docs/features/t1503-authoring.md)|切稿不丢修改，当前作品导航不跳稿，按版本读取与取号保留冲突保护。|
-|T-1504|让检索、雷达与知识库保持最新选择|✅|—|PASS:5971f56ac2b1|[SPEC](docs/features/t1504-discovery.md)|修正切组与筛选竞态，命中直达、减少分面、目录统计和雷达读取开销。|
+|T-1504|让检索、雷达与知识库保持最新选择|🔨|—|待验|[SPEC](docs/features/t1504-discovery.md)|修正切组与筛选竞态，命中直达、减少分面、目录统计和雷达读取开销。|
 |T-1505|精简发布与创作空间的重复工作|✅|—|PASS:7dfa1a01e923|[SPEC](docs/features/t1505-delivery.md)|发布与日报按需读，画布按活动状态刷新，旧视频恢复保持幂等，交付保留校验。|
 |T-1501|并行调查创作工作流的交互与性能极限|✅|—|—|[SPEC](docs/research/t1501-interaction-performance.md)|仅调研。对助手以外的主要功能建立运行基线，评估同资源百倍目标、设计取舍与验证方法。|
 |T-1500|定位对话按实际配置启用可选检索|🔨|—|待验|[SPEC](docs/features/t1500-positioning-readiness.md)|未配万有引擎也能定位，前置检查区分必需和可选项，避免检索失败重复提示，保留定位提案。|
-|T-1498|全应用字体与界面自适应|✅|—|PASS:419faa5d5212|[SPEC](docs/features/t1498-responsive-ui.md)|覆盖全局窗口、页面、浮层和编辑器，保护画布与导出尺寸，验证 macOS 与 Windows。|
+|T-1498|全应用字体与界面自适应|🔨|—|待验|[SPEC](docs/features/t1498-responsive-ui.md)|覆盖全局窗口、页面、浮层和编辑器，保护画布与导出尺寸，验证 macOS 与 Windows。|
 |T-1499|落地桌面自动更新及双平台回归|✅|—|PASS:9d6db080437c|[SPEC](docs/features/t1499-desktop-auto-update.md)|沿用现有分发渠道，验证自动检查、签名下载、可控安装重启及失败恢复。|
 |T-1497|优化首段回复、长对话与结构化输出重试|🔨|—|待验|[SPEC](docs/features/t1497-assistant-performance.md)|按 T-1496 逐项实测，保留工具、权限、数据和资源边界，消除重复无效生成。|
 |T-1496|评估助手首段回复、操作流畅度与稳定性提升空间|✅|—|—|[SPEC](docs/research/t1496-performance.md)|仅调研。核对真实链路与样本，在资源不增加、能力和正确性不退化的条件下评估百倍目标。|
