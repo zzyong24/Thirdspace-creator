@@ -1,8 +1,8 @@
 "use client";
 import * as React from "react";
-import type { RadarApi,RadarItemDetail } from "./intelligence-workbench-types";
+import type { RadarApi, RadarItemDetail } from "./intelligence-workbench-types";
 import { operationKey } from "./radar-operation-key";
-import { isTopicTaskPending,isTopicTaskPolling,topicTaskAttention,topicTaskStatus } from "./topic-task-state";
+import { isTopicTaskPending, isTopicTaskPolling, topicTaskAttention, topicTaskStatus } from "./topic-task-state";
 
 type PendingPreviewAttempt = {
   itemId: string;
@@ -110,253 +110,288 @@ function topicPreviewPollDelayMs(attempt: number): number {
   return Math.min(400 + attempt * 100, 2_500);
 }
 
-export function useTopicPreview({api,detail,positioningVersionId,setDetail,setNotice,setBusy,activeDetailItemId}:{api:RadarApi;detail:RadarItemDetail|null;positioningVersionId:string|null;setDetail:React.Dispatch<React.SetStateAction<RadarItemDetail|null>>;setNotice:React.Dispatch<React.SetStateAction<string|null>>;setBusy:React.Dispatch<React.SetStateAction<boolean>>;activeDetailItemId:React.MutableRefObject<string|null>}){
- const [topicGenerating,setTopicGenerating]=React.useState(false);
- const topicGenerationInFlight=React.useRef(false);
- const generation=React.useRef(0);
- const topicPollingKeys=React.useRef(new Set<string>());
- const [previewNeedsReconciliation,setPreviewNeedsReconciliation]=React.useState(false);
- const mounted=React.useRef(true);
-  React.useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
+type Transform = RadarItemDetail["transforms"][number];
+
+function hasPreview(transform: Transform) {
+  const snapshot = transform.outputSnapshot;
+  if (!snapshot) return false;
+  const progress = snapshot.generationProgress;
+  if (progress?.rewriteDraft?.status === "completed" || progress?.draft?.status === "completed") return true;
+  if (!isRewriteOnlySnapshot(snapshot)) return !progress && Boolean(snapshot.title?.trim());
+  const status = topicTaskStatus(transform);
+  return Boolean(snapshot.adaptedDraft?.contentText?.trim() && !isTopicTaskPending(status) && !topicTaskAttention(status));
+}
+
+const RESELECT_NOTICE = "暂时无法读取这次任务，已保留原有内容。请重新选择这条作品查看最新结果。";
+const PREVIEW_READY = "改写稿已生成，可以直接编辑和复制；采纳为选题是可选操作。";
+const MAX_CONSECUTIVE_READ_FAILURES = 3;
+
+function usePreviewReconciliation(detail: RadarItemDetail | null) {
+  const itemId = detail?.item.id;
+  const snapshotId = detail?.snapshots[0]?.id;
+  const key = itemId && snapshotId ? previewAttemptStorageKey(itemId, snapshotId) : null;
+
+  // 只在选中作品或存储变化时恢复请求，避免每轮详情回查都同步解析浏览器存储。
+  const subscribe = React.useCallback((notify: () => void) => {
+    if (!key) return () => {};
+    const restore = (event: StorageEvent) => {
+      if (event.key !== null && event.key !== key) return;
+      inMemoryPreviewAttempts.delete(key);
+      readPreviewAttempt(key);
+      notify();
     };
+    readPreviewAttempt(key);
+    window.addEventListener("storage", restore);
+    return () => window.removeEventListener("storage", restore);
+  }, [key]);
+  const attempt = React.useSyncExternalStore(
+    subscribe,
+    () => key ? inMemoryPreviewAttempts.get(key) : undefined,
+    () => undefined,
+  );
+  const accepted = detail && attempt && acceptedPreviewTransform(detail, attempt);
+  React.useEffect(() => {
+    if (accepted && key && attempt) clearPreviewAttempt(key, attempt.idempotencyKey);
+  }, [accepted, key, attempt]);
+  return Boolean(attempt && !accepted);
+}
+
+function terminalNotice(transform: Transform) {
+  const status = topicTaskStatus(transform);
+  const attention = topicTaskAttention(status);
+  if (attention) return transform.taskErrorMessage?.trim() || attention;
+  if (hasPreview(transform)) return PREVIEW_READY;
+  if (isTopicTaskPolling(status)) return null;
+  return status === "succeeded"
+    ? "任务已完成，但未返回预览。请重新选择这条作品查看最新结果。"
+    : RESELECT_NOTICE;
+}
+
+type PreviewProps = {
+  api: RadarApi;
+  detail: RadarItemDetail | null;
+  positioningVersionId: string | null;
+  setDetail: React.Dispatch<React.SetStateAction<RadarItemDetail | null>>;
+  setNotice: React.Dispatch<React.SetStateAction<string | null>>;
+  setBusy: React.Dispatch<React.SetStateAction<boolean>>;
+  activeDetailItemId: React.MutableRefObject<string | null>;
+};
+
+export function useTopicPreview({
+  api, detail, positioningVersionId, setDetail, setNotice, setBusy, activeDetailItemId,
+}: PreviewProps) {
+  const [topicGenerating, setTopicGenerating] = React.useState(false);
+  const previewNeedsReconciliation = usePreviewReconciliation(detail);
+  const topicGenerationInFlight = React.useRef(false);
+  const generation = React.useRef(0);
+  const latest = React.useRef(detail);
+  const waitingForSelection = React.useRef<RadarItemDetail | null>(null);
+  const requestedTransform = React.useRef<string | null>(null);
+  const observer = React.useRef<{ key: string; timer?: number } | null>(null);
+
+  const stopObservation = React.useCallback(() => {
+    const timer = observer.current?.timer;
+    if (timer !== undefined) window.clearTimeout(timer);
+    observer.current = null;
   }, []);
 
-  const trackTopicTransform = React.useCallback(
-    (itemId: string, transformId: string) => {
-      const pollingKey = `${itemId}:${transformId}`;
-      if (topicPollingKeys.current.has(pollingKey)) return;
-      topicPollingKeys.current.add(pollingKey);
+  const releaseGeneration = React.useCallback(() => {
+    if (!topicGenerationInFlight.current) return;
+    topicGenerationInFlight.current = false;
+    setTopicGenerating(false);
+    setBusy(false);
+  }, [setBusy]);
 
-      void (async () => {
-        try {
-          for (
-            let attempt = 0;
-            mounted.current && activeDetailItemId.current === itemId;
-            attempt += 1
-          ) {
-            if (attempt > 0) {
-              await new Promise((resolve) =>
-                window.setTimeout(
-                  resolve,
-                  topicPreviewPollDelayMs(attempt - 1),
-                ),
-              );
-            }
-            if (
-              !mounted.current ||
-              activeDetailItemId.current !== itemId
-            ) {
-              return;
-            }
+  const invalidate = React.useCallback(() => {
+    generation.current++;
+    requestedTransform.current = null;
+    stopObservation();
+    releaseGeneration();
+  }, [releaseGeneration, stopObservation]);
 
-            let refreshed: RadarItemDetail;
-            try {
-              refreshed = await api.getItem(itemId);
-            } catch {
-              // 后台任务仍然存在时，单次详情读取抖动不能中止自动回显。
-              continue;
-            }
-            if (
-              !mounted.current ||
-              activeDetailItemId.current !== itemId
-            ) {
-              return;
-            }
-            setDetail((current) =>
-              current?.item.id === itemId ? refreshed : current,
-            );
+  const snapshotId = detail?.snapshots[0]?.id;
+  React.useLayoutEffect(() => invalidate, [api, detail?.item.id, snapshotId, invalidate]);
 
-            const currentTransform = refreshed.transforms.find(
-              (transform) => transform.id === transformId,
-            );
-            if (!currentTransform) continue;
-            const attention=topicTaskAttention(topicTaskStatus(currentTransform));
-            if(attention){setNotice(currentTransform.taskErrorMessage?.trim()||attention);return;}
+  function resetTopicPreview() {
+    // 选中另一个作品时，工作台会先保留原详情，等手动读取完成后再替换。
+    waitingForSelection.current = detail;
+    invalidate();
+  }
 
-            const snapshot = currentTransform.outputSnapshot;
-            const progress = snapshot?.generationProgress;
-            const taskStatus = topicTaskStatus(currentTransform);
-            const rewriteOnly = isRewriteOnlySnapshot(snapshot);
-            const complete = Boolean(
-              snapshot &&
-                (progress?.rewriteDraft?.status === "completed" ||
-                  progress?.draft?.status === "completed" ||
-                  (rewriteOnly
-                    ? Boolean(
-                        snapshot.adaptedDraft?.contentText?.trim() &&
-                          !isTopicTaskPending(taskStatus) &&
-                          !topicTaskAttention(taskStatus),
-                      )
-                    : !progress && snapshot.title?.trim())),
-            );
-            if (complete) {
-              setNotice("改写稿已生成，可以直接编辑和复制；采纳为选题是可选操作。");
-              return;
-            }
-            if (progress?.topic?.status === "completed") {
-              setNotice("选题已生成，正在生成本账号改写初稿。");
-            } else if (progress?.decomposition?.status === "completed") {
-              setNotice("逐字稿已拆解，正在生成选题和改写策略。");
-            }
-          }
-          if (
-            mounted.current &&
-            activeDetailItemId.current === itemId
-          ) {
-            setNotice(
-              "生成任务处理时间较长，可稍后刷新查看结果；请勿重复生成。",
-            );
-          }
-        } finally {
-          topicPollingKeys.current.delete(pollingKey);
-        }
-      })();
-    },
-    [api],
-  );
-
-  const trackedTopicTransform = detail?.transforms[0] ?? null;
-  const trackedTopicSnapshot = trackedTopicTransform?.outputSnapshot ?? null;
-  const trackedTopicProgress = trackedTopicSnapshot?.generationProgress;
-  const trackedTopicStatus = topicTaskStatus(trackedTopicTransform);
-  const trackedRewriteOnly = isRewriteOnlySnapshot(trackedTopicSnapshot);
-  const trackedTopicComplete = Boolean(
-    trackedTopicSnapshot &&
-      (trackedTopicProgress?.rewriteDraft?.status === "completed" ||
-        trackedTopicProgress?.draft?.status === "completed" ||
-        (trackedRewriteOnly
-          ? Boolean(
-              trackedTopicSnapshot.adaptedDraft?.contentText?.trim() &&
-                !isTopicTaskPending(trackedTopicStatus) &&
-                !topicTaskAttention(trackedTopicStatus),
-            )
-          : !trackedTopicProgress && trackedTopicSnapshot.title?.trim())),
-  );
-
-  React.useEffect(() => {
-    const itemId = detail?.item.id;
-    const sourceSnapshotId = detail?.snapshots[0]?.id;
-    if (!itemId || !sourceSnapshotId) {
-      setPreviewNeedsReconciliation(false);
+  React.useLayoutEffect(() => {
+    latest.current = detail;
+    if (detail === waitingForSelection.current) return;
+    waitingForSelection.current = null;
+    if (!detail) return;
+    const itemId = detail.item.id;
+    const requested = requestedTransform.current;
+    const target = (requested && detail.transforms.find(t => t.id === requested)) || detail.transforms[0];
+    const explicit = target?.id === requested;
+    // 启动回执可能只携带旧稿，因此手动开始后仍需读一次正式详情。
+    const firstRead = explicit && !observer.current;
+    if (!target || (!firstRead && !isTopicTaskPolling(topicTaskStatus(target))) || (!explicit && hasPreview(target))) {
+      requestedTransform.current = null;
+      stopObservation();
       return;
     }
-    const storageKey = previewAttemptStorageKey(itemId, sourceSnapshotId);
-    const attempt = readPreviewAttempt(storageKey);
-    if (!attempt) {
-      setPreviewNeedsReconciliation(false);
-      return;
-    }
-    if (acceptedPreviewTransform(detail, attempt)) {
-      clearPreviewAttempt(storageKey, attempt.idempotencyKey);
-      setPreviewNeedsReconciliation(false);
-      return;
-    }
-    setPreviewNeedsReconciliation(true);
-  }, [detail]);
 
-  React.useEffect(() => {
-    const itemId = detail?.item.id;
-    const transformId = trackedTopicTransform?.id;
-    const taskStatus = topicTaskStatus(trackedTopicTransform);
-    if (
-      !itemId ||
-      !transformId ||
-      trackedTopicComplete ||
-      !isTopicTaskPolling(taskStatus)
-    ) {
-      return;
+    // 同一任务更新状态时复用原观察，包括达到读取上限后的暂停；只有重选或换任务才重新启动。
+    const key = JSON.stringify([itemId, target.id, target.executionTaskId, target.sourceSnapshotId]);
+    if (observer.current?.key === key) return;
+    stopObservation();
+    const owner: NonNullable<typeof observer.current> = { key };
+    observer.current = owner;
+    let attempt = 0;
+    let failures = 0;
+    const active = () => observer.current === owner && activeDetailItemId.current === itemId;
+    const schedule = () => {
+      owner.timer = window.setTimeout(read, topicPreviewPollDelayMs(attempt++));
+    };
+    async function read() {
+      owner.timer = undefined;
+      if (!active()) return;
+      const before = latest.current;
+      let refreshed: RadarItemDetail;
+      try {
+        refreshed = await api.getItem(itemId);
+      } catch {
+        if (!active()) return;
+        if (++failures < MAX_CONSECUTIVE_READ_FAILURES) schedule();
+        else setNotice("连续三次未能读取任务进度，已暂停自动更新。请重新选择这条作品继续查看。");
+        return;
+      }
+      if (!active()) return;
+      if (before !== latest.current) {
+        // 逐字稿刷新等操作已接纳新详情，不能用较早发出的请求覆盖它。
+        schedule();
+        return;
+      }
+      const transform = refreshed.transforms.find(t => t.id === target.id);
+      if (refreshed.item.id !== itemId || !transform) {
+        setNotice(RESELECT_NOTICE);
+        return;
+      }
+      failures = 0;
+      const notice = terminalNotice(transform);
+      if (notice) requestedTransform.current = null;
+      // 读取到空结果时保留同一转换已有的稿件；终态判断只用本次真实回执。
+      const saved = before?.transforms.find(t => t.id === transform.id)?.outputSnapshot;
+      const next = !transform.outputSnapshot && saved ? {
+        ...refreshed,
+        transforms: refreshed.transforms.map(t => t === transform ? { ...t, outputSnapshot: saved } : t),
+      } : refreshed;
+      setDetail(current => current === before ? next : current);
+
+      if (notice) {
+        setNotice(notice);
+      } else {
+        const progress = transform.outputSnapshot?.generationProgress;
+        if (progress?.topic?.status === "completed") setNotice("选题已生成，正在生成本账号改写初稿。");
+        else if (progress?.decomposition?.status === "completed") setNotice("逐字稿已拆解，正在生成选题和改写策略。");
+        schedule();
+      }
     }
-    trackTopicTransform(itemId, transformId);
-  }, [
-    detail?.item.id,
-    trackTopicTransform,
-    trackedTopicComplete,
-    trackedTopicTransform?.id,
-    trackedTopicTransform?.taskStatus,
-    trackedTopicTransform?.taskRuntimeStatus,
-  ]);
+    // 严格模式可能立即卸载并重挂组件，首读也要检查观察者是否仍有效。
+    void Promise.resolve().then(read);
+  }, [api, detail, activeDetailItemId, setDetail, setNotice, stopObservation]);
 
   const previewTopic = React.useCallback(async () => {
     const sourceSnapshotId = detail?.snapshots[0]?.id;
-    if (!detail || !sourceSnapshotId) return;
+    if (!detail || !sourceSnapshotId || latest.current !== detail || activeDetailItemId.current !== detail.item.id) return;
     if (topicGenerationInFlight.current) {
       setNotice("改写稿正在生成，无需重复点击。");
       return;
     }
+    const itemId = detail.item.id;
+    const token = ++generation.current;
+    const current = () => token === generation.current && activeDetailItemId.current === itemId;
     topicGenerationInFlight.current = true;
-    const currentGeneration=++generation.current;
     setBusy(true);
     setTopicGenerating(true);
     setNotice(null);
-    const storageKey = previewAttemptStorageKey(detail.item.id, sourceSnapshotId);
-    let attempt = readPreviewAttempt(storageKey);
-    if (attempt) {
-      // First read the current task state. If the server already accepted the prior
-      // request, resume that task instead of posting another attempt.
+
+    const storageKey = previewAttemptStorageKey(itemId, sourceSnapshotId);
+    async function reconcile(attempt: PendingPreviewAttempt) {
+      const before = latest.current;
+      let refreshed: RadarItemDetail;
       try {
-        const refreshed = await api.getItem(detail.item.id);
-        if (!mounted.current || activeDetailItemId.current !== detail.item.id) return;
-        setDetail((current) => current?.item.id === detail.item.id ? refreshed : current);
-        if (acceptedPreviewTransform(refreshed, attempt)) {
-          clearPreviewAttempt(storageKey, attempt.idempotencyKey);
-          setPreviewNeedsReconciliation(false);
-          const acceptedTransform = acceptedPreviewTransform(refreshed, attempt);
-          if (acceptedTransform) trackTopicTransform(detail.item.id, acceptedTransform.id);
-          setNotice("已找到原生成任务，正在继续读取结果。请勿重复发起。");
-          topicGenerationInFlight.current = false;
-          setTopicGenerating(false);
-          setBusy(false);
+        refreshed = await api.getItem(itemId);
+      } catch {
+        return before === latest.current ? "unconfirmed" : "stale";
+      }
+      if (!current() || latest.current !== before) return "stale";
+      if (refreshed.item.id !== itemId) {
+        setNotice(RESELECT_NOTICE);
+        return "stale";
+      }
+      const accepted = acceptedPreviewTransform(refreshed, attempt);
+      setDetail(previous => previous === before ? refreshed : previous);
+      if (!accepted) return "unconfirmed";
+      clearPreviewAttempt(storageKey, attempt.idempotencyKey);
+      const notice = terminalNotice(accepted);
+      requestedTransform.current = notice ? null : accepted.id;
+      stopObservation();
+      setNotice(notice ?? "已找到原生成任务，正在继续读取结果。请勿重复发起。");
+      return "accepted";
+    }
+
+    try {
+      let attempt = readPreviewAttempt(storageKey);
+      if (attempt) {
+        if (attempt.itemId !== itemId || attempt.sourceSnapshotId !== sourceSnapshotId) {
+          setNotice("保存的请求与当前作品不匹配，未发送生成请求。请重新选择这条作品核对。");
           return;
         }
-      } catch {
-        // Replaying the same key below is safe if the read itself is unavailable.
+        // 用户主动核对时先找原任务。读取跨越了重选，即使失败也不能再提交。
+        if (await reconcile(attempt) !== "unconfirmed" || !current()) return;
+      } else {
+        attempt = {
+          itemId,
+          sourceSnapshotId,
+          ...(positioningVersionId ? { positioningVersionId } : {}),
+          idempotencyKey: operationKey("topic-preview"),
+          baselineTransforms: Object.fromEntries(
+            detail.transforms.map((transform) => [transform.id, transformSignature(transform)]),
+          ),
+        };
+        if (!writePreviewAttempt(storageKey, attempt)) {
+          setNotice("无法保存本次请求编号，请检查浏览器存储权限后再试。未发送生成请求。");
+          return;
+        }
       }
-    } else {
-      attempt = {
-        itemId: detail.item.id,
-        sourceSnapshotId,
-        ...(positioningVersionId ? { positioningVersionId } : {}),
-        idempotencyKey: operationKey("topic-preview"),
-        baselineTransforms: Object.fromEntries(
-          detail.transforms.map((transform) => [transform.id, transformSignature(transform)]),
-        ),
-      };
-      // Persist before sending so an interrupted response can recover with this key.
-      if (!writePreviewAttempt(storageKey, attempt)) {
-        setNotice("无法保存本次请求编号，请检查浏览器存储权限后再试。未发送生成请求。");
-        topicGenerationInFlight.current = false;
-        setTopicGenerating(false);
-        setBusy(false);
+
+      let started;
+      try {
+        started = await api.previewTopic({
+          itemId: attempt.itemId,
+          sourceSnapshotId: attempt.sourceSnapshotId,
+          ...(attempt.positioningVersionId ? { positioningVersionId: attempt.positioningVersionId } : {}),
+          idempotencyKey: attempt.idempotencyKey,
+        });
+      } catch {
+        if (!current()) return;
+        if (await reconcile(attempt) !== "unconfirmed" || !current()) return;
+        setNotice("改写稿请求结果暂未确认。本次请求已保留；再次核对时会沿用同一请求，不会新建重复任务。");
         return;
       }
-    }
-    try {
-      const started = await api.previewTopic({
-        itemId: attempt.itemId,
-        sourceSnapshotId: attempt.sourceSnapshotId,
-        ...(attempt.positioningVersionId ? { positioningVersionId: attempt.positioningVersionId } : {}),
-        idempotencyKey: attempt.idempotencyKey,
-      });
-      if(!mounted.current||activeDetailItemId.current!==detail.item.id)return;
+      if (!current()) return;
       clearPreviewAttempt(storageKey, attempt.idempotencyKey);
-      setPreviewNeedsReconciliation(false);
+      stopObservation();
+      requestedTransform.current = started.transform.id;
       const reusableOutputSnapshot =
-        (started.transform.outputSnapshot as RadarItemDetail["transforms"][number]["outputSnapshot"]) ??
+        (started.transform.outputSnapshot as Transform["outputSnapshot"]) ??
         detail.transforms.find(
           (transform) => transform.id === started.transform.id,
         )?.outputSnapshot ??
         detail.transforms.find((transform) => transform.outputSnapshot !== null)
           ?.outputSnapshot ??
         null;
-      const pendingTransform: RadarItemDetail["transforms"][number] = {
+      const pendingTransform: Transform = {
         id: started.transform.id,
         idempotencyKey: attempt.idempotencyKey,
         sourceSnapshotId: attempt.sourceSnapshotId,
         status: started.transform.status,
-        taskStatus: started.task.status as RadarItemDetail["transforms"][number]["taskStatus"],
+        taskStatus: started.task.status as Transform["taskStatus"],
         taskRuntimeStatus: started.task.runtimeStatus,
         executionTaskId: started.task.id,
         taskErrorCode: null,
@@ -386,32 +421,10 @@ export function useTopicPreview({api,detail,positioningVersionId,setDetail,setNo
             ? "正在生成改写稿，完成后可直接编辑和复制。"
             : "正在生成通用改写稿（未应用账号定位），完成后可直接编辑和复制。",
       );
-      trackTopicTransform(detail.item.id, started.transform.id);
-    } catch {
-      if(!mounted.current||activeDetailItemId.current!==detail.item.id)return;
-      // The request may have reached the server even though its response was lost.
-      // Read the original item before offering a retry; unresolved requests keep their key.
-      try {
-        const refreshed = await api.getItem(detail.item.id);
-        if (!mounted.current || activeDetailItemId.current !== detail.item.id) return;
-        setDetail((current) => current?.item.id === detail.item.id ? refreshed : current);
-        if (acceptedPreviewTransform(refreshed, attempt)) {
-          clearPreviewAttempt(storageKey, attempt.idempotencyKey);
-          setPreviewNeedsReconciliation(false);
-          const acceptedTransform = acceptedPreviewTransform(refreshed, attempt);
-          if (acceptedTransform) trackTopicTransform(detail.item.id, acceptedTransform.id);
-          setNotice("已找到原生成任务，正在继续读取结果。请勿重复发起。");
-          return;
-        }
-      } catch {
-        // Keep the persisted idempotency key so the next reconciliation reuses it.
-      }
-      setPreviewNeedsReconciliation(true);
-      setNotice("改写稿请求结果暂未确认。本次请求已保留；再次核对时会沿用同一请求，不会新建重复任务。");
     } finally {
-      if(generation.current===currentGeneration){topicGenerationInFlight.current = false;setTopicGenerating(false);setBusy(false);}
+      if (generation.current === token) releaseGeneration();
     }
-  }, [api, detail, positioningVersionId, setDetail, setNotice, setBusy, activeDetailItemId, trackTopicTransform]);
+  }, [api, detail, positioningVersionId, setDetail, setNotice, setBusy, activeDetailItemId, releaseGeneration, stopObservation]);
 
- return {topicGenerating,previewTopic,previewNeedsReconciliation,resetTopicPreview:()=>{generation.current++;topicGenerationInFlight.current=false;setTopicGenerating(false);}};
+  return { topicGenerating, previewTopic, previewNeedsReconciliation, resetTopicPreview };
 }
