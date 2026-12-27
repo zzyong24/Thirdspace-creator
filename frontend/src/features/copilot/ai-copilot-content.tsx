@@ -1110,11 +1110,11 @@ export function AICopilotContent({
     setConversationId(id);
   }, [liveSession, scope,sessionOwner]);
 
-  // 历史读取归属仅在本组件内存中使用；恢复整链与显式选择共享同一意图代次。
+  // 同批切回时缓存会话和最终组名都不变。用本次进入的身份重建恢复与显式选择共用的读取上下文。
   const historyContext = React.useMemo(() => ({
-    scope, owner: sessionOwner, key: liveSessionKey, session: liveSession,
+    scope, owner: sessionScope.owner, key: liveSessionKey, session: liveSession,
     mounted: false, revision: 0, intent: 0,
-  }), [scope, sessionOwner, liveSessionKey, liveSession]);
+  }), [scope, sessionScope, liveSessionKey, liveSession]);
   const historyContextRef = React.useRef(historyContext);
   historyContextRef.current = historyContext;
   React.useLayoutEffect(() => {
@@ -3824,7 +3824,8 @@ export function AICopilotContent({
                         task={chatError.resumableTask}
                         onUpdated={async () => {
                           const task = chatError.resumableTask;
-                          if (!task || !recoveryMounted.current || liveSessionRef.current!==liveSession ||
+                          if (!task || !recoveryMounted.current || historyContextRef.current !== historyContext ||
+                              liveSessionRef.current!==liveSession ||
                               liveSession.epoch!==task.epoch || conversationStorageOwner()!==sessionOwner ||
                               preparationPending.current.has(liveSession) ||
                               liveSession.chat.status==="submitted" || liveSession.chat.status==="streaming") return;

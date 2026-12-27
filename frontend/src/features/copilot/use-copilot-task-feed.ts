@@ -9,6 +9,7 @@ import { detectTaskNotifications, mergeTaskNotifications, type TaskNotification 
 
 type WireTask = Awaited<ReturnType<typeof client.getTask>>;
 const TASK_FEED_POLL_MS = 8_000;
+const MAX_FAILED_READS = 3;
 const BUSINESS_ACTIVE = new Set(["queued", "running", "awaiting_confirmation"]);
 const EXECUTION_ACTIVE = new Set([
   "queued", "running", "retry_wait", "pause_requested", "cancel_requested",
@@ -102,6 +103,7 @@ export function useCopilotTaskFeed(scope: { readonly owner: string | null }, str
     scope: typeof scope;
     refresh: () => Promise<void>;
     view?: FeedView;
+    failedReads: number;
   } | null>(null);
 
   // 在派发前比较。即使 setState 回调返回原值，第一次相同轮询仍可能提交一次长对话。
@@ -146,13 +148,13 @@ export function useCopilotTaskFeed(scope: { readonly owner: string | null }, str
           const { notifications, nextSnapshot } = detectTaskNotifications(snapshot, creative, seeded);
           snapshot = nextSnapshot;
           seeded = true;
+          active.failedReads = 0;
           setPolling(creative.some(shouldPoll));
           update(prev => nextView(prev, recent, creative, notifications));
         } catch {
           if (!current()) break;
-          // 读取失败沿用空回执，不把失败当作任务完成，也不重放任何操作。
-          setPolling(false);
-          update(prev => prev.recent.length || prev.checked ? { ...prev, recent: [], checked: undefined } : prev);
+          // 失败不撤销当前已核实的操作。只让已有的观察计时器继续，连续失败后等待主动刷新。
+          if (++active.failedReads >= MAX_FAILED_READS) setPolling(false);
         }
       } while (queued && current());
       pending = undefined;
@@ -165,7 +167,8 @@ export function useCopilotTaskFeed(scope: { readonly owner: string | null }, str
       return pending;
     }
 
-    reader.current = { scope, refresh };
+    const active = { scope, refresh, failedReads: 0 };
+    reader.current = active;
     void refresh();
     return () => {
       mounted = false;
@@ -188,6 +191,10 @@ export function useCopilotTaskFeed(scope: { readonly owner: string | null }, str
 
   const rememberChecked = React.useCallback((checked?: TurnReceipt) => {
     update(prev => {
+      // 旧列表只能维持当前会话。切换历史后要依新列表或定点核对，不带入旧执行权限。
+      if (!checked && reader.current?.failedReads && prev.recent.length) {
+        return { ...prev, recent: [], checked: undefined };
+      }
       if (checked === prev.checked || (checked && prev.recent.some(row => row.sourceId === checked.sourceId))) return prev;
       return { ...prev, checked };
     });

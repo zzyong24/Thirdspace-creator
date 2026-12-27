@@ -1913,6 +1913,36 @@ describe("AI Copilot composer behavior (useChat-driven, T-004)", () => {
     }
     expect(sendMessage).not.toHaveBeenCalled();
   });
+  it.each(["切换同批", "切回之后"])("[T-1525] 切回缓存会话后只观察新核对的执行，旧继续回执不重复订阅 %s", async timing => {
+    const running = pendingChat();
+    getTask.mockResolvedValueOnce({ ...running, runtimeStatus: "waiting_user", errorCode: CHAT_MODEL_RETRY_PAUSED })
+      .mockResolvedValue(running);
+    const view = render(<AICopilotContent viewModel={VM} />);
+    await act(async () => {});
+    mockMessages = setMessages.mock.calls.at(-1)![0];
+    view.rerender(<AICopilotContent viewModel={VM} />);
+    const resume = screen.getByRole("button", { name: "继续原任务" });
+    await waitFor(() => expect(resume).toBeEnabled());
+    let finish!: () => void;
+    commandExecutionTasks.mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve; }));
+    fireEvent.click(resume);
+    expect(commandExecutionTasks).toHaveBeenCalledOnce();
+    await act(async () => {
+      window.localStorage.setItem("creatoros:current-group", "other");
+      window.dispatchEvent(new Event("creatoros:accounts-changed"));
+      window.localStorage.removeItem("creatoros:current-group");
+      window.dispatchEvent(new Event("creatoros:accounts-changed"));
+      if (timing === "切换同批") { finish(); await Promise.resolve(); }
+    });
+    expect(listMessages).toHaveBeenCalledOnce();
+    expect(getTask).toHaveBeenCalledTimes(2);
+    expect(observeHistory).toHaveBeenCalledOnce();
+    if (timing === "切回之后") await act(async () => { finish(); });
+    expect(observeHistory).toHaveBeenCalledOnce();
+    expect(regenerate).toHaveBeenCalledOnce();
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
+
   it("[T-1508] 最近任务与历史消息保存的任务 ID 不符时不得接管",async()=>{
     const view=await openPausedTurn("wrong-task");
     expect(view.container.querySelector('[data-slot="copilot-error"]')).toBeNull();
@@ -2542,6 +2572,54 @@ describe("AI Copilot composer behavior (useChat-driven, T-004)", () => {
       afterEach(() => { vi.useRealTimers(); });
 
       const tick = () => act(async () => { await vi.advanceTimersByTimeAsync(8_000); });
+
+      it.each(["继续原任务", "取消任务"])("[T-1525] 列表外已核实的暂停任务在刷新失败后仍能手动%s", async action => {
+        const paused = { ...pendingChat(), runtimeStatus: "waiting_user", errorCode: CHAT_MODEL_RETRY_PAUSED };
+        const page = Array.from({ length: 24 }, (_, i) => wireTask({ id: "running-" + i }));
+        listTasks.mockResolvedValueOnce(page).mockRejectedValue(new Error("读取中断"));
+        getTask.mockResolvedValue(paused);
+        const view = render(<AICopilotContent viewModel={VM} />);
+        await act(async () => {});
+        mockMessages = setMessages.mock.calls.at(-1)![0];
+        view.rerender(<AICopilotContent viewModel={VM} />);
+        await act(async () => {});
+        expect(screen.getByRole("button", { name: action })).toBeEnabled();
+        await tick();
+        expect(listTasks).toHaveBeenCalledTimes(2);
+        expect(getTask).toHaveBeenCalledOnce();
+        expect(commandExecutionTasks).not.toHaveBeenCalled();
+        expect(observeHistory).not.toHaveBeenCalled();
+        expect(regenerate).not.toHaveBeenCalled();
+        expect(view.container.textContent).toContain(CHAT_MODEL_RETRY_PAUSED_MESSAGE);
+        const button = screen.getByRole("button", { name: action });
+        expect(button).toBeEnabled();
+        await act(async () => { fireEvent.click(button); });
+        expect(commandExecutionTasks).toHaveBeenCalledOnce();
+        expect(commandExecutionTasks).toHaveBeenCalledWith(expect.objectContaining({ body: {
+          taskIds: ["saved-execution"], command: action === "继续原任务" ? "resume" : "cancel",
+          idempotencyKey: action === "继续原任务" ? "pi-resume:v1:3:saved-execution" : expect.any(String),
+        } }));
+        expect(observeHistory).toHaveBeenCalledOnce();
+        expect(observeHistory).toHaveBeenCalledWith({
+          executionTaskId: "saved-execution", sourceMessageId: "original", conversationId: "conversation-one",
+        });
+        expect(sendMessage).not.toHaveBeenCalled();
+      });
+
+      it("[T-1525] 已知活跃任务在暂时断联后仍接收完成通知，终态停止读取", async () => {
+        listTasks.mockResolvedValueOnce([wireTask({})]).mockRejectedValueOnce(new Error("暂时断联"))
+          .mockResolvedValue([wireTask({ status: "succeeded" })]);
+        render(<AICopilotContent viewModel={VM} />);
+        await act(async () => {});
+        await tick();
+        expect(document.querySelector('[data-task-id="t1"]')).toBeNull();
+        await tick();
+        await tick();
+        expect(listTasks).toHaveBeenCalledTimes(3);
+        expect(document.querySelectorAll('[data-task-id="t1"]')).toHaveLength(1);
+        expect(commandExecutionTasks).not.toHaveBeenCalled();
+        expect(sendMessage).not.toHaveBeenCalled();
+      });
 
       it("前六项均已结束时，仍跟踪第七项直到通知一次，然后停止刷新", async () => {
         const done = Array.from({ length: 6 }, (_, i) => wireTask({ id: "done-" + i, status: "succeeded" }));

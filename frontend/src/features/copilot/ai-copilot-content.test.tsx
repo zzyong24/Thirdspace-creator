@@ -1277,6 +1277,34 @@ describe("T1308 真实SDK历史意图归属",()=>{
   if(["new","unmount","same-scope-remount","scope-ABA","owner-ABA"].includes(mode)){expect.soft(old.chat.messages).toBe(protectedMessages);expect.soft(old.conversationId).not.toBe("history-A");}
   if(mode!=="unmount")expect(screen.getByLabelText("我能帮你做什么")).toHaveValue("新的未发送输入");await settle(()=>nextA.resolve([]));
  });
+ it.each(["恢复原会话", "手动改选"])("[T-1525] 同一批切组再切回，旧读失效，当前读仍可%s", async mode => {
+  const { writeCurrentGroupId } = await import("@/lib/http-transport");
+  const old = deferred(), current = deferred();
+  localStorage.setItem(pointerKey(), "history-A");
+  protocol.listMessages.mockReturnValueOnce(old.promise).mockReturnValueOnce(current.promise)
+    .mockResolvedValue(rows("B") as any);
+  render(<Composer/>);
+  expect(protocol.listMessages).toHaveBeenCalledOnce();
+  const session = protocol.live;
+  await settle(() => {
+   writeCurrentGroupId("history-other-group");
+   writeCurrentGroupId("fixture-valid-empty-group");
+  });
+  expect(protocol.live).toBe(session);
+  expect(protocol.listMessages).toHaveBeenCalledTimes(2);
+  expect(protocol.listMessages).toHaveBeenLastCalledWith(expect.objectContaining({params:{conversationId:"history-A"}}));
+  if (mode === "手动改选") await pick("B");
+  await settle(() => current.resolve(rows("A")));
+  await settle(() => old.resolve(rows("旧")));
+  const selected = mode === "手动改选" ? "B" : "A";
+  await screen.findByText("会话"+selected+"的真实原话");
+  expect(screen.queryByText("会话旧的真实原话")).toBeNull();
+  expect(session.conversationId).toBe("history-"+selected);
+  expect(localStorage.getItem(pointerKey())).toBe("history-"+selected);
+  await settle(() => window.dispatchEvent(new Event("creatoros:accounts-changed")));
+  expect(protocol.listMessages).toHaveBeenCalledTimes(mode === "手动改选" ? 3 : 2);
+  expect(protocol.fetch).not.toHaveBeenCalled();
+ });
  it("StrictMode仍可正常恢复，不因cleanup取消后跳过第二setup",async()=>{
   localStorage.setItem(pointerKey(),"history-A");protocol.listMessages.mockResolvedValue(rows("A") as any);render(<React.StrictMode><Composer/></React.StrictMode>);await screen.findByText("会话A的真实原话");expect(protocol.live.conversationId).toBe("history-A");
  });

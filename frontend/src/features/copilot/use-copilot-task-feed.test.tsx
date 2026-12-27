@@ -30,6 +30,47 @@ describe("[T-1518] 会话回执与后台通知", () => {
     vi.useRealTimers();
   });
 
+  it("[T-1525] 首次失败不新开轮询，已有轮询连续失败三轮暂停，成功读取重置计数", async () => {
+    const active = { id: "active", taskType: "script.draft", status: "running" };
+    const unavailable = new Error("列表暂时中断");
+    listTasks.mockRejectedValueOnce(unavailable).mockResolvedValueOnce([active, chat("waiting_user")])
+      .mockRejectedValueOnce(unavailable).mockRejectedValueOnce(unavailable)
+      .mockResolvedValueOnce([active, chat("waiting_user")]).mockRejectedValue(unavailable);
+    const { result } = renderHook(() => useCopilotTaskFeed(groupA, false));
+    await act(async () => { await vi.advanceTimersByTimeAsync(48_000); });
+    expect(listTasks).toHaveBeenCalledOnce();
+    await act(async () => { await result.current.refreshRecentTasks(); });
+    const last = result.current.turnIndex;
+    await act(async () => { await vi.advanceTimersByTimeAsync(96_000); });
+    expect(listTasks).toHaveBeenCalledTimes(8);
+    expect(result.current.turnIndex).toBe(last);
+    expect(await result.current.recentChatTurns.current).toEqual([]);
+    listTasks.mockResolvedValueOnce([chat("running")]);
+    await act(async () => { await result.current.refreshRecentTasks(); });
+    expect(result.current.turnIndex.recent).toMatchObject([{ code: undefined, observe: true }]);
+    await act(async () => { await vi.advanceTimersByTimeAsync(48_000); });
+    expect(listTasks).toHaveBeenCalledTimes(9);
+  });
+
+  it("[T-1525] 已显示的暂停回执在断联时保留，重选会话不能复用失去时效的列表", async () => {
+    listTasks.mockResolvedValueOnce([chat("waiting_user")]).mockRejectedValueOnce(new Error("中断"));
+    const { result } = renderHook(() => useCopilotTaskFeed(groupA, false));
+    await act(async () => {});
+    const last = result.current.turnIndex;
+    await act(async () => { await result.current.refreshRecentTasks(); });
+    expect(result.current.turnIndex).toBe(last);
+    expect(await result.current.recentChatTurns.current).toEqual([]);
+    act(() => { result.current.rememberChecked(); });
+    expect(result.current.turnIndex.recent).toEqual([]);
+    const checked = { ...last.recent[0]!, taskId: "checked" };
+    act(() => { result.current.rememberChecked(checked); });
+    expect(result.current.turnIndex.checked).toBe(checked);
+    listTasks.mockResolvedValueOnce([chat("running", "new")]);
+    await act(async () => { await result.current.refreshRecentTasks(); });
+    expect(result.current.turnIndex.checked).toBeUndefined();
+    expect(result.current.turnIndex.recent).toMatchObject([{ taskId: "new", code: undefined }]);
+  });
+
   it("上次读取失败后仍完成等待的显式刷新，轮询不追加排队读取", async () => {
     let fail!: (reason: Error) => void;
     listTasks.mockImplementationOnce(() => new Promise((_, reject) => { fail = reject; }))
