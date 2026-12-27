@@ -1,5 +1,5 @@
 import {beforeAll,afterAll,it,expect,vi} from 'vitest';
-import {createDb,executionTasks,eq,type Db} from '@creatoros/backend';
+import {createDb,executionTasks,eq,sql,type Db} from '@creatoros/backend';
 import {createExecutionRoute} from '@creatoros/contract/execution-worker';
 import {createPersistentTaskService} from './persistent-task.service';
 import {createExecutionCallLedgerService} from './execution-call-ledger.service';
@@ -45,17 +45,23 @@ async function storedTask(id: string) {
   return task!;
 }
 
-it.each(["first", "legacy-null", "sibling"])(
+it.each(["first", "legacy-null", "sibling", "wrapped-first", "wrapped-sibling"])(
   "绑定回合、工具和用量时只传当前调用，不回传原大字段，完整保留锁内任务（%s）",
   async mode => {
     const large = "a".repeat(180_000);
     const sibling = { threadId: "old", retained: { original: large, unknown: [null, false] } };
-    const other = mode === "sibling" ? { prior: sibling } : {};
+    const hasSibling = mode === "sibling" || mode === "wrapped-sibling";
+    const other = hasSibling ? { prior: sibling } : {};
     const f = await fixture("codex", {
       frozen: { image: "data:image/png;base64," + large, context: { source: "原始内容" } },
-      ...(mode === "legacy-null" ? { codexCalls: null } : mode === "sibling" ? { codexCalls: other } : {}),
+      ...(mode === "legacy-null" ? { codexCalls: null } : hasSibling ? { codexCalls: other } : {}),
     });
     const original = await storedTask(f.ref.executionTaskId);
+    if (mode.startsWith("wrapped-")) {
+      await db.update(executionTasks)
+        .set({ payload: sql`to_jsonb(${executionTasks.payload}::text)` })
+        .where(eq(executionTasks.id, f.ref.executionTaskId));
+    }
     const root = { threadId: "thread", turnId: "turn" };
     const tool = { callId: f.callId, toolCallId: 'tool.一,{a}"', toolName: "read", input: '{"key":"值"}' };
     const observedUsage = { inputTokens: 10, outputTokens: 2, totalTokens: 12 };

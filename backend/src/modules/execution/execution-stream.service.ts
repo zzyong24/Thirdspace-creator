@@ -2,7 +2,6 @@ import {workspaceFilter} from "../../workspace-scope";
 import { isDeepStrictEqual } from "node:util";
 import {
   and,
-  or,
   eq,
   asc,
   desc,
@@ -58,13 +57,19 @@ async function readCallCursor(tx: Transaction, taskId: string, callId: string) {
 
 // 冻结输入和业务任务分别标记聊天。不能因输入版本变化、缺少字段而放开宿主事件权限。
 async function isChatTask(tx: Transaction, taskId: string) {
-  const [chat] = await tx.select({ id: executionTasks.id }).from(executionTasks)
+  const payload = executionTasks.payload, input = aiTasks.inputData;
+  // 常规对象只返回判定结果。仅对旧字符串走原列解码器，避免把无关文本强转成 JSON。
+  const [row] = await tx.select({
+    chat: sql<boolean | null>`${payload} #>> '{modelInput,kind}' = 'chat.run'
+      or ${input} ->> 'kind' = 'chat.run'`,
+    legacyTask: sql`case when jsonb_typeof(${payload}) = 'string' then ${payload} end`.mapWith(payload),
+    legacyInput: sql`case when jsonb_typeof(${input}) = 'string' then ${input} end`.mapWith(input),
+  }).from(executionTasks)
     .leftJoin(aiTasks, eq(aiTasks.executionTaskId, executionTasks.id))
-    .where(and(eq(executionTasks.id, taskId), or(
-      sql`${executionTasks.payload} #>> '{modelInput,kind}' = 'chat.run'`,
-      sql`${aiTasks.inputData} ->> 'kind' = 'chat.run'`,
-    )));
-  return Boolean(chat);
+    .where(eq(executionTasks.id, taskId));
+  const model = (row?.legacyTask as { modelInput?: unknown } | null)?.modelInput;
+  return row?.chat === true || [model, row?.legacyInput].some(value =>
+    value !== null && typeof value === "object" && "kind" in value && value.kind === "chat.run");
 }
 
 /** 流内容先落库再发布；终态只从execution_tasks读取，UI finish事件没有状态权。 */

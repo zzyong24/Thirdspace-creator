@@ -398,17 +398,23 @@ it("按序写入不搬运聊天附件、工具目录或上一条大事件，交�
   expect(reread.events[0]?.chunk.url).toBe(large);
 });
 
-it.each(["pi", "codex", "unknown-version", "missing-input"] as const)(
+it.each(["pi", "codex", "unknown-version", "missing-input", "wrapped-task", "wrapped-business", "wrapped-both"] as const)(
   "聊天流不能伪造宿主工具卡或结束事件（%s）",
   async variant => {
     const f = await fixture("stream-guard-" + variant);
     const tool = await hostTool(f);
-    if (variant === "missing-input") {
+    if (variant === "missing-input" || variant === "wrapped-business" || variant === "wrapped-both") {
       await db.insert(aiTasks).values({
         id: f.task.ownerId, userId: ctx.userId, accountId: ctx.accountId, executionTaskId: f.task.id,
-        taskType: "copilot.assist", inputData: { kind: "chat.run" }, idempotencyKey: f.task.id, requestedAt: now(),
+        taskType: "copilot.assist", idempotencyKey: f.task.id, requestedAt: now(),
+        inputData: variant === "missing-input" ? { kind: "chat.run" } : JSON.stringify({ kind: "chat.run" }),
       });
-    } else {
+    }
+    if (variant === "wrapped-task" || variant === "wrapped-both") {
+      await db.update(executionTasks)
+        .set({ payload: JSON.stringify({ modelInput: frozenChat("codex") }) })
+        .where(eq(executionTasks.id, f.task.id));
+    } else if (variant !== "missing-input" && variant !== "wrapped-business") {
       const modelInput = variant === "unknown-version"
         ? { ...frozenChat(), schemaFailurePolicyVersion: 99 }
         : frozenChat(variant);
@@ -422,6 +428,16 @@ it.each(["pi", "codex", "unknown-version", "missing-input"] as const)(
     expect(await append(f.call.id, [chunk("真实正文")])).toEqual({ nextIndex: 1, lastSequence: 1 });
   },
 );
+
+it("[T-1529] 无关业务字符串不阻断非聊天任务的展示", async () => {
+  const f = await fixture("non-chat-legacy");
+  await db.insert(aiTasks).values({
+    id: f.task.ownerId, userId: ctx.userId, accountId: ctx.accountId, executionTaskId: f.task.id,
+    taskType: "script", inputData: "普通文本", idempotencyKey: f.task.id, requestedAt: now(),
+  });
+  expect(await f.stream.append(f.ref, { callId: f.call.id, startIndex: 0, chunks: [{ type: "finish" }] }))
+    .toEqual({ nextIndex: 1, lastSequence: 1 });
+});
 
 it("非聊天任务仍可追加模型和工具展示内容，展示结束没有任务结算权", async () => {
   const modelInput = modelGenerationInputSchema.parse({

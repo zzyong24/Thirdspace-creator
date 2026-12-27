@@ -1,5 +1,5 @@
 import { beforeAll, afterAll, it, expect, vi } from "vitest";
-import { createDb, executionTasks, eq, type Db } from "@creatoros/backend";
+import { createDb, executionTasks, eq, sql, type Db } from "@creatoros/backend";
 import { createPersistentTaskService } from "./persistent-task.service";
 import { createExecutionModelIdentityService } from "./execution-model-identity.service";
 let db: Db,
@@ -24,7 +24,7 @@ beforeAll(async () => {
   client = f.client;
 });
 afterAll(async () => client?.close());
-async function fixture(extra: Record<string, unknown> = {}) {
+async function fixture(extra: Record<string, unknown> = {}, wrapped = false) {
   const tasks = createPersistentTaskService(db, { now }),
     id = `identity-${++seq}`;
   const modelInput = {
@@ -41,6 +41,11 @@ async function fixture(extra: Record<string, unknown> = {}) {
     idempotencyKey: id,
     payload: { ...extra, modelInput, unrelated: { keep: true } },
   });
+  if (wrapped) {
+    await db.update(executionTasks)
+      .set({ payload: sql`to_jsonb(${executionTasks.payload}::text)` })
+      .where(eq(executionTasks.id, task.id));
+  }
   const claim = (await tasks.claimTask({
     taskId: task.id,
     workerId: "worker",
@@ -59,8 +64,8 @@ async function fixture(extra: Record<string, unknown> = {}) {
     identity: createExecutionModelIdentityService(db, { now }),
   };
 }
-it("[T-1528] 首次绑定只回传无凭据身份，原任务、未知字段、锁和重放规则不变", async () => {
-  const f = await fixture({ future: { values: [null, false, 0, { 中文: "原文" }], attachment: "x".repeat(131072) } });
+it.each(["原对象", "旧字符串"])("[T-1528] 首次绑定只回传无凭据身份，原任务、未知字段、锁和重放规则不变（%s）", async mode => {
+  const f = await fixture({ future: { values: [null, false, 0, { 中文: "原文" }], attachment: "x".repeat(131072) } }, mode === "旧字符串");
   const stored = async () => (await db.select().from(executionTasks).where(eq(executionTasks.id, f.task.id)))[0]!;
   const original = await stored();
   const transaction = client.transaction.bind(client);
@@ -86,6 +91,9 @@ it("[T-1528] 首次绑定只回传无凭据身份，原任务、未知字段、�
     spy.mockRestore();
   }
   const modelIdentity = await f.identity.read(f.ref);
+  const [saved] = await db.select({ kind: sql<string>`jsonb_typeof(${executionTasks.payload})` })
+    .from(executionTasks).where(eq(executionTasks.id, f.task.id));
+  expect(saved?.kind).toBe("object");
   expect(await stored()).toStrictEqual({
     ...original, payload: { ...original.payload as object, modelIdentity },
   });

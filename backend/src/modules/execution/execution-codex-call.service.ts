@@ -5,6 +5,7 @@ import {executionBudgetSchema,frozenExecutionEngine,externalChatStartSchema,work
 import {createExecutionLeaseService} from './execution-lease.service';
 import {ConflictError} from './execution.errors';
 import {bindAssetExecution} from './asset-execution-binding';
+import {validatedPayloadForUpdate} from './execution-payload';
 /** 官方ID只附到已预约的原call；不创建任务或重发回合。 */
 export function createExecutionCodexCallService(db:Db,deps:{now?:()=>string}={}){
  const leases=createExecutionLeaseService(db,deps);
@@ -35,9 +36,10 @@ export function createExecutionCodexCallService(db:Db,deps:{now?:()=>string}={})
    // jsonb_set 不会补齐中间层，首次绑定或旧任务缺少对象时先按原语义构造 codexCalls。
    const saveBinding = (value: Record<string, unknown>) => {
      const root = payload.codexCalls;
+     const target = validatedPayloadForUpdate();
      const updated = root !== null && typeof root === 'object' && !Array.isArray(root)
-       ? sql`jsonb_set(${executionTasks.payload}, ARRAY['codexCalls', ${call.id}::text], ${JSON.stringify(value)}::jsonb, true)`
-       : sql`jsonb_set(${executionTasks.payload}, '{codexCalls}', ${JSON.stringify({ ...bindings, [call.id]: value })}::jsonb, true)`;
+       ? sql`jsonb_set(${target}, ARRAY['codexCalls', ${call.id}::text], ${JSON.stringify(value)}::jsonb, true)`
+       : sql`jsonb_set(${target}, '{codexCalls}', ${JSON.stringify({ ...bindings, [call.id]: value })}::jsonb, true)`;
      return tx.update(executionTasks).set({ payload: updated }).where(eq(executionTasks.id, task.id));
    };
    if(port==='recordCodexToolCall'){
