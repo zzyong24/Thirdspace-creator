@@ -33,7 +33,6 @@ import { API_FORMAT_OPTIONS, ProviderPresetRow, type ApiFormat } from "./model-c
 import { TestConnectionButton } from "./model-connection-test";
 import { SettingsFormRow } from "./settings-form-row";
 import { useModelConfigurationMutation } from "./use-model-configuration-mutation";
-const MODEL_CAPABILITY = "default";
 const MULTIMODAL_META = {
   image: {
     capability: "image.generate" as const,

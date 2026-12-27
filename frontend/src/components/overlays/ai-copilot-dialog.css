@@ -11,7 +11,7 @@
 [data-slot="ai-copilot-dialog"] [data-slot="copilot-header"] > span,
 [data-slot="ai-copilot-dialog"] [data-slot="copilot-header"] > div:first-of-type { display: none; }
 
-@container (min-width: 620px) {
+@container (min-width: 524px) {
   [data-slot="ai-copilot-dialog"][data-mode="chat"] [data-slot="ai-copilot-content"] {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
@@ -46,8 +46,13 @@
 }
 [data-slot="ai-copilot-dialog"] [data-slot="suggested-action-chips"] > div:last-child { margin-left: auto; }
 [data-slot="ai-copilot-dialog"] [data-slot="prompt-send-hint"] { white-space: normal; }
-[data-slot="ai-copilot-dialog"][data-mode="chat"] [data-slot="prompt-composer"]:focus-within {
-  border-color: var(--creatoros-brand);
+/* 仅在文本框聚焦时由整张输入卡标记焦点。其他操作保留各自轮廓和高对比模式。 */
+@media (forced-colors: none) {
+  [data-slot="ai-copilot-dialog"] [data-slot="prompt-composer"]:has([data-slot="prompt-input"]:focus-visible) {
+    outline: 2px solid var(--creatoros-brand);
+    outline-offset: -1px;
+    & [data-slot="prompt-input"]:focus-visible { outline: none; }
+  }
 }
 [data-slot="ai-copilot-dialog"][data-mode="chat"] [data-slot="prompt-input"] {
   border: 0;
@@ -102,8 +107,9 @@
     & [data-slot="copilot-attachment-picker"] > div + div {
       max-height: 3.25rem; overflow-y: auto; margin-top: 2px;
     }
-    & [data-slot="suggested-action-chips"] { gap: 4px; }
-    & [data-slot="suggested-action-chips"] > div:first-child { gap: 4px; }
+    /* 指令和操作可在同一行换行，清空和发送始终成组。 */
+    & [data-slot="suggested-action-chips"] { gap: 4px; justify-content: flex-start; }
+    & [data-slot="suggested-action-chips"] > div:first-child { display: contents; }
     & [data-slot="suggested-chip"] { gap: 4px; padding-inline: 7px; white-space: nowrap; }
     & [data-slot="copilot-empty"] { gap: 4px; padding-block: 0; }
   }

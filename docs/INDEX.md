@@ -1,18 +1,10 @@
-# docs/ 顶层导航索引
+# CreatorOS 文档导航
 
-> 这是 `docs/` 目录的**导航索引**,不复述任何内容——只告诉你「哪份文档是什么、去哪找」。
-> 真值分布在各文档里,本索引只做指路,避免造双真值。
+## 开发入口
 
-## 单一真值(读任何设计/实现前先对照)
-
-- **产品定位宪法 = [产品定位.md](产品定位.md)** —— 产品定位的**唯一真值**。所有 SPEC / 实现是否「合定位」以它为准。改方向/架构/数据归属须过 spec-review gate。
-- **执行总账 = [../BACKLOG.md](../BACKLOG.md)**(repo 根)—— 任务队列看板,唯一执行真相。需求即任务,状态强制落此。
-- **SPEC 审核台账 = [superpowers/specs/REVIEW_LEDGER.md](superpowers/specs/REVIEW_LEDGER.md)** —— 每份 SPEC 的 gate 裁决(PASS/CONCERNS/FAIL/未审)durable 状态。
-
-## 设计规范(SPEC)
-
-- **[superpowers/specs/](superpowers/specs/)** —— 全部设计规范落点。**先看 [superpowers/specs/INDEX.md](superpowers/specs/INDEX.md)**(按主题分组的顶层索引 + 一句话摘要 + 审核状态)。
-- **[superpowers/plans/](superpowers/plans/)** —— 历史实施计划(stage 化流程遗留;当前流程不再产 task 级重计划,见 CLAUDE.md 铁律 6)。
+- 从[项目规则](../AGENTS.md)进入，按[任务看板](../BACKLOG.md)的具体任务查阅 SPEC 和验收记录。[开发指引](development/README.md)列出本地启动与检查方法。
+- [产品定位](产品定位.md)界定产品方向。[功能规格](features/)保存现行功能的范围及验证要求。[阶段清单](../orchestrator/ARTIFACT_MANIFEST.yaml)记录阶段和检查要求。
+- [系统架构](../orchestrator/SYSTEM_ARCHITECTURE.md)说明服务之间的调用边界。[验证记录](verification/)按任务保存测试方法和适用版本。
 
 ## 核查 / 对齐
 
@@ -23,7 +15,6 @@
 - [CreatorOS-产品评审与工作流重设计.md](CreatorOS-产品评审与工作流重设计.md)
 - [CreatorOS-七步整合设计.md](CreatorOS-七步整合设计.md)
 - [CreatorOS-module-and-workflow-map.md](CreatorOS-module-and-workflow-map.md) —— 功能模块与端到端链路地图。
-- [product-walkthrough-report.md](product-walkthrough-report.md) —— 产品走查报告。
 
 ## 使用 / 配置指南
 
@@ -41,13 +32,13 @@
 
 - [desktop-architecture-rfc.md](desktop-architecture-rfc.md) —— 桌面端架构 RFC(另见 specs/2026-07-05-desktop-app-architecture-overview.md)。
 - [DEPLOYMENT.md](DEPLOYMENT.md) —— 部署说明。
-- [RELEASING.md](RELEASING.md) —— 桌面版发布手册(渠道化分发,T-396c)。
-- [PROTECTION.md](PROTECTION.md)、[SHARED-CHANGE-REQUEST.md](SHARED-CHANGE-REQUEST.md) —— 保护规则 / 共享变更请求约定。
+- [桌面构建、发布与更新](RELEASING.md)
+- [客户端与数据保护历史设计](PROTECTION.md)
 
-## 进度 / 状态
+## 查找旧记录
 
-- [project-progress-overview.md](project-progress-overview.md)、[project-status-review.md](project-status-review.md) —— 进度总览 / 状态复盘(快照,以 BACKLOG 为准)。
-- [../BACKLOG-archive.md](../BACKLOG-archive.md) —— 已归档的 ✅ 完成任务全文(单一份,repo 根;原 `docs/BACKLOG-archive.md` 已于 T-529 并入根版并删除)。
+- [已归档任务](../BACKLOG-archive.md)与[旧版规格索引](superpowers/specs/INDEX.md)可用于追溯历史决定。旧审查结果见[审核台账](superpowers/specs/REVIEW_LEDGER.md)。
+- [历史资料索引](archive/README.md)收录早期页面计划、旧发行手册和项目快照。更早的执行拆解见[历史计划](superpowers/plans/)。
 
 ## 工程笔记 / 调研 / 交接 / 安全 / 素材(子目录)
 
@@ -62,4 +53,4 @@
 
 ---
 
-> 维护提示:新增 `docs/` 顶层文档时在此登记一行;新增 SPEC 请登记到 [superpowers/specs/INDEX.md](superpowers/specs/INDEX.md) 而非本文件。
+新增任务时，请在[看板](../BACKLOG.md)中链接任务对应的 SPEC。新增通用开发入口时再更新这份索引。

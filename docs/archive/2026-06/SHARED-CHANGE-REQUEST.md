@@ -1,3 +1,5 @@
+> 旧版共享视觉层交接记录。本文保留当时的描述、路径和结论。当前工作请从[项目导航](../../INDEX.md)进入。
+
 # Shared Visual Layer — Change Request for Phase 3
 
 Date: 2026-06-14

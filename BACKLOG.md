@@ -6,6 +6,8 @@
 
 |ID|任务|状态|审核|验收|文档|一句话|
 |---|---|---|---|---|---|---|
+|T-1527|减少任务访问校验时的重复读取|🔨|—|—|[SPEC](docs/features/t1527-admission-read.md)|核对工作区和采集作业时只查询实际需要的字段，保留两次检查和所有权限约束。|
+|T-1528|减少首次绑定模型身份的回传量|🔨|—|—|[SPEC](docs/features/t1528-model-identity.md)|保留原任务、模型和路由核验，首次绑定只写需要的身份信息。|
 |T-1525|快速切回账号组仍恢复原会话及暂停回执|🔨|—|—|[SPEC](docs/features/t1525-conversation-scope.md)|旧读取失效后重新核对原会话，保持显式继续和取消的权限。|
 |T-1526|关闭切换作品时雷达的旧详情回写窗口|🔨|—|—|[SPEC](docs/features/t1526-radar-selection.md)|选择与刷新交叠时不把旧作品的状态、报错或轮询带到新选择。|
 |T-1524|缩减 Codex 用量、工具和回合绑定的重复写入|🔨|—|—|[SPEC](docs/features/t1524-codex-bindings.md)|保留原事务与预算校验，避免每次都向数据库传回整份图片。|
@@ -48,7 +50,7 @@
 |T-1437|飞书模型折扣与折后价更新|✅|—|—|[SPEC](docs/features/t1437-model-discount-price-docs.md)|核实当前型号与计价，按用户确认折扣补齐两篇文档。|
 |T-1436|飞书体验与正式交付文档更新|✅|—|—|[SPEC](docs/features/t1436-feishu-guides-refresh.md)|同步当前功能、模型说明及已验收双端安装包，保留历史附件。|
 |T-1435|双端CI接入sidecar签名密钥|✅|—|—|[SPEC](docs/features/t1435-ci-root-signing.md)|用户允许将既有根私钥接入GitHub Actions Secret，修复双端打包并重跑。|
-|T-1434|官网与购买页真实截图及SEO优化|✅|—|PASS:fb8e2d3855ba|[SPEC](docs/features/t1434-website-changelog-refresh.md)|用户授权两站使用14张原始实拍截图、无需脱敏，并优化搜索匹配；沿用v1.2.0/v1.3.0。|
+|T-1434|官网与购买页真实截图及SEO优化|🔨|—|待验|[SPEC](docs/features/t1434-website-changelog-refresh.md)|用户授权两站使用14张原始实拍截图、无需脱敏，并优化搜索匹配；沿用v1.2.0/v1.3.0。|
 |T-1433|重复发布同步不误改项目版本|✅|PASS[REV:22b8d85b13ac]|—|[SPEC](docs/features/t1433-project-noop-timestamps.md)|修复两个可复现空操作更新时间写入点。|
 |T-1432|修复接手看板重复与任务包生成阻塞|✅|PASS[REV:2cac63f1896c]|—|[SPEC](docs/features/t1432-handoff-control-repair.md)|用户授权逐条修复；原记录与审核票据保全，密钥和新Mac包不动。|
 

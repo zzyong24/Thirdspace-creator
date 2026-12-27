@@ -4,11 +4,11 @@
     "work_branch": "main"
   },
   "summary": {
-    "verticals": 339,
-    "tasks_done": 96,
-    "tasks_total": 466,
+    "verticals": 341,
+    "tasks_done": 98,
+    "tasks_total": 468,
     "tasks_pending": 370,
-    "verticals_complete": 35
+    "verticals_complete": 37
   },
   "verticals": [
     {
@@ -298,24 +298,13 @@
       "step_depends_on": {},
       "write_set": [
         "frontend/src/app/globals.css",
-        "frontend/src/styles/**",
-        "frontend/src/components/overlays/**",
-        "frontend/src/components/ui/**",
-        "frontend/src/components/ai/**",
-        "frontend/src/components/shell/**",
+        "frontend/src/styles/conversation.css",
+        "frontend/src/styles/tokens.css",
+        "frontend/src/styles/creatoros-studio.css",
+        "frontend/src/styles/creatoros-system.css",
+        "frontend/src/styles/creatoros-polish.css",
         "frontend/src/features/copilot/positioning-conversation.module.css",
-        "frontend/src/features/copilot/chat-message.tsx",
-        "frontend/src/features/copilot/chat-message.test.tsx",
-        "frontend/src/features/production/production-script-markdown-panel.tsx",
-        "frontend/src/features/dashboard/dashboard-page.module.css",
-        "frontend/src/features/intelligence/intelligence-workbench.module.css",
-        "frontend/src/features/projects/projects-page.module.css",
-        "frontend/src/features/assets/assets-workspace.module.css",
-        "frontend/src/features/topics/topics-workflow.module.css",
-        "frontend/src/features/daily-report/daily-report.module.css",
-        "frontend/src/app/layout.tsx",
-        "frontend/src/lib/**",
-        "docs/verification/t1498/**",
+        "frontend/src/components/overlays/ai-copilot-dialog.css",
         "orchestrator/process/reconcile.config.json",
         "docs/features/t1517-typography.md",
         "docs/verification/t1517/**"
@@ -23974,7 +23963,7 @@
       "tasks": [
         {
           "step": "implementation",
-          "status": "pending"
+          "status": "done"
         }
       ],
       "blocked_reason": null,
@@ -23999,7 +23988,9 @@
       "step_write_set": {},
       "step_read_set": {},
       "step_exclusive_resources": {},
-      "commits": {}
+      "commits": {
+        "implementation": "0167ae27705607776fe83a8869b38d0349376da4"
+      }
     },
     {
       "id": "T-1526",
@@ -24010,7 +24001,7 @@
       "tasks": [
         {
           "step": "implementation",
-          "status": "pending"
+          "status": "done"
         }
       ],
       "blocked_reason": null,
@@ -24033,6 +24024,77 @@
         "docs/features/t1526-radar-selection.md",
         "frontend/package.json",
         "docs/features/t1521-radar-refresh.md"
+      ],
+      "exclusive_resources": [],
+      "step_write_set": {},
+      "step_read_set": {},
+      "step_exclusive_resources": {},
+      "commits": {
+        "implementation": "fff7c57a50f4881821eee827e4eaa1549d78e2bf"
+      }
+    },
+    {
+      "id": "T-1527",
+      "archetype": [
+        "user-authored"
+      ],
+      "task_id": "T-1527",
+      "tasks": [
+        {
+          "step": "implementation",
+          "status": "pending"
+        }
+      ],
+      "blocked_reason": null,
+      "depends_on": [],
+      "step_depends_on": {},
+      "write_set": [
+        "backend/src/modules/scheduling/private-collector-admission.service.ts",
+        "backend/src/modules/scheduling/private-collector-wechat-admission.test.ts",
+        "backend/src/modules/scheduling/private-collector-admission.service.test.ts",
+        "docs/features/t1527-admission-read.md",
+        "docs/verification/t1527/**"
+      ],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t1527-admission-read.md",
+        "backend/package.json",
+        "docs/features/t1516-harness.md",
+        "backend/src/modules/execution/execution-lease.service.ts"
+      ],
+      "exclusive_resources": [],
+      "step_write_set": {},
+      "step_read_set": {},
+      "step_exclusive_resources": {},
+      "commits": {}
+    },
+    {
+      "id": "T-1528",
+      "archetype": [
+        "user-authored"
+      ],
+      "task_id": "T-1528",
+      "tasks": [
+        {
+          "step": "implementation",
+          "status": "pending"
+        }
+      ],
+      "blocked_reason": null,
+      "depends_on": [],
+      "step_depends_on": {},
+      "write_set": [
+        "backend/src/modules/execution/execution-model-identity.service.ts",
+        "backend/src/modules/execution/execution-model-identity.service.test.ts",
+        "docs/features/t1528-model-identity.md",
+        "docs/verification/t1528/**"
+      ],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t1528-model-identity.md",
+        "backend/package.json",
+        "docs/features/t1524-codex-bindings.md",
+        "backend/src/modules/execution/execution-lease.service.ts"
       ],
       "exclusive_resources": [],
       "step_write_set": {},

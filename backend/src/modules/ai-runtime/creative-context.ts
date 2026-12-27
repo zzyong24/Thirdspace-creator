@@ -1492,34 +1492,6 @@ function formatOutline(outline: {
   return lines.join("\n");
 }
 
-// Render the adopted thesis nodes into a compact brief the downstream 策划 nodes reason
-// against (grouped by column, in the locked 核心论点→支撑→证据→反驳 order).
-const THESIS_COLUMN_LABEL: Record<string, string> = {
-  core: "核心论点",
-  support: "支撑依据",
-  evidence: "证据",
-  counter: "反驳",
-};
-
-function formatThesisNodes(
-  nodes: Array<{ column: string; title: string; summary: string }>,
-): string {
-  if (nodes.length === 0) return "";
-  const lines: string[] = [];
-  for (const column of ["core", "support", "evidence", "counter"]) {
-    const inColumn = nodes.filter((n) => n.column === column);
-    if (inColumn.length === 0) continue;
-    lines.push(`【${THESIS_COLUMN_LABEL[column] ?? column}】`);
-    for (const n of inColumn) {
-      const title = n.title.trim();
-      const summary = n.summary.trim();
-      if (!title && !summary) continue;
-      lines.push(`· ${title}${title && summary ? "：" : ""}${summary}`);
-    }
-  }
-  return lines.join("\n");
-}
-
 function formatPositioning(center: {
   profile: {
     persona: string;

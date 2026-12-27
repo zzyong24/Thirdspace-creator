@@ -1,14 +1,19 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { resolve, dirname } from 'node:path';
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'../../..');
-const out=resolve(root,'docs/verification/t1434/r6');
+const out=resolve(root,'docs/verification/t1434/r7');
 const baseline=resolve(root,'docs/verification/t1434/r3');
 const commit=execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim();
 const local=process.argv.includes('--local');
+const record=process.argv.includes('--report');
+if (local && record) throw Error("正式官网验收必须使用线上两站");
+const space=process.env.CREATOROS_ASSISTANT_EGO_SPACE?.trim() || 'CreatorOS 官网验收';
+execFileSync('ego-browser',['skill'],{stdio:'ignore'});
+if(record)mkdirSync(out,{recursive:true});
 const sites=[{name:'官网',url:local?'http://127.0.0.1:8764/':'https://creatoros.aitongban.cloud/',canonical:'https://creatoros.aitongban.cloud/'},{name:'购买页',url:local?'http://127.0.0.1:8765/creatoros/':'https://buy.aitongban.cloud/creatoros/',canonical:'https://buy.aitongban.cloud/creatoros/'}];
 const checkIds=['download-removed','versions','keyboard-refresh','responsive','real-screenshots','seo','storefront-preserved'];
 const hash=x=>createHash('sha256').update(x).digest('hex');
@@ -26,7 +31,10 @@ for(const [path,canonical] of [['website/index.html',sites[0].canonical],['websi
  const html=readFileSync(resolve(root,path),'utf8');assert.ok(html.includes('rel="canonical" href="'+canonical+'"'));assert.equal((html.match(/<h1\b/g)||[]).length,1);assert.ok(html.includes('schema.org/SoftwareApplication'));assert.ok(html.includes('og:image'));assert.equal(new Set([...html.matchAll(/src="(\/shots\/real\/[^" ]+)"/g)].map(m=>m[1])).size,14);
 }
 const script=`
-const task=await taskSpace(8), page=task.page('p1');
+const task=await useTaskSpace(${JSON.stringify(space)});
+const tabs=await task.tabs();
+if(tabs.length!==1||tabs[0].label!=='p1'||tabs[0].openedBy!=='agent')throw Error('请使用该任务的独立验收页');
+const page=task.page('p1'), record=${record};
 const fs=await import('node:fs/promises');
 // Ego原生指针动作会恢复实际窗口尺寸；用同一Page的CDP输入保持声明的视口。
 const click=async selector=>{
@@ -38,6 +46,7 @@ const focus=async selector=>page.evaluate(selector=>{const [css,nth]=selector.re
 const press=async(selector,name)=>{await focus(selector);await key(name);};
 const sites=${JSON.stringify(sites)}, viewports=[{width:1440,height:1000},{width:390,height:844}], checks=${JSON.stringify(checkIds)};
 const captures=[], observations=[];
+try {
 for(const site of sites)for(const viewport of viewports){
  console.log('验证 '+site.name+' '+viewport.width);
  await page.goto(site.url);
@@ -90,22 +99,35 @@ for(const site of sites)for(const viewport of viewports){
  }
  captures.push({checkpoint:site.name,check_ids:checks,viewport,text:initial.copy});
  await page.evaluate(sel=>document.querySelector(sel==='#gallery img'?'#gallery':'#screenshots').scrollIntoView({behavior:'instant'}),selector);
+ if(record){
  const shot=await page.cdp('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
  await fs.writeFile(${JSON.stringify(out)}+'/'+(site.name==='官网'?'website':'store')+'-'+viewport.width+'.png',Buffer.from(shot.data,'base64'));
+ }
  observations.push({site:site.name,viewport,...initial,zoom:true,keyboardZoom:true,plans:site.name==='购买页'?'两套餐切换/领取入口通过，未下单或兑换':'不适用'});
  await page.reload();
  if(site.name==='购买页')await page.waitForSelector('#app[aria-busy="false"]');
  if(await page.evaluate(()=>document.querySelectorAll('.real-gallery img,#gallery img').length)!==14)throw Error('刷新截图缺失');
 }
+if(record){
 await fs.writeFile(${JSON.stringify(out)}+'/visible-copy.json',JSON.stringify({schema:'frontend-visible-copy/v1',task_id:'T-1434',commit_sha:${JSON.stringify(commit)},captures},null,2));
 await fs.writeFile(${JSON.stringify(out)}+'/browser-observations.json',JSON.stringify({observedAt:new Date().toISOString(),observations},null,2));
+ }else if(!${local}){
+ const expected=JSON.parse(await fs.readFile(${JSON.stringify(out)}+'/visible-copy.json','utf8'));
+ const {deepStrictEqual}=await import("node:assert/strict");
+ deepStrictEqual(captures,expected.captures);
+ }
+}finally{
+ await page.cdp('Emulation.clearDeviceMetricsOverride',{});
+}
 console.log('两站真实浏览器检查通过：两种视口、各14张截图、鼠标/键盘预览、版本切换、套餐选择与刷新；未创建订单/兑换。');
 `;
 const result=spawnSync('ego-browser',['nodejs'],{cwd:root,input:script,encoding:'utf8',maxBuffer:1024*1024});
 const output=`${result.stdout??''}${result.stderr??''}`;
-writeFileSync(resolve(out,'browser-run.log'),output.trimEnd()+'\n');process.stdout.write(output);
+if(record)writeFileSync(resolve(out,'browser-run.log'),output.trimEnd()+'\n');process.stdout.write(output);
 if(result.status!==0)process.exit(result.status||1);
+if(record){
 const contract=readFileSync(resolve(root,'docs/features/t1434-website-changelog-refresh.md'),'utf8');
-const evidence='docs/verification/t1434/r6/browser-observations.json';
-const report={schema:'frontend-validation/v1',task_id:'T-1434',commit_sha:commit,contract_sha:hash(contract).slice(0,12),contract_path:'docs/features/t1434-website-changelog-refresh.md',observed_at:new Date().toISOString(),status:'pass',run:{verify_key:'website-t1434',command:'node docs/verification/t1434/verify-website.mjs',exit_code:0,output_ref:'docs/verification/t1434/r6/browser-run.log'},environment:{surface:'browser',runtime:'Ego Lite Chromium，真实官网与购买页',viewports:[{width:1440,height:1000,result:'pass'},{width:390,height:844,result:'pass'}]},data:{mode:'non-fixture',witnesses:[{id:'creatoros-public-site',role:'官网实际截图'},{id:'creatoros-public-store',role:'购买站实际截图'}]},levels:{logic:{status:'pass',evidence_ref:'docs/verification/t1434/r6/website-tests.log'},surface:{status:'pass',evidence_ref:evidence},journey:{status:'pass',evidence_ref:evidence},experience:{status:'not-requested',evidence_ref:'真实浏览器自动检查，不冒用户人工验收'}},checks:checkIds.map(id=>({id,test_id:'website-'+id,result:'pass',evidence_ref:evidence})),coverage:['refresh','keyboard'].map(condition=>({condition,result:'pass',evidence_ref:evidence})),tdd_red_ref:'静态内容不制造TDD红测；线上旧页面缺少14张截图及SEO的失败见 docs/verification/t1434/r3/production-before.log',open_defects:[],visible_copy:{artifact_path:'docs/verification/t1434/r6/visible-copy.json',artifact_sha256:hash(readFileSync(resolve(out,'visible-copy.json')))}};
-if(process.argv.includes('--report'))writeFileSync(resolve(out,'frontend-report.md'),'# 两站真实截图与SEO验收\n\n```frontend-validation\n'+JSON.stringify(report,null,2)+'\n```\n');
+const evidence='docs/verification/t1434/r7/browser-observations.json';
+const report={schema:'frontend-validation/v1',task_id:'T-1434',commit_sha:commit,contract_sha:hash(contract).slice(0,12),contract_path:'docs/features/t1434-website-changelog-refresh.md',observed_at:new Date().toISOString(),status:'pass',run:{verify_key:'website-t1434',command:'node docs/verification/t1434/verify-website.mjs',exit_code:0,output_ref:'docs/verification/t1434/r7/browser-run.log'},environment:{surface:'browser',runtime:'Ego Lite Chromium，真实官网与购买页',viewports:[{width:1440,height:1000,result:'pass'},{width:390,height:844,result:'pass'}]},data:{mode:'non-fixture',witnesses:[{id:'creatoros-public-site',role:'官网实际截图'},{id:'creatoros-public-store',role:'购买站实际截图'}]},levels:{logic:{status:'pass',evidence_ref:'docs/verification/t1434/r7/website-tests.log'},surface:{status:'pass',evidence_ref:evidence},journey:{status:'pass',evidence_ref:evidence},experience:{status:'not-requested',evidence_ref:'真实浏览器自动检查，不冒用户人工验收'}},checks:checkIds.map(id=>({id,test_id:'website-'+id,result:'pass',evidence_ref:evidence})),coverage:['refresh','keyboard'].map(condition=>({condition,result:'pass',evidence_ref:evidence})),tdd_red_ref:'静态内容不制造TDD红测；线上旧页面缺少14张截图及SEO的失败见 docs/verification/t1434/r3/production-before.log',open_defects:[],visible_copy:{artifact_path:'docs/verification/t1434/r7/visible-copy.json',artifact_sha256:hash(readFileSync(resolve(out,'visible-copy.json')))}};
+writeFileSync(resolve(out,'frontend-report.md'),'# 官网与购买页交互回归\n\n使用本轮独立的 Ego Lite 验收页重新核对已公开的两个站点。原先的第四轮报告保留在原目录。仅核对展示、预览与套餐选择，未下单、兑换、发布或修改站点。\n\n```frontend-validation\n'+JSON.stringify(report,null,2)+'\n```\n');
+}

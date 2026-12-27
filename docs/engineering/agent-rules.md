@@ -8,10 +8,10 @@
 
 - **工作树按需创建、结束回收（用户2026-10-21纠正）**：优先复用现有合适目录；没有并行写入隔离需求时不新建工作树，确需隔离时仍守写入边界。任务结束核对独有代码并整合到主分支，保全未提交内容与不可再生证据后移除闲置工作树，不长期堆积整树、`node_modules`、`.next` 和 Rust `target`。Git保留引用与最小差量归档用于恢复，历史证据优先留外盘；有活动进程的目录不靠强删来中断工作。
 
-- **页面沿项目原有已稳定风格（用户2026-10-19纠正）**：用户已撤销OilUI要求。新增、调整和评审页面均参照项目已有稳定页面，复用原tokens与组件，禁止再引入第二套风格；遵循[账号组页面规范](docs/features/t1022-account-group-workspace/UI_RULES.md)中原有布局、状态与真实操作原则。保留改动前基线并核对实际视觉和操作结果；产品编排、服务契约、数据隔离和适用功能验收继续执行，不另设被撤销的技能或审美评分门。
+- **页面沿项目原有已稳定风格（用户2026-10-19纠正）**：用户已撤销OilUI要求。新增、调整和评审页面均参照项目已有稳定页面，复用原tokens与组件，禁止再引入第二套风格；遵循[账号组页面规范](../features/t1022-account-group-workspace/UI_RULES.md)中原有布局、状态与真实操作原则。保留改动前基线并核对实际视觉和操作结果；产品编排、服务契约、数据隔离和适用功能验收继续执行，不另设被撤销的技能或审美评分门。
 
 - **界面性能防复发（LED-047）**：同页弹层的链接和程序化按钮共用本地打开路径，不等待整页加载；真实页面/筛选导航保留路由。折叠大对象按需渲染；轮询必须限制在途请求并防止过期或卸载回写。改动这些路径运行 LED-047 回归，不靠删除历史或阻断合法任务提速。
-- **超时预算防复发（LED-053）**：单次正执行、请求、有限结果观察与探针最短两分钟，保留更长预算；独立外层覆盖内层完整串行/重试/排队/启动及清理余量。转录、生成、渲染继承原持久任务剩余期限，耗尽立即停止，不能续期；continuous与取消仍守原归属/心跳。等待结束保留原任务ID和真实状态，不自动重发。间隔、TTL、媒体长度不是执行上限；SDK页面默认、零值及秒/毫秒单位必须查真实消费者。改动运行 `node tools/timeout-policy/verify.mjs`，至少实际公共链路回归，不仅helper；规范见 [执行超时规范](docs/engineering/timeout-policy.md)。
+- **超时预算防复发（LED-053）**：单次正执行、请求、有限结果观察与探针最短两分钟，保留更长预算；独立外层覆盖内层完整串行/重试/排队/启动及清理余量。转录、生成、渲染继承原持久任务剩余期限，耗尽立即停止，不能续期；continuous与取消仍守原归属/心跳。等待结束保留原任务ID和真实状态，不自动重发。间隔、TTL、媒体长度不是执行上限；SDK页面默认、零值及秒/毫秒单位必须查真实消费者。改动运行 `node tools/timeout-policy/verify.mjs`，至少实际公共链路回归，不仅helper；规范见 [执行超时规范](timeout-policy.md)。
 - **严禁假按钮**:UI 控件要么真实有效,要么删掉。
 - **关键链路禁止质量门反杀可用性**:启动、保存、生成、渲染、导出、发布等上一版可完成的合法任务，
   不得因新增审美、布局或质量规则变成整单失败。存在隐藏可选图层、切换安全布局、跳过单个问题素材、
@@ -42,7 +42,7 @@
 ## 调研/踩坑归档铁律(research-as-asset,hook 不注入靠此处)
 
 - **调研类子代理(盘点/对比/核查/源码蒸馏)收口必归档** `docs/research/YYYY-MM-DD-<topic>-research.md`:对比表全量保留(含被否决项+理由),结论写明谁拍板/何时/条件;SPEC 只引链接不复述。派发 prompt 末尾必带「交付报告须给出可直接归档的结构」。
-- **实施踩坑当轮进** [docs/engineering-notes/pitfalls.md](docs/engineering-notes/pitfalls.md)(坑→正解,按主题分册);跨项目通用范式再升格 orchestrator skill 的 `rules/field-lessons.md`,两处不重复。
+- **实施踩坑当轮进** [docs/engineering-notes/pitfalls.md](../engineering-notes/pitfalls.md)(坑→正解,按主题分册);跨项目通用范式再升格 orchestrator skill 的 `rules/field-lessons.md`,两处不重复。
 - 规范全文:orchestrator skill `rules/knowledge-layer-rules.md` §7(v3.5.1)。
 
 ## 三、已废止（与 AGENTS.md 冲突，仅留档）
@@ -63,5 +63,5 @@
 4. **严禁 P0/P1 分级,严禁多阶段执行(V0.1/V0.2/"第一阶段")。** 任务一旦定义清楚,就**一次从 0 到 1 做完**;需要规模时**直接起 Workflow 或并行 subagent**,不准把范围切成阶段做减法。
 5. **读取顺序**:`BACKLOG.md` → 任务引用的 SPEC(`docs/superpowers/specs/`)→ 代码。设计落 SPEC,执行总账落 BACKLOG,二者不混。
 6. **不写 writing-plans 式重计划**:SPEC 已足够落地;真正缺的是任务进队列。别再产出 task 级详细计划文档。
-7. **宪法**:产品定位单一真值在 [docs/产品定位.md](docs/产品定位.md)。所有 SPEC / 实现对照它判"是否合定位"。改方向/架构/数据归属的 SPEC,**过审(spec-review gate,verdict≠FAIL)才准开工**(reviewer 见 orchestrator `prompts/spec-reviewer.md`,预设 MiniMax)。
+7. **宪法**:产品定位单一真值在 [docs/产品定位.md](../产品定位.md)。所有 SPEC / 实现对照它判"是否合定位"。改方向/架构/数据归属的 SPEC,**过审(spec-review gate,verdict≠FAIL)才准开工**(reviewer 见 orchestrator `prompts/spec-reviewer.md`,预设 MiniMax)。
 8. **SPEC → 拆 Task → 过审 → 开工(不可跳步,hook 强制)**:写完一份 SPEC,**下一步必须立即把它拆成 BACKLOG 任务**(每切片一条,状态 📋,引用该 SPEC)——这一步**不靠记忆**,由 PostToolUse hook(`.claude/hooks/spec-decompose-gate.sh`,写 SPEC 即注入提醒)兜底。**SPEC 不是执行总账**;没拆 Task 进 BACKLOG = 需求没进队列 = 会丢/会直接乱开工。顺序:写 SPEC → 拆 Task 进 BACKLOG → (改架构的)过 gate → 从看板开工。**未拆 Task / 未过审,不准写实现代码。**

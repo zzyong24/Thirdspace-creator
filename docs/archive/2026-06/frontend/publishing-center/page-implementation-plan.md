@@ -1,3 +1,5 @@
+> 早期前端实施计划。本文保留当时的描述、路径和结论。当前工作请从[项目导航](../../../../INDEX.md)进入。
+
 # Publishing Center — Page Implementation Plan (Task 21)
 
 ## 1. 页面信息

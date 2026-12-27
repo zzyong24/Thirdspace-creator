@@ -27,14 +27,6 @@ export type TranscribeFailureCategory =
   | "cooldown" // [T-230] 撞限流冷却快速失败(通道 cooldown 中)——等冷却结束可重试
   | "other"; // 其余(ASR / 网络 / 未知)
 
-const FAILURE_CATEGORY_LABELS: Record<TranscribeFailureCategory, string> = {
-  "parse-failed": "解析失败",
-  ffmpeg: "ffmpeg",
-  captcha: "验证码",
-  cooldown: "限流冷却",
-  other: "其他",
-};
-
 /** [T-243] 按错误消息把单作品失败归类(纯函数,可单测)。与取流层的错误文案约定对齐:
  *  验证码 → captcha;streamAudioFromVideo → ffmpeg;parseDouyinVideoUrl / parseAwemeDetail /
  *  fetchDouyinVideoUrl(HTTP/请求失败也归解析取流类)→ parse-failed;其余 → other。

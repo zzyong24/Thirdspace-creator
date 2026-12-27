@@ -80,14 +80,14 @@ Skill 做创作语义判断。确定性相似度只可用于去重、协议纠�
 
 ---
 
-## 4. 当前状态(2026-06-29,重构起点)
+## 4. 历史基线（2026-06-29）
 
-门卫基线 **308 条违规**,目标随重构清零:
+重构开始时曾报告 **308 条违规**。以下是当时的分布。
 - R1:**276** —— 24 模块还在 `frontend/src/server/modules`,Phase 2 搬进 `backend/src/modules`。
 - R2:**31** —— AI SDK 泄漏到前端,Phase 3/4 收口到 Agent Runtime。
 - R3:**1** —— 一处跨模块 repo 引用,搬迁时一并改成 service port。
 
-实时查:`node orchestrator/process/boundary-scan.mjs`
+在仓库根目录执行 `node orchestrator/process/boundary-scan.mjs` 获取当前结果。
 
 ## T-930 运行时与应用组合收敛（2026-09-08）
 

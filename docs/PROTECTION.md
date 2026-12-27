@@ -1,14 +1,6 @@
 # CreatorOS 保护手册 (PROTECTION.md)
 
-> **Onboarding 第一站必读**(建议时间:30 分钟)。
->
-> 这份文档回答:**CreatorOS 在防什么、怎么防、什么不防**。
-> 它是给项目组所有成员的 —— 包括改 frontend 的、加 prompt 的、跑部署的、写测试的。
->
-> 配套文档(读这份之前最好先看):
-> - [三层部署架构](../00-系统/Skills/thirdspace-vault/) — 本地 + 中转 + 服务端
-> - [Tauri 打包 + 防逆向 + AI 推理保护设计]((vault)) — 这份的"完整版"
-> - [`DEPLOYMENT.md`](./DEPLOYMENT.md) — 部署实操
+> 历史设计与术语参考。本文记录早期设想，文内的覆盖比例、工具和部署路径未经本轮复测。实际保护范围以当前[威胁模型](../orchestrator/THREAT_MODEL.json)、[代码边界](../orchestrator/SYSTEM_ARCHITECTURE.md)和对应任务的验证结果为准。构建与更新见[桌面发布指引](RELEASING.md)。
 
 ---
 
