@@ -277,17 +277,62 @@ describe("万有引擎内容雷达", () => {
     expect(document.querySelector("[href*='xsec_token']")).toBeNull();
   });
 
-  it("用户转写点击后用现有轮询读取完成回执，首读失败也不需要刷新页面", async () => {
-    vi.useFakeTimers();
-    const stub = api();
-    const imported = { ...detail, item: { ...detail.item, captureChannel: "everyinfra" as const } };
-    const task = executionTaskResourceV2.parse({
+  function transcriptTask(itemId: string) {
+    return executionTaskResourceV2.parse({
       id: "fixture-transcript-task", userId: "user-1", accountId: "account-1",
-      kind: "transcribe", ownerType: "item", ownerId: imported.item.id, status: "queued",
+      kind: "transcribe", ownerType: "item", ownerId: itemId, status: "queued",
       priority: 0, idempotencyKey: "fixture-transcript", checkpoint: null, leaseOwner: null,
       leaseExpiresAt: null, heartbeatAt: null, attempt: 0, maxAttempts: 3, errorCode: null,
       errorMessage: null, costEstimate: null, createdAt: "2026-09-20T00:00:00.000Z", updatedAt: "2026-09-20T00:00:00.000Z",
     });
+  }
+
+  it.each(["失败", "跳过", "排队", "重选后排队"])("T-1526 甲转写时选择乙，迟到的%s回执只影响应更新的作品", async outcome => {
+    vi.useFakeTimers();
+    const stub = api();
+    const a = { ...detail, item: { ...detail.item, captureChannel: "everyinfra" as const } };
+    const completed: RadarItemDetail = { ...a, transcript: { ...a.transcript, status: "done", text: "甲已完成" } };
+    const b: RadarItemDetail = {
+      ...detail, item: { ...detail.item, id: "b", title: "作品乙" },
+      transcript: { ...detail.transcript, itemId: "b", status: "done", text: "乙的正文" },
+    };
+    const queued = Promise.withResolvers<Awaited<ReturnType<RadarApi["enqueueTranscript"]>>>();
+    const pending = Promise.withResolvers<RadarItemDetail>();
+    vi.mocked(stub.enqueueTranscript).mockReturnValue(queued.promise);
+    vi.mocked(stub.getItem).mockReturnValueOnce(pending.promise).mockResolvedValue(completed);
+    render(<IntelligenceWorkbench accountId="account-1" workspace={workspace} api={stub} initialDetail={a}
+      items={[a, b].map(({ item }) => ({ item, latestMetric: null, sourceCount: 1 }))} />);
+    fireEvent.click(screen.getByRole("button", { name: "转写" }));
+    fireEvent.click(screen.getByRole("button", { name: /作品乙/ }));
+    const back = outcome === "重选后排队";
+    if (back) {
+      await act(async () => { fireEvent.click(screen.getByRole("button", { name: /真实作品/ })); });
+      expect(screen.getByText("甲已完成")).toBeVisible();
+    }
+    await act(async () => {
+      if (outcome === "失败") queued.reject(new Error("offline"));
+      else if (outcome === "跳过") queued.resolve({
+        tasks: [], skipped: [{ itemId: a.item.id, reason: "EVERYINFRA_QUOTA_EXHAUSTED" }],
+      });
+      else queued.resolve({ tasks: [transcriptTask(a.item.id)], skipped: [] });
+    });
+    await act(async () => pending.resolve(b));
+    expect(screen.queryByText(/暂时无法启动转写|万有引擎余额不足|暂时无法转写/)).toBeNull();
+    const text = back ? "甲已完成" : "乙的正文";
+    expect(screen.getByText(text)).toBeVisible();
+    for (let n = 0; n < 3; n++) {
+      await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
+    }
+    expect(screen.getByText(text)).toBeVisible();
+    expect(stub.getItem).toHaveBeenCalledTimes(outcome === "排队" || back ? 2 : 1);
+    expect(stub.enqueueTranscript).toHaveBeenCalledOnce();
+  });
+
+  it("用户转写点击后用现有轮询读取完成回执，首读失败也不需要刷新页面", async () => {
+    vi.useFakeTimers();
+    const stub = api();
+    const imported = { ...detail, item: { ...detail.item, captureChannel: "everyinfra" as const } };
+    const task = transcriptTask(imported.item.id);
     vi.mocked(stub.enqueueTranscript).mockResolvedValue({ tasks: [task], skipped: [] });
     vi.mocked(stub.getItem).mockRejectedValueOnce(new Error("fixture offline")).mockResolvedValue({
       ...imported, transcript: { ...imported.transcript, status: "done", text: "万有引擎来源的 ASR 逐字稿" },

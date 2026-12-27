@@ -170,6 +170,7 @@ function terminalNotice(transform: Transform) {
 type PreviewProps = {
   api: RadarApi;
   detail: RadarItemDetail | null;
+  detailSelection: number | null;
   positioningVersionId: string | null;
   setDetail: React.Dispatch<React.SetStateAction<RadarItemDetail | null>>;
   setNotice: React.Dispatch<React.SetStateAction<string | null>>;
@@ -178,14 +179,14 @@ type PreviewProps = {
 };
 
 export function useTopicPreview({
-  api, detail, positioningVersionId, setDetail, setNotice, setBusy, activeDetailItemId,
+  api, detail, detailSelection, positioningVersionId, setDetail, setNotice, setBusy, activeDetailItemId,
 }: PreviewProps) {
   const [topicGenerating, setTopicGenerating] = React.useState(false);
   const previewNeedsReconciliation = usePreviewReconciliation(detail);
   const topicGenerationInFlight = React.useRef(false);
   const generation = React.useRef(0);
   const latest = React.useRef(detail);
-  const waitingForSelection = React.useRef<RadarItemDetail | null>(null);
+  const waitingForSelection = React.useRef<{ itemId?: string; selection: number } | null>(null);
   const requestedTransform = React.useRef<string | null>(null);
   const observer = React.useRef<{ key: string; timer?: number } | null>(null);
 
@@ -202,25 +203,34 @@ export function useTopicPreview({
     setBusy(false);
   }, [setBusy]);
 
-  const invalidate = React.useCallback(() => {
+  const invalidateGeneration = React.useCallback(() => {
     generation.current++;
+    releaseGeneration();
+  }, [releaseGeneration]);
+  const resetObservation = React.useCallback(() => {
     requestedTransform.current = null;
     stopObservation();
-    releaseGeneration();
-  }, [releaseGeneration, stopObservation]);
+  }, [stopObservation]);
 
+  // 新生成绑定当前快照，历史回查绑定转换自身的快照和执行编号。
   const snapshotId = detail?.snapshots[0]?.id;
-  React.useLayoutEffect(() => invalidate, [api, detail?.item.id, snapshotId, invalidate]);
+  React.useLayoutEffect(() => invalidateGeneration, [api, detail?.item.id, snapshotId, invalidateGeneration]);
+  React.useLayoutEffect(() => resetObservation, [api, detail?.item.id, resetObservation]);
 
   function resetTopicPreview() {
-    // 选中另一个作品时，工作台会先保留原详情，等手动读取完成后再替换。
-    waitingForSelection.current = detail;
-    invalidate();
+    // 读取期间仍显示原文。连续点击或后台刷新都不能冒充一次成功的选择。
+    if (detailSelection !== null) {
+      waitingForSelection.current = { itemId: detail?.item.id, selection: detailSelection };
+    }
+    invalidateGeneration();
+    resetObservation();
   }
 
   React.useLayoutEffect(() => {
     latest.current = detail;
-    if (detail === waitingForSelection.current) return;
+    const waiting = waitingForSelection.current;
+    if (detailSelection === null) return;
+    if (waiting && waiting.selection === detailSelection && waiting.itemId === detail?.item.id) return;
     waitingForSelection.current = null;
     if (!detail) return;
     const itemId = detail.item.id;
@@ -293,7 +303,7 @@ export function useTopicPreview({
     }
     // 严格模式可能立即卸载并重挂组件，首读也要检查观察者是否仍有效。
     void Promise.resolve().then(read);
-  }, [api, detail, activeDetailItemId, setDetail, setNotice, stopObservation]);
+  }, [api, detail, detailSelection, activeDetailItemId, setDetail, setNotice, stopObservation]);
 
   const previewTopic = React.useCallback(async () => {
     const sourceSnapshotId = detail?.snapshots[0]?.id;

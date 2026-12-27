@@ -125,8 +125,8 @@ function IntelligenceWorkbenchScope({
   const [taskBusy, setBusy] = React.useState(false);
   const {
     view, sourceQuery, setSourceQuery, scopedItems, setScopedItems, scopedTotal, allItemsTotal,
-    detail, setDetail, activeDetailItemId, selecting, itemsLoading, needsReload, applyItemView, loadMoreItems,
-    selectItemScope, sourceRemoved, readDetail,
+    detail, setDetail, activeDetailItemId, detailSelection, selecting, itemsLoading, needsReload, applyItemView, loadMoreItems,
+    selectItemScope, trackDetailSelection, sourceRemoved, readDetail,
   } = useRadarItems({ api, scope, workspace, sourcesOnly, items, initialTotal, initialDetail, setNotice });
   const { sort, transcriptState, topicState, query, collectionId: selectedCollectionId, sourceId: selectedSourceId } = view;
   const busy = selecting || taskBusy;
@@ -146,7 +146,9 @@ function IntelligenceWorkbenchScope({
     React.useState<RadarSource | null>(null);
   const [removalBusy, setRemovalBusy] = React.useState(false);
   const [removalError, setRemovalError] = React.useState<string | null>(null);
-  const {resetTopicPreview}=useTopicPreview({api,detail,positioningVersionId,setDetail,setNotice,setBusy,activeDetailItemId});
+  const { resetTopicPreview } = useTopicPreview({
+    api, detail, detailSelection, positioningVersionId, setDetail, setNotice, setBusy, activeDetailItemId,
+  });
   const upgrades=useProjectUpgradeQueue({api,...scope,items:detail?[...scopedItems.map(row=>row.item),detail.item]:scopedItems.map(row=>row.item),positioningVersionId,setNotice});
   useTranscriptRefresh({api,detail,rows:scopedItems,setDetail,setRows:setScopedItems,activeItemId:activeDetailItemId,
 
@@ -269,22 +271,28 @@ function IntelligenceWorkbenchScope({
 
   async function transcribeEveryInfra(itemId: string) {
     if (busy) return;
+    const selection = trackDetailSelection(itemId);
     setBusy(true);
     setNotice(null);
     try {
       const { tasks, skipped } = await api.enqueueTranscript({ itemId, idempotencyKey: operationKey("everyinfra-transcribe") });
+      const latest = selection();
+      if (latest.detail?.transcript.status === "done") return;
       if (tasks.some((task) => task.ownerId === itemId)) {
-        setDetail((current) => current?.item.id === itemId
-          ? { ...current, transcript: { ...current.transcript, status: "queued", errorCode: null } } : current);
-        setScopedItems((items) => items.map((row) => row.item.id === itemId
+        if (latest.current) {
+          setDetail((current) => current === latest.detail && current
+            ? { ...current, transcript: { ...current.transcript, status: "queued", errorCode: null } } : current);
+        }
+        setScopedItems((items) => items.map((row) => row.item.id === itemId && row.transcriptState !== "extracted"
           ? { ...row, transcriptState: "processing", progressState: "transcript_processing" } : row));
-      } else if (activeDetailItemId.current === itemId) {
+      } else if (latest.current) {
         const reason = skipped.find((entry) => entry.itemId === itemId)?.reason;
         setNotice(everyInfraTranscriptErrorMessage(reason) ?? "当前作品暂时无法转写。");
       }
     } catch (error) {
       const { code, details } = (error ?? {}) as { code?: unknown; details?: { domainCode?: unknown } };
-      if (activeDetailItemId.current === itemId) {
+      const latest = selection();
+      if (latest.current && latest.detail?.transcript.status !== "done") {
         setNotice(everyInfraTranscriptErrorMessage(details?.domainCode ?? code) ?? "暂时无法启动转写，请稍后重试。");
       }
     } finally {

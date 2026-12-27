@@ -130,6 +130,8 @@ export function useRadarItems({
   const [needsReload, setNeedsReload] = React.useState(false);
   const [detail, setDetail] = React.useState(initialDetail);
   const [selecting, setSelecting] = React.useState(false);
+  // 只在接纳选择时更新。相同作品的逐字稿、列表或进度刷新不能代替手动读取。
+  const [acceptedRead, setAcceptedRead] = React.useState(0);
   const activeDetailItemId = React.useRef(initialDetail?.item.id ?? null);
   const detailRead = React.useRef(0);
   const pendingItemId = React.useRef<string | null>(null);
@@ -140,6 +142,7 @@ export function useRadarItems({
   const loadingMore = React.useRef<object | null>(null);
   const mounted = React.useRef(false);
   const latestRows = React.useRef(scopedItems);
+  const latestDetail = React.useRef(detail);
   const afterRemoval = React.useRef<{
     wanted: string | null;
     selected: string | null;
@@ -148,6 +151,9 @@ export function useRadarItems({
   React.useLayoutEffect(() => {
     latestRows.current = scopedItems;
   }, [scopedItems]);
+  React.useLayoutEffect(() => {
+    latestDetail.current = detail;
+  }, [detail]);
   React.useLayoutEffect(() => {
     mounted.current = true;
     return () => {
@@ -212,6 +218,7 @@ export function useRadarItems({
         detail.transcript.text !== nextDetail.transcript.text);
     if (pending && (removed(pending) || completedSelection)) {
       ++detailRead.current;
+      if (completedSelection) setAcceptedRead(detailRead.current);
       pendingItemId.current = null;
       setSelecting(false);
     }
@@ -243,7 +250,9 @@ export function useRadarItems({
       try {
         const result = await api.getItem(itemId);
         if (token !== detailRead.current) return;
+        if (result.item.id !== itemId) throw Error("作品详情与选择不符");
         activeDetailItemId.current = itemId;
+        setAcceptedRead(token);
         setDetail(result);
       } catch {
         if (token !== detailRead.current) return;
@@ -361,7 +370,10 @@ export function useRadarItems({
             choseDuringLoad && contains(selected)
               ? selected
               : (options.focus ?? retained ?? result.items[0]?.item.id);
-          if (target && selected === target) return;
+          if (target && selected === target) {
+            if (options.focus && !choseDuringLoad) setAcceptedRead(initialSelection);
+            return;
+          }
           activeDetailItemId.current = null;
           setDetail(null);
           if (target) void readDetail(target, !options.focus);
@@ -463,6 +475,15 @@ export function useRadarItems({
     saveRadarView(scope, { ...view, sourceQuery });
   }, [scope, view, sourceQuery]);
 
+  // 请求发出后可能再次选择相同 ID。回执仍可更新原作品的列表行，不能改写新选择的详情。
+  function trackDetailSelection(itemId: string) {
+    const token = detailRead.current;
+    return () => ({
+      current: mounted.current && token === detailRead.current && activeDetailItemId.current === itemId,
+      detail: latestDetail.current?.item.id === itemId ? latestDetail.current : null,
+    });
+  }
+
   function selectItemScope(collectionId: string | null, sourceId: string | null, focus?: string) {
     applyItemView({ collectionId, sourceId }, { focus });
   }
@@ -499,12 +520,14 @@ export function useRadarItems({
     detail,
     setDetail,
     activeDetailItemId,
+    detailSelection: selecting ? null : acceptedRead,
     selecting,
     itemsLoading,
     needsReload,
     applyItemView,
     loadMoreItems,
     selectItemScope,
+    trackDetailSelection,
     sourceRemoved,
     readDetail,
   };

@@ -18,7 +18,7 @@ function fixture() {
     const [notice, setNotice] = React.useState<string | null>(null);
     const [busy, setBusy] = React.useState(false);
     const activeDetailItemId = React.useRef<string | null>(initial.item.id);
-    const hook = useTopicPreview({ api, detail: current, positioningVersionId: null, setDetail, setNotice, setBusy, activeDetailItemId });
+    const hook = useTopicPreview({ api, detail: current, detailSelection: 0, positioningVersionId: null, setDetail, setNotice, setBusy, activeDetailItemId });
     return { ...hook, current, setDetail, notice, busy, activeDetailItemId };
   });
   return { detail, completed, api, storageKey, mount };
@@ -88,6 +88,36 @@ function historyFixture() {
   return { ...f, result, running, done, read: vi.mocked(f.api.getItem) };
 }
 
+function runningDetail(f: ReturnType<typeof historyFixture>): RadarItemDetail {
+  return {
+    ...f.running,
+    item: {
+      id: f.detail.item.id, type: "video", platform: "douyin", canonicalUrl: "https://www.douyin.com/video/1",
+      authorName: "示例作者", title: "历史作品", summary: null, coverUrl: null, publishedAt: null,
+      capturedAt: "2026-12-27T00:00:00.000Z",
+    },
+    snapshots: [], metrics: [], observations: [],
+    transcript: { itemId: f.detail.item.id, status: "done", text: "已保存的正文", errorCode: null },
+  };
+}
+
+function workbenchFixture() {
+  const f = historyFixture();
+  const a = runningDetail(f);
+  a.snapshots = [{ id: a.transforms[0]!.sourceSnapshotId!, title: a.item.title, capturedAt: a.item.capturedAt, finalUrl: a.item.canonicalUrl }];
+  const b = {
+    ...a, item: { ...a.item, id: "next", title: "下一作品" },
+    transcript: { ...a.transcript, itemId: "next", text: "下一作品的正文" },
+    snapshots: [], transforms: [],
+  };
+  const page = (initialDetail: RadarItemDetail, groupId = "current") => (
+    <IntelligenceWorkbench groupId={groupId} api={f.api} initialDetail={initialDetail}
+      workspace={{ collections: [], sources: [], memberships: [], health: [], pendingCount: 0, blockedCount: 0 }}
+      items={[a, b].map(({ item }) => ({ item, latestMetric: null, sourceCount: 1 }))} />
+  );
+  return { f, a, b, page };
+}
+
 const advance = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 
 describe("T-1521 历史任务自动回查", () => {
@@ -96,16 +126,7 @@ describe("T-1521 历史任务自动回查", () => {
 
   it("真实工作台连续三次读取失败后停止，点击同一作品可恢复回查，不重发生成请求", async () => {
     const f = historyFixture();
-    const running: RadarItemDetail = {
-      ...f.running,
-      item: {
-        id: f.detail.item.id, type: "video", platform: "douyin", canonicalUrl: "https://www.douyin.com/video/1",
-        authorName: "示例作者", title: "历史作品", summary: null, coverUrl: null, publishedAt: null,
-        capturedAt: "2026-12-27T00:00:00.000Z",
-      },
-      snapshots: [], metrics: [], observations: [],
-      transcript: { itemId: f.detail.item.id, status: "done", text: "已保存的正文", errorCode: null },
-    };
+    const running = runningDetail(f);
     f.read.mockRejectedValue(new Error("offline"));
     render(<IntelligenceWorkbench groupId="current" api={f.api} initialDetail={running}
       workspace={{ collections: [], sources: [], memberships: [], health: [], pendingCount: 0, blockedCount: 0 }}
@@ -122,6 +143,207 @@ describe("T-1521 历史任务自动回查", () => {
     expect(screen.getByText(/改写稿已生成/)).toBeVisible();
     expect(f.read).toHaveBeenCalledTimes(5);
     expect(f.api.previewTopic).not.toHaveBeenCalled();
+  });
+
+  it.each(["逐字稿", "列表"])("T-1526 等待乙详情时甲的%s刷新不得重启旧任务，乙不显示甲的错误", async source => {
+    const { f, a, b, page } = workbenchFixture();
+    const slow = Promise.withResolvers<RadarItemDetail>();
+    const selecting = Promise.withResolvers<RadarItemDetail>();
+    const first: RadarItemDetail = source === "逐字稿"
+      ? { ...a, transcript: { ...a.transcript, status: "running", text: null } } : a;
+    f.read.mockReturnValueOnce(slow.promise).mockReturnValueOnce(selecting.promise);
+    if (source === "逐字稿") f.read.mockResolvedValueOnce(a);
+    f.read.mockRejectedValue(new Error("offline"));
+    const view = render(page(first));
+    await advance(0);
+    fireEvent.click(screen.getByRole("button", { name: /下一作品/ }));
+    expect(f.read.mock.calls.map(([id]) => id)).toEqual([a.item.id, b.item.id]);
+    if (source === "列表") view.rerender(page({ ...a }));
+    await advance(2_000);
+    expect(screen.getByText("已保存的正文")).toBeVisible();
+    await advance(5_000);
+    await act(async () => selecting.resolve(b));
+    await act(async () => slow.resolve({ ...a, transforms: f.done.transforms }));
+    await advance(60_000);
+    expect(screen.getByText("下一作品的正文")).toBeVisible();
+    expect({
+      reads: f.read.mock.calls.map(([id]) => id),
+      staleNotice: !!screen.queryByText(/连续三次|改写稿已生成/),
+    }).toEqual({
+      reads: source === "逐字稿" ? [a.item.id, b.item.id, a.item.id] : [a.item.id, b.item.id],
+      staleNotice: false,
+    });
+    expect(f.api.previewTopic).not.toHaveBeenCalled();
+  });
+
+  it("T-1526 前插新快照后，已暂停的同一历史任务不得发起第四次读取", async () => {
+    const { f, a, page } = workbenchFixture();
+    f.read.mockRejectedValue(new Error("offline"));
+    const view = render(page(a));
+    await advance(5_000);
+    expect(f.read).toHaveBeenCalledTimes(3);
+    expect(screen.getByText(/连续三次/)).toBeVisible();
+    const refreshed = { ...a, snapshots: [{ ...a.snapshots[0]!, id: "new" }, ...a.snapshots] };
+    view.rerender(page(refreshed));
+    await advance(60_000);
+    expect(f.read).toHaveBeenCalledTimes(3);
+    expect(screen.getByText(/连续三次/)).toBeVisible();
+    f.read.mockResolvedValueOnce(refreshed).mockResolvedValue({ ...refreshed, transforms: f.done.transforms });
+    fireEvent.click(screen.getByRole("button", { name: /历史作品/, pressed: true }));
+    await advance(0);
+    await advance(60_000);
+    expect(screen.getByText(/改写稿已生成/)).toBeVisible();
+    expect(f.read).toHaveBeenCalledTimes(5);
+    expect(f.api.previewTopic).not.toHaveBeenCalled();
+  });
+
+  it("T-1526 乙读取失败后刷新仍保留原文和错误，明确重选同一份甲详情才能恢复", async () => {
+    const { f, a, page } = workbenchFixture();
+    f.read.mockRejectedValue(new Error("offline"));
+    const view = render(page(a));
+    await advance(5_000);
+    expect(f.read).toHaveBeenCalledTimes(3);
+    fireEvent.click(screen.getByRole("button", { name: /下一作品/ }));
+    await advance(0);
+    const refreshed = { ...a };
+    view.rerender(page(refreshed));
+    await advance(60_000);
+    expect(f.read).toHaveBeenCalledTimes(4);
+    expect(screen.getByText(/作品详情读取失败/)).toBeVisible();
+    expect(screen.getByText("已保存的正文")).toBeVisible();
+    f.read.mockResolvedValueOnce(refreshed).mockResolvedValue({ ...a, transforms: f.done.transforms });
+    fireEvent.click(screen.getByRole("button", { name: /历史作品/, pressed: true }));
+    await advance(0);
+    expect(screen.getByText(/改写稿已生成/)).toBeVisible();
+    expect(f.read).toHaveBeenCalledTimes(6);
+    expect(f.api.previewTopic).not.toHaveBeenCalled();
+  });
+
+  it("T-1526 同一作品重选尚未完成，刷新不等于收到新的选择回执", async () => {
+    const { f, a, page } = workbenchFixture();
+    const pending = Promise.withResolvers<RadarItemDetail>();
+    f.read.mockRejectedValue(new Error("offline"));
+    const view = render(page(a));
+    await advance(5_000);
+    f.read.mockReturnValueOnce(pending.promise);
+    fireEvent.click(screen.getByRole("button", { name: /历史作品/, pressed: true }));
+    const refreshed = { ...a };
+    view.rerender(page(refreshed));
+    await advance(60_000);
+    expect(f.read).toHaveBeenCalledTimes(4);
+    f.read.mockResolvedValue({ ...a, transforms: f.done.transforms });
+    await act(async () => pending.resolve(refreshed));
+    await advance(0);
+    expect(f.read).toHaveBeenCalledTimes(5);
+    expect(screen.getByText(/改写稿已生成/)).toBeVisible();
+  });
+
+  it("T-1526 连续选择甲乙甲，旧乙回执不得改写甲，切组并卸载后停止读取", async () => {
+    const { f, a, b, page } = workbenchFixture();
+    const first = Promise.withResolvers<RadarItemDetail>();
+    const pending = Promise.withResolvers<RadarItemDetail>();
+    const last = Promise.withResolvers<RadarItemDetail>();
+    f.read.mockReturnValueOnce(first.promise).mockReturnValueOnce(pending.promise)
+      .mockResolvedValueOnce(a).mockReturnValueOnce(last.promise).mockResolvedValue(a);
+    const view = render(page(a));
+    await advance(0);
+    fireEvent.click(screen.getByRole("button", { name: /下一作品/ }));
+    fireEvent.click(screen.getByRole("button", { name: /历史作品/ }));
+    await advance(0);
+    await act(async () => pending.reject(new Error("offline")));
+    await act(async () => first.resolve({ ...a, transforms: f.done.transforms }));
+    expect(f.read.mock.calls.map(([id]) => id)).toEqual([a.item.id, b.item.id, a.item.id, a.item.id]);
+    expect(screen.queryByText(/读取失败|改写稿已生成/)).not.toBeInTheDocument();
+    view.rerender(page(b, "new-group"));
+    await act(async () => last.resolve({ ...a, transforms: f.done.transforms }));
+    await advance(60_000);
+    expect(screen.getByText("下一作品的正文")).toBeVisible();
+    expect(screen.queryByText(/读取失败|改写稿已生成/)).not.toBeInTheDocument();
+    expect(f.read).toHaveBeenCalledTimes(4);
+    view.rerender(page(a, "another-group"));
+    await advance(0);
+    expect(f.read).toHaveBeenCalledTimes(5);
+    view.unmount();
+    await advance(60_000);
+    expect(f.read).toHaveBeenCalledTimes(5);
+  });
+
+  it("T-1526 前插快照不清零连续失败或提前读；切换执行编号仍立即查新任务", async () => {
+    const f = historyFixture();
+    f.read.mockRejectedValue(new Error("offline"));
+    const mounted = f.mount(f.running);
+    await advance(400);
+    expect(f.read).toHaveBeenCalledTimes(2);
+    const snapshots = [{ ...f.running.snapshots[0]!, id: "new" }, ...f.running.snapshots];
+    act(() => mounted.result.current.setDetail({ ...f.running, snapshots }));
+    await advance(499);
+    expect(f.read).toHaveBeenCalledTimes(2);
+    await advance(1);
+    await advance(60_000);
+    expect(f.read).toHaveBeenCalledTimes(3);
+    expect(mounted.result.current.notice).toMatch(/连续三次/);
+    const next = { ...f.result({ executionTaskId: "next" }), snapshots };
+    f.read.mockResolvedValue({ ...f.result({ ...f.done.transforms[0], executionTaskId: "next" }), snapshots });
+    act(() => mounted.result.current.setDetail(next));
+    await advance(0);
+    expect(f.read).toHaveBeenCalledTimes(4);
+    expect(mounted.result.current.notice).toMatch(/改写稿已生成/);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("T-1526 选择乙却返回其他作品时，不展示回执或重启旧任务", async () => {
+    const { f, a, page } = workbenchFixture();
+    f.read.mockRejectedValue(new Error("offline"));
+    render(page(a));
+    await advance(5_000);
+    f.read.mockResolvedValueOnce({ ...a, transcript: { ...a.transcript, text: "错误的回执" } });
+    fireEvent.click(screen.getByRole("button", { name: /下一作品/ }));
+    await advance(60_000);
+    expect(screen.queryByText("错误的回执")).not.toBeInTheDocument();
+    expect(screen.getByText("已保存的正文")).toBeVisible();
+    expect(screen.getByText(/作品详情读取失败/)).toBeVisible();
+    expect(f.read).toHaveBeenCalledTimes(4);
+  });
+
+  it("T-1526 同一作品重选期间服务端已交付新正文，继续回查并忽略迟到的手动读取", async () => {
+    const { f, a, page } = workbenchFixture();
+    const pending = Promise.withResolvers<RadarItemDetail>();
+    const updated = { ...a, transcript: { ...a.transcript, text: "新正文" } };
+    f.read.mockResolvedValueOnce(a).mockReturnValueOnce(pending.promise)
+      .mockResolvedValue({ ...updated, transforms: f.done.transforms });
+    const view = render(page(a));
+    await advance(0);
+    fireEvent.click(screen.getByRole("button", { name: /历史作品/, pressed: true }));
+    view.rerender(page(updated));
+    await advance(0);
+    await act(async () => pending.reject(new Error("offline")));
+    await advance(60_000);
+    expect(f.read).toHaveBeenCalledTimes(3);
+    expect(screen.getByText("新正文")).toBeVisible();
+    expect(screen.getByText(/改写稿已生成/)).toBeVisible();
+  });
+
+  it("T-1526 前插快照不启动并发读取，迟到结果不覆盖新快照，原任务仍按节奏继续", async () => {
+    const f = historyFixture();
+    const pending = Promise.withResolvers<RadarItemDetail>();
+    const snapshots = [{ ...f.running.snapshots[0]!, id: "new" }, ...f.running.snapshots];
+    f.read.mockReturnValueOnce(pending.promise).mockResolvedValue({ ...f.done, snapshots });
+    const mounted = f.mount(f.running);
+    await advance(0);
+    const refreshed = { ...f.running, snapshots };
+    act(() => mounted.result.current.setDetail(refreshed));
+    await advance(60_000);
+    expect(f.read).toHaveBeenCalledOnce();
+    await act(async () => pending.resolve(f.result({ taskStatus: "failed", taskErrorMessage: "旧错误" })));
+    await advance(399);
+    expect(f.read).toHaveBeenCalledOnce();
+    expect(mounted.result.current.current).toBe(refreshed);
+    expect(mounted.result.current.notice).toBeNull();
+    await advance(1);
+    expect(f.read).toHaveBeenCalledTimes(2);
+    expect(mounted.result.current.current?.snapshots).toEqual(snapshots);
+    expect(mounted.result.current.notice).toMatch(/改写稿已生成/);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it("旧请求尚未结束时替换详情，原状态不回写且有效任务仍能更新", async () => {
