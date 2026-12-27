@@ -2201,3 +2201,4 @@
 {"ts":"2026-12-27T15:49:06.212Z","actor":"taskctl","action":"resume","task":"T-1434","reason":"本轮已备妥隔离数据、Ego Lite 工作区和原旅程命令，将按已改源码重新采集并验证","status_before":"⏸️","status_after":"🔨","sha_before":"756c944f179b","sha_after":"54956ffc2f27"}
 {"ts":"2026-12-27T15:58:23.444Z","actor":"taskctl","action":"start","task":"T-1527","status_before":"📋","status_after":"🔨","sha_before":"f2c396b51e87","sha_after":"86c10471ec3e"}
 {"ts":"2026-12-27T15:58:23.746Z","actor":"taskctl","action":"start","task":"T-1528","status_before":"📋","status_after":"🔨","sha_before":"86c10471ec3e","sha_after":"def42bf34476"}
+{"ts":"2026-12-27T16:13:15.116Z","actor":"taskctl","action":"start","task":"T-1529","status_before":"📋","status_after":"🔨","sha_before":"2000ea71ee79","sha_after":"352683395034"}

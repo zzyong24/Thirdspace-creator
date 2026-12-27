@@ -4,11 +4,11 @@
     "work_branch": "main"
   },
   "summary": {
-    "verticals": 341,
-    "tasks_done": 98,
-    "tasks_total": 468,
-    "tasks_pending": 370,
-    "verticals_complete": 37
+    "verticals": 342,
+    "tasks_done": 100,
+    "tasks_total": 469,
+    "tasks_pending": 369,
+    "verticals_complete": 39
   },
   "verticals": [
     {
@@ -24042,7 +24042,7 @@
       "tasks": [
         {
           "step": "implementation",
-          "status": "pending"
+          "status": "done"
         }
       ],
       "blocked_reason": null,
@@ -24066,7 +24066,9 @@
       "step_write_set": {},
       "step_read_set": {},
       "step_exclusive_resources": {},
-      "commits": {}
+      "commits": {
+        "implementation": "a5e68dc829957515d244a368215b787ec26ec086"
+      }
     },
     {
       "id": "T-1528",
@@ -24077,7 +24079,7 @@
       "tasks": [
         {
           "step": "implementation",
-          "status": "pending"
+          "status": "done"
         }
       ],
       "blocked_reason": null,
@@ -24094,6 +24096,49 @@
         "docs/features/t1528-model-identity.md",
         "backend/package.json",
         "docs/features/t1524-codex-bindings.md",
+        "backend/src/modules/execution/execution-lease.service.ts"
+      ],
+      "exclusive_resources": [],
+      "step_write_set": {},
+      "step_read_set": {},
+      "step_exclusive_resources": {},
+      "commits": {
+        "implementation": "a82724f17d964dd87670320a9b56d67acf243a46"
+      }
+    },
+    {
+      "id": "T-1529",
+      "archetype": [
+        "user-authored"
+      ],
+      "task_id": "T-1529",
+      "tasks": [
+        {
+          "step": "implementation",
+          "status": "pending"
+        }
+      ],
+      "blocked_reason": null,
+      "depends_on": [],
+      "step_depends_on": {},
+      "write_set": [
+        "backend/src/modules/execution/execution-stream.service.ts",
+        "backend/src/modules/execution/execution-stream.service.test.ts",
+        "backend/src/modules/execution/execution-codex-call.service.ts",
+        "backend/src/modules/execution/execution-codex-call.service.test.ts",
+        "backend/src/modules/execution/execution-model-identity.service.ts",
+        "backend/src/modules/execution/execution-model-identity.service.test.ts",
+        "backend/src/modules/execution/execution-payload.ts",
+        "docs/features/t1529-legacy-payload.md",
+        "docs/verification/t1529/**"
+      ],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t1529-legacy-payload.md",
+        "backend/package.json",
+        "docs/features/t1516-harness.md",
+        "docs/features/t1524-codex-bindings.md",
+        "docs/features/t1528-model-identity.md",
         "backend/src/modules/execution/execution-lease.service.ts"
       ],
       "exclusive_resources": [],

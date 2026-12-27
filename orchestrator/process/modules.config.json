@@ -22852,6 +22852,42 @@
           "cd backend && node ./node_modules/vitest/vitest.mjs run src/modules/execution/execution-model-identity.service.test.ts src/modules/execution/execution-chat-model-identity.service.test.ts src/modules/execution/execution-codex-chat-tool.test.ts --maxWorkers=1 --retry=0 --no-cache"
         ]
       }
+    },
+    "T-1529": {
+      "task_id": "T-1529",
+      "archetype": [
+        "user-authored"
+      ],
+      "tasks": [
+        "implementation"
+      ],
+      "depends_on": [],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t1529-legacy-payload.md",
+        "backend/package.json",
+        "docs/features/t1516-harness.md",
+        "docs/features/t1524-codex-bindings.md",
+        "docs/features/t1528-model-identity.md",
+        "backend/src/modules/execution/execution-lease.service.ts"
+      ],
+      "write_set": [
+        "backend/src/modules/execution/execution-stream.service.ts",
+        "backend/src/modules/execution/execution-stream.service.test.ts",
+        "backend/src/modules/execution/execution-codex-call.service.ts",
+        "backend/src/modules/execution/execution-codex-call.service.test.ts",
+        "backend/src/modules/execution/execution-model-identity.service.ts",
+        "backend/src/modules/execution/execution-model-identity.service.test.ts",
+        "backend/src/modules/execution/execution-payload.ts",
+        "docs/features/t1529-legacy-payload.md",
+        "docs/verification/t1529/**"
+      ],
+      "verify_commands": {
+        "implementation": [
+          "git diff --check",
+          "cd backend && node ./node_modules/vitest/vitest.mjs run src/modules/execution/execution-stream.service.test.ts src/modules/execution/execution-codex-call.service.test.ts src/modules/execution/execution-model-identity.service.test.ts src/modules/execution/execution-lease.service.test.ts src/modules/execution/execution-chat-model-identity.service.test.ts src/modules/execution/execution-codex-chat-tool.test.ts src/modules/execution/codex-read-recovery.test.ts --maxWorkers=1 --retry=0 --no-cache"
+        ]
+      }
     }
   }
 }

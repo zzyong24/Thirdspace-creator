@@ -4,7 +4,7 @@
 
 - 从[项目规则](../AGENTS.md)进入，按[任务看板](../BACKLOG.md)的具体任务查阅 SPEC 和验收记录。[开发指引](development/README.md)列出本地启动与检查方法。
 - [产品定位](产品定位.md)界定产品方向。[功能规格](features/)保存现行功能的范围及验证要求。[阶段清单](../orchestrator/ARTIFACT_MANIFEST.yaml)记录阶段和检查要求。
-- [系统架构](../orchestrator/SYSTEM_ARCHITECTURE.md)说明服务之间的调用边界。[验证记录](verification/)按任务保存测试方法和适用版本。
+- [系统架构](../orchestrator/SYSTEM_ARCHITECTURE.md)说明服务之间的调用边界。第 4 节的 308 条违规是 2026 年 6 月 29 日的历史基线。在仓库根目录运行 `node orchestrator/process/boundary-scan.mjs` 查看当前结果。[验证记录](verification/)按任务保存测试方法和适用版本。
 
 ## 核查 / 对齐
 
