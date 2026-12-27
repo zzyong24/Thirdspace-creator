@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import type { Endpoint, RequestContext } from "@creatoros/contract";
+import { ENDPOINTS, listEnvelope, successEnvelope, type Endpoint, type RequestContext } from "@creatoros/contract";
 import {
   compositeTransport,
   getChatRuntime,
@@ -8,7 +8,7 @@ import {
 import { canonicalDataset } from "@/fixtures/canonical";
 import { ARTIFACT_OP_IDS } from "@creatoros/backend/modules/artifacts";
 
-// Step 4/5 — the 8 artifacts ops are registered into the composite (PERSISTED_OPS)
+// Step 4/5 — the artifacts ops are registered into the composite (PERSISTED_OPS)
 // and a versions.create round-trips through compositeTransport against the seeded
 // pglite store. Proves the module is wired into the SAME store server reads + the
 // /api/v1 route share (foundation §1 registry) — this is the FE save path.
@@ -66,15 +66,45 @@ beforeEach(async () => {
 });
 
 describe("artifacts ops registered in the composite transport", () => {
-  it("the 8 artifacts op ids are persistence-backed (not the mock)", async () => {
+  it("稿件接口完整注册到持久层，缺少身份时逐项拒绝", async () => {
     // A persisted op called with NO ctx throws AuthenticationError; a mock op
     // would resolve. Use that to assert each id is routed to the real transport.
     for (const id of ARTIFACT_OP_IDS) {
       await expect(
         compositeTransport.request(ep(id), {} as never),
-      ).rejects.toThrow();
+      ).rejects.toMatchObject({ name: "AuthenticationError" });
     }
-    expect(ARTIFACT_OP_IDS).toHaveLength(8);
+    expect(ARTIFACT_OP_IDS).toEqual([
+      "artifacts.list", "artifacts.create", "artifacts.get", "artifacts.versions.create",
+      "artifacts.scriptPatches.apply", "artifacts.versions.list", "artifacts.versions.get",
+      "artifacts.restore", "artifacts.relations.create",
+    ]);
+  });
+
+  it("指定版本只带一份正文，轻量目录和正文均受稿件归属保护", async () => {
+    const owner = ctx(canonicalDataset.user.id);
+    const artifactId = SCRIPT_ARTIFACT_ID;
+    const list = ENDPOINTS.listArtifactVersions;
+    const { data: versions } = listEnvelope(list.response).parse(
+      await compositeTransport.request(list, {
+        params: { artifactId }, query: { page: 1, pageSize: 50 }, body: undefined,
+      }, owner),
+    );
+    expect(versions.map((v) => v.versionNumber)).toEqual([1, 2]);
+    const versionId = versions[1]!.id;
+    const endpoint = ENDPOINTS.getArtifactVersion;
+    const input = { params: { artifactId, versionId }, query: { includeIndex: true }, body: undefined };
+    const raw = await compositeTransport.request(endpoint, input, owner);
+    const { data } = successEnvelope(endpoint.response).parse(raw);
+    expect(data).toMatchObject({ id: versionId, artifactId, contentText: "初稿正文", versionNumber: 2 });
+    // 直接核对传输原文，避免响应解析剔除多余字段后掩盖整个历史正文被带回的问题。
+    expect(raw).toHaveProperty("data.versionIndex", versions.map(({ id, versionNumber, createdAt, changeSummary }) =>
+      ({ id, versionNumber, createdAt, changeSummary }),
+    ));
+    for (const viewer of [ctx("user-intruder"), ctx("user-intruder", owner.accountId!)]) {
+      await expect(compositeTransport.request(endpoint, input, viewer))
+        .rejects.toMatchObject({ name: "OwnershipError" });
+    }
   });
 
   it("artifacts.list returns the seeded artifacts for the owner (user-scoped)", async () => {

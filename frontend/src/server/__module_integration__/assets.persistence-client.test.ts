@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from "vitest";
 import {
   ENDPOINTS,
   listEnvelope,
+  successEnvelope,
   type Endpoint,
   type RequestContext,
 } from "@creatoros/contract";
@@ -12,7 +13,7 @@ import {
 import { canonicalDataset } from "@/fixtures/canonical";
 import { ASSET_OP_IDS } from "@creatoros/backend/modules/assets";
 
-// D8 / G7 — the 9 assets ops are registered into the composite (PERSISTED_OPS)
+// D8 / G7 — the assets ops are registered into the composite (PERSISTED_OPS)
 // and round-trip through compositeTransport against the seeded pglite store.
 // Proves the module is wired into the same store server reads + the /api/v1 route
 // share (foundation §1 registry), and asserts the multi-tenant boundary at the
@@ -70,17 +71,47 @@ beforeEach(async () => {
 });
 
 describe("assets ops registered in the composite transport", () => {
-  it("the 11 assets op ids are persistence-backed (not the mock)", async () => {
+  it("素材接口完整注册到持久层，缺少身份时逐项拒绝", async () => {
     // A persisted op called with NO ctx throws AuthenticationError; a mock op
     // would resolve. Use that to assert each id is routed to the real transport.
     for (const id of ASSET_OP_IDS) {
       await expect(
         compositeTransport.request(ep(id), {} as never),
-      ).rejects.toThrow();
+      ).rejects.toMatchObject({ name: "AuthenticationError" });
     }
     // [T-055d] +assets.downloadUrl(下载做真)。[T-219] +assets.commit(截图确认门)。
     // T1246：逐ID核真实视觉模板/组日历/视觉导出/组概览与日报所有者；保原无ctx逐项拒绝。
-    expect(ASSET_OP_IDS).toEqual(["assets.visualTemplates.list", "assets.visualTemplates.save", "assets.visualTemplates.remove", "assets.downloadUrl", "assets.fileDownloadUrl", "assets.list", "assets.search", "assets.uploads.create", "assets.uploads.complete", "assets.get", "assets.files.create", "assets.trash", "assets.restore", "assets.commit", "assets.favorite.toggle", "assets.usage.list"]);
+    expect(ASSET_OP_IDS).toEqual([
+      "assets.visualTemplates.list", "assets.visualTemplates.save", "assets.visualTemplates.remove",
+      "assets.downloadUrl", "assets.fileDownloadUrl", "assets.list", "assets.gallery", "assets.search",
+      "assets.uploads.create", "assets.uploads.complete", "assets.get", "assets.files.create",
+      "assets.trash", "assets.restore", "assets.commit", "assets.favorite.toggle", "assets.usage.list",
+    ]);
+  });
+
+  it("素材分页能定位本人的上传，其他用户拿到素材 ID 也看不到内容和计数", async () => {
+    const owner = ctx(canonicalDataset.user.id);
+    const itemId = await createAsset(owner, "分页定位");
+    await createAsset(owner, "第二张图片");
+    const endpoint = ENDPOINTS.getAssetGallery;
+    const input = {
+      params: undefined,
+      query: endpoint.query.parse({ itemId, pageSize: 1 }),
+      body: undefined,
+    };
+    const read = async (viewer: RequestContext) =>
+      successEnvelope(endpoint.response).parse(
+        await compositeTransport.request(endpoint, input, viewer),
+      ).data;
+
+    const page = await read(owner);
+    expect(page).toMatchObject({ total: 2, pageSize: 1, typeCounts: { image: 2 } });
+    expect(page.items.map((item) => item.id)).toEqual([itemId]);
+    for (const viewer of [ctx("user-intruder"), ctx("user-intruder", fixtureAccountId)]) {
+      expect(await read(viewer)).toMatchObject({
+        total: 0, items: [], typeCounts: { image: 0 }, usage: [],
+      });
+    }
   });
 
   it("[T-135] 开箱空:owner 的 assets.list 初始为空,建一条后可列出(全部本人 + active)", async () => {
