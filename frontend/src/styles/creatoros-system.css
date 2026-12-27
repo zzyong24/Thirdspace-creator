@@ -276,35 +276,41 @@ html.dark { color-scheme:dark; }
   [role="group"][aria-label="平台筛选"] button { flex-shrink:0; min-height:40px; }
 }
 
-/* 全应用以 CSS 视口为准。OS 的 DPI 和浏览器缩放已反映在视口中。
- * 1440 起每增宽 400px 放大 10%，最高 150%。保留至少 864px 的逻辑高度，
- * 小窗口沿用原排版。tan(atan2(a,b)) 是同单位长度 a/b 的无量纲比值，
- * 兼容尚不支持 calc(length / length) 的系统 WebView。 */
-body {
+/* 在未缩放的根元素计算一次。用有类型的数值与长度传给各层，避免 WKWebView
+ * 在已经缩放的子节点里重新解析 vw/dvh，使工作台变矮、助手叠加缩放。 */
+@property --creatoros-ui-scale { syntax: "<number>"; inherits: true; initial-value: 1; }
+@property --creatoros-window-height { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --creatoros-window-width { syntax: "<length>"; inherits: true; initial-value: 0px; }
+html {
   --creatoros-ui-scale: 1;
   --creatoros-window-height: calc(100dvh / var(--creatoros-ui-scale));
   --creatoros-window-width: calc(100vw / var(--creatoros-ui-scale));
 }
+/* 老引擎使用分档比例。支持连续计算时，1440 起每增宽 400px 放大 10%，
+ * 最高 150%，至少保留 864px 逻辑高度。系统 DPI 已反映在 CSS 视口中。 */
+@media screen and (min-width: 1920px) and (min-height: 1000px) {
+  html { --creatoros-ui-scale: 1.12; }
+}
+@media screen and (min-width: 2560px) and (min-height: 1152px) {
+  html { --creatoros-ui-scale: 1.28; }
+}
+@media screen and (min-width: 3200px) and (min-height: 1320px) {
+  html { --creatoros-ui-scale: 1.45; }
+}
 @media screen and (min-width: 1441px) and (min-height: 865px) {
+  body { zoom: var(--creatoros-ui-scale); }
   @supports (zoom: tan(atan2(1px, 1px))) {
-    body {
+    html {
       --creatoros-width-scale: calc(1 + tan(atan2(100vw - 1440px, 4000px)));
       --creatoros-height-scale: tan(atan2(100dvh, 864px));
       --creatoros-ui-scale: clamp(1, min(var(--creatoros-width-scale), var(--creatoros-height-scale)), 1.5);
-      zoom: var(--creatoros-ui-scale);
     }
   }
-}
-/* 较旧的 WebView 不能计算长度比值，也要保留大屏可读性。 */
-@supports not (zoom: tan(atan2(1px, 1px))) {
-  @media screen and (min-width: 1920px) and (min-height: 1000px) {
-    body { --creatoros-ui-scale: 1.12; zoom: var(--creatoros-ui-scale); }
-  }
-  @media screen and (min-width: 2560px) and (min-height: 1152px) {
-    body { --creatoros-ui-scale: 1.28; zoom: var(--creatoros-ui-scale); }
-  }
-  @media screen and (min-width: 3200px) and (min-height: 1320px) {
-    body { --creatoros-ui-scale: 1.45; zoom: var(--creatoros-ui-scale); }
+  /* WKWebView 能解析上面的三角函数，但视口变化后可能仍算出 1。优先直接相除。 */
+  @supports (zoom: calc(100vw / 4000px)) and (zoom: calc(100dvh / 864px)) {
+    html {
+      --creatoros-ui-scale: clamp(1, min(1 + (100vw - 1440px) / 4000px, 100dvh / 864px), 1.5);
+    }
   }
 }
 

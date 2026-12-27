@@ -18,6 +18,22 @@ describe("窗口与布局坐标", () => {
     expect(layoutScale(el)).toBe(1);
   });
 
+  it("WKWebView 返回布局宽度时保留原宽，指针仍按放大后的视口换算", () => {
+    const el = document.createElement("div");
+    Object.defineProperty(el, "currentCSSZoom", { value: undefined });
+    Object.defineProperty(el, "offsetWidth", { value: 100 });
+    el.getBoundingClientRect = () => new DOMRect(220, 120, 100, 32);
+    const before = document.body.style.cssText;
+    try {
+      document.body.style.setProperty("zoom", "1.5");
+      expect(layoutScale(el)).toBe(1.5);
+      expect(layoutWidth(el)).toBe(100);
+      expect(draggedRailWidth({ startWidth: 100, startX: 405, scale: layoutScale(el) }, 375)).toBe(120);
+    } finally {
+      document.body.style.cssText = before;
+    }
+  });
+
   it("未知的 WebView 缩放不产生无效宽度", () => {
     const el = document.createElement("div");
     Object.defineProperty(el, "currentCSSZoom", { value: Number.NaN });

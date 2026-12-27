@@ -2,8 +2,8 @@
 export const PROJECT_RAIL_COMPACT = "(max-width: 1279px), (max-height: 640px)";
 
 /**
- * 指针事件和 DOMRect 都是视口像素。行列宽、存储偏好使用元素本地的布局
- * 像素。只在坐标跨过这个边界时转换，浏览器已经处理了设备像素比。
+ * 指针事件使用视口像素。行列宽、存储偏好使用元素本地的布局像素。
+ * 只在坐标跨过这个边界时转换，系统已经处理了设备像素比。
  */
 export function layoutScale(element: Element): number {
   const effective = element.currentCSSZoom;
@@ -15,7 +15,11 @@ export function layoutScale(element: Element): number {
 }
 
 export function layoutWidth(element: Element): number {
-  return element.getBoundingClientRect().width / layoutScale(element);
+  const zoom = element.currentCSSZoom;
+  if (Number.isFinite(zoom) && zoom > 0) return element.getBoundingClientRect().width / zoom;
+  // 没有 currentCSSZoom 的 WKWebView 中，DOMRect 与 offsetWidth 均为布局宽。
+  // 直接读边框盒的布局尺寸，不能再除以指针移动使用的倍率。
+  return element instanceof HTMLElement ? element.offsetWidth : element.getBoundingClientRect().width;
 }
 
 export function draggedRailWidth(
