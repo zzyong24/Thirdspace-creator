@@ -81,7 +81,8 @@ async function checkTypography(name, origin, { viewports }, destination) {
         const height = visible(input, "输入框");
         const send = visible(submit, "发送按钮");
         visible(slot("ai-copilot-close"), "关闭按钮");
-        if (bounds(area).height < 92 || area.scrollWidth - area.clientWidth > 1)
+        if (bounds(area).height < 92 || area.scrollWidth - area.clientWidth > 1 ||
+            (check === "position" && innerHeight <= 500 && bounds(area).width < bounds(slot("ai-copilot-dialog")).width * .85))
           throw Error("消息区不可读");
         return { text, viewport, fontSize: font(input), height, send };
       }, { check, draft });

@@ -47,6 +47,9 @@
   "viewports": [
     { "width": 1440, "height": 900 },
     { "width": 760, "height": 480 },
+    { "width": 1024, "height": 480 },
+    { "width": 540, "height": 480 },
+    { "width": 375, "height": 480 },
     { "width": 800, "height": 600 },
     { "width": 3440, "height": 1370 }
   ],

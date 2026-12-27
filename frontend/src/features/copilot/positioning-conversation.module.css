@@ -137,7 +137,7 @@
   .workspace :global([data-slot="suggested-action-chips"]) { padding-top:4px; }
 }
 /* 小窗口保留完整的起点按钮与输入区。面板够宽时，让标题和提示共用一行。 */
-@container copilot-panel (min-width:620px) and (max-width:848px) and (max-height:660px) {
+@container copilot-panel (min-width:620px) and ((max-height:455px) or ((max-width:848px) and (max-height:660px))) {
   .start {
     display:grid;
     grid-template-columns:auto minmax(0,1fr);
@@ -153,7 +153,34 @@
 }
 @media (max-height:500px) {
   .guide { display:none; }
+  /* 隐藏左栏时也移除它的网格轨道，避免对话占用原来的 216px 侧栏。 */
+  .body { grid-template-columns:minmax(0,1fr); }
   /* 保留起点选项可操作的高度，超出时只滚动对话正文。 */
   .workspace :global([data-slot="copilot-message-scroll"]) { flex:1 1 0; min-height:96px; }
   .workspace :global([data-slot="prompt-input"]) { max-height:3.25em; }
+}
+@media (max-height:560px) and (max-width:880px) {
+  .panel { min-height:calc(100dvh - 12px); max-height:calc(100dvh - 12px); padding-block:8px; }
+  .body { gap:4px; }
+  .guide { padding:2px 4px; }
+  .assurance { line-height:1.45; }
+}
+@container copilot-panel (max-height:610px) {
+  .dialog .workspace { gap:4px; }
+  .workspace :global([data-slot="copilot-context-chips"]) { row-gap:2px; }
+  .workspace :global([data-slot="positioning-without-login"]) { order:1; }
+  .workspace :global([data-slot="prompt-input"]) { display:block; max-height:3.25em; }
+  .workspace :global([data-slot="assistant-engine-status"]) { padding:4px 8px; }
+  .workspace :global([data-slot="suggested-action-chips"]) { padding-top:0; }
+}
+@container copilot-panel (max-height:610px) and (max-width:460px) {
+  /* 定位没有快捷指令时让附件和提交共享一行，其他控件仍占全宽。 */
+  .workspace :global([data-slot="prompt-form"]):has(:global([data-slot="suggested-action-chips"]) > div:first-child:empty) {
+    display:grid;
+    grid-template-columns:minmax(0,1fr) auto;
+    align-items:center;
+    & > * { grid-column:1 / -1; }
+    & > :global([data-slot="copilot-attachment-picker"]) { grid-column:1; }
+    & > :global([data-slot="suggested-action-chips"]) { grid-column:2; }
+  }
 }
