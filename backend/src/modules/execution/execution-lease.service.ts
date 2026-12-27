@@ -177,6 +177,16 @@ export function createExecutionLeaseService(
       if (!state) throw new ConflictError("执行凭证已失效");
       return state;
     },
+    /** 事件流只消费受锁任务的 ID 和状态。工具进度仍须准入，模型批次只结算既有调用。 */
+    withStreamLease<T>(
+      execution: ExecutionRef,
+      mode: Mode,
+      action: (scope: { tx: Transaction; task: Pick<TaskRow, "id" | "status"> }) => Promise<T>,
+    ) {
+      return checked(execution, mode, lockCheck, ({ tx, task }) =>
+        action({ tx, task: { id: task.id, status: task.status } }),
+      );
+    },
     /** 预算端口沿用完整租约校验，回调只能读取预算所需字段，不能误用校验投影。 */
     withBudgetLease<T>(
       execution: ExecutionRef,

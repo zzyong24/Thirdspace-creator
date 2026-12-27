@@ -1,5 +1,6 @@
 import { beforeAll, afterAll, it, expect, vi } from "vitest";
-import { createDb, executionCalls, executionTasks, eq, type Db } from "@creatoros/backend";
+import { createDb, aiTasks, executionCalls, executionTasks, eq, type Db } from "@creatoros/backend";
+import { chatWorkerInputSchema, modelGenerationInputSchema } from "@creatoros/contract/execution-worker";
 import { createPersistentTaskService } from "./persistent-task.service";
 import { createExecutionCallLedgerService } from "./execution-call-ledger.service";
 import { createExecutionStreamService, subscribeExecutionStream } from "./execution-stream.service";
@@ -11,21 +12,19 @@ const ctx = {
     source: "user" as const,
   },
   now = () => "2026-09-05T00:00:00.000Z";
-let db: Db, close: () => Promise<void>;
+let db: Db, client: Awaited<ReturnType<typeof createDb>>["client"];
 beforeAll(async () => {
-  const f = await createDb();
-  db = f.db;
-  close = () => f.client.close();
+  ({ db, client } = await createDb());
 });
-afterAll(async () => close?.());
-async function fixture(id: string) {
+afterAll(async () => client?.close());
+async function fixture(id: string, payload: Record<string, unknown> = {}) {
   const tasks = createPersistentTaskService(db, { now }),
     task = await tasks.enqueue(ctx, {
       kind: "ai_task",
       ownerType: "ai_task",
       ownerId: id,
       idempotencyKey: id,
-      payload: {},
+      payload,
     }),
     claim = (await tasks.claimTask({ taskId: task.id, workerId: "w" }))!,
     ref = {
@@ -154,6 +153,13 @@ it("拒绝缺口、改写、跨账号回读、旧fence和外部call", async () =
       chunks: [chunk("改写")],
     }),
   ).rejects.toThrow();
+  const replay = { callId: f.call.id, startIndex: 0, chunks: [chunk("原文")] };
+  await expect(
+    f.stream.append(f.ref, { ...replay, chunks: [...replay.chunks, chunk("尾部")] }),
+  ).rejects.toThrow("部分覆盖");
+  await expect(
+    f.stream.append({ ...f.ref, attempt: f.ref.attempt + 1 }, replay),
+  ).rejects.toThrow("凭证已失效");
   await expect(
     f.stream.append(
       { ...f.ref, fenceToken: "stale" },
@@ -323,6 +329,112 @@ it("内部模型不能写入对外展示流",async()=>{
 const running = (operationId: string, text: string): Extract<WorkbenchResult, {status:"running"}> => ({
   status:"running", operationId, content:[{type:"text",text}], artifactRefs:[], progressCursor:"step-1",
 });
+
+function frozenChat(engine: "pi" | "codex" = "pi") {
+  return chatWorkerInputSchema.parse({
+    kind: "chat.run", executionEngine: engine, operationKey: "stream", capability: "agent.chat",
+    userId: ctx.userId, accountId: ctx.accountId, conversationId: "c", sourceMessageId: "m",
+    system: "", messages: [{ role: "user", content: "你好" }], tools: [],
+    maxSteps: 4, maxOutputTokens: 100,
+  });
+}
+
+async function hostTool(f: Awaited<ReturnType<typeof fixture>>) {
+  const tool = await f.ledger.reserve(f.ref, {
+    kind: "tool", operationKey: "lookup", inputDigest: "sha256:" + "c".repeat(64), reservedTokens: 0,
+  });
+  await f.ledger.start(f.ref, tool.id);
+  await db.update(executionCalls).set({ toolExecutionClaimId: "host-owner" }).where(eq(executionCalls.id, tool.id));
+  return tool;
+}
+
+it("按序写入不搬运聊天附件、工具目录或上一条大事件，交错回放仍取原调用游标", async () => {
+  const large = "x".repeat(300_000);
+  const modelInput = chatWorkerInputSchema.parse({
+    ...frozenChat(),
+    messages: [{ role: "user", content: [{ type: "image", image: "data:image/png;base64," + large }] }],
+    tools: [{ name: "example", version: "1", effect: "none", description: large, parameters: {} }],
+  });
+  const f = await fixture("stream-projection", { modelInput });
+  const tool = await hostTool(f);
+  await f.stream.append(f.ref, { callId: f.call.id, startIndex: 0, chunks: [{ type: "file", url: large }] });
+
+  const transaction = client.transaction.bind(client);
+  const queries: { bytes: number; orderedLock: boolean }[] = [];
+  const calls = vi.spyOn(client, "transaction").mockImplementation(callback =>
+    transaction(async tx => {
+      const query = tx.query.bind(tx);
+      tx.query = async <T>(...args: Parameters<typeof query>) => {
+        const result = await query<T>(...args);
+        queries.push({
+          bytes: Buffer.byteLength(JSON.stringify(result.rows)),
+          orderedLock: /from "execution_tasks"[\s\S]*order by [\s\S]*"id" asc for update/i.test(args[0]),
+        });
+        return result;
+      };
+      return callback(tx);
+    }),
+  );
+  try {
+    const input = { callId: f.call.id, startIndex: 1, chunks: [chunk("正文")] };
+    const receipt = await f.stream.append(f.ref, input);
+    expect(receipt).toEqual({ nextIndex: 2, lastSequence: 2 });
+    const appendStatements = queries.length;
+    const progress = running(tool.id, "进度");
+    expect(await f.stream.appendWorkbenchProgress(f.ref, tool.id, progress)).toEqual({ nextIndex: 1, lastSequence: 3 });
+    expect(await f.stream.append(f.ref, input)).toEqual(receipt);
+    expect(await f.stream.append(f.ref, { ...input, startIndex: 2 })).toEqual({ nextIndex: 3, lastSequence: 4 });
+    expect(await f.stream.appendWorkbenchProgress(f.ref, tool.id, progress)).toEqual({ nextIndex: 1, lastSequence: 3 });
+    expect(queries.filter(q => q.orderedLock)).toHaveLength(5);
+    expect(Math.max(...queries.map(q => q.bytes))).toBeLessThan(4096);
+    expect(appendStatements).toBeLessThanOrEqual(3);
+  } finally {
+    calls.mockRestore();
+  }
+  const reread = await f.stream.read(ctx, f.task.id);
+  expect(reread.events.map(e => [e.callIndex, e.chunk.type])).toEqual([
+    [0, "file"], [1, "text-delta"], [0, "data-workbench-progress"], [2, "text-delta"],
+  ]);
+  expect(reread.events[0]?.chunk.url).toBe(large);
+});
+
+it.each(["pi", "codex", "unknown-version", "missing-input"] as const)(
+  "聊天流不能伪造宿主工具卡或结束事件（%s）",
+  async variant => {
+    const f = await fixture("stream-guard-" + variant);
+    const tool = await hostTool(f);
+    if (variant === "missing-input") {
+      await db.insert(aiTasks).values({
+        id: f.task.ownerId, userId: ctx.userId, accountId: ctx.accountId, executionTaskId: f.task.id,
+        taskType: "copilot.assist", inputData: { kind: "chat.run" }, idempotencyKey: f.task.id, requestedAt: now(),
+      });
+    } else {
+      const modelInput = variant === "unknown-version"
+        ? { ...frozenChat(), schemaFailurePolicyVersion: 99 }
+        : frozenChat(variant);
+      await db.update(executionTasks).set({ payload: { modelInput } }).where(eq(executionTasks.id, f.task.id));
+    }
+    const append = (callId: string, chunks: unknown[]) => f.stream.append(f.ref, { callId, startIndex: 0, chunks });
+    await expect(append(f.call.id, [chunk("前段"), { type: "tool-output-available", toolCallId: tool.id, output: {} }])).rejects.toThrow("只能追加模型展示");
+    await expect(append(f.call.id, [{ type: "finish" }])).rejects.toThrow("只能追加模型展示");
+    await expect(append(tool.id, [chunk("正文")])).rejects.toThrow("只能追加模型展示");
+    expect((await f.stream.read(ctx, f.task.id)).events).toHaveLength(0);
+    expect(await append(f.call.id, [chunk("真实正文")])).toEqual({ nextIndex: 1, lastSequence: 1 });
+  },
+);
+
+it("非聊天任务仍可追加模型和工具展示内容，展示结束没有任务结算权", async () => {
+  const modelInput = modelGenerationInputSchema.parse({
+    kind: "model.generate", operationKey: "stream", prompt: "正文", capability: "agent.chat", maxOutputTokens: 100,
+  });
+  const f = await fixture("stream-nonchat", { modelInput });
+  const tool = await hostTool(f);
+  const append = (callId: string, type: string) => f.stream.append(f.ref, { callId, startIndex: 0, chunks: [{ type }] });
+  expect(await append(f.call.id, "finish")).toEqual({ nextIndex: 1, lastSequence: 1 });
+  expect(await append(tool.id, "tool-output-available")).toEqual({ nextIndex: 1, lastSequence: 2 });
+  expect((await f.stream.read(ctx, f.task.id)).status).toBe("running");
+});
+
 it("宿主工具进度落原事件流，重复投递幂等，断线后按 sequence 回读且终态仍取任务",async()=>{
  const f=await fixture("workbench-progress");
  const tool=await f.ledger.reserve(f.ref,{operationKey:"files.read",kind:"tool",inputDigest:"sha256:"+"c".repeat(64),reservedTokens:0});

@@ -2,12 +2,14 @@ import {workspaceFilter} from "../../workspace-scope";
 import { isDeepStrictEqual } from "node:util";
 import {
   and,
+  or,
   eq,
   asc,
   desc,
   gte,
   lt,
   sql,
+  aiTasks,
   executionTasks,
   executionCalls,
   executionStreamEvents,
@@ -17,12 +19,54 @@ import {
 import type { RequestContext } from "@creatoros/contract";
 import { workbenchResultSchema, type WorkbenchResult } from "@creatoros/contract/agent-workbench";
 import {
-  chatWorkerInputSchema, appendExecutionStreamSchema,
+  appendExecutionStreamSchema,
   readExecutionStreamSchema,
   type ExecutionRef,
 } from "@creatoros/contract/execution-worker";
 import { createExecutionLeaseService } from "./execution-lease.service";
 import { ConflictError } from "./execution.errors";
+
+const modelDisplayChunks = new Set([
+  "text-start", "text-delta", "text-end", "reasoning-start", "reasoning-delta", "reasoning-end",
+  "source-url", "source-document", "file", "reasoning-file",
+]);
+
+type Transaction = Parameters<Parameters<Db["transaction"]>[0]>[0];
+
+// 只在任务行锁内读取。同一任务的事件共用 sequence，每个调用单独计 callIndex。
+// 两个末游标各有唯一索引，顺序写入不需要取上一条正文或扫描历史。
+async function readCallCursor(tx: Transaction, taskId: string, callId: string) {
+  const events = executionStreamEvents;
+  const lastCall = tx.select({ index: events.callIndex }).from(events)
+    .where(eq(events.callId, callId)).orderBy(desc(events.callIndex)).limit(1);
+  const lastTask = tx.select({ sequence: events.sequence }).from(events)
+    .where(eq(events.executionTaskId, taskId)).orderBy(desc(events.sequence)).limit(1);
+  const [call] = await tx.select({
+    id: executionCalls.id,
+    kind: executionCalls.kind,
+    status: executionCalls.status,
+    parentCallId: executionCalls.parentCallId,
+    startedAttempt: executionCalls.startedAttempt,
+    toolExecutionClaimId: executionCalls.toolExecutionClaimId,
+    lastIndex: sql<number | null>`(${lastCall})`,
+    lastSequence: sql<number | null>`(${lastTask})`,
+  }).from(executionCalls).where(and(
+    eq(executionCalls.id, callId), eq(executionCalls.executionTaskId, taskId),
+  ));
+  return call;
+}
+
+// 冻结输入和业务任务分别标记聊天。不能因输入版本变化、缺少字段而放开宿主事件权限。
+async function isChatTask(tx: Transaction, taskId: string) {
+  const [chat] = await tx.select({ id: executionTasks.id }).from(executionTasks)
+    .leftJoin(aiTasks, eq(aiTasks.executionTaskId, executionTasks.id))
+    .where(and(eq(executionTasks.id, taskId), or(
+      sql`${executionTasks.payload} #>> '{modelInput,kind}' = 'chat.run'`,
+      sql`${aiTasks.inputData} ->> 'kind' = 'chat.run'`,
+    )));
+  return Boolean(chat);
+}
+
 /** 流内容先落库再发布；终态只从execution_tasks读取，UI finish事件没有状态权。 */
 export function createExecutionStreamService(
   db: Db,
@@ -58,61 +102,52 @@ export function createExecutionStreamService(
       const chunk = {type:"data-workbench-progress", id:callId, data:{
         operationId:callId, progressCursor:progress.progressCursor, content:progress.content,
       }};
-      return leases.withLease(ref, "admission", async ({tx,task}) => {
-        const [call] = await tx.select().from(executionCalls).where(and(
-          eq(executionCalls.id,callId), eq(executionCalls.executionTaskId,task.id),
-        ));
+      return leases.withStreamLease(ref, "admission", async ({ tx, task }) => {
+        const call = await readCallCursor(tx, task.id, callId);
         if (!call || call.kind !== "tool" || call.parentCallId || call.status !== "started" ||
           call.startedAttempt !== ref.attempt || !call.toolExecutionClaimId)
           throw new ConflictError("当前调用不是已启动的宿主工具");
-        const [duplicate] = await tx.select().from(executionStreamEvents)
-          .where(and(eq(executionStreamEvents.callId,callId),
-            sql`${executionStreamEvents.chunk} = ${JSON.stringify(chunk)}::jsonb`)).limit(1);
-        if (duplicate) return {nextIndex:duplicate.callIndex+1,lastSequence:duplicate.sequence};
-        const [lastCall] = await tx.select().from(executionStreamEvents)
-          .where(eq(executionStreamEvents.callId,callId))
-          .orderBy(desc(executionStreamEvents.callIndex)).limit(1);
-        const [last] = await tx.select().from(executionStreamEvents)
-          .where(eq(executionStreamEvents.executionTaskId,task.id))
-          .orderBy(desc(executionStreamEvents.sequence)).limit(1);
-        const callIndex = lastCall?.callIndex ?? -1;
-        const sequence = (last?.sequence ?? 0)+1;
+        const [duplicate] = await tx.select({
+          callIndex: executionStreamEvents.callIndex,
+          sequence: executionStreamEvents.sequence,
+        }).from(executionStreamEvents).where(and(
+          eq(executionStreamEvents.callId, callId),
+          sql`${executionStreamEvents.chunk} = ${JSON.stringify(chunk)}::jsonb`,
+        )).limit(1);
+        if (duplicate) return { nextIndex: duplicate.callIndex + 1, lastSequence: duplicate.sequence };
+        const callIndex = (call.lastIndex ?? -1) + 1;
+        const sequence = (call.lastSequence ?? 0) + 1;
         await tx.insert(executionStreamEvents).values({
-          executionTaskId:task.id,sequence,callId,callIndex:callIndex+1,chunk,createdAt:now(),
+          executionTaskId: task.id, sequence, callId, callIndex, chunk, createdAt: now(),
         });
-        return {nextIndex:callIndex+2,lastSequence:sequence};
+        return { nextIndex: callIndex + 1, lastSequence: sequence };
       });
     },
     async append(ref: ExecutionRef, raw: unknown) {
       const input = appendExecutionStreamSchema.parse(raw),
         end = input.startIndex + input.chunks.length;
-      const result = await leases.withLease(ref, "settlement", async ({ tx, task }) => {
-        const [call] = await tx
-          .select()
-          .from(executionCalls)
-          .where(
-            and(
-              eq(executionCalls.id, input.callId),
-              eq(executionCalls.executionTaskId, task.id),
-            ),
-          );
+      const result = await leases.withStreamLease(ref, "settlement", async ({ tx, task }) => {
+        const call = await readCallCursor(tx, task.id, input.callId);
         if (!call || call.parentCallId || !["model", "tool"].includes(call.kind))
           throw new ConflictError("流内容没有所属调用");
-        if(chatWorkerInputSchema.safeParse((task.payload as Record<string,unknown>).modelInput).success &&
-          (call.kind!=="model" || input.chunks.some(chunk=>!["text-start","text-delta","text-end","reasoning-start","reasoning-delta","reasoning-end","source-url","source-document","file","reasoning-file"].includes(chunk.type))))
+        // 正文等模型展示事件对所有任务都合法，只有其他事件需要查询聊天归属。
+        const displayOnly = call.kind === "model" && input.chunks.every(chunk => modelDisplayChunks.has(chunk.type));
+        if (!displayOnly && await isChatTask(tx, task.id))
           throw new ConflictError("聊天Worker只能追加模型展示内容，工具卡由后端回执生成");
-        const existing = await tx
-          .select()
-          .from(executionStreamEvents)
-          .where(
-            and(
+        const nextIndex = (call.lastIndex ?? -1) + 1;
+        if (input.startIndex < nextIndex) {
+          // 已经结算的调用仍可原样重放。只取需要比对的区间，拒绝任何覆盖。
+          const existing = await tx.select({
+            callIndex: executionStreamEvents.callIndex,
+            sequence: executionStreamEvents.sequence,
+            chunk: executionStreamEvents.chunk,
+          }).from(executionStreamEvents)
+            .where(and(
               eq(executionStreamEvents.callId, call.id),
               gte(executionStreamEvents.callIndex, input.startIndex),
               lt(executionStreamEvents.callIndex, end),
-            ),
-          )
-          .orderBy(asc(executionStreamEvents.callIndex));
-        if (existing.length) {
+            ))
+            .orderBy(asc(executionStreamEvents.callIndex));
           if (
             existing.length !== input.chunks.length ||
             existing.some(
@@ -125,28 +160,14 @@ export function createExecutionStreamService(
           return { nextIndex: end, lastSequence: existing.at(-1)!.sequence };
         }
         if (
-          !["running", "pause_requested", "cancel_requested"].includes(
-            task.status,
-          ) ||
+          !["running", "pause_requested", "cancel_requested"].includes(task.status) ||
           call.status !== "started" ||
           call.startedAttempt !== ref.attempt
         )
           throw new ConflictError("只能保存当前已开始调用的流内容");
-        const [lastCall] = await tx
-          .select()
-          .from(executionStreamEvents)
-          .where(eq(executionStreamEvents.callId, call.id))
-          .orderBy(desc(executionStreamEvents.callIndex))
-          .limit(1);
-        if (input.startIndex !== (lastCall ? lastCall.callIndex + 1 : 0))
+        if (input.startIndex !== nextIndex)
           throw new ConflictError("流内容必须连续追加");
-        const [last] = await tx
-          .select()
-          .from(executionStreamEvents)
-          .where(eq(executionStreamEvents.executionTaskId, task.id))
-          .orderBy(desc(executionStreamEvents.sequence))
-          .limit(1);
-        const sequence = last?.sequence ?? 0,
+        const sequence = call.lastSequence ?? 0,
           stamp = now();
         await tx
           .insert(executionStreamEvents)
