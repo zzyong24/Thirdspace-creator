@@ -198,15 +198,15 @@ export async function prepareChatAssembly(ctx: RequestContext, chatContext: Chat
             ? "video"
             : undefined;
     const isArticleImageAction = forcedMaterialKind === "image" && chatContext.selection?.kind === "article_section";
-    const forcedToolSequence = chatContext.creationTarget ? ["work.creation.read","work.creation.propose"] : mediaRoute?.kind === "cover.publication_reference"
+    const requestedSequence = chatContext.creationTarget ? ["work.creation.read","work.creation.propose"] : mediaRoute?.kind === "cover.publication_reference"
         ? ["context.publications", "cover.generate"]
         : isArticleImageAction
             ? ["material.generate"]
         : forcedMaterialKind && chatContext.projectId
             ? ["context.artifact.text", "material.generate"]
             : undefined;
-    if (forcedToolSequence) {
-        for (const toolName of forcedToolSequence) {
+    if (requestedSequence) {
+        for (const toolName of requestedSequence) {
             if (!baseAllowed.includes(toolName))
                 baseAllowed = [...baseAllowed, toolName];
         }
@@ -305,6 +305,12 @@ export async function prepareChatAssembly(ctx: RequestContext, chatContext: Chat
         }
     }
     toolWhitelist=Object.keys(tools);
+    // 单节点配图也是合法顺序。组合缺任一项时不能截断，尤其不能只强制下游写入。
+    const forcedToolSequence = requestedSequence?.every(name => Object.hasOwn(tools, name))
+        ? requestedSequence : undefined;
+    const incompleteAction = requestedSequence && !forcedToolSequence
+        ? "本轮指定操作缺少必要工具。不要跳过前置步骤或换工具代办，请如实说明指定操作未完成。"
+        : undefined;
     // 数据层 + 选中态层(T-027):先拼 CreativeContext facets,再接上"本次对话针对的选中内容"块 ——
     // 让模型一进来就知道用户"这条"指哪条,不再瞎答/反复索要标题。
     // T-039b per-action 注入矩阵:定位对话(chatbox.positioning)额外注入账号画像 accountsBrief
@@ -318,8 +324,9 @@ export async function prepareChatAssembly(ctx: RequestContext, chatContext: Chat
     const honestyBlock = [
         ...(resolved?['本轮写作身份与参考资料只来自work.read的resolvedWritingContext。brand为null表示中性写作，不能改用全局当前品牌。只引用sourceMaterials实际所选文件，未选择的项目文档不自动作为写作资料。sourceMaterials的truncated=true表示仅提供原文前60000个UTF16字符，请在读回后说明资料被截断，勿声称读了全文。']:[]),
         ...(chatContext.editorTarget?['当前编辑器目标已保存并经原owner核验；先work.editor.read读取选区与原始前值，按明确UTF16范围/真实ID/native ticks提出typed_patch。宿主保完整未改字段；返回候选不表示已采纳。']:[]),
-        ...(chatContext.creationTarget?['用户已确认当前保存脚本并明确新建文章和图文。先work.creation.read，再由当前引擎联合创作完整同源article和graphic候选，一次work.creation.propose。没有自动视频、TTS或子模型任务。']:[]),
+        ...(chatContext.creationTarget && forcedToolSequence ? ['用户已确认当前保存脚本并明确新建文章和图文。先work.creation.read，再由当前引擎联合创作完整同源article和graphic候选，一次work.creation.propose。没有自动视频、TTS或子模型任务。']:[]),
         "【执行边界】",
+        ...(incompleteAction ? [incompleteAction] : []),
         "只使用本轮真实工具；权限、账号归属与当前实体状态以工具回执为准。读取或执行被拒绝时尊重拒绝，不换路径绕过；需要授权或登录时说明当前阻塞。",
         "候选、排队、执行中、已执行与已采纳是不同状态。只有真实回执能证明保存或执行；卡片不是完成全部请求的证据。不要声称后台任务已经完成。",
         "可以引用、整理、比较工具返回的正文，解释依据并提出明确标为推演的建议；不得伪造来源、数字、案例或操作结果。摘要和片段不能冒充全文，存在后续页时按需要继续读取。",
@@ -332,7 +339,7 @@ export async function prepareChatAssembly(ctx: RequestContext, chatContext: Chat
                 : "本轮没有万有引擎查询。仅在用户明确要求该平台数据时说明可选配置，不要因此自动改用网页搜索。",
         ] : []),
     ].join("\n");
-    const coverPublicationReferenceBlock = mediaRoute?.kind === "cover.publication_reference"
+    const coverPublicationReferenceBlock = forcedToolSequence?.[0] === "context.publications"
         ? [
             "【参考历史作品生成封面】",
             "先调用 context.publications 读取当前账号真实已发布且有封面的近期候选；再结合当前项目标题、Brief、稿件与候选标题，自动选择‘最新且最关联’的一条。相关性优先，相关程度相当时选择发布时间更新的作品。",
@@ -447,7 +454,7 @@ export async function prepareChatAssembly(ctx: RequestContext, chatContext: Chat
     const system = isArticleImageAction
         ? [
             "【公众号文章段落配图专用回合】",
-            "用户已从文章工作台选定一个真实段落。立即调用 material.generate，kind=image，mediaKind=illustration；只填写画面方案，目标文章和段落由服务端当前真值绑定。不要调用 context.artifact.text，不要读取或引用视频脚本，不要用截图、精确数字图表或假界面冒充事实证据。候选图需用户审看并确认后才会用于文章。",
+            incompleteAction ?? "用户已从文章工作台选定一个真实段落。立即调用 material.generate，kind=image，mediaKind=illustration；只填写画面方案，目标文章和段落由服务端当前真值绑定。不要调用 context.artifact.text，不要读取或引用视频脚本，不要用截图、精确数字图表或假界面冒充事实证据。候选图需用户审看并确认后才会用于文章。",
             currentGroupBlock,
             currentProjectBlock,
             selectionBlock,
@@ -499,8 +506,8 @@ export async function prepareChatAssembly(ctx: RequestContext, chatContext: Chat
     //   都按原名)。合规化只在发给模型那一刻做,见下方 streamText 入参。
     // [T-117 确定性修] functionKey 是深链/按钮明确指定的工具(如「补全选题卡」深链 fn=topic.enrich);
     // 命中真工具时强制本轮调它,防模型把卡当文本吐 + 谎称已渲卡(弱 tool-calling 模型的常态)。
-    const forcedTool = forcedToolSequence?.[0] && toolWhitelist.includes(forcedToolSequence[0])
-        ? forcedToolSequence[0]
+    const forcedTool = requestedSequence
+        ? forcedToolSequence?.[0]
         : chatContext.surface==="canvas"&&chatContext.selection?.kind==="canvas"&&chatContext.selection.ids.length===1&&toolWhitelist.includes("canvas.read")
             ? "canvas.read"
         : routedTool && toolWhitelist.includes(routedTool)
@@ -518,6 +525,6 @@ export async function prepareChatAssembly(ctx: RequestContext, chatContext: Chat
         ...((["topic.enrich", "positioning.generate", "calibration.diagnose", "topic.generate", "review.analyze", "knowledge.distill"].some(name => tools[name])) ? { structuredContext: { positioningBrief: context.positioningBrief, accountsBrief: context.accountsBrief, learningsBrief: context.learningsBrief, signalsBrief: context.signalsBrief, knowledgeBrief: context.knowledgeBrief } } : {}),
         ...(tools["script.hooks"] ? { scriptHooksContext: { ...scriptHooksContext } } : {}),
         forcedTool,
-        ...(forcedToolSequence?.some(name=>toolWhitelist.includes(name)) ? { forcedToolSequence:forcedToolSequence.filter(name=>toolWhitelist.includes(name)) } : {}),
+        ...(forcedToolSequence ? { forcedToolSequence } : {}),
     };
 }

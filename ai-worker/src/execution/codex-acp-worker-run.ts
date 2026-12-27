@@ -1,3 +1,4 @@
+import {appendExternalChatAction} from "./external-chat-prompt";
 import {recoverExternalChatChildren} from './external-chat-recovery';
 import type {SessionNotification} from '@agentclientprotocol/sdk';
 import {z} from 'zod';
@@ -83,9 +84,10 @@ export async function runCodexAcpInWorker(input:z.infer<typeof chatWorkerInputSc
  };
  const cancel=()=>{if(owned&&sessionId)void owned.client.cancel(sessionId).catch(()=>{});};
  try{
-  const cwd=await directory(),inputImages:Array<{url:string}>=[],prompt=externalChatPrompt(input,inputImages);
-  const promptInput=inputImages.length?[{type:'text' as const,text:prompt},...inputImages.map(({url})=>{const comma=url.indexOf(',');return {type:'image' as const,mimeType:url.slice(5,comma-7),data:url.slice(comma+1)};})]:prompt;
+  const cwd=await directory(),inputImages:Array<{url:string}>=[],basePrompt=externalChatPrompt(input,inputImages);
   const tools=externalTaskToolListSchema.parse(await call('listExternalTaskTools',{},signal)).tools;
+  const prompt=appendExternalChatAction(basePrompt,input,{mcp:tools});
+  const promptInput=inputImages.length?[{type:'text' as const,text:prompt},...inputImages.map(({url})=>{const comma=url.indexOf(',');return {type:'image' as const,mimeType:url.slice(5,comma-7),data:url.slice(comma+1)};})]:prompt;
   const profile=input.externalAgentBinding?.policy??'creatoros-acp-readonly-v1';
   if(tools.length||profile==='creatoros-acp-readonly-v1')bridge=await startExternalTaskMcpBridge({turnCallId:reservation.callId,signal,call:bridgeCall});
   owned=await createCodexAcpHost(cwd,signal,bridge?[bridge.configuration]:[],tools.map(tool=>tool.name),accept,profile);

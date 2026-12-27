@@ -1,3 +1,4 @@
+import {appendExternalChatAction} from "./external-chat-prompt";
 import {recoverExternalChatChildren} from './external-chat-recovery';
 import {createHash} from 'node:crypto';
 import {lstat,mkdir,mkdtemp,realpath,rmdir} from 'node:fs/promises';
@@ -132,7 +133,7 @@ async function runExternalTurn(input:ChatInput,signal:AbortSignal,call:Call,onTe
  }
  if(input.modelRoutingVersion===2&&(!input.requestedModel||input.codexNativeImageGeneration!==false))throw new GenerationFailure('waiting_user','MODEL_ROUTE_NOT_FROZEN');
  if(input.executionEngine!=='codex')throw new GenerationFailure('waiting_user','CODEX_ENGINE_UNAVAILABLE');
- const images:Array<{url:string}>=[],prompt=externalChatPrompt(input,images),cwd=await directory();
+ const images:Array<{url:string}>=[],basePrompt=externalChatPrompt(input,images),cwd=await directory();
  let reservation:z.infer<typeof externalChatTurnStateSchema>;
  try{reservation=externalChatTurnStateSchema.parse(await call('reserveExternalChatTurn',{},signal));}
  catch(error){signal.throwIfAborted();if(error instanceof Error&&error.name==='AbortError')throw error;throw new GenerationFailure('unknown_result','CODEX_RESERVATION_RESULT_UNKNOWN');}
@@ -187,8 +188,14 @@ async function runExternalTurn(input:ChatInput,signal:AbortSignal,call:Call,onTe
   }else{
    if(!owned.authenticated)throw new CodexHostError('CODEX_LOGIN_REQUIRED');
    const definitions=externalTaskToolListSchema.parse(await call('listExternalTaskTools',{},signal)).tools;
-   const tools=definitions.map(tool=>({name:chatToolProviderName(tool.name),description:tool.description,inputSchema:tool.inputSchema}));
-   const names=new Map(definitions.map(tool=>[chatToolProviderName(tool.name),tool.name]));
+   const registered=new Map<string, typeof definitions[number] | null>();
+   const tools=definitions.map(tool=>{
+    const name=chatToolProviderName(tool.name);
+    // 冻结范围本身禁止同名编码。宿主若送来歧义目录，不能把动作转交给最后一项。
+    registered.set(name,registered.has(name)?null:tool);
+    return {name,description:tool.description,inputSchema:tool.inputSchema};
+   });
+   const prompt=appendExternalChatAction(basePrompt,input,{native:registered});
    result=await runCodexNativeTurn({rpc:owned.rpc,mcpNames:owned.mcpNames,cwd,prompt,signal,tools,images,...(input.modelRoutingVersion===2?{model:input.requestedModel}:{}),
     onUsage:async usage=>{if(!sessionId||!actualTurnId)throw new CodexHostError('CODEX_TURN_RECEIPT_UNKNOWN');const saved=await call('bindCodexCall',{callId:reservation.callId,observedUsage:{inputTokens:usage.inputTokens??undefined,outputTokens:usage.outputTokens??undefined,totalTokens:usage.totalTokens??undefined}}) as {budgetExceeded?:boolean};return saved.budgetExceeded===true||(usage.outputTokens!==null&&usage.outputTokens>input.maxOutputTokens);},
     onThread:async threadId=>{sessionId=threadId;const saved=externalChatTurnStateSchema.parse(await call('prepareExternalChatThread',{callId:reservation.callId,sessionId:threadId,protocolKind:'codex-app-server',protocolVersion:1},signal));if(saved.callId!==reservation.callId||saved.sessionId!==threadId||saved.status!=='reserved')throw new CodexHostError('CODEX_THREAD_RECEIPT_UNKNOWN');},
@@ -196,7 +203,7 @@ async function runExternalTurn(input:ChatInput,signal:AbortSignal,call:Call,onTe
     onTurn:async providerTurnId=>{const saved=externalChatTurnStateSchema.parse(await call('recordExternalChatProviderTurn',{callId:reservation.callId,providerTurnId},signal));if(saved.callId!==reservation.callId||saved.providerTurnId!==providerTurnId)throw new CodexHostError('CODEX_TURN_RECEIPT_UNKNOWN');if(!sessionId)throw new CodexHostError('CODEX_THREAD_RECEIPT_UNKNOWN');await call('bindCodexCall',{callId:reservation.callId,threadId:sessionId,turnId:providerTurnId},signal);actualTurnId=providerTurnId;},
     toolRetriesExhausted:schemaFailures.exhausted,
     onTool:async(toolCallId,name,toolInput)=>{
-     const toolName=names.get(name);if(!toolName)throw new CodexHostError('CODEX_TOOL_UNAVAILABLE');
+     const toolName=registered.get(name)?.name;if(!toolName)throw new CodexHostError('CODEX_TOOL_UNAVAILABLE');
      const saved=externalTaskToolResultSchema.parse(consumer.handles(toolName)?await consumer.run(toolCallId,toolName,toolInput):await call('executeExternalTaskTool',{turnCallId:reservation.callId,toolCallId,toolName,input:toolInput},signal));
      if(saved.turnCallId!==reservation.callId||saved.toolCallId!==toolCallId||saved.status!=='settled'||!saved.outcome)throw new CodexHostError('CODEX_TOOL_RESULT_UNKNOWN');
      schemaFailures.record(input.tools.find(tool=>tool.name===toolName)?.execution,saved.outcome);

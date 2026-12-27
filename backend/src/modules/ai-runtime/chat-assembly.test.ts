@@ -4,6 +4,7 @@ import type {AssembleChatDeps} from "./chat-assembly-types";
 import {detectCopilotMediaRoute,isScratchPositioningConversation} from "./chat-assembly-context";
 import { parseSemanticVerbatimSelection } from "./chat-script-import-authorization";
 import { prepareChatTurn, prepareDurableChatTurn } from "./chat-turn-preparation";
+import * as assistantPolicy from "./assistant-operation-policy";
 import * as toolParameters from "./chat-tool-parameters";
 import { prepareChatToolDefinitions } from "./chat-tool-definitions";
 import { resolveChatMaxSteps, buildForcedToolInstruction } from "@creatoros/ai-worker/chat";
@@ -193,6 +194,75 @@ describe("[T-523] Copilot 媒体意图确定性路由", () => {
     expect(assembly.system).toContain("相关性优先");
     expect(assembly.system).toContain("不得调用 local.tools");
     expect(assembly.system).toContain("不要把 A/B 选择抛回用户");
+  });
+});
+
+describe("[T-1523] 工具顺序按本轮实际目录整体决定", () => {
+  const project = { surface: "project", projectId: "proj-1" };
+  const route = { kind: "cover.publication_reference" } as const;
+
+  it("Codex 不提供封面提交时仍可读取历史，但不强迫不完整的组合", async () => {
+    const result = await prepareChatAssembly(ctx, project, makeDeps().deps, route, { executionEngine: "codex" });
+    expect(Object.keys(result.tools)).toContain("context.publications");
+    expect(Object.keys(result.tools)).not.toContain("cover.generate");
+    expect(result.forcedTool).toBeUndefined();
+    expect(result.forcedToolSequence).toBeUndefined();
+    expect(result.system).not.toContain("并直接发起封面任务");
+  });
+
+  it("只缺前置读取时不回退到路由或同名按钮的写入工具", async () => {
+    // 在真实目录的权限选择边界撤去一个读取，其余工具与投影均使用正式实现。
+    const select = assistantPolicy.selectAssistantTools;
+    const withoutRead = vi.spyOn(assistantPolicy, "selectAssistantTools").mockImplementationOnce((...args) => {
+      const selected = select(...args);
+      delete selected["context.publications"];
+      return selected;
+    });
+    try {
+      const result = await prepareChatAssembly(ctx, { ...project, functionKey: "cover.generate" }, makeDeps().deps, route, {
+        executionEngine: "codex", toolDefinitionOptions: { atomicCoverGenerate: true },
+      });
+      expect(Object.keys(result.tools)).not.toContain("context.publications");
+      expect(Object.keys(result.tools)).toContain("cover.generate");
+      expect(result.forcedTool).toBeUndefined();
+      expect(result.forcedToolSequence).toBeUndefined();
+      expect(result.system).not.toContain("并直接发起封面任务");
+    } finally {
+      withoutRead.mockRestore();
+    }
+  });
+
+  it.each(["pi", "codex"] as const)("%s 保留完整组合和独立的参考图封面", async executionEngine => {
+    const options = { executionEngine, toolDefinitionOptions: { atomicCoverGenerate: true } };
+    const complete = await prepareChatAssembly(ctx, project, makeDeps().deps, route, options);
+    expect(complete.forcedTool).toBe("context.publications");
+    expect(complete.forcedToolSequence).toEqual(["context.publications", "cover.generate"]);
+    expect(complete.system).toContain("并直接发起封面任务");
+    const single = await prepareChatAssembly(ctx, project, makeDeps().deps, { kind: "cover.reference" }, options);
+    expect(single.forcedTool).toBe("cover.generate");
+    expect(single.forcedToolSequence).toBeUndefined();
+  });
+
+  it("Codex 文章段落配图只有一个合法节点，不能无端要求读取视频脚本", async () => {
+    const article = await prepareChatAssembly(ctx, {
+      ...project, functionKey: "material.generate.image",
+      selection: { kind: "article_section", ids: ["section"], artifactId: "article", versionId: "version" },
+    }, makeDeps().deps, null, { executionEngine: "codex", toolDefinitionOptions: { atomicMaterialGenerate: true } });
+    expect(Object.keys(article.tools)).toEqual(["material.generate"]);
+    expect(article.forcedTool).toBe("material.generate");
+    expect(article.forcedToolSequence).toEqual(["material.generate"]);
+    expect(article.system).toContain("立即调用 material.generate");
+  });
+
+  it("段落配图缺少生成工具时不再要求直接调用", async () => {
+    const unavailable = await prepareChatAssembly(ctx, {
+      ...project, functionKey: "material.generate.image",
+      selection: { kind: "article_section", ids: ["section"], artifactId: "article", versionId: "version" },
+    }, makeDeps().deps, null, { executionEngine: "codex" });
+    expect(Object.keys(unavailable.tools)).toEqual([]);
+    expect(unavailable.forcedTool).toBeUndefined();
+    expect(unavailable.forcedToolSequence).toBeUndefined();
+    expect(unavailable.system).not.toContain("立即调用 material.generate");
   });
 });
 
