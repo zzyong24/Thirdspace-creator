@@ -22,7 +22,8 @@ const replace=(s,from,to)=>{
 const file="trace-pack-"+randomUUID();
 const read=name=>readFileSync(join(lab,name),"utf8");
 const wrapper=replace(read("trace-candidate.cjs"),JSON.stringify(join(root,"ai-worker/dist/execution-worker.cjs")),JSON.stringify(entry));
-const trial=replace(read("native-turn-trace-candidate.mts"),"docs/verification/t1514/trace-candidate.cjs","docs/verification/t1514/"+file+".cjs");
+// POSIX 上计数文件的绝对路径也包含入口相对路径。必须匹配完整字符串字面量。
+const trial=replace(read("native-turn-trace-candidate.mts"),JSON.stringify("docs/verification/t1514/trace-candidate.cjs"),JSON.stringify("docs/verification/t1514/"+file+".cjs"));
 const script=replace(trial,JSON.stringify(join(lab,"trace-candidate.cjs.counts")),JSON.stringify(join(lab,file+".cjs.counts")));
 const prefix=join(lab,file);
 writeFileSync(prefix+".cjs",wrapper,{flag:"wx",mode:0o600});

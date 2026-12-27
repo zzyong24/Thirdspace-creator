@@ -1,5 +1,7 @@
 # Windows 慢连接账号核对与首段复测
 
+后续的 [双端安装包实测与分段诊断](delivery.md) 使用最终构建 `b22f2f277`，包括真实点击、目录过期前后、失败与内存采样。本页保留初版源码对照。
+
 2026-12-27。[取舍与规格](../../features/t1514-windows-account-routing.md) · [脱敏逐次记录](measurements.json) · [离线复算](verify.mjs) · [上一轮](../t1513/README.md)
 
 本轮产品代码为 `92a725386`，包含 `049c79433` 的外部工具禁用名单优化。Windows Orca 为 i5-1035G1、16 GiB、10.0.26300 x64。Mac 为 M2 Pro、32 GiB、macOS 26.2 arm64。均为 Node 25.9.0、pnpm 10.32.1、随包 Codex 0.159.3。使用隔离目录、测试库和公开算术题。下表中的时间均为毫秒，各段独立取中位数。
