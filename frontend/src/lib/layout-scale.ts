@@ -16,10 +16,9 @@ export function layoutScale(element: Element): number {
 
 export function layoutWidth(element: Element): number {
   const zoom = element.currentCSSZoom;
-  if (Number.isFinite(zoom) && zoom > 0) return element.getBoundingClientRect().width / zoom;
-  // 没有 currentCSSZoom 的 WKWebView 中，DOMRect 与 offsetWidth 均为布局宽。
-  // 直接读边框盒的布局尺寸，不能再除以指针移动使用的倍率。
-  return element instanceof HTMLElement ? element.offsetWidth : element.getBoundingClientRect().width;
+  const width = element.getBoundingClientRect().width;
+  // 无 currentCSSZoom 的 WKWebView 已返回布局宽度，保留小数，不再按指针倍率折算。
+  return Number.isFinite(zoom) && zoom > 0 ? width / zoom : width;
 }
 
 export function draggedRailWidth(

@@ -37,6 +37,9 @@ describe("窗口与布局坐标", () => {
   it("未知的 WebView 缩放不产生无效宽度", () => {
     const el = document.createElement("div");
     Object.defineProperty(el, "currentCSSZoom", { value: Number.NaN });
+    Object.defineProperty(el, "offsetWidth", { value: 841 });
+    el.getBoundingClientRect = () => new DOMRect(0, 0, 840.75, 480);
     expect(layoutScale(el)).toBe(1);
+    expect(layoutWidth(el)).toBe(840.75);
   });
 });
