@@ -59,7 +59,7 @@
       "tasks": [
         {
           "step": "implementation",
-          "status": "pending"
+          "status": "done"
         }
       ],
       "blocked_reason": null,
@@ -81,7 +81,9 @@
       "step_write_set": {},
       "step_read_set": {},
       "step_exclusive_resources": {},
-      "commits": {}
+      "commits": {
+        "implementation": "381d4a8c741611ee34ae3c0dee7c160a7a1f60eb"
+      }
     },
     {
       "id": "T-1522",

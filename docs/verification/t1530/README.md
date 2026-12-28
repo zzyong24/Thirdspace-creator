@@ -144,7 +144,7 @@ node orchestrator/process/boundary-scan.mjs --quiet
 pnpm --dir frontend typecheck
 ```
 
-[原始对照](before)与[本轮数据](data)仅保留白名单字段。校验器比对源包、锁文件、运行载荷与入口摘要，验证上游时序、重试等待、成功结果、原生尺寸与进程退出，并复核[文件摘要](data/checksums.json)。无需依赖旧临时目录。双端使用 Node 25.9.0、pnpm 10.32.1。Mac 使用 Rust 1.98.0，Windows 使用 Rust 1.101.0。独立测试的二进制、签名和本地临时摘要每轮可能不同。
+[原始对照](before)与[本轮数据](data)仅保留白名单字段。校验器比对源包、锁文件、运行载荷与入口摘要，验证上游时序、重试等待、成功结果、原生尺寸与进程退出，并复核[文件摘要](data/checksums.json)。无需依赖旧临时目录。双端使用 Node 25.9.0、pnpm 10.32.1。桌面壳沿用[项目现有的 Rust 与 Tauri 工具链](../../development/README.md)，本轮编译器版本在 Mac 上为 1.98.0，在 Windows 上为 1.101.0。独立测试的二进制、签名和本地临时摘要每轮可能不同。
 
 重新取样须使用可丢弃的源码副本。所有下列辅助文件仅用于本地验收。测试入口不得合入发行应用。
 
