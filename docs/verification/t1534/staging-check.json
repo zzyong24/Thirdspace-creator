@@ -1,0 +1,41 @@
+{
+  "commit": "6802b5c5990de34ac11c59d938836c27e8f2c41b",
+  "cases": [
+    {
+      "name": "完整交付",
+      "expected": "accept",
+      "exit": 0
+    },
+    {
+      "name": "错发旧版 Mac 安装器",
+      "expected": "reject",
+      "exit": 1
+    },
+    {
+      "name": "错发旧版 Windows 安装器",
+      "expected": "reject",
+      "exit": 1
+    },
+    {
+      "name": "飞书受众文稿放反",
+      "expected": "reject",
+      "exit": 1
+    },
+    {
+      "name": "购买页仍为旧配置",
+      "expected": "reject",
+      "exit": 1
+    },
+    {
+      "name": "过渡清单误换成双端清单",
+      "expected": "reject",
+      "exit": 1
+    },
+    {
+      "name": "还原原件",
+      "expected": "accept",
+      "exit": 0
+    }
+  ],
+  "cleaned": true
+}

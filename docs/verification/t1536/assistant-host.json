@@ -1,0 +1,169 @@
+{
+  "commit": "6802b5c5990de34ac11c59d938836c27e8f2c41b",
+  "prior": "dcb0a499b8fc0aeb4c2bd24c2fcf720e33baa1fd",
+  "oldHelper": {
+    "launched": false,
+    "probe": "签名程序没有进入助手等待阶段",
+    "cleanupTestCode": 101
+  },
+  "releaseTests": {
+    "files": 4,
+    "tests": 59
+  },
+  "updaterTests": {
+    "files": 7,
+    "tests": 53
+  },
+  "macNative": [
+    {
+      "passed": 11,
+      "ignored": 3,
+      "seconds": 0.48,
+      "cases": [
+        "install::mac_helper_cleanup_preserves_installed_binary",
+        "install::platform::session_is_fresh_and_owned_by_this_app",
+        "tests::installation_requires_idle_reply_from_handshaken_local_service",
+        "tests::interrupted_download_bad_key_and_trailing_bytes_never_replace_ready_version",
+        "tests::network_client_rejects_insecure_origins_without_issuing_a_request",
+        "tests::only_the_main_window_at_the_current_sidecar_port_may_operate",
+        "tests::retired_helper_cleanup_never_removes_backup_or_other_files",
+        "tests::rollback_only_suppresses_automatic_download_of_the_rejected_version",
+        "tests::signed_metadata_binds_package_target_origin_and_exact_file",
+        "tests::tauri_and_node_signatures_survive_reopen_and_detect_modified_cache",
+        "tests::version_only_is_manual_and_replay_never_installs"
+      ]
+    },
+    {
+      "passed": 1,
+      "ignored": 0,
+      "seconds": 0.17,
+      "cases": [
+        "tests::isolated_https_release_smoke"
+      ]
+    },
+    {
+      "passed": 1,
+      "ignored": 0,
+      "seconds": 9.8,
+      "cases": [
+        "tests::native_installer_smoke"
+      ]
+    },
+    {
+      "passed": 1,
+      "ignored": 0,
+      "seconds": 48.83,
+      "cases": [
+        "install::isolated_full_package"
+      ]
+    }
+  ],
+  "newHost": {
+    "version": "1.3.0",
+    "sha256": "1f45dfdbf85bff61731f74349db7ba583754c10b37ac2721c9f9aaab54583b71",
+    "waiting": true,
+    "sameVersionExit": 42,
+    "untouched": true
+  },
+  "rejection": [
+    {
+      "scenario": "foreign",
+      "exit": 42,
+      "listening": false,
+      "preserved": true
+    },
+    {
+      "scenario": "stale",
+      "exit": 42,
+      "listening": false,
+      "preserved": true
+    },
+    {
+      "scenario": "target",
+      "exit": 42,
+      "listening": false,
+      "preserved": true
+    },
+    {
+      "scenario": "wrong-hash",
+      "exit": 42,
+      "listening": false,
+      "preserved": true
+    },
+    {
+      "scenario": "invalid-id",
+      "exit": 42,
+      "listening": false,
+      "preserved": true
+    },
+    {
+      "scenario": "cancel",
+      "exit": 42,
+      "listening": true,
+      "preserved": true
+    }
+  ],
+  "recovery": [
+    {
+      "package": "dfd63b88ea344c8c40245cc3b1e3eaaa9aed6552c838a95318c1554975405a2b",
+      "changed": false,
+      "missingAfterListening": true,
+      "exit": 42,
+      "restarted": true,
+      "rolledBack": true,
+      "intact": true,
+      "cleaned": true
+    },
+    {
+      "package": "dfd63b88ea344c8c40245cc3b1e3eaaa9aed6552c838a95318c1554975405a2b",
+      "changed": true,
+      "missingAfterListening": true,
+      "exit": 42,
+      "restarted": false,
+      "rolledBack": false,
+      "intact": true,
+      "cleaned": true
+    }
+  ],
+  "tickets": {
+    "dmg": true,
+    "appFromDmg": false,
+    "appFromDmgExit": 65,
+    "appFromUpdate": true,
+    "gatekeeper": true
+  },
+  "dmgHost": {
+    "version": "1.3.0",
+    "sha256": "1f45dfdbf85bff61731f74349db7ba583754c10b37ac2721c9f9aaab54583b71",
+    "waiting": true,
+    "sameVersionExit": 42,
+    "untouched": true
+  },
+  "localManualChecks": [
+    {
+      "from": "b9b016d77",
+      "to": "1.3.0",
+      "bundle": "verified",
+      "sentinel": true,
+      "restored": true
+    },
+    {
+      "from": "e3151ce89",
+      "to": "1.3.0",
+      "bundle": "verified",
+      "sentinel": true,
+      "restored": true
+    },
+    {
+      "from": "b22f2f277",
+      "to": "1.3.0",
+      "bundle": "verified",
+      "sentinel": true,
+      "restored": true
+    }
+  ],
+  "archiveMainFilesMatchDMG": true,
+  "archiveDiff": [
+    "Contents/CodeResources"
+  ]
+}

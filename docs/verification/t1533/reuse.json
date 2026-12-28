@@ -1,0 +1,111 @@
+{
+  "binary": {
+    "protocol": "offline-only",
+    "node": "v25.9.0",
+    "min": 4096,
+    "max": 65536,
+    "anchors": [
+      "431a",
+      "432b",
+      "433c",
+      "434d"
+    ],
+    "measurements": [
+      {
+        "target": "darwin-aarch64",
+        "oldBytes": 883821559,
+        "fullBytes": 883805831,
+        "oldDigest": "d0393a948ce234a34961afe5dad77d217928959dcd4d939d3ed95b4bfba25456",
+        "digest": "dfd63b88ea344c8c40245cc3b1e3eaaa9aed6552c838a95318c1554975405a2b",
+        "oldBlocks": 40470,
+        "newBlocks": 40557,
+        "copied": 1914733,
+        "literal": 881891098,
+        "copyOps": 307,
+        "literalOps": 40250,
+        "commandBytes": 882054554,
+        "commandsSha256": "801f250b34f81c03e5afa83c4ccfc68661511afdedb6a3e5ec2469e2a3f2f7f6",
+        "savedBytes": 1751277
+      },
+      {
+        "target": "windows-x86_64",
+        "oldBytes": 913111674,
+        "fullBytes": 913129565,
+        "oldDigest": "ca0041b3f0588a4123bced2bde3ab6b885bd1f5c1b3a9e52b64162cbce907eac",
+        "digest": "920bd340895d2302009b2ba77853845654a63925a4e5038bdd0d9d2e02c2c900",
+        "oldBlocks": 44017,
+        "newBlocks": 43815,
+        "copied": 7181119,
+        "literal": 905948446,
+        "copyOps": 793,
+        "literalOps": 43022,
+        "commandBytes": 906126878,
+        "commandsSha256": "64ec5417e6935cd0d9101af24fc688bebb09f426f7e81efbc115b9a59044561e",
+        "savedBytes": 7002687
+      }
+    ],
+    "maxRssKiB": 116352
+  },
+  "forward": {
+    "method": "tar-forward-only-zlib-6",
+    "python": "3.14.6",
+    "zlib": "1.2.12",
+    "measurements": [
+      {
+        "platform": "macos",
+        "beforeSigned": 883821559,
+        "afterSigned": 883805831,
+        "signedDigest": "dfd63b88ea344c8c40245cc3b1e3eaaa9aed6552c838a95318c1554975405a2b",
+        "rebuiltDigest": "dfd63b88ea344c8c40245cc3b1e3eaaa9aed6552c838a95318c1554975405a2b",
+        "copied": 195859,
+        "literal": 883609972,
+        "streamBytes": 883467347,
+        "streamDigest": "7e2e17dd805e2125c40ae4a71b85719f77993b102fd2bc840fceb4f6f30d07c6"
+      },
+      {
+        "platform": "windows",
+        "beforeSigned": 913111674,
+        "afterSigned": 913129565,
+        "signedDigest": "920bd340895d2302009b2ba77853845654a63925a4e5038bdd0d9d2e02c2c900",
+        "rebuiltDigest": "920bd340895d2302009b2ba77853845654a63925a4e5038bdd0d9d2e02c2c900",
+        "copied": 6448261,
+        "literal": 906681304,
+        "streamBytes": 906814282,
+        "streamDigest": "c7840255a5e41e974e2090bb95869c33c7fd70a1b16f572cbb3ed99536c2a857"
+      }
+    ],
+    "peakSelfBytes": 56164352
+  },
+  "runtime": {
+    "method": "tar-forward-only-zlib-6",
+    "python": "3.14.6",
+    "zlib": "1.2.12",
+    "measurements": [
+      {
+        "platform": "macos",
+        "fullRuntimeGzip": 836792145,
+        "beforeTar": 2172132352,
+        "afterTar": 2172162560,
+        "tarDigest": "77225934c67bf394883509143da0ca6e5b24b180da73caf35b021b675913d8cb",
+        "rebuiltDigest": "77225934c67bf394883509143da0ca6e5b24b180da73caf35b021b675913d8cb",
+        "copied": 1913722292,
+        "literal": 258440268,
+        "streamBytes": 60590288,
+        "streamDigest": "36ee7eedb4c5585b40baa3fc862660833d06fe67456f9d66c45904b13fb1af86"
+      },
+      {
+        "platform": "windows",
+        "fullRuntimeGzip": 874907588,
+        "beforeTar": 2283970048,
+        "afterTar": 2283997184,
+        "tarDigest": "e5c09f42b958581579aca015276d6d960d9f856f396c4c76e039a6626ed2bfe1",
+        "rebuiltDigest": "e5c09f42b958581579aca015276d6d960d9f856f396c4c76e039a6626ed2bfe1",
+        "copied": 2149044353,
+        "literal": 134952831,
+        "streamBytes": 36869128,
+        "streamDigest": "88148d39a8d4cd4711213ff4d9b541851d98fffa261908d252be0f5e81ca7558"
+      }
+    ],
+    "peakSelfBytes": 66420736
+  }
+}

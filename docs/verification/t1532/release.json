@@ -1,0 +1,171 @@
+{
+  "commit": "6802b5c5990de34ac11c59d938836c27e8f2c41b",
+  "run": 52223926688,
+  "verify": {
+    "run": 52223919250,
+    "passed": 29
+  },
+  "assembly": {
+    "id": 161515876450,
+    "name": "assemble-updates",
+    "conclusion": "success"
+  },
+  "builds": {
+    "mac": {
+      "id": 161500019638,
+      "conclusion": "success",
+      "passed": [
+        32,
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        40,
+        44,
+        45,
+        46,
+        47,
+        48,
+        52
+      ],
+      "launchCheckSeconds": 52,
+      "evidence": [
+        "2026-12-28T04:38:36.8907840Z [T-709] ✓ Developer ID 已导入一次性钥匙串；公证 profile 已就绪",
+        "2026-12-28T05:13:52.4736420Z [T-975] ✓ DMG 安装引导布局、背景与应用程序入口存在",
+        "2026-12-28T05:13:56.3189170Z [T-709] ✓ Developer ID、notary staple、Gatekeeper 与 DMG 内应用验收通过",
+        "2026-12-28T05:14:09.7776110Z [T-705] ✓ 归档零 AppleDouble；解压后的 server.app 严格签名有效",
+        "2026-12-28T05:14:58.6452160Z [T-663] ✓ macOS CreatorOS 真启动并完成主页面加载",
+        "2026-12-28T05:15:03.0373870Z [T-709] ✓ 一次性签名钥匙串与证书文件已清理"
+      ]
+    },
+    "win": {
+      "id": 161500019683,
+      "conclusion": "success",
+      "passed": [
+        32,
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44,
+        48,
+        49,
+        50,
+        51
+      ],
+      "launchCheckSeconds": 68,
+      "evidence": [
+        "2026-12-28T04:52:13.0443705Z [T-454] ✓ setup.exe 携带 sidecar.tar.gz,不含展开目录",
+        "2026-12-28T04:52:13.0444670Z [T-675] ✓ setupBytes=913129565",
+        "2026-12-28T04:52:56.7370128Z [T-656] ✓ Windows current runtime 泄漏扫描通过",
+        "2026-12-28T04:54:04.8644358Z [T-848] ✓ CreatorOS CLI --help 随包冒烟通过",
+        "2026-12-28T04:54:04.8649930Z [T-826] ✓ 升级机旧 runtime 已被当前安装 runtime 替换",
+        "2026-12-28T04:54:04.8772034Z [T-675] ✓ 已安装 CreatorOS 真启动并完成主页面加载:00:01:04.8822960",
+        "2026-12-28T04:54:06.9050615Z [T-557] ✓ 官方卸载器已清理 runtime 与安装目录"
+      ]
+    }
+  },
+  "artifacts": [
+    {
+      "id": 18023585234,
+      "name": "t635-product-identity-windows-x86_64-1",
+      "size": 1734,
+      "digest": "sha256:bebd54172a93abe7c9d3207335ea9829e226acc871e3524cfadb6f8f7156b1c9"
+    },
+    {
+      "id": 18023500043,
+      "name": "desktop-windows-x86_64",
+      "size": 913102394,
+      "digest": "sha256:e2e7f00ad4962eb5b5e32654a60d833880ade05354e85f487fae30036282e89b"
+    },
+    {
+      "id": 18023018140,
+      "name": "t635-product-identity-darwin-aarch64-1",
+      "size": 1900,
+      "digest": "sha256:ee8cc485fb28a76a6ec4b552849d832d0b7346eeee9fc2eefb56e1b85fcead8e"
+    },
+    {
+      "id": 18023014177,
+      "name": "desktop-darwin-aarch64",
+      "size": 885909581,
+      "digest": "sha256:99ea6f8ccefc7b2059bd1773c0a606a05bdf09ad5882261ec634a87423916ebb"
+    },
+    {
+      "id": 18022492249,
+      "name": "t675-windows-production-closure-1",
+      "size": 88574,
+      "digest": "sha256:f42080f83c983fd34844bb20a3a0dcdebde4215434d6d716cafad74bc8985f70"
+    },
+    {
+      "id": 18022444354,
+      "name": "signed-auto-update",
+      "size": 1796938435,
+      "digest": "sha256:2b1c5c53908a41ce8c73b487d7f2f83580fe09f35f404a3de15315cb660acb12"
+    }
+  ],
+  "installers": {
+    "mac": {
+      "name": "CreatorOS_1.3.0_aarch64.dmg",
+      "size": 887527740,
+      "sha256": "6f7f985837f65e231baab987468bf1aa6aea9ccc636832978d0f908a79f262cf",
+      "binarySha256": "1f45dfdbf85bff61731f74349db7ba583754c10b37ac2721c9f9aaab54583b71",
+      "appIdentifier": "cloud.aitongban.creatoros",
+      "creator": "6802b5c5990de34ac11c59d938836c27e8f2c41b",
+      "signed": true,
+      "notarized": true,
+      "claimEnabled": false,
+      "publishAuthorized": false,
+      "buildBinarySha256": "1f45dfdbf85bff61731f74349db7ba583754c10b37ac2721c9f9aaab54583b71"
+    },
+    "win": {
+      "name": "CreatorOS_1.3.0_x64-setup.exe",
+      "size": 913129565,
+      "sha256": "920bd340895d2302009b2ba77853845654a63925a4e5038bdd0d9d2e02c2c900",
+      "binarySha256": "b0f4cb06aece3728f66c4ea6a5f348ec087d79c5d39d7f80e7f167c3fa541697",
+      "appIdentifier": "cloud.aitongban.creatoros",
+      "creator": "6802b5c5990de34ac11c59d938836c27e8f2c41b",
+      "signed": false,
+      "notarized": false,
+      "claimEnabled": false,
+      "publishAuthorized": false,
+      "bundleType": {
+        "at": 9228475,
+        "build": "UNK",
+        "installed": "NSS",
+        "verifiedBuildHash": "3e682486fbd9f6107b67d2457187c3ba762004f9457528e25d181d2cc02d49b9"
+      },
+      "buildBinarySha256": "3e682486fbd9f6107b67d2457187c3ba762004f9457528e25d181d2cc02d49b9"
+    }
+  },
+  "windowsRuntime": {
+    "schemaVersion": 1,
+    "setupBytes": 913129565,
+    "installMilliseconds": 26276,
+    "runtimeFiles": 12712,
+    "runtimeBytes": 2273247365,
+    "nodeModulesDirectories": 0,
+    "linksOrReparsePoints": 0,
+    "retainedSignedResources": {
+      "sidecar.tar.gz": {
+        "bytes": 874907588,
+        "sha256": "0416c5d69e51993d70dba0903cd5922921b893def8eeea3e169bc9d1ba25c438"
+      },
+      "sidecar.tar.gz.sig": {
+        "bytes": 104,
+        "sha256": "3cd930fcff80397d4ec041b6f25de53ae1ad97216a6e71d5accf03d7808d21e3"
+      }
+    },
+    "firstLaunchMilliseconds": 64882,
+    "mainPageLoadFinished": true,
+    "cliHelpVerified": true
+  }
+}

@@ -1,0 +1,357 @@
+{
+  "commit": "6802b5c5990de34ac11c59d938836c27e8f2c41b",
+  "source": 52223926688,
+  "priorRun": 52106263852,
+  "run": 52235324111,
+  "validationCommit": "afa85715c6b002ce340885d3be1eecd2418455c3",
+  "buildJobs": 0,
+  "id": 161532215377,
+  "conclusion": "success",
+  "target": "windows-x86_64",
+  "rows": [
+    {
+      "index": 1,
+      "version": "1.2.0",
+      "installMs": 28747,
+      "first": {
+        "bootMs": 55859,
+        "navMs": 55369,
+        "runtimeMs": 31941,
+        "outputMs": 32960,
+        "verifiedMs": 33456,
+        "id": "1.2.0-171560437100",
+        "normalExit": true
+      },
+      "reopens": [
+        {
+          "bootMs": 15791,
+          "navMs": 15508,
+          "runtimeMs": 565,
+          "outputMs": 1362,
+          "verifiedMs": 1782,
+          "id": "1.2.0-171560437100",
+          "normalExit": true
+        },
+        {
+          "bootMs": 15770,
+          "navMs": 15475,
+          "runtimeMs": 559,
+          "outputMs": 1375,
+          "verifiedMs": 1790,
+          "id": "1.2.0-171560437100",
+          "normalExit": true
+        },
+        {
+          "bootMs": 15718,
+          "navMs": 15438,
+          "runtimeMs": 562,
+          "outputMs": 1353,
+          "verifiedMs": 1754,
+          "id": "1.2.0-171560437100",
+          "normalExit": true
+        }
+      ]
+    },
+    {
+      "index": 2,
+      "version": "1.3.0",
+      "installMs": 23267,
+      "first": {
+        "bootMs": 47831,
+        "navMs": 47500,
+        "runtimeMs": 24834,
+        "outputMs": 25813,
+        "verifiedMs": 26270,
+        "id": "1.3.0-0416c5d69e51",
+        "normalExit": true
+      },
+      "reopens": [
+        {
+          "bootMs": 15775,
+          "navMs": 15467,
+          "runtimeMs": 575,
+          "outputMs": 1369,
+          "verifiedMs": 1783,
+          "id": "1.3.0-0416c5d69e51",
+          "normalExit": true
+        },
+        {
+          "bootMs": 15911,
+          "navMs": 15604,
+          "runtimeMs": 580,
+          "outputMs": 1386,
+          "verifiedMs": 1818,
+          "id": "1.3.0-0416c5d69e51",
+          "normalExit": true
+        },
+        {
+          "bootMs": 15778,
+          "navMs": 15473,
+          "runtimeMs": 575,
+          "outputMs": 1381,
+          "verifiedMs": 1820,
+          "id": "1.3.0-0416c5d69e51",
+          "normalExit": true
+        }
+      ]
+    },
+    {
+      "index": 3,
+      "version": "1.3.0",
+      "installMs": 22462,
+      "first": {
+        "bootMs": 47547,
+        "navMs": 47136,
+        "runtimeMs": 24561,
+        "outputMs": 25378,
+        "verifiedMs": 25841,
+        "id": "1.3.0-0416c5d69e51",
+        "normalExit": true
+      },
+      "reopens": [
+        {
+          "bootMs": 18083,
+          "navMs": 17619,
+          "runtimeMs": 639,
+          "outputMs": 1526,
+          "verifiedMs": 2018,
+          "id": "1.3.0-0416c5d69e51",
+          "normalExit": true
+        },
+        {
+          "bootMs": 15942,
+          "navMs": 15631,
+          "runtimeMs": 597,
+          "outputMs": 1392,
+          "verifiedMs": 1844,
+          "id": "1.3.0-0416c5d69e51",
+          "normalExit": true
+        },
+        {
+          "bootMs": 18386,
+          "navMs": 17853,
+          "runtimeMs": 599,
+          "outputMs": 1401,
+          "verifiedMs": 1855,
+          "id": "1.3.0-0416c5d69e51",
+          "normalExit": true
+        }
+      ]
+    },
+    {
+      "index": 4,
+      "version": "1.2.0",
+      "installMs": 22245,
+      "first": {
+        "bootMs": 54462,
+        "navMs": 54154,
+        "runtimeMs": 30517,
+        "outputMs": 31437,
+        "verifiedMs": 31871,
+        "id": "1.2.0-171560437100",
+        "normalExit": true
+      },
+      "reopens": [
+        {
+          "bootMs": 15799,
+          "navMs": 15503,
+          "runtimeMs": 558,
+          "outputMs": 1347,
+          "verifiedMs": 1800,
+          "id": "1.2.0-171560437100",
+          "normalExit": true
+        },
+        {
+          "bootMs": 16024,
+          "navMs": 15573,
+          "runtimeMs": 564,
+          "outputMs": 1362,
+          "verifiedMs": 1783,
+          "id": "1.2.0-171560437100",
+          "normalExit": true
+        },
+        {
+          "bootMs": 15871,
+          "navMs": 15563,
+          "runtimeMs": 579,
+          "outputMs": 1360,
+          "verifiedMs": 1785,
+          "id": "1.2.0-171560437100",
+          "normalExit": true
+        }
+      ]
+    },
+    {
+      "index": 5,
+      "version": "1.3.0",
+      "installMs": 22496,
+      "first": {
+        "bootMs": 48301,
+        "navMs": 47976,
+        "runtimeMs": 25121,
+        "outputMs": 26039,
+        "verifiedMs": 26471,
+        "id": "1.3.0-0416c5d69e51",
+        "normalExit": true
+      },
+      "reopens": [
+        {
+          "bootMs": 16554,
+          "navMs": 16247,
+          "runtimeMs": 573,
+          "outputMs": 1372,
+          "verifiedMs": 1795,
+          "id": "1.3.0-0416c5d69e51",
+          "normalExit": true
+        },
+        {
+          "bootMs": 15846,
+          "navMs": 15546,
+          "runtimeMs": 574,
+          "outputMs": 1376,
+          "verifiedMs": 1832,
+          "id": "1.3.0-0416c5d69e51",
+          "normalExit": true
+        },
+        {
+          "bootMs": 15760,
+          "navMs": 15457,
+          "runtimeMs": 567,
+          "outputMs": 1367,
+          "verifiedMs": 1803,
+          "id": "1.3.0-0416c5d69e51",
+          "normalExit": true
+        }
+      ]
+    },
+    {
+      "index": 6,
+      "version": "1.2.0",
+      "installMs": 22970,
+      "first": {
+        "bootMs": 49125,
+        "navMs": 48829,
+        "runtimeMs": 25688,
+        "outputMs": 26588,
+        "verifiedMs": 27017,
+        "id": "1.2.0-171560437100",
+        "normalExit": true
+      },
+      "reopens": [
+        {
+          "bootMs": 15884,
+          "navMs": 15583,
+          "runtimeMs": 567,
+          "outputMs": 1385,
+          "verifiedMs": 1826,
+          "id": "1.2.0-171560437100",
+          "normalExit": true
+        },
+        {
+          "bootMs": 15732,
+          "navMs": 15442,
+          "runtimeMs": 580,
+          "outputMs": 1377,
+          "verifiedMs": 1794,
+          "id": "1.2.0-171560437100",
+          "normalExit": true
+        },
+        {
+          "bootMs": 15798,
+          "navMs": 15502,
+          "runtimeMs": 573,
+          "outputMs": 1367,
+          "verifiedMs": 1786,
+          "id": "1.2.0-171560437100",
+          "normalExit": true
+        }
+      ]
+    },
+    {
+      "index": 7,
+      "version": "1.2.0",
+      "installMs": 22462,
+      "first": {
+        "bootMs": 47006,
+        "navMs": 46698,
+        "runtimeMs": 23915,
+        "outputMs": 24822,
+        "verifiedMs": 25261,
+        "id": "1.2.0-171560437100",
+        "normalExit": true
+      },
+      "reopens": [
+        {
+          "bootMs": 16277,
+          "navMs": 15980,
+          "runtimeMs": 594,
+          "outputMs": 1404,
+          "verifiedMs": 1866,
+          "id": "1.2.0-171560437100",
+          "normalExit": true
+        },
+        {
+          "bootMs": 15832,
+          "navMs": 15543,
+          "runtimeMs": 585,
+          "outputMs": 1391,
+          "verifiedMs": 1817,
+          "id": "1.2.0-171560437100",
+          "normalExit": true
+        },
+        {
+          "bootMs": 15800,
+          "navMs": 15514,
+          "runtimeMs": 580,
+          "outputMs": 1384,
+          "verifiedMs": 1811,
+          "id": "1.2.0-171560437100",
+          "normalExit": true
+        }
+      ]
+    },
+    {
+      "index": 8,
+      "version": "1.3.0",
+      "installMs": 22626,
+      "first": {
+        "bootMs": 47321,
+        "navMs": 47000,
+        "runtimeMs": 24238,
+        "outputMs": 25063,
+        "verifiedMs": 25499,
+        "id": "1.3.0-0416c5d69e51",
+        "normalExit": true
+      },
+      "reopens": [
+        {
+          "bootMs": 15859,
+          "navMs": 15576,
+          "runtimeMs": 572,
+          "outputMs": 1370,
+          "verifiedMs": 1788,
+          "id": "1.3.0-0416c5d69e51",
+          "normalExit": true
+        },
+        {
+          "bootMs": 16081,
+          "navMs": 15781,
+          "runtimeMs": 585,
+          "outputMs": 1386,
+          "verifiedMs": 1840,
+          "id": "1.3.0-0416c5d69e51",
+          "normalExit": true
+        },
+        {
+          "bootMs": 15798,
+          "navMs": 15499,
+          "runtimeMs": 601,
+          "outputMs": 1403,
+          "verifiedMs": 1825,
+          "id": "1.3.0-0416c5d69e51",
+          "normalExit": true
+        }
+      ]
+    }
+  ]
+}

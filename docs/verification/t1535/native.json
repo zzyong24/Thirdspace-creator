@@ -1,0 +1,243 @@
+{
+  "commit": "6802b5c5990de34ac11c59d938836c27e8f2c41b",
+  "source": 52223926688,
+  "run": 52230576105,
+  "validationCommit": "4e7cb0535a4530eaabdf40c1a8e39d615c65a680",
+  "buildJobs": 0,
+  "priorRun": 52106263852,
+  "storeRun": 46619769910,
+  "jobs": [
+    {
+      "target": "windows-x86_64",
+      "id": 161517240017,
+      "conclusion": "success",
+      "starts": [
+        {
+          "version": "1.3.0",
+          "firstMs": 44257,
+          "reopensMs": [
+            9510,
+            9533,
+            9349
+          ],
+          "id": "1.3.0-0416c5d69e51"
+        },
+        {
+          "version": "1.2.0",
+          "firstMs": 40418,
+          "reopensMs": [
+            9551,
+            9590,
+            9531
+          ],
+          "id": "1.2.0-171560437100"
+        }
+      ],
+      "fetch": {
+        "downloadAndVerifyMs": 21657,
+        "from": "1.2.0",
+        "manifest": "fdeddfff133a8730f240c95c093bb3329953691413875476e6319fee15da7814",
+        "received": 913129565,
+        "reopened": true,
+        "sameVersion": true,
+        "sha256": "920bd340895d2302009b2ba77853845654a63925a4e5038bdd0d9d2e02c2c900",
+        "size": 913129565,
+        "target": "windows-x86_64",
+        "to": "1.3.0",
+        "sent": [
+          {
+            "path": "/updates/latest.json",
+            "range": null,
+            "status": 200,
+            "length": 2128
+          },
+          {
+            "path": "/updates/desktop/1.3.0/windows-x86_64-setup.exe",
+            "range": null,
+            "status": 200,
+            "length": 913129565
+          }
+        ]
+      },
+      "upgrade": {
+        "target": "windows-x86_64",
+        "from": "1.2.0",
+        "to": "1.3.0",
+        "oldHash": "0c252d21e8c0521ca718d6cf3b99df6fd50c4e326f8c507f02fe3d15f31fb305",
+        "newHash": "b0f4cb06aece3728f66c4ea6a5f348ec087d79c5d39d7f80e7f167c3fa541697",
+        "package": "920bd340895d2302009b2ba77853845654a63925a4e5038bdd0d9d2e02c2c900",
+        "size": 913129565,
+        "manual": {
+          "base": {
+            "ms": 23167,
+            "id": "1.2.0-16fe917199e4"
+          },
+          "next": {
+            "ms": 23594,
+            "id": "1.3.0-0416c5d69e51"
+          },
+          "preserved": true,
+          "start": {
+            "version": "1.3.0",
+            "firstMs": 44257,
+            "reopensMs": [
+              9510,
+              9533,
+              9349
+            ],
+            "id": "1.3.0-0416c5d69e51"
+          },
+          "cleaned": true
+        },
+        "initial": {
+          "ms": 18998,
+          "id": "1.2.0-171560437100"
+        },
+        "previousStart": {
+          "version": "1.2.0",
+          "firstMs": 40418,
+          "reopensMs": [
+            9551,
+            9590,
+            9531
+          ],
+          "id": "1.2.0-171560437100"
+        },
+        "listenMs": 99,
+        "exit": 0,
+        "applyMs": 99289,
+        "progress": true,
+        "interactive": true,
+        "confirmed": true,
+        "rolledBack": false,
+        "readyCleared": true,
+        "landed": "1.3.0",
+        "intact": true,
+        "packageCleaned": true,
+        "runtime": "1.3.0-0416c5d69e51",
+        "legacyPointerRetained": false,
+        "migrated": true,
+        "sessionBeforeRestart": [
+          "finished",
+          "upgrade-host.exe"
+        ],
+        "nextStart": {
+          "bootMs": 9087,
+          "id": "1.3.0-0416c5d69e51",
+          "normalExit": true
+        },
+        "sessionCleaned": true,
+        "userDataAfterUninstall": true,
+        "uninstalled": true,
+        "aliveAfterConfirm": true
+      }
+    },
+    {
+      "target": "darwin-aarch64",
+      "id": 161517240360,
+      "conclusion": "success",
+      "starts": [
+        {
+          "version": "1.2.0",
+          "firstMs": 50637,
+          "reopensMs": [
+            18551,
+            17665,
+            16080
+          ],
+          "id": "1.2.0-fa1eaa9dd287"
+        },
+        {
+          "version": "1.3.0",
+          "firstMs": 45816,
+          "reopensMs": [
+            21829,
+            22832,
+            16463
+          ],
+          "id": "1.3.0-d74f7ca8833b"
+        }
+      ],
+      "fetch": {
+        "downloadAndVerifyMs": 67017,
+        "from": "1.2.0",
+        "manifest": "195e469f7e7c1dcd64b81126f77a4f8f8966d80c1554da2b098b5642a463f4bf",
+        "received": 883805831,
+        "reopened": true,
+        "sameVersion": true,
+        "sha256": "dfd63b88ea344c8c40245cc3b1e3eaaa9aed6552c838a95318c1554975405a2b",
+        "size": 883805831,
+        "target": "darwin-aarch64",
+        "to": "1.3.0",
+        "sent": [
+          {
+            "path": "/updates/latest.json",
+            "range": null,
+            "status": 200,
+            "length": 2565
+          },
+          {
+            "path": "/updates/desktop/1.3.0/darwin-aarch64.app.tar.gz",
+            "range": null,
+            "status": 200,
+            "length": 883805831
+          }
+        ]
+      },
+      "upgrade": {
+        "target": "darwin-aarch64",
+        "from": "1.2.0",
+        "to": "1.3.0",
+        "oldHash": "eb454cff9999f422c5e42dcf065c78d52ab1fb1b3593d72066d1702bd25ff8bd",
+        "newHash": "1f45dfdbf85bff61731f74349db7ba583754c10b37ac2721c9f9aaab54583b71",
+        "package": "dfd63b88ea344c8c40245cc3b1e3eaaa9aed6552c838a95318c1554975405a2b",
+        "size": 883805831,
+        "previousStart": {
+          "version": "1.2.0",
+          "firstMs": 50637,
+          "reopensMs": [
+            18551,
+            17665,
+            16080
+          ],
+          "id": "1.2.0-fa1eaa9dd287"
+        },
+        "fixtureHash": "525760b8e5fa65f77cae46a663da237bcfbb52512e520ffa42e3473e52ae5062",
+        "cancelled": true,
+        "listenMs": 630,
+        "exit": 0,
+        "applyMs": 117731,
+        "progress": true,
+        "interactive": true,
+        "confirmed": true,
+        "rolledBack": false,
+        "readyCleared": true,
+        "landed": "1.3.0",
+        "intact": true,
+        "packageCleaned": true,
+        "sessionCleaned": true,
+        "runtimeStamp": true,
+        "signedHostVerified": true,
+        "gatekeeper": true,
+        "cleanStart": {
+          "version": "1.3.0",
+          "firstMs": 45816,
+          "reopensMs": [
+            21829,
+            22832,
+            16463
+          ],
+          "id": "1.3.0-d74f7ca8833b"
+        },
+        "aliveAfterConfirm": true
+      },
+      "signedHost": {
+        "version": "1.3.0",
+        "sha256": "1f45dfdbf85bff61731f74349db7ba583754c10b37ac2721c9f9aaab54583b71",
+        "waiting": true,
+        "sameVersionExit": 42,
+        "untouched": true
+      }
+    }
+  ]
+}
