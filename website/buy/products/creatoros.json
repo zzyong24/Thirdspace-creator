@@ -8,7 +8,7 @@
   "brand": {
     "name": "CreatorOS",
     "mark": "C",
-    "documentNo": "OFFICIAL STORE · CR-1.1",
+    "documentNo": "OFFICIAL STORE · v1.3.0",
     "productSiteUrl": "https://creatoros.aitongban.cloud/"
   },
   "hero": {
@@ -159,24 +159,24 @@
     "redemptionUnavailableCopy": "购买码兑换服务正在接入，暂未开放。"
   },
   "downloadSection": {
-    "subtitle": "Apple 芯片 Mac 提供本轮验收包；Windows 下载与安装说明保留飞书入口。",
+    "subtitle": "CreatorOS v1.3.0 · 安装前请保存工作并退出软件。Mac 从 1.2.0 升级需手动替换一次。已有有效授权无需重新购买。",
     "note": "安装后输入本站交付的正式激活码，购买码与激活码请勿混用。有效正式授权包含官方套餐额度，已有账户按原额度和余额复用；所有版本都可自由切换自配。"
   },
   "downloads": [
     {
       "platform": "MACOS · APPLE SILICON",
       "title": "Apple 芯片 Mac",
-      "copy": "适用于 Apple 芯片 Mac，需 macOS 13.5 及以上。此为本轮 ad-hoc 签名、未公证的验收包；Intel Mac 暂不支持。",
-      "href": "https://creatoros.aitongban.cloud/updates/CreatorOS_1.2.0_e3151ce89_macos-arm64.dmg",
-      "buttonLabel": "下载 Mac 验收包",
+      "copy": "适用于 macOS 13.5 及以上的 Apple 芯片 Mac。打开 DMG，把 CreatorOS 拖到「应用程序」。升级时选择「替换」。暂不支持 Intel Mac。",
+      "href": "https://creatoros.aitongban.cloud/updates/CreatorOS_1.3.0_6802b5c59_macos-arm64.dmg",
+      "buttonLabel": "下载 Mac 版 v1.3.0",
       "unavailableLabel": "正式下载准备中"
     },
     {
       "platform": "WINDOWS · X64",
       "title": "Windows 10/11 x64",
-      "copy": "适用于主流 64 位 Windows 10 与 Windows 11 电脑。",
+      "copy": "飞书快速上手页提供通用的 Windows x64 安装包。已购用户请使用正式授权。安装包未做 Windows 代码签名，安装前请核对 SHA-256。",
       "href": "https://my.feishu.cn/wiki/GaHrwmGHHiU8MQkovQZcNjxMnpe?from=from_copylink",
-      "buttonLabel": "前往飞书下载",
+      "buttonLabel": "前往飞书下载 v1.3.0",
       "unavailableLabel": "正式下载准备中"
     }
   ],

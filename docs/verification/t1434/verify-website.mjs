@@ -5,7 +5,8 @@ import { resolve, dirname } from 'node:path';
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'../../..');
-const out=resolve(root,'docs/verification/t1434/r7');
+const reportDir='docs/verification/t1434/r8';
+const out=resolve(root,reportDir);
 const baseline=resolve(root,'docs/verification/t1434/r3');
 const commit=execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim();
 const local=process.argv.includes('--local');
@@ -22,7 +23,17 @@ assert.equal(manifest.length,14);
 for(const row of manifest){assert.equal(row.pixel_identical,true);assert.equal(hash(readFileSync(resolve(root,'website'+row.src))),row.webp_sha256);}
 const buy=JSON.parse(readFileSync(resolve(root,'website/buy/products/creatoros.json'),'utf8'));
 const original=JSON.parse(readFileSync(resolve(baseline,'buy-product-before.json'),'utf8'));
-for(const key of ['downloads','downloadSection','support'])assert.deepEqual(buy[key],original[key]);
+// 下载区以本次验收的发行记录为准，支持渠道和交易行为仍用原始快照核对。
+const release=JSON.parse(readFileSync(resolve(root,'docs/verification/t1534/site.json'),'utf8')).buy;
+assert.equal(buy.brand.documentNo,release.header);
+assert.deepEqual(buy.downloads,release.downloads);
+assert.deepEqual(buy.downloadSection,{...original.downloadSection,subtitle:release.subtitle});
+assert.deepEqual(buy.support,original.support);
+const downloadCopy=[
+ [original.brand.documentNo,release.header],
+ [original.downloadSection.subtitle,release.subtitle],
+ ...original.downloads.flatMap((row,i)=>['copy','buttonLabel'].map(k=>[row[k],release.downloads[i][k]])),
+];
 const transactionalCommerce=commerce=>({...commerce,plans:commerce.plans.map(({summary,activationNote,...operational})=>operational)});
 assert.deepEqual(transactionalCommerce(buy.commerce),transactionalCommerce(original.commerce));
 assert.match(buy.faq.find(row=>row.question.includes('功能有区别')).answer,/仅限购买599元永久版，月卡不包含/);
@@ -108,14 +119,20 @@ for(const site of sites)for(const viewport of viewports){
  if(site.name==='购买页')await page.waitForSelector('#app[aria-busy="false"]');
  if(await page.evaluate(()=>document.querySelectorAll('.real-gallery img,#gallery img').length)!==14)throw Error('刷新截图缺失');
 }
+if(!${local}){
+ const expected=JSON.parse(await fs.readFile(${JSON.stringify(record ? resolve(root,'docs/verification/t1434/r7') : out)}+'/visible-copy.json','utf8'));
+ const {deepStrictEqual}=await import("node:assert/strict");
+ // 采集新证据时只允许本次发版文案和窄屏下载入口变化。后续重验逐字核对新快照。
+ if(record)for(const row of expected.captures.filter(row=>row.checkpoint==='购买页')){
+  for(const [oldText,newText] of ${JSON.stringify(downloadCopy)}) row.text=row.text.replace(oldText,newText);
+  if(row.viewport.width===390) row.text=row.text.replace('CreatorOS\\n查看购买','CreatorOS\\n下载说明\\n查看购买');
+ }
+ deepStrictEqual(captures,expected.captures);
+ }
 if(record){
 await fs.writeFile(${JSON.stringify(out)}+'/visible-copy.json',JSON.stringify({schema:'frontend-visible-copy/v1',task_id:'T-1434',commit_sha:${JSON.stringify(commit)},captures},null,2));
 await fs.writeFile(${JSON.stringify(out)}+'/browser-observations.json',JSON.stringify({observedAt:new Date().toISOString(),observations},null,2));
- }else if(!${local}){
- const expected=JSON.parse(await fs.readFile(${JSON.stringify(out)}+'/visible-copy.json','utf8'));
- const {deepStrictEqual}=await import("node:assert/strict");
- deepStrictEqual(captures,expected.captures);
- }
+}
 }finally{
  await page.cdp('Emulation.clearDeviceMetricsOverride',{});
 }
@@ -127,7 +144,7 @@ if(record)writeFileSync(resolve(out,'browser-run.log'),output.trimEnd()+'\n');pr
 if(result.status!==0)process.exit(result.status||1);
 if(record){
 const contract=readFileSync(resolve(root,'docs/features/t1434-website-changelog-refresh.md'),'utf8');
-const evidence='docs/verification/t1434/r7/browser-observations.json';
-const report={schema:'frontend-validation/v1',task_id:'T-1434',commit_sha:commit,contract_sha:hash(contract).slice(0,12),contract_path:'docs/features/t1434-website-changelog-refresh.md',observed_at:new Date().toISOString(),status:'pass',run:{verify_key:'website-t1434',command:'node docs/verification/t1434/verify-website.mjs',exit_code:0,output_ref:'docs/verification/t1434/r7/browser-run.log'},environment:{surface:'browser',runtime:'Ego Lite Chromium，真实官网与购买页',viewports:[{width:1440,height:1000,result:'pass'},{width:390,height:844,result:'pass'}]},data:{mode:'non-fixture',witnesses:[{id:'creatoros-public-site',role:'官网实际截图'},{id:'creatoros-public-store',role:'购买站实际截图'}]},levels:{logic:{status:'pass',evidence_ref:'docs/verification/t1434/r7/website-tests.log'},surface:{status:'pass',evidence_ref:evidence},journey:{status:'pass',evidence_ref:evidence},experience:{status:'not-requested',evidence_ref:'真实浏览器自动检查，不冒用户人工验收'}},checks:checkIds.map(id=>({id,test_id:'website-'+id,result:'pass',evidence_ref:evidence})),coverage:['refresh','keyboard'].map(condition=>({condition,result:'pass',evidence_ref:evidence})),tdd_red_ref:'静态内容不制造TDD红测；线上旧页面缺少14张截图及SEO的失败见 docs/verification/t1434/r3/production-before.log',open_defects:[],visible_copy:{artifact_path:'docs/verification/t1434/r7/visible-copy.json',artifact_sha256:hash(readFileSync(resolve(out,'visible-copy.json')))}};
-writeFileSync(resolve(out,'frontend-report.md'),'# 官网与购买页交互回归\n\n使用本轮独立的 Ego Lite 验收页重新核对已公开的两个站点。原先的第四轮报告保留在原目录。仅核对展示、预览与套餐选择，未下单、兑换、发布或修改站点。\n\n```frontend-validation\n'+JSON.stringify(report,null,2)+'\n```\n');
+const evidence=reportDir+'/browser-observations.json';
+const report={schema:'frontend-validation/v1',task_id:'T-1434',commit_sha:commit,contract_sha:hash(contract).slice(0,12),contract_path:'docs/features/t1434-website-changelog-refresh.md',observed_at:new Date().toISOString(),status:'pass',run:{verify_key:'website-t1434',command:'node docs/verification/t1434/verify-website.mjs',exit_code:0,output_ref:reportDir+'/browser-run.log'},environment:{surface:'browser',runtime:'Ego Lite Chromium，真实官网与购买页',viewports:[{width:1440,height:1000,result:'pass'},{width:390,height:844,result:'pass'}]},data:{mode:'non-fixture',witnesses:[{id:'creatoros-public-site',role:'官网实际截图'},{id:'creatoros-public-store',role:'购买站实际截图'}]},levels:{logic:{status:'pass',evidence_ref:reportDir+'/website-tests.log'},surface:{status:'pass',evidence_ref:evidence},journey:{status:'pass',evidence_ref:evidence},experience:{status:'not-requested',evidence_ref:'真实浏览器自动检查，不冒用户人工验收'}},checks:checkIds.map(id=>({id,test_id:'website-'+id,result:'pass',evidence_ref:evidence})),coverage:['refresh','keyboard'].map(condition=>({condition,result:'pass',evidence_ref:evidence})),tdd_red_ref:'静态内容不制造TDD红测；线上旧页面缺少14张截图及SEO的失败见 docs/verification/t1434/r3/production-before.log',open_defects:[],visible_copy:{artifact_path:reportDir+'/visible-copy.json',artifact_sha256:hash(readFileSync(resolve(out,'visible-copy.json')))}};
+writeFileSync(resolve(out,'frontend-report.md'),'# 官网与购买页交互回归\n\n使用本轮独立的 Ego Lite 验收页重新核对已公开的两个站点。本次复验 1.3.0 下载区变更，历史报告保留在原目录。仅核对展示、预览与套餐选择，未下单、兑换、发布或修改站点。\n\n```frontend-validation\n'+JSON.stringify(report,null,2)+'\n```\n');
 }

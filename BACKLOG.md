@@ -6,6 +6,7 @@
 
 |ID|任务|状态|审核|验收|文档|一句话|
 |---|---|---|---|---|---|---|
+|T-1537|桌面 1.3 正式发布|🔨|—|—|[SPEC](docs/features/t1537-release-1.3.md)|更新买站、飞书与升级源。|
 |T-1536|macOS 签名应用内的升级助手|✅|—|—|[SPEC](docs/features/t1536-macos-update-signature.md)|修复助手失签并验证回退。|
 |T-1535|双端正式安装器跨版本验收|✅|—|—|[SPEC](docs/features/t1535-native-upgrade-1.3.md)|实测安装、重启与程序确认。|
 |T-1532|CreatorOS v1.3 双端候选|✅|—|—|[SPEC](docs/features/t1532-desktop-1.3.md)|统一版本，核验双端制品。|
@@ -49,7 +50,7 @@
 |T-1498|✅|—|PASS:6f250a7212fb|[D](BACKLOG-details.md#m-d3a00374)|
 |T-1497|✅|—|PASS:84a56bda3056|[D](BACKLOG-details.md#m-ec5a5fc5)|
 |T-1495|✅|—|PASS:68b6977457df|[D](BACKLOG-details.md#m-4876bd0d)|
-|T-1434|✅|—|PASS:b734646577d0|[D](BACKLOG-details.md#m-95d24df6)|
+|T-1434|🔨|—|待验|[D](BACKLOG-details.md#m-95d24df6)|
 |T-1418|🔨|PASS[REV:8fc500f6763a]|待验|[D](BACKLOG-details.md#m-b390e375)|
 |T-1419|🔨|PASS[REV:66d05b52db53]|待验|[D](BACKLOG-details.md#m-ea2c717e)|
 |T-1420|⏸️|PASS[REV:a66a51f4d977]|待验|[D](BACKLOG-details.md#m-f9e9b2dc)|
