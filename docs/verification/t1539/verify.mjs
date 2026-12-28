@@ -91,7 +91,18 @@ assert.equal(windows.run, 52308650861);
 assert.equal(windows.measuredFrom, lab.fromVersion);
 assert.equal(delta.verifiedPreviousSha256, lab.oldSha256);
 assert.equal(full.verifiedPreviousSha256, null);
-assert.equal(lab.withBase.localBytes + lab.withBase.packageBytes, release.size);
+// 回环计量的 localBytes 是整个制品减去 HTTP 区间，包含索引自带的小块。
+const parts = json("windows-parts.json");
+assert.equal(parts.run, windows.run);
+assert.equal(parts.previousSha256, lab.oldSha256);
+assert.equal(parts.indexSha256, release.delta.sha256);
+assert.deepEqual(pair(parts), pair(release));
+assert.deepEqual(parts.network, { ranges: delta.ranges, bytes: lab.withBase.packageBytes });
+assert.equal(parts.local.bytes + parts.inline.bytes, lab.withBase.localBytes);
+assert.equal(lab.withBase.localBytes + parts.network.bytes, release.size);
+assert.ok(parts.local.blocks > 0 && parts.inline.blocks > 0);
+assert.ok(parts.inline.blocks <= native.packages[win].inline && parts.inline.bytes <= release.delta.size);
+assert.equal(parts.network.bytes + release.delta.size + data.length, delta.bytes);
 for (const [result, local, useBase] of [[full, lab.noBase, false], [delta, lab.withBase, true]]) {
   assert.deepEqual([result.from, result.to, result.target, result.size], [lab.fromVersion, version, win, release.size]);
   assert.deepEqual([result.usedBaseArgument, result.reopened, result.sameVersion], [useBase, true, true]);

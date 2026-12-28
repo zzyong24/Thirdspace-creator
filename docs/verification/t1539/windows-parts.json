@@ -1,0 +1,19 @@
+{
+  "run": 52308650861,
+  "previousSha256": "e971b05382b2d5be8684ac08fead4ec1c88bc7432c8c941e0bdc32f4f97bc686",
+  "indexSha256": "aeeb895038965e5c2918fa7c709ce405fb4bc83007b28a92bfd18801c2e73763",
+  "local": {
+    "blocks": 5264,
+    "bytes": 864052855
+  },
+  "inline": {
+    "blocks": 477,
+    "bytes": 87078
+  },
+  "network": {
+    "ranges": 128,
+    "bytes": 37114847
+  },
+  "size": 901254780,
+  "sha256": "46c9ae1ba763dfbe3aa3843e9d516881da68a869ed22eaf5453862e4410885e8"
+}
