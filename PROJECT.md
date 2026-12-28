@@ -3,7 +3,7 @@
 > 本文件由 `node orchestrator/process/pmem.mjs sync` 生成,**勿手改生成段**。
 > 人写的「定位/为什么」改 pmem.mjs 顶部常量与 SYSTEM_ARCHITECTURE.md。
 
-LAST_SYNCED: zzyong24/bugfix @ 381d4a8c7
+LAST_SYNCED: zzyong24/bugfix @ 010bc0503
 
 ## 这是什么(定位)
 

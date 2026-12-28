@@ -6,11 +6,11 @@
 
 |ID|任务|状态|审核|验收|文档|一句话|
 |---|---|---|---|---|---|---|
-|T-1536|macOS 签名应用内的升级助手|🔨|—|—|[SPEC](docs/features/t1536-macos-update-signature.md)|修复独立副本缺少签名上下文导致的升级启动失败，复验双端。|
-|T-1535|双端正式安装器跨版本验收|🔨|—|—|[SPEC](docs/features/t1535-native-upgrade-1.3.md)|用干净远端系统验证既有签名更新包安装、重启和真实应用确认。|
-|T-1532|CreatorOS v1.3 双端候选|🔨|—|—|[SPEC](docs/features/t1532-desktop-1.3.md)|统一 1.3.0 版本，核对双端签名安装与更新制品。|
-|T-1533|桌面跨版本升级验证|🔨|—|—|[SPEC](docs/features/t1533-update-1.3.md)|区分完整包和差分升级，验证旧客户端与双端安装、恢复。|
-|T-1534|官网下载和飞书交付准备|🔨|—|—|[SPEC](docs/features/t1534-download-1.3.md)|核对在用入口，准备可验证、可回退的替换材料。|
+|T-1536|macOS 签名应用内的升级助手|✅|—|—|[SPEC](docs/features/t1536-macos-update-signature.md)|修复助手失签并验证回退。|
+|T-1535|双端正式安装器跨版本验收|✅|—|—|[SPEC](docs/features/t1535-native-upgrade-1.3.md)|实测安装、重启与程序确认。|
+|T-1532|CreatorOS v1.3 双端候选|✅|—|—|[SPEC](docs/features/t1532-desktop-1.3.md)|统一版本，核验双端制品。|
+|T-1533|桌面跨版本升级验证|✅|—|—|[SPEC](docs/features/t1533-update-1.3.md)|核对下载量、升级与回退。|
+|T-1534|官网下载和飞书交付准备|✅|—|—|[SPEC](docs/features/t1534-download-1.3.md)|准备可回退的替换材料。|
 |T-1531|桌面超宽屏缩放|✅|—|PASS:b2d37bb0b797|[SPEC](docs/features/t1531-desktop-scale.md)|恢复工作台全局缩放，保留助手与画布坐标。|
 |T-1530|双端原生桌面版实际验收|✅|—|—|[SPEC](docs/features/t1530-native-acceptance.md)|在 Mac 和 Windows 真机运行本轮桌面候选，检查窗口、助手、失败恢复与重启回读。|
 |T-1529|保留历史字符串任务的局部绑定与事件归属|✅|—|—|[SPEC](docs/features/t1529-legacy-payload.md)|同一层旧格式任务仍能绑定、读取合法内容，不能绕过宿主工具事件检查。|

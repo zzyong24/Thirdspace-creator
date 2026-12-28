@@ -20,7 +20,7 @@
       "tasks": [
         {
           "step": "implementation",
-          "status": "pending"
+          "status": "done"
         }
       ],
       "blocked_reason": null,
@@ -46,7 +46,9 @@
       "step_write_set": {},
       "step_read_set": {},
       "step_exclusive_resources": {},
-      "commits": {}
+      "commits": {
+        "implementation": "010bc050329eb2593d99353453a6b71c9ad0e8c4"
+      }
     },
     {
       "id": "T-1535",
@@ -57,7 +59,7 @@
       "tasks": [
         {
           "step": "implementation",
-          "status": "pending"
+          "status": "done"
         }
       ],
       "blocked_reason": null,
@@ -79,7 +81,9 @@
       "step_write_set": {},
       "step_read_set": {},
       "step_exclusive_resources": {},
-      "commits": {}
+      "commits": {
+        "implementation": "010bc050329eb2593d99353453a6b71c9ad0e8c4"
+      }
     },
     {
       "id": "T-1532",
@@ -90,7 +94,7 @@
       "tasks": [
         {
           "step": "implementation",
-          "status": "pending"
+          "status": "done"
         }
       ],
       "blocked_reason": null,
@@ -116,7 +120,9 @@
       "step_write_set": {},
       "step_read_set": {},
       "step_exclusive_resources": {},
-      "commits": {}
+      "commits": {
+        "implementation": "010bc050329eb2593d99353453a6b71c9ad0e8c4"
+      }
     },
     {
       "id": "T-1533",
@@ -127,7 +133,7 @@
       "tasks": [
         {
           "step": "implementation",
-          "status": "pending"
+          "status": "done"
         }
       ],
       "blocked_reason": null,
@@ -149,7 +155,9 @@
       "step_write_set": {},
       "step_read_set": {},
       "step_exclusive_resources": {},
-      "commits": {}
+      "commits": {
+        "implementation": "010bc050329eb2593d99353453a6b71c9ad0e8c4"
+      }
     },
     {
       "id": "T-1534",
@@ -160,7 +168,7 @@
       "tasks": [
         {
           "step": "implementation",
-          "status": "pending"
+          "status": "done"
         }
       ],
       "blocked_reason": null,
@@ -183,7 +191,9 @@
       "step_write_set": {},
       "step_read_set": {},
       "step_exclusive_resources": {},
-      "commits": {}
+      "commits": {
+        "implementation": "010bc050329eb2593d99353453a6b71c9ad0e8c4"
+      }
     },
     {
       "id": "T-1531",

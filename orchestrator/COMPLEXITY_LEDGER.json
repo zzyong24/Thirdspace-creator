@@ -9060,6 +9060,245 @@
         "new_credentials": 0,
         "new_native_executables": 0
       }
+    },
+    {
+      "task_id": "T-1532",
+      "files": [
+        "frontend/package.json"
+      ],
+      "categories": [
+        "os_signing"
+      ],
+      "disposition": "in-budget",
+      "decision": "桌面发行版本统一到 1.3.0",
+      "scope_source": "docs/features/t1532-desktop-1.3.md",
+      "reason": "保留既有签名脚本与证书配置，仅改版本。",
+      "acceptance": "核对版本，打包基础 59 项通过。",
+      "budget": {
+        "new_persistent_mechanisms": 0,
+        "new_runtime_dependencies": 0,
+        "new_credentials": 0,
+        "new_native_executables": 0,
+        "new_signing_identities": 0,
+        "new_production_targets": 0
+      },
+      "file_sha256": "9c548e61d0dd2f9ebf47aea17ce12f18aca64dba36b5efacdb675a616681d0f6"
+    },
+    {
+      "task_id": "T-1532",
+      "files": [
+        "frontend/src-tauri/Cargo.toml"
+      ],
+      "categories": [
+        "credential_store",
+        "language_toolchain"
+      ],
+      "disposition": "in-budget",
+      "decision": "同步桌面壳版本",
+      "scope_source": "docs/features/t1532-desktop-1.3.md",
+      "reason": "沿用原密钥存储与 Rust 构建。最终文件含 T-1536 的目录解析声明，见该任务复核。",
+      "acceptance": "核对 Cargo.toml、锁文件与官方构建版本。",
+      "budget": {
+        "new_persistent_mechanisms": 0,
+        "new_runtime_dependencies": 0,
+        "new_credentials": 0,
+        "new_native_executables": 0,
+        "new_signing_identities": 0,
+        "new_production_targets": 0
+      },
+      "file_sha256": "fd5b037e06ae18de4b9e3e9ec29c4ba5113e43ef315d5e268b8e19d807d74957"
+    },
+    {
+      "task_id": "T-1532",
+      "files": [
+        "frontend/src-tauri/tauri.conf.json"
+      ],
+      "categories": [
+        "ipc"
+      ],
+      "disposition": "in-budget",
+      "decision": "同步 Tauri 显示版本",
+      "scope_source": "docs/features/t1532-desktop-1.3.md",
+      "reason": "未改变通信范围、权限或应用标识。",
+      "acceptance": "核对四处版本与双端安装器身份。",
+      "budget": {
+        "new_persistent_mechanisms": 0,
+        "new_runtime_dependencies": 0,
+        "new_credentials": 0,
+        "new_native_executables": 0,
+        "new_signing_identities": 0,
+        "new_production_targets": 0
+      },
+      "file_sha256": "da7400dc2d1b62fc9b67bc52383b3625f649bab8aa6b3bcad605612b098c3305"
+    },
+    {
+      "task_id": "T-1532",
+      "files": [
+        "docs/verification/t1532/release.json"
+      ],
+      "categories": [
+        "os_signing"
+      ],
+      "disposition": "in-budget",
+      "decision": "记录官方制品签名与公证结果",
+      "scope_source": "docs/features/t1532-desktop-1.3.md",
+      "reason": "只记录构建和签名检查结果，未新增签名主体或权限。",
+      "acceptance": "运行 52223926688 与实物摘要一致。",
+      "budget": {
+        "new_persistent_mechanisms": 0,
+        "new_runtime_dependencies": 0,
+        "new_credentials": 0,
+        "new_native_executables": 0,
+        "new_signing_identities": 0,
+        "new_production_targets": 0
+      },
+      "file_sha256": "5afe9c04a58fa87df024604abc4d677a7b79339b3dc20c3c7b08228caf10a6e8"
+    },
+    {
+      "task_id": "T-1535",
+      "files": [
+        ".github/workflows/desktop-release.yml"
+      ],
+      "categories": [
+        "credential_store",
+        "installer_deploy",
+        "language_toolchain",
+        "os_signing"
+      ],
+      "disposition": "in-budget",
+      "decision": "用临时手动分支只读取已有制品",
+      "scope_source": "docs/features/t1535-native-upgrade-1.3.md",
+      "reason": "主线工作流没有修改。隔离步骤不取私钥、不构建或发布，临时验收分支与工作树均已清理。",
+      "acceptance": "52230576105、52233192037、52235324111 成功。主线工作流与升版前一致。",
+      "budget": {
+        "new_persistent_mechanisms": 0,
+        "new_runtime_dependencies": 0,
+        "new_credentials": 0,
+        "new_native_executables": 0,
+        "new_signing_identities": 0,
+        "new_production_targets": 0
+      },
+      "file_sha256": "9b4549bd3ef82cb6534e0480388fbc01971718f5f73388e694dee2f3517aedf8"
+    },
+    {
+      "task_id": "T-1536",
+      "files": [
+        "docs/engineering-notes/pitfalls.md"
+      ],
+      "categories": [
+        "credential_store",
+        "installer_deploy",
+        "ipc",
+        "language_toolchain",
+        "os_signing"
+      ],
+      "disposition": "in-budget",
+      "decision": "记录 Mac 签名程序脱离应用包的失败条件",
+      "scope_source": "docs/features/t1536-macos-update-signature.md",
+      "reason": "补充真实签名回归与首次手动升级的边界。其他命中来自已有工程记录。",
+      "acceptance": "比对旧助手交接失败和新程序按原应用路径启动的回执。",
+      "budget": {
+        "new_persistent_mechanisms": 0,
+        "new_runtime_dependencies": 0,
+        "new_credentials": 0,
+        "new_native_executables": 0,
+        "new_signing_identities": 0,
+        "new_production_targets": 0
+      },
+      "file_sha256": "9c84ea09fcd02cf15400f5294d932b5f89a12d4ac1e324a4171b97c362c4643f"
+    },
+    {
+      "task_id": "T-1536",
+      "files": [
+        "frontend/src-tauri/Cargo.toml"
+      ],
+      "categories": [
+        "credential_store",
+        "language_toolchain"
+      ],
+      "disposition": "in-budget",
+      "decision": "复用现有平台数据目录实现",
+      "scope_source": "docs/features/t1536-macos-update-signature.md",
+      "reason": "Mac 编译清单新增 1 项直接声明 dirs 6。6.0.0 已在原锁文件，本次没有引入新库版本、独立运行时或系统密钥。",
+      "acceptance": "核对原锁文件和本版包集合。原生助手正确拒绝其他目录，签名程序恢复通过。",
+      "budget": {
+        "new_persistent_mechanisms": 0,
+        "new_runtime_dependencies": 0,
+        "new_credentials": 0,
+        "new_native_executables": 0,
+        "new_signing_identities": 0,
+        "new_production_targets": 0
+      },
+      "file_sha256": "fd5b037e06ae18de4b9e3e9ec29c4ba5113e43ef315d5e268b8e19d807d74957"
+    },
+    {
+      "task_id": "T-1536",
+      "files": [
+        "frontend/src-tauri/src/desktop_update/install.rs"
+      ],
+      "categories": [
+        "os_signing"
+      ],
+      "disposition": "in-budget",
+      "decision": "让 Mac 升级模式留在原签名应用中",
+      "scope_source": "docs/features/t1536-macos-update-signature.md",
+      "reason": "沿用同一程序和已有匿名管道。按原应用摘要决定是否恢复。Windows 沿用独立助手。",
+      "acceptance": "正式签名应用交接、拒绝同版本、取消、丢包恢复与双端跨版本安装通过。",
+      "budget": {
+        "new_persistent_mechanisms": 0,
+        "new_runtime_dependencies": 0,
+        "new_credentials": 0,
+        "new_native_executables": 0,
+        "new_signing_identities": 0,
+        "new_production_targets": 0
+      },
+      "file_sha256": "51389741d8cae360b2f36837c4af478822ce7d61a85ee67722830fa5679414a0"
+    },
+    {
+      "task_id": "T-1536",
+      "files": [
+        "frontend/src-tauri/src/desktop_update/install_mac.rs"
+      ],
+      "categories": [
+        "os_signing"
+      ],
+      "disposition": "in-budget",
+      "decision": "复核 Mac 助手会话与应用目录",
+      "scope_source": "docs/features/t1536-macos-update-signature.md",
+      "reason": "使用原签名与验签链，校验本次会话及缓存归属，未添加常驻程序。",
+      "acceptance": "原生会话测试和正式签名助手目录拒绝、替换及回退复核通过。",
+      "budget": {
+        "new_persistent_mechanisms": 0,
+        "new_runtime_dependencies": 0,
+        "new_credentials": 0,
+        "new_native_executables": 0,
+        "new_signing_identities": 0,
+        "new_production_targets": 0
+      },
+      "file_sha256": "56bb74990df510c507c01b815d780a314eaa18bc97bdb13a28f2fc157d521455"
+    },
+    {
+      "task_id": "T-1536",
+      "files": [
+        "frontend/src-tauri/src/desktop_update/tests.rs"
+      ],
+      "categories": [
+        "installer_deploy"
+      ],
+      "disposition": "in-budget",
+      "decision": "复用原有更新与故障恢复回归",
+      "scope_source": "docs/features/t1536-macos-update-signature.md",
+      "reason": "本次未更改该文件，原测试涉及安装与回退，不新增部署路径。",
+      "acceptance": "原生更新 11 项和另行执行的 3 项均通过。",
+      "budget": {
+        "new_persistent_mechanisms": 0,
+        "new_runtime_dependencies": 0,
+        "new_credentials": 0,
+        "new_native_executables": 0,
+        "new_signing_identities": 0,
+        "new_production_targets": 0
+      },
+      "file_sha256": "ac17179b950e9f5ad8336dc7091a4c7f830ade490f7498fdb8998e99f236f936"
     }
   ],
   "historical_baselines": []
