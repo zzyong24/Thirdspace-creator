@@ -375,7 +375,24 @@ function checkBusiness(d, previous = false) {
   assert(late.pid === last.pid && late.samples > 0);
   assert(late.children.some((c) => c.pid === last.pid));
   assert.deepEqual(late.remaining, []);
-  if (!previous) checkLayouts(events.filter((e) => e.phase === 1));
+  if (!previous) {
+    // 低频采样可能错过短进程。每轮至少一次要在实际发送期间追溯到这次启动的服务，
+    // 排除设置页的版本查询和其他程序同时运行的 Codex。
+    const workers = new Map(late.children.map((c) => [c.pid, c]));
+    const witnessed = late.children.some((proc) => {
+      if (!/^codex(?:\.exe)?$/i.test(proc.name)) return false;
+      const worker = workers.get(proc.ppid);
+      if (!worker || !/^creatoros-server(?:\.exe)?$/i.test(worker.name)) return false;
+      const service = last.children.find((c) => c.pid === worker.ppid && c.ppid === last.pid);
+      if (!service || !/^(?:creatoros-server\.exe|next-server \(v[\d.]+\))$/i.test(service.name)) return false;
+      return turns.some(({ data: t }) =>
+        t.engine === "codex" && proc.firstScan <= proc.lastScan &&
+        proc.lastScan >= t.clickedAt && proc.firstScan <= t.clickedAt + t.doneMs + clockToleranceMs,
+      );
+    });
+    assert(witnessed, "未在提交期间观察到来自当前客户端的 Codex 执行进程");
+    checkLayouts(events.filter((e) => e.phase === 1));
+  }
 }
 
 // 旧版没有网络阶段回执。沿用相同的时序、状态机与上游计数校验，保留观测差异。

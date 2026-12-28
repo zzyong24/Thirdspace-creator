@@ -6,7 +6,7 @@
 
 |ID|任务|状态|审核|验收|文档|一句话|
 |---|---|---|---|---|---|---|
-|T-1531|桌面超宽屏缩放|🔨|—|待验|[SPEC](docs/features/t1531-desktop-scale.md)|恢复工作台全局缩放，保留助手与画布坐标。|
+|T-1531|桌面超宽屏缩放|✅|—|PASS:b2d37bb0b797|[SPEC](docs/features/t1531-desktop-scale.md)|恢复工作台全局缩放，保留助手与画布坐标。|
 |T-1530|双端原生桌面版实际验收|🔨|—|—|[SPEC](docs/features/t1530-native-acceptance.md)|在 Mac 和 Windows 真机运行本轮桌面候选，检查窗口、助手、失败恢复与重启回读。|
 |T-1529|保留历史字符串任务的局部绑定与事件归属|✅|—|—|[SPEC](docs/features/t1529-legacy-payload.md)|同一层旧格式任务仍能绑定、读取合法内容，不能绕过宿主工具事件检查。|
 
@@ -25,7 +25,7 @@
 
 | ID | 任务 | 状态 | 审核 | 验收 | 文档 | 一句话 |
 |---|---|---|---|---|---|---|
-|T-1517|改善全应用中文排版和助手的阅读与输入|✅|—|PASS:b66e3818af63|[SPEC](docs/features/t1517-typography.md)|按可用空间、阅读距离与文字层级改善全应用 UI，保留适配和创作尺寸。|
+|T-1517|改善全应用中文排版和助手的阅读与输入|✅|—|PASS:19162f6e760f|[SPEC](docs/features/t1517-typography.md)|按可用空间、阅读距离与文字层级改善全应用 UI，保留适配和创作尺寸。|
 
 |ID|状态|审核|验收|文档|
 |---|---|---|---|---|
@@ -41,9 +41,9 @@
 |T-1507|✅|—|PASS:27a2a4d9670f|[D](BACKLOG-details.md#m-a4fb927d)|
 |T-1504|✅|—|PASS:151db21757c7|[D](BACKLOG-details.md#m-efa2f4b7)|
 |T-1500|✅|—|PASS:fde61d7bc1e9|[D](BACKLOG-details.md#m-9c071fcf)|
-|T-1498|✅|—|PASS:98d3442043fe|[D](BACKLOG-details.md#m-d3a00374)|
+|T-1498|✅|—|PASS:6f250a7212fb|[D](BACKLOG-details.md#m-d3a00374)|
 |T-1497|✅|—|PASS:84a56bda3056|[D](BACKLOG-details.md#m-ec5a5fc5)|
-|T-1495|✅|—|PASS:6b420c47dcbe|[D](BACKLOG-details.md#m-4876bd0d)|
+|T-1495|✅|—|PASS:68b6977457df|[D](BACKLOG-details.md#m-4876bd0d)|
 |T-1434|✅|—|PASS:b734646577d0|[D](BACKLOG-details.md#m-95d24df6)|
 |T-1418|🔨|PASS[REV:8fc500f6763a]|待验|[D](BACKLOG-details.md#m-b390e375)|
 |T-1419|🔨|PASS[REV:66d05b52db53]|待验|[D](BACKLOG-details.md#m-ea2c717e)|

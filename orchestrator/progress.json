@@ -20,7 +20,7 @@
       "tasks": [
         {
           "step": "implementation",
-          "status": "pending"
+          "status": "done"
         }
       ],
       "blocked_reason": null,
@@ -46,7 +46,9 @@
       "step_write_set": {},
       "step_read_set": {},
       "step_exclusive_resources": {},
-      "commits": {}
+      "commits": {
+        "implementation": "41cfe05562d2b896c699df0f050a4c711162eb7e"
+      }
     },
     {
       "id": "T-1530",

@@ -2,16 +2,16 @@
 
 创建并刷新读回空账号组，核对导航和内容雷达标题。打开助手，输入中文草稿，切换七种窗口并检查可见性和点击位置。关闭后进入账号定位，填写草稿、核对操作区，再返回原账号组。此组没有发送给模型。另见[排版实测](README.md)及[回归结果](regression.md)。
 
-本轮使用 Mac 的 Ego Lite、独立数据目录和提交 `f2ec1cbaf`。共核对 21 个[页面状态](visible-copy.json)。[运行记录](observation.json)保存采集时间、浏览器版本和已脱敏的账号组标识。旧版打包、计时与原生客户端结论不随本次复验更新。
+本轮使用 Mac 的 Ego Lite、独立数据目录和提交 `41cfe0556`。共核对 21 个[页面状态](visible-copy.json)。[运行记录](observation.json)保存采集时间、浏览器版本和已脱敏的账号组标识。本次重跑针对 T-1531 涉及的全局样式。另见[双端原生桌面回归](../t1530/README.md)。
 
 ```frontend-validation
 {
   "schema": "frontend-validation/v1",
   "task_id": "T-1517",
   "contract_path": "docs/features/t1517-typography.md",
-  "commit_sha": "f2ec1cbaf13d63031aafcd62491d02120e53c42b",
+  "commit_sha": "41cfe05562d2b896c699df0f050a4c711162eb7e",
   "contract_sha": "721bf2085256",
-  "observed_at": "2026-12-27T16:47:13.243Z",
+  "observed_at": "2026-12-28T00:34:39.802Z",
   "run": {
     "verify_key": "t1517-typography:e2e",
     "command": "node docs/verification/t1517/verify-journey.mjs --reuse",
@@ -63,7 +63,7 @@
     "mode": "non-fixture",
     "witnesses": [
       {
-        "id": "2553affdf344",
+        "id": "f7414d889168",
         "role": "本次在独立数据库创建并刷新读回的空账号组，标识已脱敏"
       }
     ]
@@ -71,7 +71,7 @@
   "levels": {
     "logic": {
       "status": "pass",
-      "evidence_ref": "docs/verification/t1517/regression.md"
+      "evidence_ref": "docs/verification/t1530/README.md"
     },
     "surface": {
       "status": "pass",
@@ -140,7 +140,7 @@
   ],
   "visible_copy": {
     "artifact_path": "docs/verification/t1517/visible-copy.json",
-    "artifact_sha256": "6723309e1bad0ca3f0fa4ddda6b689f1aa316c240605ce62946012799e49c3bb"
+    "artifact_sha256": "fa3ad593a1fa8e757ce1abb6c272eabedb65f0b375ee99fc75af39c65d634cba"
   },
   "tdd_red_ref": "docs/verification/t1517/reader-before.json",
   "open_defects": [],

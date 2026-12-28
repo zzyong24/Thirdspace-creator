@@ -137,6 +137,13 @@ for (const [label, mutate] of Object.entries({
   工作进程未退出: (d) => {
     d.late.remaining.push(d.late.pid);
   },
+  只在保存设置时见到Codex进程: (d) => {
+    const first = d.events.find((e) => e.data.stage === "codex-1").at;
+    d.late.children = d.late.children.filter((p) => p.name !== "codex" || p.firstScan < first);
+  },
+  Codex进程不属于本次客户端: (d) => {
+    for (const child of d.late.children.filter((p) => p.name === "codex")) child.ppid = 1;
+  },
 })) {
   test(label, () => {
     const copy = structuredClone(fixture);

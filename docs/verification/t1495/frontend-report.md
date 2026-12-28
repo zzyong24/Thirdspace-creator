@@ -2,16 +2,16 @@
 
 从内容雷达打开助手，拖宽后刷新，用 Home 恢复自动尺寸。进入账号定位，选择从零开始，核对不同窗口宽度下的预填内容。历史示例图片反映此前的设计。
 
-本轮使用 Mac 的 Ego Lite、独立数据目录和提交 `f2ec1cbaf`。共核对 8 个[页面状态](visible-copy.json)。[运行记录](observation.json)保存采集时间、浏览器版本和已脱敏的账号组标识。旧版打包、计时与原生客户端结论不随本次复验更新。
+本轮使用 Mac 的 Ego Lite、独立数据目录和提交 `41cfe0556`。共核对 8 个[页面状态](visible-copy.json)。[运行记录](observation.json)保存采集时间、浏览器版本和已脱敏的账号组标识。本次重跑针对 T-1531 涉及的全局样式。另见[双端原生桌面回归](../t1530/README.md)。
 
 ```frontend-validation
 {
   "schema": "frontend-validation/v1",
   "task_id": "T-1495",
   "contract_path": "docs/features/t1495-model-failure.md",
-  "commit_sha": "f2ec1cbaf13d63031aafcd62491d02120e53c42b",
+  "commit_sha": "41cfe05562d2b896c699df0f050a4c711162eb7e",
   "contract_sha": "79c80c96a442",
-  "observed_at": "2026-12-27T16:46:24.548Z",
+  "observed_at": "2026-12-28T00:33:32.723Z",
   "run": {
     "verify_key": "t1495-assistant:e2e",
     "command": "node docs/verification/t1495/verify-journey.mjs",
@@ -43,7 +43,7 @@
     "mode": "non-fixture",
     "witnesses": [
       {
-        "id": "aea732e21d09",
+        "id": "bd853716165b",
         "role": "本次在独立数据库创建并刷新读回的空账号组，标识已脱敏"
       }
     ]
@@ -51,7 +51,7 @@
   "levels": {
     "logic": {
       "status": "pass",
-      "evidence_ref": "docs/verification/t1517/regression.md"
+      "evidence_ref": "docs/verification/t1530/README.md"
     },
     "surface": {
       "status": "pass",
@@ -121,7 +121,7 @@
   ],
   "visible_copy": {
     "artifact_path": "docs/verification/t1495/visible-copy.json",
-    "artifact_sha256": "6bd6900aa1bb56f334c0754d21ccabec2fc31e57de142437f51b639538b4fe5e"
+    "artifact_sha256": "9c901b5e4b74ee3190de5c2b33da4dd3a65315ffca8a7e87b4b157415ab35d98"
   },
   "tdd_red_ref": "docs/verification/t1495/red.txt",
   "open_defects": [],

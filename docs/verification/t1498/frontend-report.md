@@ -2,16 +2,16 @@
 
 从空账号组进入内容雷达并刷新，切换窗口尺寸、拖动分栏，打开设置并切换密度。再从同一工作区打开助手，在不同尺寸核对草稿与操作区域。[以往的原生端记录](README.md)仍对应当时的安装版本。
 
-本轮使用 Mac 的 Ego Lite、独立数据目录和提交 `f2ec1cbaf`。共核对 21 个[页面状态](visible-copy.json)。[运行记录](observation.json)保存采集时间、浏览器版本和已脱敏的账号组标识。旧版打包、计时与原生客户端结论不随本次复验更新。
+本轮使用 Mac 的 Ego Lite、独立数据目录和提交 `41cfe0556`。共核对 21 个[页面状态](visible-copy.json)。[运行记录](observation.json)保存采集时间、浏览器版本和已脱敏的账号组标识。本次重跑针对 T-1531 涉及的全局样式。另见[双端原生桌面回归](../t1530/README.md)。
 
 ```frontend-validation
 {
   "schema": "frontend-validation/v1",
   "task_id": "T-1498",
   "contract_path": "docs/features/t1498-responsive-ui.md",
-  "commit_sha": "f2ec1cbaf13d63031aafcd62491d02120e53c42b",
+  "commit_sha": "41cfe05562d2b896c699df0f050a4c711162eb7e",
   "contract_sha": "0d4628ae2681",
-  "observed_at": "2026-12-27T16:47:39.907Z",
+  "observed_at": "2026-12-28T00:34:07.597Z",
   "run": {
     "verify_key": "t1498-responsive:e2e",
     "command": "node docs/verification/t1498/verify-journey.mjs --reuse",
@@ -48,7 +48,7 @@
     "mode": "non-fixture",
     "witnesses": [
       {
-        "id": "dbbe7b685c6f",
+        "id": "1cdd6032626f",
         "role": "本次在独立数据库创建并刷新读回的空账号组，标识已脱敏"
       }
     ]
@@ -56,7 +56,7 @@
   "levels": {
     "logic": {
       "status": "pass",
-      "evidence_ref": "docs/verification/t1517/regression.md"
+      "evidence_ref": "docs/verification/t1530/README.md"
     },
     "surface": {
       "status": "pass",
@@ -126,7 +126,7 @@
   ],
   "visible_copy": {
     "artifact_path": "docs/verification/t1498/visible-copy.json",
-    "artifact_sha256": "80a82c1a7012d59cecef3ba6a442be8bd5649327ea9e0687e9f837460cb222ac"
+    "artifact_sha256": "68507dd92d9a177031f0a5f2594b29be3d10f19c92cb7cdec381be4ed6400320"
   },
   "tdd_red_ref": "docs/verification/t1498/red.txt",
   "open_defects": [],
