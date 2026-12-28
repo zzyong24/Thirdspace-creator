@@ -20,7 +20,7 @@
       "tasks": [
         {
           "step": "implementation",
-          "status": "pending"
+          "status": "done"
         }
       ],
       "blocked_reason": null,
@@ -47,7 +47,9 @@
       "step_write_set": {},
       "step_read_set": {},
       "step_exclusive_resources": {},
-      "commits": {}
+      "commits": {
+        "implementation": "cd28ee92d0f6b83cd90670fa95cf1247e6506de9"
+      }
     },
     {
       "id": "T-1536",
@@ -23959,7 +23961,7 @@
       "tasks": [
         {
           "step": "implementation",
-          "status": "pending"
+          "status": "done"
         }
       ],
       "blocked_reason": null,
@@ -24003,7 +24005,9 @@
       "step_write_set": {},
       "step_read_set": {},
       "step_exclusive_resources": {},
-      "commits": {}
+      "commits": {
+        "implementation": "cd28ee92d0f6b83cd90670fa95cf1247e6506de9"
+      }
     },
     {
       "id": "T-1435",

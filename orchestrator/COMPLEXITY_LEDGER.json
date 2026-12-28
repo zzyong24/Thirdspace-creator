@@ -9299,6 +9299,29 @@
         "new_production_targets": 0
       },
       "file_sha256": "ac17179b950e9f5ad8336dc7091a4c7f830ade490f7498fdb8998e99f236f936"
+    },
+    {
+      "task_id": "T-1434",
+      "files": [
+        "PROJECT.md"
+      ],
+      "categories": [
+        "os_signing"
+      ],
+      "disposition": "in-budget",
+      "decision": "继续由 pmem 生成项目状态，沿用既有签名配置",
+      "scope_source": "docs/features/t1434-website-changelog-refresh.md",
+      "reason": "生成的开放任务列表保留 T-709 和 T-640 的 Developer ID 字样，与 6802b5c59 逐行一致。两站复验不更改签名主体或证书。",
+      "acceptance": "对照原文并在 Ego Lite 重验两站 7 项条件，见 docs/verification/t1434/r8/frontend-report.md。",
+      "budget": {
+        "new_persistent_mechanisms": 0,
+        "new_runtime_dependencies": 0,
+        "new_credentials": 0,
+        "new_native_executables": 0,
+        "new_signing_identities": 0,
+        "new_production_targets": 0
+      },
+      "file_sha256": "41fd3629e0f1ea909c403e3dcd8b515e5a82917fbbd221a256185e205067096b"
     }
   ],
   "historical_baselines": []

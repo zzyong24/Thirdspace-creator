@@ -6,7 +6,7 @@
 
 |ID|任务|状态|审核|验收|文档|一句话|
 |---|---|---|---|---|---|---|
-|T-1537|桌面 1.3 正式发布|🔨|—|—|[SPEC](docs/features/t1537-release-1.3.md)|更新买站、飞书与升级源。|
+|T-1537|桌面 1.3 正式发布|✅|—|—|[SPEC](docs/features/t1537-release-1.3.md)|更新买站、飞书与升级源。|
 |T-1536|macOS 签名应用内的升级助手|✅|—|—|[SPEC](docs/features/t1536-macos-update-signature.md)|修复助手失签并验证回退。|
 |T-1535|双端正式安装器跨版本验收|✅|—|—|[SPEC](docs/features/t1535-native-upgrade-1.3.md)|实测安装、重启与程序确认。|
 |T-1532|CreatorOS v1.3 双端候选|✅|—|—|[SPEC](docs/features/t1532-desktop-1.3.md)|统一版本，核验双端制品。|
