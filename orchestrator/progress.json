@@ -4,13 +4,117 @@
     "work_branch": "main"
   },
   "summary": {
-    "verticals": 344,
-    "tasks_done": 103,
-    "tasks_total": 471,
-    "tasks_pending": 368,
-    "verticals_complete": 42
+    "verticals": 347,
+    "tasks_done": 105,
+    "tasks_total": 474,
+    "tasks_pending": 369,
+    "verticals_complete": 44
   },
   "verticals": [
+    {
+      "id": "T-1532",
+      "archetype": [
+        "orchestration"
+      ],
+      "task_id": "T-1532",
+      "tasks": [
+        {
+          "step": "implementation",
+          "status": "pending"
+        }
+      ],
+      "blocked_reason": null,
+      "depends_on": [],
+      "step_depends_on": {},
+      "write_set": [
+        "docs/features/t1532-desktop-1.3.md",
+        "docs/verification/t1532/**",
+        "frontend/scripts/desktop/desktop-release-workflow.test.mjs",
+        "frontend/package.json",
+        "frontend/src-tauri/tauri.conf.json",
+        "frontend/src-tauri/Cargo.toml",
+        "frontend/src-tauri/Cargo.lock"
+      ],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t1532-desktop-1.3.md",
+        "docs/RELEASING.md",
+        "docs/verification/t1514/delivery.md",
+        ".github/workflows/desktop-release.yml"
+      ],
+      "exclusive_resources": [],
+      "step_write_set": {},
+      "step_read_set": {},
+      "step_exclusive_resources": {},
+      "commits": {}
+    },
+    {
+      "id": "T-1533",
+      "archetype": [
+        "orchestration"
+      ],
+      "task_id": "T-1533",
+      "tasks": [
+        {
+          "step": "implementation",
+          "status": "pending"
+        }
+      ],
+      "blocked_reason": null,
+      "depends_on": [],
+      "step_depends_on": {},
+      "write_set": [
+        "docs/features/t1533-update-1.3.md",
+        "docs/verification/t1533/**"
+      ],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t1533-update-1.3.md",
+        "docs/RELEASING.md",
+        "docs/features/t1499-desktop-auto-update.md",
+        "frontend/scripts/desktop/desktop-update.mjs",
+        "frontend/scripts/desktop/desktop-update-release.mjs"
+      ],
+      "exclusive_resources": [],
+      "step_write_set": {},
+      "step_read_set": {},
+      "step_exclusive_resources": {},
+      "commits": {}
+    },
+    {
+      "id": "T-1534",
+      "archetype": [
+        "orchestration"
+      ],
+      "task_id": "T-1534",
+      "tasks": [
+        {
+          "step": "implementation",
+          "status": "pending"
+        }
+      ],
+      "blocked_reason": null,
+      "depends_on": [],
+      "step_depends_on": {},
+      "write_set": [
+        "docs/features/t1534-download-1.3.md",
+        "docs/verification/t1534/**",
+        "website/buy/deploy/v1.3/**"
+      ],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t1534-download-1.3.md",
+        "docs/RELEASING.md",
+        "website/buy/products/creatoros.json",
+        "website/buy/creatoros/index.html",
+        "website/index.html"
+      ],
+      "exclusive_resources": [],
+      "step_write_set": {},
+      "step_read_set": {},
+      "step_exclusive_resources": {},
+      "commits": {}
+    },
     {
       "id": "T-1531",
       "archetype": [
@@ -29,6 +133,8 @@
       "write_set": [
         "docs/features/t1531-desktop-scale.md",
         "docs/verification/t1531/**",
+        "frontend/src/app/layout.tsx",
+        "frontend/src/components/shell/pre-hydration-scripts.test.tsx",
         "frontend/src/lib/layout-scale.ts",
         "frontend/src/lib/layout-scale.test.ts",
         "orchestrator/process/reconcile.config.json",
