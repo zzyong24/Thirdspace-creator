@@ -1,0 +1,335 @@
+{
+  "commit": "6802b5c5990de34ac11c59d938836c27e8f2c41b",
+  "run": 52223926688,
+  "web": {
+    "assets/screenshots.css": {
+      "url": "https://buy.aitongban.cloud/assets/screenshots.css?v=20261228-v130",
+      "status": 200,
+      "redirected": false,
+      "checked": "2026-12-28T07:25:13+00:00",
+      "cache": null,
+      "etag": "\"6b320eab-769\"",
+      "size": 1897,
+      "sha256": "f0a2b224d197197f1218974dcbe34ba02586fb07f086324321f9f81549ade794"
+    },
+    "assets/screenshots.js": {
+      "url": "https://buy.aitongban.cloud/assets/screenshots.js?v=20261228-v130",
+      "status": 200,
+      "redirected": false,
+      "checked": "2026-12-28T07:25:14+00:00",
+      "cache": null,
+      "etag": "\"6b320eac-795\"",
+      "size": 1941,
+      "sha256": "023fc43deb60140e35a7dd7fe97409e2b187b369d44afdd0df21eb4f36ce9eaf"
+    },
+    "creatoros/index.html": {
+      "url": "https://buy.aitongban.cloud/creatoros/",
+      "status": 200,
+      "redirected": false,
+      "checked": "2026-12-28T07:25:15+00:00",
+      "cache": "no-cache",
+      "etag": "\"6b320ead-5c72\"",
+      "size": 23666,
+      "sha256": "133e49b246c811a4b757b2b8c2e21bc20b90bed348915e209a95025186189cb4"
+    },
+    "products/creatoros.json": {
+      "url": "https://buy.aitongban.cloud/products/creatoros.json",
+      "method": "GET",
+      "status": 200,
+      "redirected": false,
+      "size": 11749,
+      "sha256": "69bcbee911ff32a8648f5930931bc71bf06eb48c2e8ac23789746847359fed37",
+      "cache": "no-cache",
+      "cors": null,
+      "etag": "\"6b320b36-2de5\"",
+      "contentType": "application/json",
+      "checked": "2026-12-28T07:25:15+00:00"
+    }
+  },
+  "store": {
+    "journey": {
+      "checked": "2026-12-28T07:25:29.533Z",
+      "home": "https://creatoros.aitongban.cloud/",
+      "stepOne": "https://buy.aitongban.cloud/creatoros/",
+      "stepTwo": "https://buy.aitongban.cloud/creatoros/#download",
+      "brand": "OFFICIAL STORE · v1.3.0",
+      "subtitle": "CreatorOS v1.3.0 · 安装前请保存工作并退出软件。Mac 从 1.2.0 升级需手动替换一次。已有有效授权无需重新购买。",
+      "links": [
+        {
+          "href": "https://creatoros.aitongban.cloud/updates/CreatorOS_1.3.0_6802b5c59_macos-arm64.dmg",
+          "buttonLabel": "下载 Mac 版 v1.3.0",
+          "external": true
+        },
+        {
+          "href": "https://my.feishu.cn/wiki/GaHrwmGHHiU8MQkovQZcNjxMnpe?from=from_copylink",
+          "buttonLabel": "前往飞书下载 v1.3.0",
+          "external": true
+        }
+      ],
+      "buyer": "https://my.feishu.cn/wiki/QY1owmFUjit7VgkpmQ1chGPCnTR",
+      "style": "https://buy.aitongban.cloud/assets/screenshots.css?v=20261228-v130",
+      "css": true
+    },
+    "widths": [
+      320,
+      390,
+      430,
+      680,
+      681,
+      768,
+      900,
+      1024,
+      1099,
+      1100,
+      1101,
+      1440,
+      3440,
+      321,
+      350,
+      360,
+      361,
+      375,
+      412,
+      600,
+      720,
+      901,
+      912,
+      960,
+      992,
+      1034,
+      1080,
+      1170,
+      1280,
+      1366,
+      1536,
+      1920,
+      2560
+    ],
+    "direct": [
+      [
+        1440,
+        72
+      ],
+      [
+        390,
+        72
+      ],
+      [
+        1024,
+        72
+      ],
+      [
+        320,
+        72
+      ]
+    ],
+    "slow": [
+      320,
+      390,
+      768,
+      901,
+      1024,
+      1440,
+      1728,
+      3440
+    ],
+    "previous": [
+      [
+        "click",
+        1992
+      ],
+      [
+        "direct",
+        -1452
+      ]
+    ],
+    "guards": [
+      "keyboard",
+      "source",
+      "empty"
+    ],
+    "checked": "2026-12-28T07:25:38.618Z",
+    "regression": {
+      "checked": "2026-12-28T07:49:36.931Z",
+      "scriptSha": "77cc2338551a4d5252ec5652ae82c20671ddd3a326b3c555ca77beffefea1b03",
+      "baselineSha": "504754849b04f20c755a1b76fe797e87d6373238406bd7ea5be5242182ba6180",
+      "exit": 0
+    }
+  },
+  "attachments": {
+    "buyer": {
+      "before": 292,
+      "revision": 310,
+      "oldFiles": 17,
+      "oldImages": 3,
+      "links": 5,
+      "untouchedBlocks": 87,
+      "downloads": [
+        {
+          "file": "CreatorOS_1.3.0_aarch64.dmg",
+          "size": 887527740,
+          "sha256": "6f7f985837f65e231baab987468bf1aa6aea9ccc636832978d0f908a79f262cf",
+          "checked": "2026-12-28T07:07:45.606Z"
+        },
+        {
+          "file": "CreatorOS_1.3.0_x64-setup.exe",
+          "size": 913129565,
+          "sha256": "920bd340895d2302009b2ba77853845654a63925a4e5038bdd0d9d2e02c2c900",
+          "checked": "2026-12-28T07:11:47.857Z"
+        }
+      ]
+    },
+    "trial": {
+      "before": 205,
+      "revision": 218,
+      "oldFiles": 8,
+      "oldImages": 9,
+      "links": 3,
+      "untouchedBlocks": 104,
+      "downloads": [
+        {
+          "file": "CreatorOS_1.3.0_aarch64.dmg",
+          "size": 887527740,
+          "sha256": "6f7f985837f65e231baab987468bf1aa6aea9ccc636832978d0f908a79f262cf",
+          "checked": "2026-12-28T07:37:53.295Z"
+        },
+        {
+          "file": "CreatorOS_1.3.0_x64-setup.exe",
+          "size": 913129565,
+          "sha256": "920bd340895d2302009b2ba77853845654a63925a4e5038bdd0d9d2e02c2c900",
+          "checked": "2026-12-28T07:15:29.823Z"
+        }
+      ]
+    }
+  },
+  "assets": [
+    {
+      "url": "https://creatoros.aitongban.cloud/updates/CreatorOS_1.3.0_6802b5c59_macos-arm64.dmg",
+      "size": 887527740,
+      "sha256": "6f7f985837f65e231baab987468bf1aa6aea9ccc636832978d0f908a79f262cf",
+      "elapsed": 1577.89,
+      "started": "2026-12-28T06:56:04+00:00",
+      "finished": "2026-12-28T07:22:22+00:00",
+      "head": 200,
+      "range": 206,
+      "status": 200
+    },
+    {
+      "url": "https://creatoros.aitongban.cloud/updates/desktop/1.3.0/windows-x86_64-setup.exe",
+      "size": 913129565,
+      "sha256": "920bd340895d2302009b2ba77853845654a63925a4e5038bdd0d9d2e02c2c900",
+      "elapsed": 1629.93,
+      "started": "2026-12-28T07:22:22+00:00",
+      "finished": "2026-12-28T07:49:32+00:00",
+      "head": 200,
+      "range": 206,
+      "status": 200
+    },
+    {
+      "url": "https://creatoros.aitongban.cloud/updates/desktop/1.3.0/darwin-aarch64.app.tar.gz",
+      "size": 883805831,
+      "sha256": "dfd63b88ea344c8c40245cc3b1e3eaaa9aed6552c838a95318c1554975405a2b",
+      "elapsed": 1564.75,
+      "started": "2026-12-28T07:49:32+00:00",
+      "finished": "2026-12-28T08:15:37+00:00",
+      "head": 200,
+      "range": 206,
+      "status": 200
+    }
+  ],
+  "manifest": {
+    "version": "1.3.0",
+    "targets": [
+      "windows-x86_64"
+    ],
+    "responses": [
+      {
+        "url": "https://creatoros.aitongban.cloud/updates/latest.json",
+        "method": "GET",
+        "status": 200,
+        "redirected": false,
+        "size": 2128,
+        "sha256": "fdeddfff133a8730f240c95c093bb3329953691413875476e6319fee15da7814",
+        "cache": "no-cache",
+        "cors": "*",
+        "etag": "\"6b320b36-850\"",
+        "contentType": "application/json",
+        "checked": "2026-12-28T08:16:16+00:00",
+        "origin": "tauri://localhost"
+      },
+      {
+        "url": "https://creatoros.aitongban.cloud/updates/latest.json",
+        "method": "GET",
+        "status": 200,
+        "redirected": false,
+        "size": 2128,
+        "sha256": "fdeddfff133a8730f240c95c093bb3329953691413875476e6319fee15da7814",
+        "cache": "no-cache",
+        "cors": "*",
+        "etag": "\"6b320b36-850\"",
+        "contentType": "application/json",
+        "checked": "2026-12-28T08:16:16+00:00",
+        "origin": "https://tauri.localhost"
+      }
+    ],
+    "legacy": [
+      {
+        "channel": "buy",
+        "commit": "e3151ce89b2dfa6be5d5743965d11b486982f9e3",
+        "version": "1.2.0",
+        "offered": "0.2.0",
+        "result": "uptodate",
+        "requests": 1,
+        "downloadPage": null
+      },
+      {
+        "channel": "buy",
+        "commit": "e3151ce89b2dfa6be5d5743965d11b486982f9e3",
+        "version": "1.2.0",
+        "offered": "1.3.0",
+        "result": "available",
+        "requests": 1,
+        "downloadPage": "https://creatoros.aitongban.cloud/"
+      },
+      {
+        "channel": "feishu",
+        "commit": "b9b016d77b421e1a13cec4796baaeefde6fd2a9a",
+        "version": "1.2.0",
+        "offered": "0.2.0",
+        "result": "uptodate",
+        "requests": 1,
+        "downloadPage": null
+      },
+      {
+        "channel": "feishu",
+        "commit": "b9b016d77b421e1a13cec4796baaeefde6fd2a9a",
+        "version": "1.2.0",
+        "offered": "1.3.0",
+        "result": "available",
+        "requests": 1,
+        "downloadPage": "https://creatoros.aitongban.cloud/"
+      }
+    ]
+  },
+  "deployment": {
+    "buy": 1798442153,
+    "entry": 1798442700,
+    "update": 1798445774,
+    "before": {
+      "originalSiteDataUnchanged": 5,
+      "backups": 6,
+      "oldMac": true,
+      "entries": 4,
+      "manifest": "previous",
+      "at": 1798443090
+    },
+    "after": {
+      "originalSiteDataUnchanged": 5,
+      "backups": 6,
+      "oldMac": true,
+      "entries": 4,
+      "manifest": "1.3.0",
+      "at": 1798445781
+    }
+  }
+}

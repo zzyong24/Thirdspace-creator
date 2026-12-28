@@ -50,7 +50,7 @@
 |T-1498|✅|—|PASS:6f250a7212fb|[D](BACKLOG-details.md#m-d3a00374)|
 |T-1497|✅|—|PASS:84a56bda3056|[D](BACKLOG-details.md#m-ec5a5fc5)|
 |T-1495|✅|—|PASS:68b6977457df|[D](BACKLOG-details.md#m-4876bd0d)|
-|T-1434|🔨|—|待验|[D](BACKLOG-details.md#m-95d24df6)|
+|T-1434|✅|—|PASS:f625c2a53a13|[D](BACKLOG-details.md#m-95d24df6)|
 |T-1418|🔨|PASS[REV:8fc500f6763a]|待验|[D](BACKLOG-details.md#m-b390e375)|
 |T-1419|🔨|PASS[REV:66d05b52db53]|待验|[D](BACKLOG-details.md#m-ea2c717e)|
 |T-1420|⏸️|PASS[REV:a66a51f4d977]|待验|[D](BACKLOG-details.md#m-f9e9b2dc)|
