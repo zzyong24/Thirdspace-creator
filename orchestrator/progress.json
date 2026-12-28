@@ -4,13 +4,68 @@
     "work_branch": "main"
   },
   "summary": {
-    "verticals": 350,
-    "tasks_done": 110,
-    "tasks_total": 477,
-    "tasks_pending": 367,
-    "verticals_complete": 49
+    "verticals": 351,
+    "tasks_done": 112,
+    "tasks_total": 478,
+    "tasks_pending": 366,
+    "verticals_complete": 51
   },
   "verticals": [
+    {
+      "id": "T-1538",
+      "archetype": [
+        "orchestration"
+      ],
+      "task_id": "T-1538",
+      "tasks": [
+        {
+          "step": "implementation",
+          "status": "pending"
+        }
+      ],
+      "blocked_reason": null,
+      "depends_on": [],
+      "step_depends_on": {},
+      "write_set": [
+        "docs/features/t1538-desktop-delta.md",
+        "docs/verification/t1538/**",
+        "docs/RELEASING.md",
+        "orchestrator/DECISION_LOG.md",
+        "frontend/scripts/desktop/desktop-release-workflow.test.mjs",
+        "frontend/scripts/desktop/desktop-update.mjs",
+        "frontend/scripts/desktop/desktop-update-release.mjs",
+        "frontend/scripts/desktop/desktop-update.test.mjs",
+        "frontend/scripts/desktop/desktop-update-blocks.mjs",
+        "frontend/scripts/desktop/desktop-update-blocks.node.test.mjs",
+        "frontend/scripts/desktop/desktop-update-mac.mjs",
+        "frontend/scripts/desktop/sidecar-blocks.mjs",
+        "frontend/scripts/desktop/sidecar-blocks.node.test.mjs",
+        "frontend/scripts/desktop/build-sidecar.mjs",
+        "frontend/scripts/desktop/windows-runtime-config.test.mjs",
+        "frontend/scripts/desktop/macos-update-notarization.test.mjs",
+        "frontend/src-tauri/src/desktop_update/**",
+        "frontend/src-tauri/tauri.windows.conf.json",
+        "frontend/src-tauri/windows/installer-hooks.nsh",
+        "frontend/src-tauri/tauri.conf.json",
+        "frontend/src-tauri/Cargo.toml",
+        "frontend/src-tauri/Cargo.lock",
+        "frontend/package.json",
+        ".github/workflows/desktop-release.yml"
+      ],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t1538-desktop-delta.md",
+        "docs/features/t1499-desktop-auto-update.md",
+        "docs/verification/t1537/README.md",
+        "docs/RELEASING.md",
+        "docs/superpowers/specs/2026-08-04-channel-package-factory-and-incremental-update.md"
+      ],
+      "exclusive_resources": [],
+      "step_write_set": {},
+      "step_read_set": {},
+      "step_exclusive_resources": {},
+      "commits": {}
+    },
     {
       "id": "T-1537",
       "archetype": [

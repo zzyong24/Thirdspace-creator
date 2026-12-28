@@ -27,13 +27,15 @@ import { stageExecutionWorkerRuntime,assertExecutionWorkerRuntime,assertWorkerEx
 //     环境跑本脚本产各自 sidecar —— 跨平台 triple 表已留(targetTriple),但不在本机产出。
 //   - 未签名/未公证(证书=用户的,P6 补)。
 
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
+import { packStream } from "./sidecar-blocks.mjs";
 import { StringDecoder } from "node:string_decoder";
 import { runSidecarSigning, sidecarSigningRequired, signingProcessEnv } from "./sign-sidecar.mjs";
 const SIDECAR_CLEAN_POLICY = "t1273-clean-no-obfuscation-v2";
 // 只由专用签名子进程接收；直接release构建也不向Next/tar/编译器继承此路径。
 const sidecarSigningEnv = signingProcessEnv(process.env);
-import { existsSync, mkdirSync, mkdtempSync, rmSync, cpSync, chmodSync, copyFileSync, lstatSync, statSync, readdirSync, readlinkSync, realpathSync, symlinkSync, writeFileSync, readFileSync, openSync, readSync, closeSync, renameSync } from "node:fs";
+import { createWriteStream, existsSync, mkdirSync, mkdtempSync, rmSync, cpSync, chmodSync, copyFileSync, lstatSync, statSync, readdirSync, readlinkSync, realpathSync, symlinkSync, writeFileSync, readFileSync, openSync, readSync, closeSync, renameSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
@@ -594,13 +596,38 @@ function fixOutOfTreeSymlinks() {
 
 // [T-454/T-487] 全平台 bundle 都走单个 tarball。Windows 不再让 NSIS 递归处理 15 万+
 //   小文件（20-60 分钟且静默），而是在官方 POSTINSTALL hook 中调用应用内置 Rust 解压器，
-//   将 tar 物化到用户选择的 $INSTDIR/runtime-images，再删 tar；首次启动直接读取 current
-//   指针，零二次解压。macOS/Linux 暂保留 appData 原子解压兼容路径。
+//   将 tar 物化到用户选择的 $INSTDIR/runtime-images，保留签名原件供校验和增量更新。
+//   首次启动直接读取 current 指针。macOS/Linux 暂保留 appData 原子解压兼容路径。
 export function shouldPackSidecarTarball(_targetPlatform = platform) {
   return true;
 }
 
-function packSidecarTarball() {
+// 保留系统 tar 对文件、权限和链接的处理，只替换压缩层。原始 tar 不落盘。
+export async function writeSidecarTar(tarBin, runtime, tarball) {
+  const scratch = mkdtempSync(join(dirname(tarball), ".sidecar-pack-"));
+  const pending = join(scratch, "sidecar.tar.gz");
+  try {
+    const tar = spawn(tarBin, ["-cf", "-", "-C", runtime, "."], {
+      stdio: ["ignore", "pipe", "inherit"],
+      env: portableTarEnv(process.env),
+    });
+    const closed = once(tar, "close");
+    const packed = packStream(tar.stdout, createWriteStream(pending, { flags: "wx" }));
+    try {
+      const [[code, signal]] = await Promise.all([closed, packed]);
+      if (code !== 0) throw new Error(`[build-sidecar] tar 打包失败(exit ${code}, signal ${signal})`);
+    } catch (error) {
+      if (tar.exitCode === null && !tar.signalCode) tar.kill();
+      await Promise.allSettled([closed, packed]);
+      throw error;
+    }
+    renameSync(pending, tarball);
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
+async function packSidecarTarball() {
   assertNoPackagedBuildArtifacts(SIDECAR_RUNTIME);
   assertCreatorOsCliRuntime(SIDECAR_RUNTIME);
   assertExecutionWorkerRuntime(SIDECAR_RUNTIME);
@@ -653,11 +680,7 @@ function packSidecarTarball() {
     platform === "win32"
       ? join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe")
       : "tar";
-  const r = spawnSync(tarBin, ["-czf", tarball, "-C", SIDECAR_RUNTIME, "."], {
-    stdio: "inherit",
-    env: portableTarEnv(process.env),
-  });
-  if (r.status !== 0) throw new Error(`[build-sidecar] tar 打包失败(exit ${r.status})`);
+  await writeSidecarTar(tarBin, SIDECAR_RUNTIME, tarball);
   assertNoAppleDoubleTarEntries(tarball, tarBin);
   // 最终tar唯一出口覆盖普通构建和skip/reuse；dev不要求签名。
   if (sidecarSigningRequired()) {
@@ -2403,7 +2426,7 @@ function bundleMediaTools(triple) {
   }
 }
 
-function main() {
+async function main() {
   delete process.env.CREATOROS_UPDATE_ROOT_PRIVATE_KEY_PATH;
   if (process.env.CREATOROS_SKIP_PI === "1") {
     throw new Error("[build-sidecar] CREATOROS_SKIP_PI 不再允许：独立 Agent Worker 必须随包提供 Pi");
@@ -2473,7 +2496,7 @@ function main() {
       // package.mjs 的步1只需要确认缓存已恢复，不应在混淆前白压一次约 1GB tar；
       // Tauri beforeBuild 再调用本脚本时不带 SKIP_TARBALL，才从最终变换后的 sidecar 压一次。
       if (process.env.CREATOROS_SKIP_TARBALL !== "1") {
-        packSidecarTarball();
+        await packSidecarTarball();
       } else {
         console.log("[build-sidecar] ⏭ CREATOROS_SKIP_TARBALL=1 → 当前阶段不压 tarball");
       }
@@ -2758,7 +2781,7 @@ function main() {
   // [T-169] dylib co-ship + playwright 实拷之后打 tarball(含 lib/ 里的 libnode)。tauri build
   //   bundle 的是这个单文件,规避 Tauri resource 拷贝丢 symlink 的坑;首启由 lib.rs 系统 tar 解压。
   if (process.env.CREATOROS_SKIP_TARBALL !== "1") {
-    packSidecarTarball();
+    await packSidecarTarball();
   } else {
     console.log(
       "[build-sidecar] ⏭ CREATOROS_SKIP_TARBALL=1 → 只产 clean runtime，tar 留到最终变换后压一次。",
@@ -2792,4 +2815,4 @@ function isDirectExecution() {
   }
 }
 
-if (isDirectExecution()) main();
+if (isDirectExecution()) await main();

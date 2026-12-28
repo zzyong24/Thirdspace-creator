@@ -6,18 +6,19 @@
 
 |ID|任务|状态|审核|验收|文档|一句话|
 |---|---|---|---|---|---|---|
-|T-1537|桌面 1.3 正式发布|✅|—|—|[SPEC](docs/features/t1537-release-1.3.md)|更新买站、飞书与升级源。|
-|T-1536|macOS 签名应用内的升级助手|✅|—|—|[SPEC](docs/features/t1536-macos-update-signature.md)|修复助手失签并验证回退。|
-|T-1535|双端正式安装器跨版本验收|✅|—|—|[SPEC](docs/features/t1535-native-upgrade-1.3.md)|实测安装、重启与程序确认。|
-|T-1532|CreatorOS v1.3 双端候选|✅|—|—|[SPEC](docs/features/t1532-desktop-1.3.md)|统一版本，核验双端制品。|
-|T-1533|桌面跨版本升级验证|✅|—|—|[SPEC](docs/features/t1533-update-1.3.md)|核对下载量、升级与回退。|
-|T-1534|官网下载和飞书交付准备|✅|—|—|[SPEC](docs/features/t1534-download-1.3.md)|准备可回退的替换材料。|
-|T-1531|桌面超宽屏缩放|✅|—|PASS:b2d37bb0b797|[SPEC](docs/features/t1531-desktop-scale.md)|恢复工作台全局缩放，保留助手与画布坐标。|
-|T-1530|双端原生桌面版实际验收|✅|—|—|[SPEC](docs/features/t1530-native-acceptance.md)|在 Mac 和 Windows 真机运行本轮桌面候选，检查窗口、助手、失败恢复与重启回读。|
-|T-1529|保留历史字符串任务的局部绑定与事件归属|✅|—|—|[SPEC](docs/features/t1529-legacy-payload.md)|同一层旧格式任务仍能绑定、读取合法内容，不能绕过宿主工具事件检查。|
+|T-1538|桌面增量更新与 Windows 提速|🔨|—|—|[SPEC](docs/features/t1538-desktop-delta.md)|优先复用已安装字节，双端实测并保留完整包回退。|
 
 |ID|状态|审核|验收|文档|
 |---|---|---|---|---|
+|T-1537|✅|—|—|[D](BACKLOG-details.md#m-2febb84c)|
+|T-1536|✅|—|—|[D](BACKLOG-details.md#m-b59587c1)|
+|T-1535|✅|—|—|[D](BACKLOG-details.md#m-64149540)|
+|T-1532|✅|—|—|[D](BACKLOG-details.md#m-13f8a80e)|
+|T-1533|✅|—|—|[D](BACKLOG-details.md#m-beac47e7)|
+|T-1534|✅|—|—|[D](BACKLOG-details.md#m-a9cdb1cc)|
+|T-1531|✅|—|PASS:b2d37bb0b797|[D](BACKLOG-details.md#m-391744e4)|
+|T-1530|✅|—|—|[D](BACKLOG-details.md#m-2a43bca7)|
+|T-1529|✅|—|—|[D](BACKLOG-details.md#m-6cbb84af)|
 |T-1527|✅|—|—|[D](BACKLOG-details.md#m-6f944935)|
 |T-1528|✅|—|—|[D](BACKLOG-details.md#m-8a540bc4)|
 |T-1525|✅|—|—|[D](BACKLOG-details.md#m-9c89397f)|

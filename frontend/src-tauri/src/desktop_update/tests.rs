@@ -445,3 +445,6 @@ fn installation_requires_idle_reply_from_handshaken_local_service() {
         assert_eq!(probe.join().unwrap(), result);
     }
 }
+
+#[path = "delta_tests.rs"]
+mod incremental;

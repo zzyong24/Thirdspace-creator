@@ -17977,3 +17977,201 @@ T-1014仅迁移看板原说明，状态和验收未改：
   ]
 }
 ```
+
+<a id="m-2febb84c"></a>
+```backlog-task-metadata
+{
+  "schema": "backlog-task-metadata/v1",
+  "id": "T-1537",
+  "title": "桌面 1.3 正式发布",
+  "narrative": "更新买站、飞书与升级源。",
+  "documents": "[SPEC](docs/features/t1537-release-1.3.md)",
+  "source_line": "|T-1537|桌面 1.3 正式发布|✅|—|—|[SPEC](docs/features/t1537-release-1.3.md)|更新买站、飞书与升级源。|",
+  "source_sha256": "37c0871d4328166da4c477ba20b221e474d7bce4bf73a85cc86c8e92a7f060eb",
+  "source_columns": [
+    "ID",
+    "任务",
+    "状态",
+    "审核",
+    "验收",
+    "文档",
+    "一句话"
+  ]
+}
+```
+
+<a id="m-b59587c1"></a>
+```backlog-task-metadata
+{
+  "schema": "backlog-task-metadata/v1",
+  "id": "T-1536",
+  "title": "macOS 签名应用内的升级助手",
+  "narrative": "修复助手失签并验证回退。",
+  "documents": "[SPEC](docs/features/t1536-macos-update-signature.md)",
+  "source_line": "|T-1536|macOS 签名应用内的升级助手|✅|—|—|[SPEC](docs/features/t1536-macos-update-signature.md)|修复助手失签并验证回退。|",
+  "source_sha256": "c08943c7c699f9530cd89baa90c96f4ac2c5c0e53214f53bff84bc9afed53f8e",
+  "source_columns": [
+    "ID",
+    "任务",
+    "状态",
+    "审核",
+    "验收",
+    "文档",
+    "一句话"
+  ]
+}
+```
+
+<a id="m-64149540"></a>
+```backlog-task-metadata
+{
+  "schema": "backlog-task-metadata/v1",
+  "id": "T-1535",
+  "title": "双端正式安装器跨版本验收",
+  "narrative": "实测安装、重启与程序确认。",
+  "documents": "[SPEC](docs/features/t1535-native-upgrade-1.3.md)",
+  "source_line": "|T-1535|双端正式安装器跨版本验收|✅|—|—|[SPEC](docs/features/t1535-native-upgrade-1.3.md)|实测安装、重启与程序确认。|",
+  "source_sha256": "6b91aff94056fff4122e41f94fe5775112058d01181d48d036c3fb50464fab14",
+  "source_columns": [
+    "ID",
+    "任务",
+    "状态",
+    "审核",
+    "验收",
+    "文档",
+    "一句话"
+  ]
+}
+```
+
+<a id="m-13f8a80e"></a>
+```backlog-task-metadata
+{
+  "schema": "backlog-task-metadata/v1",
+  "id": "T-1532",
+  "title": "CreatorOS v1.3 双端候选",
+  "narrative": "统一版本，核验双端制品。",
+  "documents": "[SPEC](docs/features/t1532-desktop-1.3.md)",
+  "source_line": "|T-1532|CreatorOS v1.3 双端候选|✅|—|—|[SPEC](docs/features/t1532-desktop-1.3.md)|统一版本，核验双端制品。|",
+  "source_sha256": "ee679a892bfa45599b274d5cff323180a1f558ccc392a5d65598aa1a31d83430",
+  "source_columns": [
+    "ID",
+    "任务",
+    "状态",
+    "审核",
+    "验收",
+    "文档",
+    "一句话"
+  ]
+}
+```
+
+<a id="m-beac47e7"></a>
+```backlog-task-metadata
+{
+  "schema": "backlog-task-metadata/v1",
+  "id": "T-1533",
+  "title": "桌面跨版本升级验证",
+  "narrative": "核对下载量、升级与回退。",
+  "documents": "[SPEC](docs/features/t1533-update-1.3.md)",
+  "source_line": "|T-1533|桌面跨版本升级验证|✅|—|—|[SPEC](docs/features/t1533-update-1.3.md)|核对下载量、升级与回退。|",
+  "source_sha256": "d473f699da0e381eda10491de215c7717b9e0686bd8351e40d172c638b8f7508",
+  "source_columns": [
+    "ID",
+    "任务",
+    "状态",
+    "审核",
+    "验收",
+    "文档",
+    "一句话"
+  ]
+}
+```
+
+<a id="m-a9cdb1cc"></a>
+```backlog-task-metadata
+{
+  "schema": "backlog-task-metadata/v1",
+  "id": "T-1534",
+  "title": "官网下载和飞书交付准备",
+  "narrative": "准备可回退的替换材料。",
+  "documents": "[SPEC](docs/features/t1534-download-1.3.md)",
+  "source_line": "|T-1534|官网下载和飞书交付准备|✅|—|—|[SPEC](docs/features/t1534-download-1.3.md)|准备可回退的替换材料。|",
+  "source_sha256": "5fc3dbe36257330bec39f35602c1a75ec2ff424420abc8762a283d8165061ef7",
+  "source_columns": [
+    "ID",
+    "任务",
+    "状态",
+    "审核",
+    "验收",
+    "文档",
+    "一句话"
+  ]
+}
+```
+
+<a id="m-391744e4"></a>
+```backlog-task-metadata
+{
+  "schema": "backlog-task-metadata/v1",
+  "id": "T-1531",
+  "title": "桌面超宽屏缩放",
+  "narrative": "恢复工作台全局缩放，保留助手与画布坐标。",
+  "documents": "[SPEC](docs/features/t1531-desktop-scale.md)",
+  "source_line": "|T-1531|桌面超宽屏缩放|✅|—|PASS:b2d37bb0b797|[SPEC](docs/features/t1531-desktop-scale.md)|恢复工作台全局缩放，保留助手与画布坐标。|",
+  "source_sha256": "c3538a87ef1b0fcec196d5a630d620f659c89a4346f4dff6f247d7810208ce1a",
+  "source_columns": [
+    "ID",
+    "任务",
+    "状态",
+    "审核",
+    "验收",
+    "文档",
+    "一句话"
+  ]
+}
+```
+
+<a id="m-2a43bca7"></a>
+```backlog-task-metadata
+{
+  "schema": "backlog-task-metadata/v1",
+  "id": "T-1530",
+  "title": "双端原生桌面版实际验收",
+  "narrative": "在 Mac 和 Windows 真机运行本轮桌面候选，检查窗口、助手、失败恢复与重启回读。",
+  "documents": "[SPEC](docs/features/t1530-native-acceptance.md)",
+  "source_line": "|T-1530|双端原生桌面版实际验收|✅|—|—|[SPEC](docs/features/t1530-native-acceptance.md)|在 Mac 和 Windows 真机运行本轮桌面候选，检查窗口、助手、失败恢复与重启回读。|",
+  "source_sha256": "ef0886ece1e572625fe43a1f811f3d932ae64b851eb1fae378afab792a4374b7",
+  "source_columns": [
+    "ID",
+    "任务",
+    "状态",
+    "审核",
+    "验收",
+    "文档",
+    "一句话"
+  ]
+}
+```
+
+<a id="m-6cbb84af"></a>
+```backlog-task-metadata
+{
+  "schema": "backlog-task-metadata/v1",
+  "id": "T-1529",
+  "title": "保留历史字符串任务的局部绑定与事件归属",
+  "narrative": "同一层旧格式任务仍能绑定、读取合法内容，不能绕过宿主工具事件检查。",
+  "documents": "[SPEC](docs/features/t1529-legacy-payload.md)",
+  "source_line": "|T-1529|保留历史字符串任务的局部绑定与事件归属|✅|—|—|[SPEC](docs/features/t1529-legacy-payload.md)|同一层旧格式任务仍能绑定、读取合法内容，不能绕过宿主工具事件检查。|",
+  "source_sha256": "a20c1b1b22b4b837ee1fd98a58280b126d86dfb30a4f2b91891c4991b4d1ba25",
+  "source_columns": [
+    "ID",
+    "任务",
+    "状态",
+    "审核",
+    "验收",
+    "文档",
+    "一句话"
+  ]
+}
+```

@@ -1,9 +1,14 @@
 ; T-487 — Windows 安装期物化 sidecar。
 ;
-; Tauri 官方模板会在 NSIS_HOOK_POSTINSTALL 之前把主程序和 sidecar.tar.gz 写入
+; Tauri 官方模板会在 NSIS_HOOK_POSTINSTALL 之前把主程序和归档签名写入
 ; $INSTDIR。这里复用主程序内置的 Rust tar/SHA 校验器，不依赖用户电脑另装
 ; PowerShell、OpenSSL、7-Zip 或 tar。先在用户选择的 $INSTDIR 物化，
 ; 启动时沿既有包级 appDataDir 迁移/选择逻辑消费已验证 runtime。
+
+; 在 include 时绑定源路径，在宏展开时 __FILEDIR__ 已经指向生成的安装脚本。
+!define CREATOROS_TARBALL "${__FILEDIR__}\..\sidecar.tar.gz"
+; Tauri 2.11 的 none 跳过 /SOLID。这里恢复 NSIS 默认的逐文件压缩。
+SetCompress auto
 
 !macro NSIS_HOOK_PREINSTALL
   ; 只清理可再生的未完成暂存区；已切换成功的 current runtime 不动。
@@ -11,6 +16,18 @@
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL
+  ; 运行库本身已压缩。按原字节写入一次，增量下载可直接复用已安装的签名块。
+  SetOutPath "$INSTDIR"
+  SetCompress off
+  File /a "/oname=sidecar.tar.gz" "${CREATOROS_TARBALL}"
+  SetCompress auto
+
+  ; 模板已统计普通资源与卸载器，补回单独写入的归档大小（KiB）。
+  ${GetSize} "$INSTDIR" "/M=sidecar.tar.gz /S=0K /G=0" $0 $1 $2
+  ReadRegDWORD $1 SHCTX "${UNINSTKEY}" "EstimatedSize"
+  IntOp $0 $0 + $1
+  WriteRegDWORD SHCTX "${UNINSTKEY}" "EstimatedSize" "$0"
+
   DetailPrint "正在准备 CreatorOS 离线运行环境（首次启动无需再次解压）…"
   ; 使用 NSIS 原生同步等待，避免 nsExec 对 stdout/stderr 和静默超时的插件语义把
   ; 正常的大包 SHA/解压误判成 timeout。真实失败由 Rust 落盘诊断文件供 CI/用户日志读取。
@@ -48,6 +65,7 @@
   ; 官方 updater 会以 /UPDATE 运行卸载段，此时保留 current，供新版本安装期原子替换；
   ; 只有用户主动卸载才删除。
   ${If} $UpdateMode <> 1
+    Delete "$INSTDIR\sidecar.tar.gz"
     RMDir /r "$INSTDIR\runtime-images"
     ; 官方模板在本 hook 之前已尝试 RMDir $INSTDIR，当时 runtime-images 仍在所以不会空；
     ; 删除 runtime 后再补一次，避免主动卸载残留空安装目录。

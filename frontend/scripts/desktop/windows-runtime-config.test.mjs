@@ -17,9 +17,25 @@ describe("Windows sidecar runtime 打包契约", () => {
     const windows = readConfig("tauri.windows.conf.json");
 
     expect(shared.bundle.resources).toEqual(["sidecar.tar.gz", "sidecar.tar.gz.sig", "THIRD_PARTY_NOTICES.md"]);
-    expect(windows.bundle.resources).toEqual(["sidecar.tar.gz", "sidecar.tar.gz.sig", "THIRD_PARTY_NOTICES.md"]);
+    expect(windows.bundle.resources).toEqual(["sidecar.tar.gz.sig", "THIRD_PARTY_NOTICES.md"]);
+    expect(readConfig("tauri.dev.conf.json").bundle.resources).toContain("sidecar.tar.gz");
     expect(shared.bundle.resources).not.toContain("sidecar/");
     expect(windows.bundle.resources).not.toContain("sidecar/");
+  });
+
+  it("只将已压缩的签名归档原样放入 NSIS，恢复普通资源的压缩和程序大小统计", () => {
+    const nsis = readConfig("tauri.windows.conf.json").bundle.windows.nsis;
+    const source = readFileSync(join(process.cwd(), "src-tauri", nsis.installerHooks), "utf8");
+    const script = source.replace(/^\s*;.*$/gm, "");
+    // 锁定的 Tauri 模板除 none 外都用 /SOLID，此时禁用单文件压缩不生效。
+    expect(nsis.compression).toBe("none");
+    expect(script).toMatch(/SetCompress auto\s+!macro NSIS_HOOK_PREINSTALL/);
+    expect(script).toContain('!define CREATOROS_TARBALL "${__FILEDIR__}\\..\\sidecar.tar.gz"');
+    const post = script.split("!macro NSIS_HOOK_POSTINSTALL")[1].split("!macroend")[0];
+    expect(post).toMatch(/SetOutPath "\$INSTDIR"\s+SetCompress off\s+File \/a "\/oname=sidecar\.tar\.gz" "\$\{CREATOROS_TARBALL\}"\s+SetCompress auto/);
+    expect(post.indexOf("SetCompress off")).toBeLessThan(post.indexOf("--creatoros-install-runtime"));
+    expect(post).toContain('"EstimatedSize"');
+    expect(script.match(/^\s*File\s+.*sidecar\.tar\.gz/gm)).toHaveLength(1);
   });
 
   it("Windows 使用官方 NSIS hook 在安装期物化，并允许用户直接选择安装目录", () => {
@@ -35,8 +51,10 @@ describe("Windows sidecar runtime 打包契约", () => {
     expect(hook).toContain("NSIS_HOOK_POSTINSTALL");
     expect(hook).toContain("$INSTDIR\\${MAINBINARYNAME}.exe");
     expect(hook).toContain("--creatoros-install-runtime");
-    expect(hook).not.toContain('Delete "$INSTDIR\\sidecar.tar.gz"');
+    const [install, uninstall] = hook.split("!macro NSIS_HOOK_POSTUNINSTALL");
+    expect(install).not.toContain('Delete "$INSTDIR\\sidecar.tar.gz"');
     expect(hook).not.toContain('Delete "$INSTDIR\\sidecar.tar.gz.sig"');
+    expect(uninstall).toMatch(/\$\{If\} \$UpdateMode <> 1\s+Delete "\$INSTDIR\\sidecar\.tar\.gz"/);
     expect(hook).toContain(
       'ExecWait \'"$INSTDIR\\${MAINBINARYNAME}.exe" --creatoros-install-runtime\' $0',
     );
@@ -176,7 +194,7 @@ describe("T247 保留可信安装来源及精确H装配",()=>{
 
   it("成功安装保留原签名归档供原Rust启动和后台BLAKE3，卸载仍清目录",()=>{
     const hook=readFileSync(join(process.cwd(),"src-tauri/windows/installer-hooks.nsh"),"utf8");
-    expect(hook).not.toMatch(/^\s*Delete\s+"\$INSTDIR\\sidecar\.tar\.gz(?:\.sig)?"/m);
+    expect(hook.split("!macro NSIS_HOOK_POSTUNINSTALL")[0]).not.toMatch(/^\s*Delete\s+"\$INSTDIR\\sidecar\.tar\.gz(?:\.sig)?"/m);
     const lib=readFileSync(join(process.cwd(),"src-tauri/src/lib.rs"),"utf8");
     expect(lib).toContain("verify_release_signature(&tarball)?;");
     expect(lib).toContain("release_integrity::verify_tarball(&tarball, &RELEASE_SIDECAR_BLAKE3");

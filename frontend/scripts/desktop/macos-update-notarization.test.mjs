@@ -87,6 +87,36 @@ test.each(["codesign", "stapler staple", "stapler validate", "spctl"])(
   },
 );
 
+test("官方 Mac 有运行库时，公证和系统评估通过后再把最终应用交给分块归档进程", () => {
+  const { app, options, simulate } = fixture();
+  mkdirSync(join(app, "Contents/Resources"));
+  writeFileSync(join(app, "Contents/Resources/sidecar.tar.gz"), "fixture");
+  simulate();
+  const output = packFinal(options);
+  expect(calls().at(-2)).toBe("/usr/sbin/spctl -a -t exec " + app);
+  const [bin, args, config] = spawnSync.mock.calls.at(-1);
+  expect(bin).toBe(process.execPath);
+  expect(args).toEqual([
+    join(process.cwd(), "scripts/desktop/desktop-update-mac.mjs"),
+    join(options.bundle, "macos"), "CreatorOS.app", output,
+  ]);
+  expect(config.env).toEqual({ PATH: "/usr/bin:/bin" });
+});
+
+test("Mac 旧格式无法分块时仍用原版系统 tar，渠道保持原归档路径", () => {
+  for (const name of ["CreatorOS", "测试 渠道"]) {
+    const { app, options, simulate } = fixture(name);
+    mkdirSync(join(app, "Contents/Resources"));
+    writeFileSync(join(app, "Contents/Resources/sidecar.tar.gz"), "fixture");
+    simulate("desktop-update-mac.mjs");
+    packFinal(options);
+    expect(calls().at(-1)).toMatch(/^\/usr\/bin\/tar -czf /);
+    expect(spawnSync.mock.calls.at(-1)[2].env.COPYFILE_DISABLE).toBe("1");
+    expect(calls().some((s) => s.includes("desktop-update-mac.mjs"))).toBe(name === "CreatorOS");
+    spawnSync.mockClear();
+  }
+});
+
 test("Windows 更新仍使用同一份安装器，不运行 Mac 工具", () => {
   const { options } = fixture();
   const dir = join(options.bundle, "nsis");

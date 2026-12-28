@@ -133,6 +133,20 @@ impl Trust {
         })
     }
 
+    pub(super) fn authenticated(&self, entry: &Value, purpose: &str) -> Result<Vec<u8>> {
+        let payload = decode(entry["payload"].as_str().ok_or(INVALID)?)?;
+        let signature = decode(entry["signature"].as_str().ok_or(INVALID)?)?;
+        let signature = Signature::from_slice(&signature).map_err(|_| INVALID)?;
+        let key = VerifyingKey::from_bytes(&self.root).map_err(|_| INVALID)?;
+        if payload.len() > 12_288 {
+            return Err(INVALID);
+        }
+        let message = [purpose.as_bytes(), b"\0", &payload].concat();
+        key.verify_strict(&message, &signature)
+            .map_err(|_| INVALID)?;
+        Ok(payload)
+    }
+
     pub fn classify(&self, document: &Value) -> Result<Offer> {
         let version = document["version"].as_str().ok_or(INVALID)?;
         if stable(version)? <= stable(&self.current)? {
@@ -147,16 +161,7 @@ impl Trust {
         let Some(entry) = desktop["platforms"].get(&self.target) else {
             return Ok(Offer::Manual(version.into()));
         };
-        let payload = decode(entry["payload"].as_str().ok_or(INVALID)?)?;
-        let signature = decode(entry["signature"].as_str().ok_or(INVALID)?)?;
-        let signature = Signature::from_slice(&signature).map_err(|_| INVALID)?;
-        let key = VerifyingKey::from_bytes(&self.root).map_err(|_| INVALID)?;
-        if payload.len() > 12_288 {
-            return Err(INVALID);
-        }
-        let message = [SCHEMA.as_bytes(), b"\0", &payload].concat();
-        key.verify_strict(&message, &signature)
-            .map_err(|_| INVALID)?;
+        let payload = self.authenticated(entry, SCHEMA)?;
         let mut release: Release = serde_json::from_slice(&payload).map_err(|_| INVALID)?;
         let suffix = if self.target.starts_with("darwin-") {
             ".app.tar.gz"
@@ -201,8 +206,28 @@ impl Trust {
         &self,
         release: &Release,
         mut source: impl Read,
+        destination: impl Write,
+        progress: impl FnMut(u64) -> Result<()>,
+    ) -> Result<()> {
+        self.verify_parts(release, destination, progress, |emit| {
+            let mut buf = vec![0; 128 * 1024];
+            loop {
+                let n = source.read(&mut buf).map_err(|_| NETWORK)?;
+                if n == 0 {
+                    return Ok(());
+                }
+                emit(&buf[..n])?;
+            }
+        })
+    }
+
+    // 整包和增量共用同一个流式校验器。只有所有片段均按顺序提交且最终验签通过才可落为就绪包。
+    pub(super) fn verify_parts(
+        &self,
+        release: &Release,
         mut destination: impl Write,
         mut progress: impl FnMut(u64) -> Result<()>,
+        produce: impl FnOnce(&mut dyn FnMut(&[u8]) -> Result<()>) -> Result<()>,
     ) -> Result<()> {
         use sha2::{Digest, Sha256};
         let public = String::from_utf8(decode(&self.updater_key)?).map_err(|_| INVALID)?;
@@ -211,22 +236,17 @@ impl Trust {
         let signature = minisign_verify::Signature::decode(&signature).map_err(|_| INVALID)?;
         let mut verifier = key.verify_stream(&signature).map_err(|_| INVALID)?;
         let mut hash = Sha256::new();
-        let mut buf = vec![0; 128 * 1024];
         let mut total = 0u64;
-        loop {
-            let n = source.read(&mut buf).map_err(|_| NETWORK)?;
-            if n == 0 {
-                break;
-            }
-            total += n as u64;
+        produce(&mut |bytes| {
+            total += bytes.len() as u64;
             if total > release.size {
                 return Err(INVALID);
             }
-            verifier.update(&buf[..n]);
-            hash.update(&buf[..n]);
-            destination.write_all(&buf[..n]).map_err(|_| DISK)?;
-            progress(total)?;
-        }
+            verifier.update(bytes);
+            hash.update(bytes);
+            destination.write_all(bytes).map_err(|_| DISK)?;
+            progress(total)
+        })?;
         if total != release.size {
             return Err(NETWORK);
         }

@@ -9322,6 +9322,288 @@
         "new_production_targets": 0
       },
       "file_sha256": "41fd3629e0f1ea909c403e3dcd8b515e5a82917fbbd221a256185e205067096b"
+    },
+    {
+      "task_id": "T-1538",
+      "files": [
+        ".github/workflows/desktop-release.yml"
+      ],
+      "categories": [
+        "credential_store",
+        "installer_deploy",
+        "language_toolchain",
+        "os_signing"
+      ],
+      "disposition": "in-budget",
+      "decision": "复用现有双端签名工作流",
+      "scope_source": "docs/features/t1538-desktop-delta.md",
+      "reason": "正式主线工作流保持原样，隔离验收只读取已签名的 CI 制品，不接收发行密钥。",
+      "acceptance": "检查工作流差异和每个签名、安装、启动的执行记录。",
+      "budget": {
+        "new_persistent_mechanisms": 0,
+        "new_runtime_dependencies": 0,
+        "new_credentials": 0,
+        "new_native_executables": 0,
+        "new_signing_identities": 0,
+        "new_production_targets": 0
+      },
+      "file_sha256": "9b4549bd3ef82cb6534e0480388fbc01971718f5f73388e694dee2f3517aedf8"
+    },
+    {
+      "task_id": "T-1538",
+      "files": [
+        "docs/RELEASING.md"
+      ],
+      "categories": [
+        "language_toolchain"
+      ],
+      "disposition": "in-budget",
+      "decision": "明确增量发布核对方法",
+      "scope_source": "docs/features/t1538-desktop-delta.md",
+      "reason": "只记录已有发布入口和复核命令。",
+      "acceptance": "核对发布归档与索引。",
+      "budget": {
+        "new_persistent_mechanisms": 0,
+        "new_runtime_dependencies": 0,
+        "new_credentials": 0,
+        "new_native_executables": 0,
+        "new_signing_identities": 0,
+        "new_production_targets": 0
+      },
+      "file_sha256": "4df6e7ddf8a8afe04cfaffebe337f9005eb83c0cd2ef295309029df6d5d9d42f"
+    },
+    {
+      "task_id": "T-1538",
+      "files": [
+        "docs/verification/t1538/README.md"
+      ],
+      "categories": [
+        "language_toolchain",
+        "installer_deploy"
+      ],
+      "disposition": "in-budget",
+      "decision": "保存可复核的对照",
+      "scope_source": "docs/features/t1538-desktop-delta.md",
+      "reason": "仅记录受控传输量和原生验收边界。",
+      "acceptance": "与网络报告及签名包摘要对照。",
+      "budget": {
+        "new_persistent_mechanisms": 0,
+        "new_runtime_dependencies": 0,
+        "new_credentials": 0,
+        "new_native_executables": 0,
+        "new_signing_identities": 0,
+        "new_production_targets": 0
+      },
+      "file_sha256": "894a134cdce0b1c5aaf782e5ca51b379b8a14ffd29a9ee2bf93157ad2296920d"
+    },
+    {
+      "task_id": "T-1538",
+      "files": [
+        "docs/verification/t1538/native/README.md"
+      ],
+      "categories": [
+        "language_toolchain",
+        "os_signing"
+      ],
+      "disposition": "in-budget",
+      "decision": "原生安装验证说明",
+      "scope_source": "docs/features/t1538-desktop-delta.md",
+      "reason": "仅在一次性双端环境运行原升级助手，保留签名和安装检查。",
+      "acceptance": "拒绝普通环境的入口测试及原生报告。",
+      "budget": {
+        "new_persistent_mechanisms": 0,
+        "new_runtime_dependencies": 0,
+        "new_credentials": 0,
+        "new_native_executables": 0,
+        "new_signing_identities": 0,
+        "new_production_targets": 0
+      },
+      "file_sha256": "3edde86c563a7a21cb70ae0f008fabd9dce0075fe4f65e548be1ea0afb807494"
+    },
+    {
+      "task_id": "T-1538",
+      "files": [
+        "docs/verification/t1538/transport/README.md"
+      ],
+      "categories": [
+        "language_toolchain"
+      ],
+      "disposition": "in-budget",
+      "decision": "隔离计量方法",
+      "scope_source": "docs/features/t1538-desktop-delta.md",
+      "reason": "下载测试只在临时工程复用生产 Rust 模块和现有锁定依赖。",
+      "acceptance": "检查回环流量和公钥指纹，不更改系统信任。",
+      "budget": {
+        "new_persistent_mechanisms": 0,
+        "new_runtime_dependencies": 0,
+        "new_credentials": 0,
+        "new_native_executables": 0,
+        "new_signing_identities": 0,
+        "new_production_targets": 0
+      },
+      "file_sha256": "9203724cc7d35997c13de5015347b3c91085b4259f3ad82fb717631afc92657b"
+    },
+    {
+      "task_id": "T-1538",
+      "files": [
+        "frontend/package.json"
+      ],
+      "categories": [
+        "os_signing"
+      ],
+      "disposition": "in-budget",
+      "decision": "官方桌面版本 1.3.1",
+      "scope_source": "docs/features/t1538-desktop-delta.md",
+      "reason": "除版本号外与 1.3.0 一致，保留原有签名入口。",
+      "acceptance": "核对四个版本来源和正式工作流。",
+      "budget": {
+        "new_persistent_mechanisms": 0,
+        "new_runtime_dependencies": 0,
+        "new_credentials": 0,
+        "new_native_executables": 0,
+        "new_signing_identities": 0,
+        "new_production_targets": 0
+      },
+      "file_sha256": "d06dc152d926665e3885d7f0876bd05760a3567094af649074e880093669bdd8"
+    },
+    {
+      "task_id": "T-1538",
+      "files": [
+        "frontend/src-tauri/Cargo.toml"
+      ],
+      "categories": [
+        "credential_store",
+        "language_toolchain"
+      ],
+      "disposition": "in-budget",
+      "decision": "同步桌面版本 1.3.1",
+      "scope_source": "docs/features/t1538-desktop-delta.md",
+      "reason": "版本以外的依赖、凭据和工具链保持原样。",
+      "acceptance": "与上一版逐字对照并使用锁文件构建。",
+      "budget": {
+        "new_persistent_mechanisms": 0,
+        "new_runtime_dependencies": 0,
+        "new_credentials": 0,
+        "new_native_executables": 0,
+        "new_signing_identities": 0,
+        "new_production_targets": 0
+      },
+      "file_sha256": "2d2b9d78e26628f405ff68ec61db83d1a00e17343afa64fe5f9893dac33fdf90"
+    },
+    {
+      "task_id": "T-1538",
+      "files": [
+        "frontend/src-tauri/tauri.conf.json"
+      ],
+      "categories": [
+        "ipc"
+      ],
+      "disposition": "in-budget",
+      "decision": "同步桌面配置 1.3.1",
+      "scope_source": "docs/features/t1538-desktop-delta.md",
+      "reason": "版本以外的协议和桌面进程权限均保持原样。",
+      "acceptance": "与 1.3.0 配置逐字对照。",
+      "budget": {
+        "new_persistent_mechanisms": 0,
+        "new_runtime_dependencies": 0,
+        "new_credentials": 0,
+        "new_native_executables": 0,
+        "new_signing_identities": 0,
+        "new_production_targets": 0
+      },
+      "file_sha256": "2bb6ce991173a9135dce77a26db6212801de753c3f8a7652c3ed706a51ab9442"
+    },
+    {
+      "task_id": "T-1538",
+      "files": [
+        "frontend/src-tauri/tauri.windows.conf.json"
+      ],
+      "categories": [
+        "installer_deploy"
+      ],
+      "disposition": "in-budget",
+      "decision": "沿用 NSIS 单次写入运行库",
+      "scope_source": "docs/features/t1538-desktop-delta.md",
+      "reason": "原有压缩包交同一安装器按原字节写入，保留签名文件。",
+      "acceptance": "核对安装目录、压缩块、启动与卸载。",
+      "budget": {
+        "new_persistent_mechanisms": 0,
+        "new_runtime_dependencies": 0,
+        "new_credentials": 0,
+        "new_native_executables": 0,
+        "new_signing_identities": 0,
+        "new_production_targets": 0
+      },
+      "file_sha256": "b1e1815f3f09661d8a561c45411447125eca7e4ef27534ed572a8267bad22a16"
+    },
+    {
+      "task_id": "T-1538",
+      "files": [
+        "frontend/src-tauri/src/desktop_update/install.rs"
+      ],
+      "categories": [
+        "os_signing"
+      ],
+      "disposition": "in-budget",
+      "decision": "现有安装校验",
+      "scope_source": "docs/features/t1538-desktop-delta.md",
+      "reason": "沿用原有安装保护和回退。",
+      "acceptance": "对照源码与双端回退。",
+      "budget": {
+        "new_persistent_mechanisms": 0,
+        "new_runtime_dependencies": 0,
+        "new_credentials": 0,
+        "new_native_executables": 0,
+        "new_signing_identities": 0,
+        "new_production_targets": 0
+      },
+      "file_sha256": "51389741d8cae360b2f36837c4af478822ce7d61a85ee67722830fa5679414a0"
+    },
+    {
+      "task_id": "T-1538",
+      "files": [
+        "frontend/src-tauri/src/desktop_update/install_mac.rs"
+      ],
+      "categories": [
+        "os_signing"
+      ],
+      "disposition": "in-budget",
+      "decision": "保留应用签名检查",
+      "scope_source": "docs/features/t1538-desktop-delta.md",
+      "reason": "不替换现有公证和签名策略。",
+      "acceptance": "对照源码并检查实际安装和启动。",
+      "budget": {
+        "new_persistent_mechanisms": 0,
+        "new_runtime_dependencies": 0,
+        "new_credentials": 0,
+        "new_native_executables": 0,
+        "new_signing_identities": 0,
+        "new_production_targets": 0
+      },
+      "file_sha256": "56bb74990df510c507c01b815d780a314eaa18bc97bdb13a28f2fc157d521455"
+    },
+    {
+      "task_id": "T-1538",
+      "files": [
+        "frontend/src-tauri/src/desktop_update/tests.rs"
+      ],
+      "categories": [
+        "installer_deploy"
+      ],
+      "disposition": "in-budget",
+      "decision": "追加增量下载用例入口",
+      "scope_source": "docs/features/t1538-desktop-delta.md",
+      "reason": "合成公钥和测试文件用于本机隔离测试，不增加发行目标。",
+      "acceptance": "使用锁定依赖执行桌面更新测试。",
+      "budget": {
+        "new_persistent_mechanisms": 0,
+        "new_runtime_dependencies": 0,
+        "new_credentials": 0,
+        "new_native_executables": 0,
+        "new_signing_identities": 0,
+        "new_production_targets": 0
+      },
+      "file_sha256": "2f5877333b800006587993c76e1299f78088bddb136face24efbfe21a49c7c1b"
     }
   ],
   "historical_baselines": []

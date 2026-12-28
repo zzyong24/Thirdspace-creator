@@ -18,6 +18,58 @@
     ]
   },
   "modules": {
+    "T-1538": {
+      "task_id": "T-1538",
+      "archetype": [
+        "orchestration"
+      ],
+      "tasks": [
+        "implementation"
+      ],
+      "depends_on": [],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t1538-desktop-delta.md",
+        "docs/features/t1499-desktop-auto-update.md",
+        "docs/verification/t1537/README.md",
+        "docs/RELEASING.md",
+        "docs/superpowers/specs/2026-08-04-channel-package-factory-and-incremental-update.md"
+      ],
+      "write_set": [
+        "docs/features/t1538-desktop-delta.md",
+        "docs/verification/t1538/**",
+        "docs/RELEASING.md",
+        "orchestrator/DECISION_LOG.md",
+        "frontend/scripts/desktop/desktop-release-workflow.test.mjs",
+        "frontend/scripts/desktop/desktop-update.mjs",
+        "frontend/scripts/desktop/desktop-update-release.mjs",
+        "frontend/scripts/desktop/desktop-update.test.mjs",
+        "frontend/scripts/desktop/desktop-update-blocks.mjs",
+        "frontend/scripts/desktop/desktop-update-blocks.node.test.mjs",
+        "frontend/scripts/desktop/desktop-update-mac.mjs",
+        "frontend/scripts/desktop/sidecar-blocks.mjs",
+        "frontend/scripts/desktop/sidecar-blocks.node.test.mjs",
+        "frontend/scripts/desktop/build-sidecar.mjs",
+        "frontend/scripts/desktop/windows-runtime-config.test.mjs",
+        "frontend/scripts/desktop/macos-update-notarization.test.mjs",
+        "frontend/src-tauri/src/desktop_update/**",
+        "frontend/src-tauri/tauri.windows.conf.json",
+        "frontend/src-tauri/windows/installer-hooks.nsh",
+        "frontend/src-tauri/tauri.conf.json",
+        "frontend/src-tauri/Cargo.toml",
+        "frontend/src-tauri/Cargo.lock",
+        "frontend/package.json",
+        ".github/workflows/desktop-release.yml"
+      ],
+      "verify_commands": {
+        "implementation": [
+          "git diff --check",
+          "node --test frontend/scripts/desktop/desktop-update*.node.test.mjs frontend/scripts/desktop/sidecar-blocks.node.test.mjs docs/verification/t1538/transport/server.test.mjs",
+          "TAURI_CONFIG='{\"bundle\":{\"externalBin\":[],\"resources\":[]}}' cargo test --locked --manifest-path frontend/src-tauri/Cargo.toml --lib desktop_update",
+          "node docs/verification/t1538/verify.mjs"
+        ]
+      }
+    },
     "T-1537": {
       "task_id": "T-1537",
       "archetype": ["orchestration"],

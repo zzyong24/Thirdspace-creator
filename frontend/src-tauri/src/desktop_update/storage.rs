@@ -5,7 +5,7 @@ use std::{
     fs::{self, File},
     io::{Read, Write},
     path::{Path, PathBuf},
-    time::{Duration, SystemTime},
+    time::{Duration, Instant, SystemTime},
 };
 
 const INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
@@ -139,18 +139,80 @@ impl Store {
         manifest: &[u8],
         progress: impl FnMut(u64) -> Result<()>,
     ) -> Result<Release> {
+        let exe = std::env::current_exe().ok();
+        let dir = exe.as_deref().and_then(Path::parent);
+        #[cfg(target_os = "macos")]
+        let base = dir
+            .and_then(Path::parent)
+            .map(|p| p.join("Resources/sidecar.tar.gz"));
+        #[cfg(not(target_os = "macos"))]
+        let base = dir.map(|p| p.join("sidecar.tar.gz"));
+        self.download_from(trust, client, manifest, base.as_deref(), progress)
+    }
+
+    pub(super) fn download_from(
+        &self,
+        trust: &Trust,
+        client: &Client,
+        manifest: &[u8],
+        base: Option<&Path>,
+        mut progress: impl FnMut(u64) -> Result<()>,
+    ) -> Result<Release> {
         let release = trust.signed(manifest)?;
         let space = fs2::available_space(&self.0).map_err(|_| DISK)?;
         if space < release.size * 3 + 128 * 1024 * 1024 {
             return Err(DISK);
         }
-        let response = fetch(
-            client,
-            &release.url,
-            Duration::from_secs(30 * 60),
-            Some(release.size),
-        )?;
+        let deadline = Instant::now() + Duration::from_secs(30 * 60);
+        let mut progress = |n| {
+            if Instant::now() >= deadline {
+                return Err(NETWORK);
+            }
+            progress(n)
+        };
+        let mut full = None;
+        if let Some(path) = base {
+            if let Some(plan) = super::delta::prepare(
+                trust,
+                &release,
+                manifest,
+                path,
+                client,
+                deadline,
+                &mut progress,
+            )? {
+                let mut temp = self.incoming()?;
+                let result = trust.verify_parts(&release, &mut temp, &mut progress, |emit| {
+                    plan.stream(client, &release, deadline, &mut full, emit)
+                });
+                match result {
+                    Ok(()) => return self.commit(temp, manifest, release),
+                    // 索引、范围服务或基线失配只允许回退一次。取消、磁盘错误和断流不能触发整包重下。
+                    Err(INVALID) => (),
+                    Err(error) => return Err(error),
+                }
+            }
+        }
+        progress(0)?;
+        let response = match full {
+            Some(response) => response,
+            None => fetch(
+                client,
+                &release.url,
+                deadline
+                    .checked_duration_since(Instant::now())
+                    .ok_or(NETWORK)?,
+                Some(release.size),
+            )?,
+        };
         self.stage(trust, manifest, response, progress)
+    }
+
+    fn incoming(&self) -> Result<tempfile::NamedTempFile> {
+        tempfile::Builder::new()
+            .prefix("incoming-")
+            .tempfile_in(&self.0)
+            .map_err(|_| DISK)
     }
 
     pub fn stage(
@@ -161,11 +223,17 @@ impl Store {
         progress: impl FnMut(u64) -> Result<()>,
     ) -> Result<Release> {
         let release = trust.signed(manifest)?;
-        let mut temp = tempfile::Builder::new()
-            .prefix("incoming-")
-            .tempfile_in(&self.0)
-            .map_err(|_| DISK)?;
+        let mut temp = self.incoming()?;
         trust.verify_stream(&release, source, &mut temp, progress)?;
+        self.commit(temp, manifest, release)
+    }
+
+    fn commit(
+        &self,
+        temp: tempfile::NamedTempFile,
+        manifest: &[u8],
+        release: Release,
+    ) -> Result<Release> {
         temp.as_file().sync_all().map_err(|_| DISK)?;
         temp.persist(self.package(&release)).map_err(|_| DISK)?;
         save(&self.0.join(MANIFEST), manifest)?;

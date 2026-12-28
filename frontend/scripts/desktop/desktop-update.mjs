@@ -16,6 +16,9 @@ export const officialIdentity = Object.freeze({
 });
 const schema = "creatoros-desktop-update/v1";
 const purpose = Buffer.from(schema + "\0");
+const deltaSchema = "creatoros-desktop-blocks/v1";
+const deltaPurpose = Buffer.from("CreatorOS/desktop-update-blocks/v1\0");
+export const maxIndexBytes = 2 * 1024 ** 2;
 const suffixes = new Map([
   ["darwin-aarch64", ".app.tar.gz"],
   ["darwin-x86_64", ".app.tar.gz"],
@@ -139,6 +142,47 @@ export function buildUpdate({ target, version, identity, folder, key }) {
   };
 }
 
+// 增量提示独立签名，不改写已安装的 v1 客户端严格解析的整包 payload。
+export function signIndex(bytes, artifactSha256, key) {
+  requireValue(bytes.length > 0 && bytes.length <= maxIndexBytes, "索引长度越界");
+  const payload = Buffer.from(JSON.stringify({
+    schema: deltaSchema,
+    artifactSha256,
+    size: bytes.length,
+    sha256: createHash("sha256").update(bytes).digest("hex"),
+  }));
+  return {
+    payload: payload.toString("base64"),
+    signature: sign(null, Buffer.concat([deltaPurpose, payload]), key).toString("base64"),
+  };
+}
+
+function verifyIndexSignature(delta, artifactSha256, root) {
+  requireValue(
+    delta && Object.keys(delta).length === 2 &&
+      typeof delta.payload === "string" && delta.payload.length <= 1024 &&
+      typeof delta.signature === "string" && delta.signature.length === 88,
+    "增量索引回据无效",
+  );
+  const payload = Buffer.from(delta.payload, "base64");
+  const signature = Buffer.from(delta.signature, "base64");
+  requireValue(
+    payload.toString("base64") === delta.payload &&
+      signature.toString("base64") === delta.signature &&
+      verify(null, Buffer.concat([deltaPurpose, payload]), root, signature),
+    "增量索引签名不匹配",
+  );
+  const data = JSON.parse(payload);
+  requireValue(
+    data && Object.keys(data).length === 4 && data.schema === deltaSchema &&
+      data.artifactSha256 === artifactSha256 &&
+      Number.isSafeInteger(data.size) && data.size > 0 && data.size <= maxIndexBytes &&
+      typeof data.sha256 === "string" && /^[0-9a-f]{64}$/.test(data.sha256),
+    "增量索引与目标制品不符",
+  );
+  return data;
+}
+
 export function verifyUpdate(entry, root, identity) {
   const bytes = Buffer.from(entry.payload, "base64");
   const signature = Buffer.from(entry.signature, "base64");
@@ -158,7 +202,9 @@ export function verifyUpdate(entry, root, identity) {
       ["packageRef", "channelRef", "appIdentifier"].every((k) => data[k] === identity[k]),
     "制品归属不符",
   );
-  return { ...data, relative };
+  const result = { ...data, relative };
+  if (Object.hasOwn(entry, "delta")) result.delta = verifyIndexSignature(entry.delta, data.sha256, root);
+  return result;
 }
 
 export function mergeUpdates(entries, { identity, root, notes = "" }) {
@@ -171,5 +217,6 @@ export function mergeUpdates(entries, { identity, root, notes = "" }) {
     manifest.version = data.version;
     manifest.desktop.platforms[data.target] = entry;
   }
+  requireValue(Buffer.byteLength(JSON.stringify(manifest, null, 2)) + 1 <= 64 * 1024, "更新清单超限");
   return manifest;
 }

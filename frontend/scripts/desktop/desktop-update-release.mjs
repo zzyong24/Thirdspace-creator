@@ -24,8 +24,10 @@ import {
   mergeUpdates,
   officialIdentity,
   releaseIdentity,
+  signIndex,
   verifyUpdate,
 } from "./desktop-update.mjs";
+import { buildIndex, verifyIndex } from "./desktop-update-blocks.mjs";
 
 import { assertIdentityLock, compilePackagePlan } from "./package-flavor.mjs";
 
@@ -47,10 +49,30 @@ function copyVerified(source, dest, expected) {
   if (expected.sha256 !== actual.sha256 || expected.size !== actual.size) throw Error("更新制品摘要不符");
 }
 
-export function writePart({ folder, target, version, identity, root, key, out }) {
+function sidecarPath({ bundle, target, identity, displayName }) {
+  if (identity.packageRef !== officialIdentity.packageRef) return;
+  if (target === "windows-x86_64") return join(frontend, "src-tauri/sidecar.tar.gz");
+  if (target === "darwin-aarch64") return join(bundle, "macos", displayName + ".app", "Contents/Resources/sidecar.tar.gz");
+}
+
+export function writePart({ folder, target, version, identity, root, key, out, sidecar }) {
   const signed = buildUpdate({ folder, target, version, identity, key });
   const data = verifyUpdate(signed, root, identity);
-  copyVerified(locateArtifact(folder, target), join(out, data.relative), data);
+  const dest = join(out, data.relative);
+  copyVerified(locateArtifact(folder, target), dest, data);
+  if (sidecar) {
+    let index;
+    try {
+      index = buildIndex(dest, sidecar, data);
+    } catch {
+      // 旧版压缩格式或 NSIS 未原样存放资源时仍可安全分发整个文件。
+      console.warn(`[desktop-update] ${target} 未定位到可复用区段，保留完整包。`);
+    }
+    if (index) {
+      signed.delta = signIndex(index, data.sha256, key);
+      writeFileSync(dest + ".blocks", index, { flag: "wx" });
+    }
+  }
   writeFileSync(join(out, "entry-" + target + ".json"), JSON.stringify(signed) + "\n", { flag: "wx" });
 }
 
@@ -76,7 +98,15 @@ export function assemble({ input, output, root, identity, targets, notes }) {
   try {
     for (const entry of entries) {
       const data = verifyUpdate(entry, root, identity);
-      copyVerified(join(input, data.relative), join(work, data.relative), data);
+      const source = join(input, data.relative);
+      const dest = join(work, data.relative);
+      copyVerified(source, dest, data);
+      if (data.delta) {
+        copyVerified(source + ".blocks", dest + ".blocks", data.delta);
+        verifyIndex(dest, dest + ".blocks", data);
+      } else if (existsSync(source + ".blocks")) {
+        throw Error("增量索引缺少签名回据");
+      }
     }
     writeFileSync(join(work, "latest.json"), JSON.stringify(manifest, null, 2) + "\n");
     renameSync(work, output);
@@ -125,6 +155,15 @@ export function packFinal({ bundle, folder, target, binaryName, displayName, ide
     run("/usr/bin/xcrun", ["stapler", "validate", appDir]);
     run("/usr/sbin/spctl", ["-a", "-t", "exec", appDir]);
     const file = join(folder, "final.app.tar.gz");
+    const sidecar = sidecarPath({ bundle, target, identity, displayName });
+    if (sidecar && lstatSync(sidecar, { throwIfNoEntry: false })?.isFile()) {
+      try {
+        run(process.execPath, [join(frontend, "scripts/desktop/desktop-update-mac.mjs"), dir, app, file]);
+        return file;
+      } catch {
+        console.warn("[desktop-update] Mac 分块归档不可用，使用原始 tar 归档。");
+      }
+    }
     run("/usr/bin/tar", ["-czf", file, "-C", dir, "--", app], {
       env: { COPYFILE_DISABLE: "1", PATH: "/usr/bin:/bin" },
     });
@@ -200,7 +239,8 @@ export function emitDesktopPart({
       throw Error("更新签名与客户端内置的 Tauri 公钥不一致");
     }
     const part = join(temp, "part");
-    writePart({ folder: temp, target, identity, version: config.version, root, key, out: part });
+    const sidecar = sidecarPath({ bundle, target, identity, displayName });
+    writePart({ folder: temp, target, identity, version: config.version, root, key, out: part, sidecar });
     renameSync(part, out);
   } finally {
     rmSync(temp, { recursive: true, force: true });

@@ -1,4 +1,5 @@
 //! 只接受内置更新源，窗体只发送动作。平台安装与检查/下载互相独立。
+mod delta;
 #[cfg(any(target_os = "macos", windows))]
 pub(crate) mod install;
 mod manifest;
@@ -372,7 +373,13 @@ impl Updates {
                 return Err(CANCELLED);
             }
             let next = bytes * 100 / release.size;
-            if next > percent {
+            if bytes == 0 && percent != 0 {
+                // 增量不可用时重新展示整包实际进度，避免停在上一次的“验证中”。
+                percent = 0;
+                progress.phase = Phase::Downloading;
+                progress.downloaded = 0;
+                self.publish(app, progress.clone());
+            } else if next > percent {
                 percent = next;
                 progress.downloaded = bytes;
                 if bytes == release.size {
