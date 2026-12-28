@@ -1,0 +1,17 @@
+{
+  "version": "1.3.2",
+  "notes": "Windows 新增增量更新。首次从 1.3.0 或更旧版本升级仍需下载完整包。以后符合条件时只下载变化的部分。\n请保存工作，等任务结束后再确认「安装并重启」。如果下载太慢或只有下载入口，请完全退出软件，从下方页面前往飞书，下载 Windows x64 版并安装到原目录。\nMac 请手动升级。完全退出软件后打开新版 DMG，把 CreatorOS 拖到「应用程序」并选择「替换」。已有有效授权无需重新购买。\nhttps://buy.aitongban.cloud/creatoros/#download",
+  "desktop": {
+    "schema": "creatoros-desktop-update/v1",
+    "platforms": {
+      "windows-x86_64": {
+        "payload": "eyJzY2hlbWEiOiJjcmVhdG9yb3MtZGVza3RvcC11cGRhdGUvdjEiLCJwYWNrYWdlUmVmIjoiY3JlYXRvcm9zLW9mZmljaWFsIiwiY2hhbm5lbFJlZiI6Im9mZmljaWFsIiwiYXBwSWRlbnRpZmllciI6ImNsb3VkLmFpdG9uZ2Jhbi5jcmVhdG9yb3MiLCJ2ZXJzaW9uIjoiMS4zLjIiLCJ0YXJnZXQiOiJ3aW5kb3dzLXg4Nl82NCIsInVybCI6Imh0dHBzOi8vY3JlYXRvcm9zLmFpdG9uZ2Jhbi5jbG91ZC91cGRhdGVzL2Rlc2t0b3AvMS4zLjIvd2luZG93cy14ODZfNjQtc2V0dXAuZXhlIiwic2hhMjU2IjoiNDZjOWFlMWJhNzYzZGZiZTNhYTM4NDNlOWQ1MTY4ODFkYTY4YTg2OWVkMjJlYWY1NDUzODYyZTQ0MTA4ODVlOCIsInNpemUiOjkwMTI1NDc4MCwic2lnbmF0dXJlIjoiZFc1MGNuVnpkR1ZrSUdOdmJXMWxiblE2SUhOcFoyNWhkSFZ5WlNCbWNtOXRJSFJoZFhKcElITmxZM0psZENCclpYa0tVbFZSVG5ONlpHOUdTVTFNVGtKVlIxVndZa2xZWmpJMFdtMHhXbkY2YVdOcmNpOXVWVzlpTTBNMFRteGtSRmxRYUVoWFlUSjFPVUUzYURSa2JrUkhlRTEwV2s5WE0zWTFhUzltUm1aT2RFWkhlWGsxTkd3MFpXMDJOVzFHVW1KRWRtZFpQUXAwY25WemRHVmtJR052YlcxbGJuUTZJSFJwYldWemRHRnRjRG94TnprNE5EVTNOemt6Q1dacGJHVTZabWx1WVd3dGMyVjBkWEF1WlhobENrWmhjRll6YWtOME9HTjNLMko1VTIwMU0xZEhka1E1YW1VM1pGRXhPVlpYZFM5WVUwUjNiemt4UTJwbldtdDFWMDVJTVRaeUx5dElVVFZvTjJreU1GTkxRU3R4VG1wcmRucE1MM3B4VkRCS0wzSjBNa1IzUFQwSyJ9",
+        "signature": "7ZHzYMQWvc2eeDYbXuuYS5pd8hldFDJka9Ns14TX0x34ePqpWzUsQf1iezgMmu92vNH3BL3vTGFgpD3PDctVCw==",
+        "delta": {
+          "payload": "eyJzY2hlbWEiOiJjcmVhdG9yb3MtZGVza3RvcC1ibG9ja3MvdjEiLCJhcnRpZmFjdFNoYTI1NiI6IjQ2YzlhZTFiYTc2M2RmYmUzYWEzODQzZTlkNTE2ODgxZGE2OGE4NjllZDIyZWFmNTQ1Mzg2MmU0NDEwODg1ZTgiLCJzaXplIjo3MjExNTEsInNoYTI1NiI6ImFlZWI4OTUwMzg5NjVlNWMyOTE4ZmE3YzcwOWNlNDA1ZmI0YmM4MzAwN2IyOGE5MmJmZDE4ODAxYzJlNzM3NjMifQ==",
+          "signature": "uh7eAMKOwylerJ7WrE5VIeRvaBvMOXYqkqjMoArVo5BNp9ff+6cY8r7mhusnkFY2c/rV3TdFlybNHnEdaxFQBQ=="
+        }
+      }
+    }
+  }
+}

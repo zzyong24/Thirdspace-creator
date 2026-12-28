@@ -1,0 +1,330 @@
+{
+  "version": "1.3.2",
+  "commit": "cebeaf2a511544cac02857c3fa6525fc168b174c",
+  "run": 52281815455,
+  "packages": {
+    "mac": {
+      "file": "CreatorOS_1.3.2_aarch64.dmg",
+      "sha256": "69cdc024a18cf769ad49ff312c0f69293825a42808b8131941767000ec572d67",
+      "size": 910436603
+    },
+    "win": {
+      "file": "CreatorOS_1.3.2_x64-setup.exe",
+      "sha256": "46c9ae1ba763dfbe3aa3843e9d516881da68a869ed22eaf5453862e4410885e8",
+      "size": 901254780
+    }
+  },
+  "siteChecks": {
+    "home": "https://creatoros.aitongban.cloud/",
+    "buy": "https://buy.aitongban.cloud/creatoros/#download",
+    "buyer": "https://my.feishu.cn/wiki/QY1owmFUjit7VgkpmQ1chGPCnTR",
+    "links": [
+      [
+        "https://creatoros.aitongban.cloud/updates/CreatorOS_1.3.2_cebeaf2a5_macos-arm64.dmg",
+        "下载 Mac 版 v1.3.2"
+      ],
+      [
+        "https://my.feishu.cn/wiki/GaHrwmGHHiU8MQkovQZcNjxMnpe?from=from_copylink",
+        "前往飞书下载 v1.3.2"
+      ]
+    ],
+    "oldWindowsHref": "https://my.feishu.cn/wiki/GaHrwmGHHiU8MQkovQZcNjxMnpe?from=from_copylink",
+    "buySha256": "d6d449899483a4b63f03b5be281a2b1e0479b74a6f0aff9fd3283fcf2699800b",
+    "reportSha256": "70ee8ec71a165f8d3fa3e640c8e1aeb3041f19ff818274e5b30e5f5fc5473010",
+    "widths": [
+      320,
+      390,
+      430,
+      680,
+      681,
+      768,
+      900,
+      1024,
+      1099,
+      1100,
+      1101,
+      1440,
+      3440,
+      321,
+      350,
+      360,
+      361,
+      375,
+      412,
+      600,
+      720,
+      901,
+      912,
+      960,
+      992,
+      1034,
+      1080,
+      1170,
+      1280,
+      1366,
+      1536,
+      1920,
+      2560
+    ],
+    "direct": [
+      [
+        1440,
+        72
+      ],
+      [
+        390,
+        72
+      ],
+      [
+        1024,
+        72
+      ],
+      [
+        320,
+        72
+      ]
+    ]
+  },
+  "pages": {
+    "buyer": {
+      "before": 310,
+      "after": 332,
+      "retainedAttachments": 19,
+      "referencesPreserved": true,
+      "historicalTextVerified": true,
+      "originalBlocks": 114,
+      "unchangedBlocks": 108,
+      "newBlocks": 19,
+      "contentSha256": "33d0679fbe665d18e23376e5d66abc40fb34e5344e59bd465c44410589d0557c",
+      "downloads": {
+        "win": {
+          "file": "CreatorOS_1.3.2_x64-setup.exe",
+          "size": 901254780,
+          "sha256": "46c9ae1ba763dfbe3aa3843e9d516881da68a869ed22eaf5453862e4410885e8",
+          "ms": 831788,
+          "checked": "2026-12-28T13:11:27.575Z"
+        },
+        "mac": {
+          "file": "CreatorOS_1.3.2_aarch64.dmg",
+          "size": 910436603,
+          "sha256": "69cdc024a18cf769ad49ff312c0f69293825a42808b8131941767000ec572d67",
+          "ms": 742351,
+          "checked": "2026-12-28T13:34:09.824Z"
+        }
+      }
+    },
+    "trial": {
+      "before": 218,
+      "after": 237,
+      "retainedAttachments": 10,
+      "referencesPreserved": true,
+      "historicalTextVerified": true,
+      "originalBlocks": 132,
+      "unchangedBlocks": 125,
+      "newBlocks": 19,
+      "contentSha256": "f66e70d1da9d0c18deb29d48dbcfbd7bfb8773e2d76f6939873dbc13ffb485c0",
+      "downloads": {
+        "win": {
+          "file": "CreatorOS_1.3.2_x64-setup.exe",
+          "size": 901254780,
+          "sha256": "46c9ae1ba763dfbe3aa3843e9d516881da68a869ed22eaf5453862e4410885e8",
+          "ms": 608522,
+          "checked": "2026-12-28T13:21:41.093Z"
+        },
+        "mac": {
+          "file": "CreatorOS_1.3.2_aarch64.dmg",
+          "size": 910436603,
+          "sha256": "69cdc024a18cf769ad49ff312c0f69293825a42808b8131941767000ec572d67",
+          "ms": 668284,
+          "checked": "2026-12-28T13:45:24.919Z"
+        }
+      }
+    }
+  },
+  "delivery": {
+    "files": {
+      "mac": {
+        "status": 200,
+        "size": 910436603,
+        "sha256": "69cdc024a18cf769ad49ff312c0f69293825a42808b8131941767000ec572d67",
+        "ms": 1600134,
+        "firstMs": 196,
+        "epoch": 1798462779
+      },
+      "win": {
+        "status": 200,
+        "size": 901254780,
+        "sha256": "46c9ae1ba763dfbe3aa3843e9d516881da68a869ed22eaf5453862e4410885e8",
+        "ms": 1576692,
+        "firstMs": 818,
+        "epoch": 1798461201
+      },
+      "index": {
+        "status": 200,
+        "size": 721151,
+        "sha256": "aeeb895038965e5c2918fa7c709ce405fb4bc83007b28a92bfd18801c2e73763",
+        "ms": 797,
+        "firstMs": 125,
+        "epoch": 1798461200
+      },
+      "buy": {
+        "status": 200,
+        "size": 11750,
+        "sha256": "d6d449899483a4b63f03b5be281a2b1e0479b74a6f0aff9fd3283fcf2699800b",
+        "ms": 662,
+        "firstMs": 662,
+        "epoch": 1798465661
+      },
+      "latest": {
+        "status": 200,
+        "size": 2365,
+        "sha256": "c22c2e004c94a9f1118b32c2f8b2bb6f0a57e99da596dcbe62671cb839ce3fe9",
+        "ms": 103,
+        "firstMs": 103,
+        "epoch": 1798465772
+      }
+    },
+    "origins": [
+      {
+        "origin": "tauri://localhost",
+        "status": 200,
+        "cors": "*",
+        "cache": "no-cache",
+        "size": 2365,
+        "sha256": "c22c2e004c94a9f1118b32c2f8b2bb6f0a57e99da596dcbe62671cb839ce3fe9"
+      },
+      {
+        "origin": "https://tauri.localhost",
+        "status": 200,
+        "cors": "*",
+        "cache": "no-cache",
+        "size": 2365,
+        "sha256": "c22c2e004c94a9f1118b32c2f8b2bb6f0a57e99da596dcbe62671cb839ce3fe9"
+      }
+    ],
+    "previous": [
+      {
+        "name": "CreatorOS_1.3.0_6802b5c59_macos-arm64.dmg",
+        "size": 887527740,
+        "firstKiB": "5c9efc8116e9a081701799027d3eba48e3daef28ff4bacd6c9b6e344cfe58405",
+        "status": 206
+      },
+      {
+        "name": "windows-x86_64-setup.exe",
+        "size": 913129565,
+        "firstKiB": "a7e1fc4ce41765a30007032caeaf42a3333842b67e73163b3e4677c57ae8bc02",
+        "status": 206
+      },
+      {
+        "name": "darwin-aarch64.app.tar.gz",
+        "size": 883805831,
+        "firstKiB": "d257a08545d42b4592dfd60c14abe97e85443a8a0cf272bfb979a588f5edf75a",
+        "status": 206
+      }
+    ],
+    "pointers": [
+      {
+        "action": "assets",
+        "time": 1798461199,
+        "after": {
+          "buy": "previous",
+          "latest": "previous"
+        }
+      },
+      {
+        "action": "buy",
+        "time": 1798465661,
+        "after": {
+          "buy": "new",
+          "latest": "previous"
+        }
+      },
+      {
+        "action": "latest",
+        "time": 1798465772,
+        "after": {
+          "buy": "new",
+          "latest": "new"
+        }
+      },
+      {
+        "action": "verify",
+        "time": 1798465788,
+        "after": {
+          "buy": "new",
+          "latest": "new"
+        }
+      }
+    ],
+    "legacy": [
+      {
+        "channel": "buy",
+        "commit": "e3151ce89b2dfa6be5d5743965d11b486982f9e3",
+        "version": "1.2.0",
+        "offered": "1.3.2",
+        "result": "available",
+        "requests": 1,
+        "downloadPage": "https://creatoros.aitongban.cloud/"
+      },
+      {
+        "channel": "feishu",
+        "commit": "b9b016d77b421e1a13cec4796baaeefde6fd2a9a",
+        "version": "1.2.0",
+        "offered": "1.3.2",
+        "result": "available",
+        "requests": 1,
+        "downloadPage": "https://creatoros.aitongban.cloud/"
+      }
+    ]
+  },
+  "windows": {
+    "run": 52308650861,
+    "replay": {
+      "ranges": 128,
+      "bytes": 37838363,
+      "ms": 64639
+    },
+    "validator": "82a54dcca97d63f2a29bf9bc04235180345d967a",
+    "measuredFrom": "1.3.1",
+    "delta": {
+      "start": 1798465946784,
+      "checkDownloadAndVerifyMs": 92219,
+      "downloadAndVerifyMs": 91470,
+      "from": "1.3.1",
+      "manifestSha256": "c22c2e004c94a9f1118b32c2f8b2bb6f0a57e99da596dcbe62671cb839ce3fe9",
+      "reconstructedBytes": 901254780,
+      "reopenAndVerifyMs": 1570,
+      "reopened": true,
+      "sameVersion": true,
+      "sha256": "46c9ae1ba763dfbe3aa3843e9d516881da68a869ed22eaf5453862e4410885e8",
+      "size": 901254780,
+      "target": "windows-x86_64",
+      "to": "1.3.2",
+      "usedBaseArgument": true,
+      "verifiedPreviousSha256": "e971b05382b2d5be8684ac08fead4ec1c88bc7432c8c941e0bdc32f4f97bc686",
+      "ranges": 128,
+      "bytes": 37838363,
+      "sameVersionBytes": 2365
+    },
+    "full": {
+      "start": 1798466043097,
+      "checkDownloadAndVerifyMs": 1569355,
+      "downloadAndVerifyMs": 1568719,
+      "from": "1.3.1",
+      "manifestSha256": "c22c2e004c94a9f1118b32c2f8b2bb6f0a57e99da596dcbe62671cb839ce3fe9",
+      "reconstructedBytes": 901254780,
+      "reopenAndVerifyMs": 1590,
+      "reopened": true,
+      "sameVersion": true,
+      "sha256": "46c9ae1ba763dfbe3aa3843e9d516881da68a869ed22eaf5453862e4410885e8",
+      "size": 901254780,
+      "target": "windows-x86_64",
+      "to": "1.3.2",
+      "usedBaseArgument": false,
+      "verifiedPreviousSha256": null,
+      "ranges": 0,
+      "bytes": 901257145,
+      "sameVersionBytes": 2365
+    }
+  }
+}
