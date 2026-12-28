@@ -1,0 +1,288 @@
+{
+  "version": "1.3.2",
+  "commit": "cebeaf2a511544cac02857c3fa6525fc168b174c",
+  "workflow": {
+    "id": 52281815455,
+    "jobs": 4
+  },
+  "checks": {
+    "id": 52281805168,
+    "jobs": 29
+  },
+  "observations": [
+    {
+      "target": "windows-x86_64",
+      "attempt": 52291446266,
+      "validator": "a9784eca6e6b6ffe897c7943cb01fae6eeaf71da",
+      "kind": "full",
+      "fromVersion": "1.3.0",
+      "archive": "0416c5d69e51993d70dba0903cd5922921b893def8eeea3e169bc9d1ba25c438",
+      "os": "win32",
+      "image": "20261213.340.1",
+      "installMs": 25761,
+      "initialMs": 89485,
+      "oldSha256": "920bd340895d2302009b2ba77853845654a63925a4e5038bdd0d9d2e02c2c900",
+      "newSha256": "46c9ae1ba763dfbe3aa3843e9d516881da68a869ed22eaf5453862e4410885e8",
+      "noBase": {
+        "networkBytes": 901258259,
+        "manifestBytes": 3479,
+        "packageBytes": 901254780,
+        "indexBytes": 0,
+        "localBytes": 0,
+        "sameVersionBytes": 3479,
+        "rangeRequests": 0,
+        "checkDownloadAndVerifyMs": 3722,
+        "reopenAndVerifyMs": 1805
+      },
+      "withBase": {
+        "networkBytes": 901258259,
+        "manifestBytes": 3479,
+        "packageBytes": 901254780,
+        "indexBytes": 0,
+        "localBytes": 0,
+        "sameVersionBytes": 3479,
+        "rangeRequests": 0,
+        "checkDownloadAndVerifyMs": 5510,
+        "reopenAndVerifyMs": 1806
+      },
+      "rollback": {
+        "exit": 42,
+        "reopenMs": 16857,
+        "applyMs": 39835,
+        "preserved": true,
+        "cacheCleared": true
+      },
+      "upgrade": {
+        "exit": 0,
+        "reopenMs": 16454,
+        "applyMs": 80523,
+        "preserved": true,
+        "cacheCleared": true
+      },
+      "uninstall": {
+        "cleaned": true,
+        "hostRemoved": true,
+        "readOnlyHost": true,
+        "installFailureLogRemoved": true,
+        "processExited": true,
+        "userDataPreserved": true
+      },
+      "repairMs": {
+        "missing": 44678,
+        "stale": 21819
+      },
+      "node": {
+        "hostSha256": "98843732431bad6c2c165908bb7dde6fe2a221ddbc491a955d548a2e6ab9ebff",
+        "cliSha256": "98843732431bad6c2c165908bb7dde6fe2a221ddbc491a955d548a2e6ab9ebff",
+        "independentFiles": true,
+        "cliRoot": "appData"
+      },
+      "savingPercent": 0.0
+    },
+    {
+      "target": "darwin-aarch64",
+      "attempt": 52291446266,
+      "validator": "a9784eca6e6b6ffe897c7943cb01fae6eeaf71da",
+      "kind": "full",
+      "fromVersion": "1.3.0",
+      "archive": "d74f7ca8833b3c89e9014513df5464a80b72a12908d302ae850bacd08df6f1c7",
+      "os": "darwin",
+      "image": "20261215.0569.1",
+      "installMs": 1548,
+      "initialMs": 49621,
+      "oldSha256": "dfd63b88ea344c8c40245cc3b1e3eaaa9aed6552c838a95318c1554975405a2b",
+      "newSha256": "d5905d8a8365ad9210414e841cd6462b0dc0aba962c4f6befb0a9deca402e6f2",
+      "noBase": {
+        "networkBytes": 909861625,
+        "manifestBytes": 3479,
+        "packageBytes": 909858146,
+        "indexBytes": 0,
+        "localBytes": 0,
+        "sameVersionBytes": 3479,
+        "rangeRequests": 0,
+        "checkDownloadAndVerifyMs": 9752,
+        "reopenAndVerifyMs": 5905
+      },
+      "withBase": {
+        "networkBytes": 909861625,
+        "manifestBytes": 3479,
+        "packageBytes": 909858146,
+        "indexBytes": 0,
+        "localBytes": 0,
+        "sameVersionBytes": 3479,
+        "rangeRequests": 0,
+        "checkDownloadAndVerifyMs": 8815,
+        "reopenAndVerifyMs": 5487
+      },
+      "rollback": {
+        "exit": 42,
+        "reopenMs": 17985,
+        "applyMs": 11752,
+        "preserved": true,
+        "cacheCleared": true
+      },
+      "upgrade": {
+        "exit": 0,
+        "reopenMs": 16831,
+        "applyMs": 54276,
+        "preserved": true,
+        "cacheCleared": true
+      },
+      "savingPercent": 0.0
+    },
+    {
+      "target": "windows-x86_64",
+      "attempt": 52291446352,
+      "validator": "edaab34ebd653e7ab7f6a462d13a12271fb6bc79",
+      "kind": "delta",
+      "fromVersion": "1.3.1",
+      "archive": "368e68b0563163fe3d0c068303c6d2278253efaf8e30e27b01d0910f0903697f",
+      "os": "win32",
+      "image": "20261213.340.1",
+      "installMs": 20990,
+      "initialMs": 49233,
+      "oldSha256": "e971b05382b2d5be8684ac08fead4ec1c88bc7432c8c941e0bdc32f4f97bc686",
+      "newSha256": "46c9ae1ba763dfbe3aa3843e9d516881da68a869ed22eaf5453862e4410885e8",
+      "noBase": {
+        "networkBytes": 901258259,
+        "manifestBytes": 3479,
+        "packageBytes": 901254780,
+        "indexBytes": 0,
+        "localBytes": 0,
+        "sameVersionBytes": 3479,
+        "rangeRequests": 0,
+        "checkDownloadAndVerifyMs": 4168,
+        "reopenAndVerifyMs": 1571
+      },
+      "withBase": {
+        "networkBytes": 37839477,
+        "manifestBytes": 3479,
+        "packageBytes": 37114847,
+        "indexBytes": 721151,
+        "localBytes": 864139933,
+        "sameVersionBytes": 3479,
+        "rangeRequests": 128,
+        "checkDownloadAndVerifyMs": 7682,
+        "reopenAndVerifyMs": 1584
+      },
+      "rollback": {
+        "exit": 42,
+        "reopenMs": 12734,
+        "applyMs": 54015,
+        "preserved": true,
+        "cacheCleared": true
+      },
+      "upgrade": {
+        "exit": 0,
+        "reopenMs": 12401,
+        "applyMs": 71597,
+        "preserved": true,
+        "cacheCleared": true
+      },
+      "uninstall": {
+        "cleaned": true,
+        "hostRemoved": true,
+        "readOnlyHost": true,
+        "installFailureLogRemoved": true,
+        "processExited": true,
+        "userDataPreserved": true
+      },
+      "repairMs": {
+        "missing": 35466,
+        "stale": 17034
+      },
+      "node": {
+        "hostSha256": "98843732431bad6c2c165908bb7dde6fe2a221ddbc491a955d548a2e6ab9ebff",
+        "cliSha256": "98843732431bad6c2c165908bb7dde6fe2a221ddbc491a955d548a2e6ab9ebff",
+        "independentFiles": true,
+        "cliRoot": "appData"
+      },
+      "savingPercent": 95.801
+    },
+    {
+      "target": "darwin-aarch64",
+      "attempt": 52291446352,
+      "validator": "edaab34ebd653e7ab7f6a462d13a12271fb6bc79",
+      "kind": "delta",
+      "fromVersion": "1.3.1",
+      "archive": "4dc696da4efa11cdd9ef4981623cd98564a521e04531ffa3598c5fa10c566223",
+      "os": "darwin",
+      "image": "20261215.0569.1",
+      "installMs": 1015,
+      "initialMs": 45302,
+      "oldSha256": "699616220bb8e837f95dc8a5b567351c20d7f304864e658d1a19cc0a2d68d25c",
+      "newSha256": "d5905d8a8365ad9210414e841cd6462b0dc0aba962c4f6befb0a9deca402e6f2",
+      "noBase": {
+        "networkBytes": 909861625,
+        "manifestBytes": 3479,
+        "packageBytes": 909858146,
+        "indexBytes": 0,
+        "localBytes": 0,
+        "sameVersionBytes": 3479,
+        "rangeRequests": 0,
+        "checkDownloadAndVerifyMs": 5286,
+        "reopenAndVerifyMs": 2471
+      },
+      "withBase": {
+        "networkBytes": 124246884,
+        "manifestBytes": 3479,
+        "packageBytes": 123392300,
+        "indexBytes": 851105,
+        "localBytes": 786465846,
+        "sameVersionBytes": 3479,
+        "rangeRequests": 128,
+        "checkDownloadAndVerifyMs": 3922,
+        "reopenAndVerifyMs": 2091
+      },
+      "rollback": {
+        "exit": 42,
+        "reopenMs": 17165,
+        "applyMs": 13021,
+        "preserved": true,
+        "cacheCleared": true
+      },
+      "upgrade": {
+        "exit": 0,
+        "reopenMs": 21127,
+        "applyMs": 62837,
+        "preserved": true,
+        "cacheCleared": true
+      },
+      "savingPercent": 86.344
+    }
+  ],
+  "manual": {
+    "validator": "b9c14b598e21b5639777c07d3f4fb7494fad7fe9",
+    "attempt": 52292497141,
+    "fromDmg": "6f7f985837f65e231baab987468bf1aa6aea9ccc636832978d0f908a79f262cf",
+    "toDmg": "69cdc024a18cf769ad49ff312c0f69293825a42808b8131941767000ec572d67",
+    "fromBootMs": 52560,
+    "replaceMs": 7175,
+    "bootMs": 44981,
+    "sentinel": true,
+    "autoDisabled": true,
+    "gatekeeper": true
+  },
+  "packages": {
+    "windows-x86_64": {
+      "target": "windows-x86_64",
+      "version": "1.3.2",
+      "size": 901254780,
+      "sha256": "46c9ae1ba763dfbe3aa3843e9d516881da68a869ed22eaf5453862e4410885e8",
+      "indexSize": 721151,
+      "indexSha256": "aeeb895038965e5c2918fa7c709ce405fb4bc83007b28a92bfd18801c2e73763",
+      "blocks": 6464,
+      "inline": 514
+    },
+    "darwin-aarch64": {
+      "target": "darwin-aarch64",
+      "version": "1.3.2",
+      "size": 909858146,
+      "sha256": "d5905d8a8365ad9210414e841cd6462b0dc0aba962c4f6befb0a9deca402e6f2",
+      "indexSize": 851105,
+      "indexSha256": "9e3b0f8ce083a2bed1e1852152c10c61c7a5b653f90930cc32c032a66e003072",
+      "blocks": 6746,
+      "inline": 625
+    }
+  }
+}

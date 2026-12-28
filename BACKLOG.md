@@ -6,9 +6,9 @@
 
 |ID|任务|状态|审核|验收|文档|一句话|
 |---|---|---|---|---|---|---|
-|T-1539|增量版正式发布|📋|—|—|[SPEC](docs/features/t1539-publish.md)|双端验收后更新三处入口。|
-|T-1540|Codex 排队验证|🔨|—|—|[SPEC](docs/features/t1540-fifo.md)|等待真实事件。|
-|T-1538|桌面增量更新与 Windows 提速|🔨|—|—|[SPEC](docs/features/t1538-desktop-delta.md)|优先复用已安装字节，双端实测并保留完整包回退。|
+|T-1539|增量版正式发布|🔨|—|—|[SPEC](docs/features/t1539-publish.md)|双端验收后更新三处入口。|
+|T-1540|Codex 排队验证|✅|—|—|[SPEC](docs/features/t1540-fifo.md)|等待真实事件。|
+|T-1538|桌面增量更新与 Windows 提速|✅|—|—|[SPEC](docs/features/t1538-desktop-delta.md)|优先复用已安装字节，双端实测并保留完整包回退。|
 
 |ID|状态|审核|验收|文档|
 |---|---|---|---|---|
@@ -53,7 +53,7 @@
 |T-1498|✅|—|PASS:b95cc5de8dc3|[D](BACKLOG-details.md#m-d3a00374)|
 |T-1497|✅|—|PASS:84a56bda3056|[D](BACKLOG-details.md#m-ec5a5fc5)|
 |T-1495|✅|—|PASS:68b6977457df|[D](BACKLOG-details.md#m-4876bd0d)|
-|T-1434|✅|—|PASS:f625c2a53a13|[D](BACKLOG-details.md#m-95d24df6)|
+|T-1434|🔨|—|待验|[D](BACKLOG-details.md#m-95d24df6)|
 |T-1418|🔨|PASS[REV:8fc500f6763a]|待验|[D](BACKLOG-details.md#m-b390e375)|
 |T-1419|🔨|PASS[REV:66d05b52db53]|待验|[D](BACKLOG-details.md#m-ea2c717e)|
 |T-1420|⏸️|PASS[REV:a66a51f4d977]|待验|[D](BACKLOG-details.md#m-f9e9b2dc)|

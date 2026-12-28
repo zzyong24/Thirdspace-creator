@@ -27,3 +27,16 @@ PowerShell 调用失败时读取日志中的 `T1538_POWERSHELL`。只输出固�
 - `match_path` 结合 `processes` 和 `matching` 区分无进程、目录不符或多进程。`parent_lookup` 指向 CIM 调用，`parent_mismatch` 同时给出预期和实际父 PID。
 - `candidate_digest` 表示读取候选程序摘要时失败，`digest_mismatch` 表示与目标不符。`already_confirmed`、`already_exited`、`stop_timeout` 区分已确认、已退出和进程结束超时。任一身份条件不满足，停止注入故障。
 - `host_count` 和 `host_path` 检查服务宿主数量及路径。故障样本不能视为回退或安装成功。
+
+## Mac 手动覆盖
+
+沿用前述隔离条件和两个签名制品，在 `$RUNNER_TEMP/from-dmg` 和 `$RUNNER_TEMP/to-dmg` 分别放置正式的 1.3.0 与 1.3.2 Apple 芯片安装镜像，保留工作流原文件名。
+
+```sh
+export EXPECT_DMG=69cdc024a18cf769ad49ff312c0f69293825a42808b8131941767000ec572d67
+node docs/verification/t1538/native/manual.mjs --expect full \
+  --dmg "$RUNNER_TEMP/from-dmg/CreatorOS_1.3.0_aarch64.dmg" \
+  --dmg-sha256 6f7f985837f65e231baab987468bf1aa6aea9ccc636832978d0f908a79f262cf
+```
+
+[首轮脚本](https://github.com/zzyong24/Thirdspace-creator/actions/runs/52292040566)要求旧镜像内的应用也单独装订票据，停在验证阶段。两版发行镜像均以 DMG 为装订对象。逐个验证镜像完整性、签名、票据与系统放行，另查镜像内应用签名、主程序摘要、系统放行和启动。独立更新归档的应用仍须验证自身票据。只在隔离目录执行覆盖，保留测试文件并确认 Mac 不走正式自动更新。

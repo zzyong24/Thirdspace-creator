@@ -44,3 +44,18 @@ node docs/verification/t1538/verify.mjs
 1.3.2 在[独立 Windows 测试](https://github.com/zzyong24/Thirdspace-creator/actions/runs/52280333937)通过 14 个宿主用例，覆盖只读原件与备份逐字节比对、拒绝链接、持有校验句柄至启动、只清理受信任的只读宿主等。完整升级验收还要核对安装器的实际行为。
 
 对两个完整构建都执行 `node docs/verification/t1538/verify.mjs <自动更新目录> <预期版本>`。对照[网络计量说明](transport/README.md)与[原生测试说明](native/README.md)执行同版检查、整包与增量对照、安装、启动与故障回退。以实际响应体计量，将本地回环、带宽折算和实际公网传输逐项区分。原生测试从已验签缓存调用安装助手，未模拟用户点击设置界面。
+
+## 双端正式制品验收
+
+[主线检查](https://github.com/zzyong24/Thirdspace-creator/actions/runs/52281805168) 29 项通过。[签名制品](https://github.com/zzyong24/Thirdspace-creator/actions/runs/52281815455)与[测量记录](results.json)对应提交 `cebeaf2a511544cac02857c3fa6525fc168b174c`。Windows 安装包为 901,254,780 字节，无 Authenticode，使用应用内更新签名。Mac 安装镜像为 910,436,603 字节，已签名、公证并装订票据。
+
+[整包过渡](https://github.com/zzyong24/Thirdspace-creator/actions/runs/52291446266)用 1.3.0 的下载逻辑和升级助手，两端都下载完整制品。[增量对照](https://github.com/zzyong24/Thirdspace-creator/actions/runs/52291446352)在同一台临时运行器上用 1.3.2 下载逻辑，先不提供本地归档，再提供 1.3.1 已安装的归档。目标相同，每组一次。计入双平台清单、索引和制品响应体，时间从检查到验签完成。两端增量各发出 128 个范围请求。
+
+|原生系统与回环 HTTPS|整包字节|增量字节|节省|整包耗时|增量耗时|
+|---|---:|---:|---:|---:|---:|
+|Windows x64|901,258,259|37,839,477|95.801%|4.168 秒|7.682 秒|
+|Mac arm64|909,861,625|124,246,884|86.344%|5.286 秒|3.922 秒|
+
+Windows 在回环网络中多花 3.514 秒用于分段、读取与重组等工作。公网效果另测。两种输入均由原版助手完成故障回退（退出 42）与主动重试（退出 0），重新打开主页面并检查哨兵和缓存。Windows 另测缺失、损坏及只读宿主，验证卸载。测试用 GitHub 托管原生系统，未接入用户账号。
+
+[Mac 手动覆盖](https://github.com/zzyong24/Thirdspace-creator/actions/runs/52292497141)使用发行 DMG 从 1.3.0 升至 1.3.2，替换耗时 7.175 秒，重开至主页面 44.981 秒，哨兵保留。公开更新清单沿用 Mac 手动安装策略。1.3.1 仅作实验基线，1.3.0 用户首次升级仍需完整包。

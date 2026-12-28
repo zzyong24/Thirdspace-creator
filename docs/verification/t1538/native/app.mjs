@@ -26,19 +26,30 @@ function inspectNode(path) {
   };
 }
 
-const signature = () => {
+const signature = (release, dmg) => {
   run("/usr/bin/codesign", ["--verify", "--deep", "--strict", app]);
-  run("/usr/bin/xcrun", ["stapler", "validate", app]);
+  if (dmg) {
+    assert.ok(mac && (release === prior || release === next));
+    assert.match(dmg.sha256, /^[0-9a-f]{64}$/);
+    const image = realpathSync.native(dmg.file);
+    assert.ok(image.startsWith(temp + sep) && image.endsWith(".dmg") && hash(image) === dmg.sha256);
+    run("/usr/bin/codesign", ["--verify", "--strict", image]);
+    run("/usr/bin/xcrun", ["stapler", "validate", image]);
+    run("/usr/sbin/spctl", ["-a", "-t", "open", "--context", "context:primary-signature", image]);
+  } else {
+    run("/usr/bin/xcrun", ["stapler", "validate", app]);
+  }
   run("/usr/sbin/spctl", ["--assess", "--type", "execute", app]);
 };
-export function verifyInstalled(release) {
+export function verifyInstalled(release, dmg) {
   const version = mac
     ? run("/usr/bin/plutil", ["-extract", "CFBundleShortVersionString", "raw", join(app, "Contents/Info.plist")])
     : ps("$qa.stage='version'; (Get-Item -LiteralPath $env:CHECK_EXE).VersionInfo.ProductVersion");
   assert.equal(version, release.version);
   assert.equal(hash(exe), release.main);
   assert.equal(hash(base), release.sidecar);
-  if (mac) signature();
+  if (mac) signature(release, dmg || (args.dmg && release === prior
+    ? { file: args.dmg, sha256: args["dmg-sha256"] } : null));
   const root = mac ? join(app, "Contents/Resources") : install;
   const files = mac ? ["sidecar.tar.gz.sig"] :
     ["sidecar.tar.gz.sig", "creatoros-server.exe", "uninstall.exe", "WebView2Loader.dll", "THIRD_PARTY_NOTICES.md"];
