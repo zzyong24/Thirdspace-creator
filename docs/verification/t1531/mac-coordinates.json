@@ -1,0 +1,43 @@
+{
+  "webview": "21623.1.14.11.9",
+  "body": {
+    "bottom": 864,
+    "height": 864,
+    "left": 0,
+    "right": 2293.33349609375,
+    "top": 0,
+    "width": 2293.33349609375,
+    "x": 0,
+    "y": 0
+  },
+  "center": false,
+  "clientWidth": 2293,
+  "current": null,
+  "form": {
+    "bottom": 460,
+    "height": 40,
+    "left": 1018.6666870117188,
+    "right": 1274.6666870117188,
+    "top": 420,
+    "width": 256,
+    "x": 1018.6666870117188,
+    "y": 420
+  },
+  "height": 1440,
+  "marker": {
+    "bottom": 152,
+    "height": 32,
+    "left": 220,
+    "right": 320,
+    "top": 120,
+    "width": 100,
+    "x": 220,
+    "y": 120
+  },
+  "offset": 100,
+  "scaledCenter": true,
+  "scaledHit": true,
+  "unscaledHit": false,
+  "width": 3440,
+  "zoom": "1.5"
+}

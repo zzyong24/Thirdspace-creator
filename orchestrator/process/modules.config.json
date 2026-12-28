@@ -18,6 +18,61 @@
     ]
   },
   "modules": {
+    "T-1531": {
+      "task_id": "T-1531",
+      "archetype": ["user-authored"],
+      "tasks": ["implementation"],
+      "depends_on": [],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t1531-desktop-scale.md",
+        "docs/features/t1498-responsive-ui.md",
+        "docs/features/t1517-typography.md",
+        "docs/verification/t1530/layout.mjs",
+        "frontend/package.json"
+      ],
+      "write_set": [
+        "docs/features/t1531-desktop-scale.md",
+        "docs/verification/t1531/**",
+        "frontend/src/app/layout.tsx",
+        "frontend/src/components/shell/pre-hydration-scripts.test.tsx",
+        "frontend/src/lib/layout-scale.ts",
+        "frontend/src/lib/layout-scale.test.ts",
+        "orchestrator/process/reconcile.config.json",
+        "frontend/src/styles/creatoros-system.css"
+      ],
+      "verify_commands": {
+        "implementation": [
+          "git diff --check",
+          "pnpm --dir frontend typecheck",
+          "node docs/verification/t1531/verify.mjs"
+        ]
+      }
+    },
+    "T-1530": {
+      "task_id": "T-1530",
+      "archetype": ["orchestration"],
+      "tasks": ["implementation"],
+      "depends_on": [],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t1530-native-acceptance.md",
+        "docs/verification/t1517/regression.md",
+        "docs/verification/t1514/delivery.md",
+        "frontend/src-tauri/tauri.conf.json",
+        "frontend/scripts/desktop/package-local.mjs"
+      ],
+      "write_set": [
+        "docs/features/t1530-native-acceptance.md",
+        "docs/verification/t1530/**"
+      ],
+      "verify_commands": {
+        "implementation": [
+          "git diff --check",
+          "node docs/verification/t1530/verify.mjs"
+        ]
+      }
+    },
     "T-1522": {
       "task_id": "T-1522",
       "archetype": [

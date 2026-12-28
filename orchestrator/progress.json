@@ -4,13 +4,83 @@
     "work_branch": "main"
   },
   "summary": {
-    "verticals": 342,
-    "tasks_done": 100,
-    "tasks_total": 469,
-    "tasks_pending": 369,
-    "verticals_complete": 39
+    "verticals": 344,
+    "tasks_done": 103,
+    "tasks_total": 471,
+    "tasks_pending": 368,
+    "verticals_complete": 42
   },
   "verticals": [
+    {
+      "id": "T-1531",
+      "archetype": [
+        "user-authored"
+      ],
+      "task_id": "T-1531",
+      "tasks": [
+        {
+          "step": "implementation",
+          "status": "pending"
+        }
+      ],
+      "blocked_reason": null,
+      "depends_on": [],
+      "step_depends_on": {},
+      "write_set": [
+        "docs/features/t1531-desktop-scale.md",
+        "docs/verification/t1531/**",
+        "frontend/src/lib/layout-scale.ts",
+        "frontend/src/lib/layout-scale.test.ts",
+        "orchestrator/process/reconcile.config.json",
+        "frontend/src/styles/creatoros-system.css"
+      ],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t1531-desktop-scale.md",
+        "docs/features/t1498-responsive-ui.md",
+        "docs/features/t1517-typography.md",
+        "docs/verification/t1530/layout.mjs",
+        "frontend/package.json"
+      ],
+      "exclusive_resources": [],
+      "step_write_set": {},
+      "step_read_set": {},
+      "step_exclusive_resources": {},
+      "commits": {}
+    },
+    {
+      "id": "T-1530",
+      "archetype": [
+        "orchestration"
+      ],
+      "task_id": "T-1530",
+      "tasks": [
+        {
+          "step": "implementation",
+          "status": "pending"
+        }
+      ],
+      "blocked_reason": null,
+      "depends_on": [],
+      "step_depends_on": {},
+      "write_set": [
+        "docs/features/t1530-native-acceptance.md",
+        "docs/verification/t1530/**"
+      ],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t1530-native-acceptance.md",
+        "docs/verification/t1517/regression.md",
+        "docs/verification/t1514/delivery.md",
+        "frontend/src-tauri/tauri.conf.json",
+        "frontend/scripts/desktop/package-local.mjs"
+      ],
+      "exclusive_resources": [],
+      "step_write_set": {},
+      "step_read_set": {},
+      "step_exclusive_resources": {},
+      "commits": {}
+    },
     {
       "id": "T-1522",
       "archetype": [

@@ -1,0 +1,528 @@
+{
+  "source": "7acf8dd08f08b91252aba1ad2ed9cd60366c504d58dec6423228b122d2a46518",
+  "sidecar": "e26c6b409c62a514855e4532cd0aefda4acc9815065baf6d8f1121f4edd97c08",
+  "os": "darwin",
+  "script": "2f66608cab172c2b0c84528e44adbf4ec99bcf0d117151dba5dcf7ca8ae1e237",
+  "webview": "21623.1.14.11.9",
+  "layouts": [
+    {
+      "body": {
+        "fontSize": 16,
+        "lineHeight": 25.6,
+        "zoom": 1
+      },
+      "elapsedMs": 383,
+      "navOverflow": 65,
+      "open": {
+        "clip": 0,
+        "fontSize": 14,
+        "height": 44,
+        "hits": 5,
+        "lineHeight": 20,
+        "width": 199,
+        "zoom": 1
+      },
+      "page": "workspace",
+      "requested": {
+        "height": 800,
+        "width": 1280
+      },
+      "title": {
+        "clip": 0,
+        "fontSize": 18,
+        "height": 28,
+        "hits": 5,
+        "lineHeight": 28,
+        "width": 394.73,
+        "zoom": 1
+      },
+      "viewport": {
+        "dpr": 1,
+        "height": 800,
+        "width": 1280
+      }
+    },
+    {
+      "body": {
+        "fontSize": 16,
+        "lineHeight": 25.6,
+        "zoom": 1
+      },
+      "elapsedMs": 430,
+      "navOverflow": 280,
+      "open": {
+        "clip": 0,
+        "fontSize": 14,
+        "height": 44,
+        "hits": 5,
+        "lineHeight": 20,
+        "width": 39,
+        "zoom": 1
+      },
+      "page": "workspace",
+      "requested": {
+        "height": 480,
+        "width": 760
+      },
+      "title": {
+        "clip": 0,
+        "fontSize": 18,
+        "height": 28,
+        "hits": 5,
+        "lineHeight": 28,
+        "width": 394.73,
+        "zoom": 1
+      },
+      "viewport": {
+        "dpr": 1,
+        "height": 480,
+        "width": 760
+      }
+    },
+    {
+      "body": {
+        "fontSize": 16,
+        "lineHeight": 25.6,
+        "zoom": 1
+      },
+      "elapsedMs": 497,
+      "navOverflow": 0,
+      "open": {
+        "clip": 0,
+        "fontSize": 14,
+        "height": 44,
+        "hits": 5,
+        "lineHeight": 20,
+        "width": 199,
+        "zoom": 1
+      },
+      "page": "workspace",
+      "requested": {
+        "height": 1440,
+        "width": 3440
+      },
+      "title": {
+        "clip": 0,
+        "fontSize": 18,
+        "height": 28,
+        "hits": 5,
+        "lineHeight": 28,
+        "width": 394.73,
+        "zoom": 1
+      },
+      "viewport": {
+        "dpr": 1,
+        "height": 1440,
+        "width": 3440
+      }
+    },
+    {
+      "body": {
+        "fontSize": 16,
+        "lineHeight": 25.6,
+        "zoom": 1
+      },
+      "close": {
+        "clip": 0,
+        "fontSize": 16,
+        "height": 36,
+        "hits": 5,
+        "lineHeight": 25.6,
+        "width": 36,
+        "zoom": 1
+      },
+      "draftRetained": true,
+      "elapsedMs": 349,
+      "history": {
+        "clip": 0,
+        "fontSize": 14,
+        "height": 32.89,
+        "hits": 5,
+        "lineHeight": 22.4,
+        "width": 92,
+        "zoom": 1
+      },
+      "input": {
+        "clip": 0,
+        "fontSize": 16,
+        "height": 68,
+        "hits": 5,
+        "lineHeight": 28,
+        "width": 992,
+        "zoom": 1
+      },
+      "messages": {
+        "height": 384.22,
+        "width": 1032
+      },
+      "newChat": {
+        "clip": 0,
+        "fontSize": 14,
+        "height": 32.89,
+        "hits": 5,
+        "lineHeight": 22.4,
+        "width": 78,
+        "zoom": 1
+      },
+      "page": "assistant",
+      "requested": {
+        "height": 800,
+        "width": 1280
+      },
+      "send": {
+        "clip": 0,
+        "fontSize": 14,
+        "height": 36,
+        "hits": 5,
+        "lineHeight": 20,
+        "width": 36,
+        "zoom": 1
+      },
+      "viewport": {
+        "dpr": 1,
+        "height": 800,
+        "width": 1280
+      }
+    },
+    {
+      "body": {
+        "fontSize": 16,
+        "lineHeight": 25.6,
+        "zoom": 1
+      },
+      "close": {
+        "clip": 0,
+        "fontSize": 16,
+        "height": 36,
+        "hits": 5,
+        "lineHeight": 25.6,
+        "width": 36,
+        "zoom": 1
+      },
+      "draftRetained": true,
+      "elapsedMs": 435,
+      "history": {
+        "clip": 0,
+        "fontSize": 14,
+        "height": 32.89,
+        "hits": 5,
+        "lineHeight": 22.4,
+        "width": 92,
+        "zoom": 1
+      },
+      "input": {
+        "clip": 0,
+        "fontSize": 16,
+        "height": 51.19,
+        "hits": 5,
+        "lineHeight": 28,
+        "width": 662,
+        "zoom": 1
+      },
+      "messages": {
+        "height": 131.14,
+        "width": 680
+      },
+      "newChat": {
+        "clip": 0,
+        "fontSize": 14,
+        "height": 32.89,
+        "hits": 5,
+        "lineHeight": 22.4,
+        "width": 78,
+        "zoom": 1
+      },
+      "page": "assistant",
+      "requested": {
+        "height": 480,
+        "width": 760
+      },
+      "send": {
+        "clip": 0,
+        "fontSize": 14,
+        "height": 36,
+        "hits": 5,
+        "lineHeight": 20,
+        "width": 36,
+        "zoom": 1
+      },
+      "viewport": {
+        "dpr": 1,
+        "height": 480,
+        "width": 760
+      }
+    },
+    {
+      "body": {
+        "fontSize": 16,
+        "lineHeight": 25.6,
+        "zoom": 1
+      },
+      "close": {
+        "clip": 0,
+        "fontSize": 16,
+        "height": 36,
+        "hits": 5,
+        "lineHeight": 25.6,
+        "width": 36,
+        "zoom": 1
+      },
+      "draftRetained": true,
+      "elapsedMs": 513,
+      "history": {
+        "clip": 0,
+        "fontSize": 17,
+        "height": 39.94,
+        "hits": 5,
+        "lineHeight": 27.2,
+        "width": 109.55,
+        "zoom": 1
+      },
+      "input": {
+        "clip": 0,
+        "fontSize": 21,
+        "height": 85.5,
+        "hits": 5,
+        "lineHeight": 36.75,
+        "width": 1300,
+        "zoom": 1
+      },
+      "messages": {
+        "height": 761.13,
+        "width": 1512
+      },
+      "newChat": {
+        "clip": 0,
+        "fontSize": 17,
+        "height": 39.94,
+        "hits": 5,
+        "lineHeight": 27.2,
+        "width": 92.55,
+        "zoom": 1
+      },
+      "page": "assistant",
+      "requested": {
+        "height": 1440,
+        "width": 3440
+      },
+      "send": {
+        "clip": 0,
+        "fontSize": 14,
+        "height": 44,
+        "hits": 5,
+        "lineHeight": 20,
+        "width": 44,
+        "zoom": 1
+      },
+      "viewport": {
+        "dpr": 1,
+        "height": 1440,
+        "width": 3440
+      }
+    },
+    {
+      "body": {
+        "fontSize": 16,
+        "lineHeight": 25.6,
+        "zoom": 1
+      },
+      "close": {
+        "clip": 0,
+        "fontSize": 16,
+        "height": 40,
+        "hits": 5,
+        "lineHeight": 25.6,
+        "width": 40,
+        "zoom": 1
+      },
+      "draftRetained": true,
+      "elapsedMs": 407,
+      "history": {
+        "clip": 0,
+        "fontSize": 14,
+        "height": 32.89,
+        "hits": 5,
+        "lineHeight": 22.4,
+        "width": 96,
+        "zoom": 1
+      },
+      "input": {
+        "clip": 0,
+        "fontSize": 16,
+        "height": 72,
+        "hits": 5,
+        "lineHeight": 28,
+        "width": 758,
+        "zoom": 1
+      },
+      "messages": {
+        "height": 330.11,
+        "width": 792
+      },
+      "newChat": {
+        "clip": 0,
+        "fontSize": 14,
+        "height": 32.89,
+        "hits": 5,
+        "lineHeight": 22.4,
+        "width": 82,
+        "zoom": 1
+      },
+      "page": "position",
+      "requested": {
+        "height": 800,
+        "width": 1280
+      },
+      "send": {
+        "clip": 0,
+        "fontSize": 14,
+        "height": 40,
+        "hits": 5,
+        "lineHeight": 20,
+        "width": 82,
+        "zoom": 1
+      },
+      "viewport": {
+        "dpr": 1,
+        "height": 800,
+        "width": 1280
+      }
+    },
+    {
+      "body": {
+        "fontSize": 16,
+        "lineHeight": 25.6,
+        "zoom": 1
+      },
+      "close": {
+        "clip": 0,
+        "fontSize": 16,
+        "height": 40,
+        "hits": 5,
+        "lineHeight": 25.6,
+        "width": 40,
+        "zoom": 1
+      },
+      "draftRetained": true,
+      "elapsedMs": 485,
+      "history": {
+        "clip": 0,
+        "fontSize": 14,
+        "height": 32.89,
+        "hits": 5,
+        "lineHeight": 22.4,
+        "width": 96,
+        "zoom": 1
+      },
+      "input": {
+        "clip": 0,
+        "fontSize": 16,
+        "height": 40,
+        "hits": 5,
+        "lineHeight": 28,
+        "width": 662,
+        "zoom": 1
+      },
+      "messages": {
+        "height": 185.11,
+        "width": 680
+      },
+      "newChat": {
+        "clip": 0,
+        "fontSize": 14,
+        "height": 32.89,
+        "hits": 5,
+        "lineHeight": 22.4,
+        "width": 82,
+        "zoom": 1
+      },
+      "page": "position",
+      "requested": {
+        "height": 480,
+        "width": 760
+      },
+      "send": {
+        "clip": 0,
+        "fontSize": 14,
+        "height": 40,
+        "hits": 5,
+        "lineHeight": 20,
+        "width": 82,
+        "zoom": 1
+      },
+      "viewport": {
+        "dpr": 1,
+        "height": 480,
+        "width": 760
+      }
+    },
+    {
+      "body": {
+        "fontSize": 16,
+        "lineHeight": 25.6,
+        "zoom": 1
+      },
+      "close": {
+        "clip": 0,
+        "fontSize": 16,
+        "height": 40,
+        "hits": 5,
+        "lineHeight": 25.6,
+        "width": 40,
+        "zoom": 1
+      },
+      "draftRetained": true,
+      "elapsedMs": 552,
+      "history": {
+        "clip": 0,
+        "fontSize": 17,
+        "height": 39.94,
+        "hits": 5,
+        "lineHeight": 27.2,
+        "width": 113.55,
+        "zoom": 1
+      },
+      "input": {
+        "clip": 0,
+        "fontSize": 21,
+        "height": 72,
+        "hits": 5,
+        "lineHeight": 36.75,
+        "width": 1158,
+        "zoom": 1
+      },
+      "messages": {
+        "height": 734.13,
+        "width": 1196
+      },
+      "newChat": {
+        "clip": 0,
+        "fontSize": 17,
+        "height": 39.94,
+        "hits": 5,
+        "lineHeight": 27.2,
+        "width": 96.55,
+        "zoom": 1
+      },
+      "page": "position",
+      "requested": {
+        "height": 1440,
+        "width": 3440
+      },
+      "send": {
+        "clip": 0,
+        "fontSize": 17,
+        "height": 44,
+        "hits": 5,
+        "lineHeight": 24.29,
+        "width": 91.55,
+        "zoom": 1
+      },
+      "viewport": {
+        "dpr": 1,
+        "height": 1440,
+        "width": 3440
+      }
+    }
+  ]
+}

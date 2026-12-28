@@ -1,0 +1,128 @@
+{
+  "webview": "21623.1.14.11.9",
+  "rows": [
+    {
+      "appHeight": "640px",
+      "bodyHeight": 864,
+      "childZoom": "0.9",
+      "heights": {
+        "compensated": [
+          "864px",
+          864,
+          864
+        ],
+        "inverse": [
+          "640px",
+          640,
+          640
+        ],
+        "logical": [
+          "960px",
+          960,
+          960
+        ],
+        "percent": [
+          "960px",
+          960,
+          960
+        ],
+        "px": [
+          "960px",
+          960,
+          960
+        ],
+        "registered": [
+          "960px",
+          960,
+          960
+        ]
+      },
+      "mode": "direct",
+      "ratio": "1.5",
+      "viewport": 1440,
+      "zoom": "1.5"
+    },
+    {
+      "appHeight": "640px",
+      "bodyHeight": 640,
+      "childZoom": "0.666667",
+      "heights": {
+        "compensated": [
+          "640px",
+          640,
+          640
+        ],
+        "inverse": [
+          "640px",
+          640,
+          640
+        ],
+        "logical": [
+          "960px",
+          960,
+          960
+        ],
+        "percent": [
+          "960px",
+          960,
+          960
+        ],
+        "px": [
+          "960px",
+          960,
+          960
+        ],
+        "registered": [
+          "960px",
+          960,
+          960
+        ]
+      },
+      "mode": "inherited",
+      "ratio": "1.5",
+      "viewport": 1440,
+      "zoom": "1.5"
+    },
+    {
+      "appHeight": "640px",
+      "bodyHeight": 640,
+      "childZoom": "0.666667",
+      "heights": {
+        "compensated": [
+          "640px",
+          640,
+          640
+        ],
+        "inverse": [
+          "640px",
+          640,
+          640
+        ],
+        "logical": [
+          "960px",
+          960,
+          960
+        ],
+        "percent": [
+          "960px",
+          960,
+          960
+        ],
+        "px": [
+          "960px",
+          960,
+          960
+        ],
+        "registered": [
+          "960px",
+          960,
+          960
+        ]
+      },
+      "mode": "literal",
+      "ratio": "1.5",
+      "viewport": 1440,
+      "zoom": "1.5"
+    }
+  ]
+}

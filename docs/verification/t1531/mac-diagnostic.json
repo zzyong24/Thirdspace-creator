@@ -1,0 +1,367 @@
+{
+  "webview": "21623.1.14.11.9",
+  "os": "macos",
+  "scale": 1,
+  "measurements": [
+    {
+      "boxes": [
+        {
+          "child": 100,
+          "computed": "1.5",
+          "label": "fixed",
+          "scaled": 100,
+          "supported": true
+        },
+        {
+          "child": 99.99116516113281,
+          "computed": "2.140592",
+          "label": "width",
+          "scaled": 99.99424743652344,
+          "supported": true
+        },
+        {
+          "child": 100,
+          "computed": "1",
+          "label": "height",
+          "scaled": 100,
+          "supported": true
+        },
+        {
+          "child": 100,
+          "computed": "1",
+          "label": "full",
+          "scaled": 100,
+          "supported": true
+        },
+        {
+          "child": 100,
+          "computed": "1",
+          "label": "division",
+          "scaled": 100,
+          "supported": true
+        },
+        {
+          "child": 100,
+          "computed": "1",
+          "label": "actual",
+          "scaled": 100,
+          "supported": true
+        },
+        {
+          "child": 100,
+          "computed": "1",
+          "label": "inherited",
+          "scaled": 100,
+          "supported": true
+        },
+        {
+          "child": 100,
+          "computed": "1",
+          "label": "registered",
+          "scaled": 100,
+          "supported": true
+        },
+        {
+          "child": 100,
+          "computed": "1",
+          "label": "typedDivision",
+          "scaled": 100,
+          "supported": true
+        },
+        {
+          "child": 100,
+          "computed": "1",
+          "label": "percent",
+          "scaled": 100,
+          "supported": true
+        },
+        {
+          "child": 100,
+          "computed": "1",
+          "label": "plain",
+          "scaled": 100,
+          "supported": true
+        }
+      ],
+      "current": null,
+      "height": 800,
+      "heightRule": "calc(100dvh / 1)",
+      "inherited": "1",
+      "media": false,
+      "scale": "1",
+      "supports": true,
+      "width": 1280,
+      "zoom": "1"
+    },
+    {
+      "boxes": [
+        {
+          "child": 100,
+          "computed": "1.5",
+          "label": "fixed",
+          "scaled": 100,
+          "supported": true
+        },
+        {
+          "child": 99.99636840820312,
+          "computed": "8.174797",
+          "label": "width",
+          "scaled": 99.9986572265625,
+          "supported": true
+        },
+        {
+          "child": 100,
+          "computed": "1",
+          "label": "height",
+          "scaled": 100,
+          "supported": true
+        },
+        {
+          "child": 100,
+          "computed": "1",
+          "label": "full",
+          "scaled": 100,
+          "supported": true
+        },
+        {
+          "child": 100,
+          "computed": "1.5",
+          "label": "division",
+          "scaled": 100,
+          "supported": true
+        },
+        {
+          "child": 100,
+          "computed": "1",
+          "label": "actual",
+          "scaled": 100,
+          "supported": true
+        },
+        {
+          "child": 100,
+          "computed": "1",
+          "label": "inherited",
+          "scaled": 100,
+          "supported": true
+        },
+        {
+          "child": 100,
+          "computed": "1",
+          "label": "registered",
+          "scaled": 100,
+          "supported": true
+        },
+        {
+          "child": 100,
+          "computed": "1.5",
+          "label": "typedDivision",
+          "scaled": 100,
+          "supported": true
+        },
+        {
+          "child": 100,
+          "computed": "1",
+          "label": "percent",
+          "scaled": 100,
+          "supported": true
+        },
+        {
+          "child": 99.97772979736328,
+          "computed": "0.493799",
+          "label": "plain",
+          "scaled": 99.99002075195312,
+          "supported": true
+        }
+      ],
+      "current": null,
+      "height": 1440,
+      "heightRule": "calc(100dvh / clamp(1, min(calc(1 + tan(atan2(100vw - 1440px, 4000px))), tan(atan2(100dvh, 864px))), 1.5))",
+      "inherited": "1",
+      "media": true,
+      "scale": "clamp(1, min(calc(1 + tan(atan2(100vw - 1440px, 4000px))), tan(atan2(100dvh, 864px))), 1.5)",
+      "supports": true,
+      "width": 3440,
+      "zoom": "1"
+    },
+    {
+      "boxes": [
+        {
+          "child": 100,
+          "computed": "1.5",
+          "label": "fixed",
+          "scaled": 100,
+          "supported": true
+        },
+        {
+          "child": 99.98810577392578,
+          "computed": "0.772947",
+          "label": "width",
+          "scaled": 99.98257446289062,
+          "supported": true
+        },
+        {
+          "child": 99.9752426147461,
+          "computed": "0.989798",
+          "label": "height",
+          "scaled": 99.98881530761719,
+          "supported": true
+        },
+        {
+          "child": 100,
+          "computed": "1",
+          "label": "full",
+          "scaled": 100,
+          "supported": true
+        },
+        {
+          "child": 100,
+          "computed": "1",
+          "label": "division",
+          "scaled": 100,
+          "supported": true
+        },
+        {
+          "child": 100,
+          "computed": "1",
+          "label": "actual",
+          "scaled": 100,
+          "supported": true
+        },
+        {
+          "child": 100,
+          "computed": "1",
+          "label": "inherited",
+          "scaled": 100,
+          "supported": true
+        },
+        {
+          "child": 100,
+          "computed": "1",
+          "label": "registered",
+          "scaled": 100,
+          "supported": true
+        },
+        {
+          "child": 100,
+          "computed": "1",
+          "label": "typedDivision",
+          "scaled": 100,
+          "supported": true
+        },
+        {
+          "child": 100,
+          "computed": "1",
+          "label": "percent",
+          "scaled": 100,
+          "supported": true
+        },
+        {
+          "child": 99.99874877929688,
+          "computed": "4.769122",
+          "label": "plain",
+          "scaled": 99.99874877929688,
+          "supported": true
+        }
+      ],
+      "current": null,
+      "height": 480,
+      "heightRule": "calc(100dvh / 1)",
+      "inherited": "1",
+      "media": false,
+      "scale": "1",
+      "supports": true,
+      "width": 760,
+      "zoom": "1"
+    },
+    {
+      "boxes": [
+        {
+          "child": 100,
+          "computed": "1.5",
+          "label": "fixed",
+          "scaled": 100,
+          "supported": true
+        },
+        {
+          "child": 99.99636840820312,
+          "computed": "8.174797",
+          "label": "width",
+          "scaled": 99.9986572265625,
+          "supported": true
+        },
+        {
+          "child": 100,
+          "computed": "1",
+          "label": "height",
+          "scaled": 100,
+          "supported": true
+        },
+        {
+          "child": 100,
+          "computed": "1",
+          "label": "full",
+          "scaled": 100,
+          "supported": true
+        },
+        {
+          "child": 100,
+          "computed": "1.5",
+          "label": "division",
+          "scaled": 100,
+          "supported": true
+        },
+        {
+          "child": 100,
+          "computed": "1",
+          "label": "actual",
+          "scaled": 100,
+          "supported": true
+        },
+        {
+          "child": 100,
+          "computed": "1",
+          "label": "inherited",
+          "scaled": 100,
+          "supported": true
+        },
+        {
+          "child": 100,
+          "computed": "1",
+          "label": "registered",
+          "scaled": 100,
+          "supported": true
+        },
+        {
+          "child": 100,
+          "computed": "1.5",
+          "label": "typedDivision",
+          "scaled": 100,
+          "supported": true
+        },
+        {
+          "child": 100,
+          "computed": "1",
+          "label": "percent",
+          "scaled": 100,
+          "supported": true
+        },
+        {
+          "child": 99.97772979736328,
+          "computed": "0.493799",
+          "label": "plain",
+          "scaled": 99.99002075195312,
+          "supported": true
+        }
+      ],
+      "current": null,
+      "height": 1440,
+      "heightRule": "calc(100dvh / clamp(1, min(calc(1 + tan(atan2(100vw - 1440px, 4000px))), tan(atan2(100dvh, 864px))), 1.5))",
+      "inherited": "1",
+      "media": true,
+      "scale": "clamp(1, min(calc(1 + tan(atan2(100vw - 1440px, 4000px))), tan(atan2(100dvh, 864px))), 1.5)",
+      "supports": true,
+      "width": 3440,
+      "zoom": "1"
+    }
+  ]
+}
