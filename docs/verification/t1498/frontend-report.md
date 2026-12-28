@@ -2,16 +2,16 @@
 
 从空账号组进入内容雷达并刷新，切换窗口尺寸、拖动分栏，打开设置并切换密度。再从同一工作区打开助手，在不同尺寸核对草稿与操作区域。[以往的原生端记录](README.md)仍对应当时的安装版本。
 
-本轮使用 Mac 的 Ego Lite、独立数据目录和提交 `41cfe0556`。共核对 21 个[页面状态](visible-copy.json)。[运行记录](observation.json)保存采集时间、浏览器版本和已脱敏的账号组标识。本次重跑针对 T-1531 涉及的全局样式。另见[双端原生桌面回归](../t1530/README.md)。
+本轮使用 Mac 的 Ego Lite、独立数据目录和提交 `a39187796`。共核对 21 个[页面状态](visible-copy.json)。[运行记录](observation.json)保存采集时间、浏览器版本和已脱敏的账号组标识。T-1538 调整了桌面启动入口，本次重验窗口缩放和界面操作。另见[双端原生桌面回归](../t1530/README.md)。
 
 ```frontend-validation
 {
   "schema": "frontend-validation/v1",
   "task_id": "T-1498",
   "contract_path": "docs/features/t1498-responsive-ui.md",
-  "commit_sha": "41cfe05562d2b896c699df0f050a4c711162eb7e",
+  "commit_sha": "a391877962354d461f427137c873a2cced58e61b",
   "contract_sha": "0d4628ae2681",
-  "observed_at": "2026-12-28T00:34:07.597Z",
+  "observed_at": "2026-12-28T11:03:00.523Z",
   "run": {
     "verify_key": "t1498-responsive:e2e",
     "command": "node docs/verification/t1498/verify-journey.mjs --reuse",
@@ -20,7 +20,7 @@
   },
   "environment": {
     "surface": "desktop-web",
-    "runtime": "Ego Lite · Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+    "runtime": "Ego Lite · Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
     "viewports": [
       {
         "width": 1440,
@@ -48,7 +48,7 @@
     "mode": "non-fixture",
     "witnesses": [
       {
-        "id": "1cdd6032626f",
+        "id": "18ea6fb8b02c",
         "role": "本次在独立数据库创建并刷新读回的空账号组，标识已脱敏"
       }
     ]
@@ -126,7 +126,7 @@
   ],
   "visible_copy": {
     "artifact_path": "docs/verification/t1498/visible-copy.json",
-    "artifact_sha256": "68507dd92d9a177031f0a5f2594b29be3d10f19c92cb7cdec381be4ed6400320"
+    "artifact_sha256": "0b9c0042a6c199e1d282a4f0a9b937266493240ca5f18bbe06a3f03d70d1150b"
   },
   "tdd_red_ref": "docs/verification/t1498/red.txt",
   "open_defects": [],

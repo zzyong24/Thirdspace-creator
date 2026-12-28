@@ -2,16 +2,16 @@
 
 从助手进入历史面板并保留草稿。核对未配置模型时的提示和定位页的预填输入。首段计时由独立的受控模型实验提供。
 
-本轮使用 Mac 的 Ego Lite、独立数据目录和提交 `f2ec1cbaf`。共核对 9 个[页面状态](visible-copy.json)。[运行记录](observation.json)保存采集时间、浏览器版本和已脱敏的账号组标识。旧版打包、计时与原生客户端结论不随本次复验更新。
+本轮使用 Mac 的 Ego Lite、独立数据目录和提交 `a39187796`。共核对 9 个[页面状态](visible-copy.json)。[运行记录](observation.json)保存采集时间、浏览器版本和已脱敏的账号组标识。T-1540 调整了 Codex 状态排队测试，本次只重验界面操作，未发起模型请求。原有计时和原生验收记录保留。
 
 ```frontend-validation
 {
   "schema": "frontend-validation/v1",
   "task_id": "T-1507",
   "contract_path": "docs/features/t1507-response-time.md",
-  "commit_sha": "f2ec1cbaf13d63031aafcd62491d02120e53c42b",
+  "commit_sha": "a391877962354d461f427137c873a2cced58e61b",
   "contract_sha": "2f5d32502c1c",
-  "observed_at": "2026-12-27T16:48:51.142Z",
+  "observed_at": "2026-12-28T11:02:32.888Z",
   "run": {
     "verify_key": "t1507-workflow:e2e",
     "command": "node docs/verification/t1502/verify-journey.mjs --task T-1507 --reuse",
@@ -20,7 +20,7 @@
   },
   "environment": {
     "surface": "desktop-web",
-    "runtime": "Ego Lite · Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+    "runtime": "Ego Lite · Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
     "viewports": [
       {
         "width": 1440,
@@ -43,7 +43,7 @@
     "mode": "non-fixture",
     "witnesses": [
       {
-        "id": "db0b90e0f092",
+        "id": "0f43f1b9b917",
         "role": "由本次独立数据库写入、页面重新读取的账号组，标识已脱敏"
       }
     ]
@@ -105,7 +105,7 @@
   ],
   "visible_copy": {
     "artifact_path": "docs/verification/t1507/visible-copy.json",
-    "artifact_sha256": "a55c5b414b0736f4d3e1859846398dccc1daf16759399aaea61c452bb3bb9f3e"
+    "artifact_sha256": "144648ba509bed8e33f0e88735fd68d316a3796f1e26d2afc1aaa1de2ffcd6aa"
   },
   "tdd_red_ref": "docs/verification/t1507/red.txt",
   "open_defects": [],

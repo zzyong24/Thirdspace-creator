@@ -1,7 +1,7 @@
 {
   "schema": "frontend-visible-copy/v1",
   "task_id": "T-1507",
-  "commit_sha": "f2ec1cbaf13d63031aafcd62491d02120e53c42b",
+  "commit_sha": "a391877962354d461f427137c873a2cced58e61b",
   "captures": [
     {
       "checkpoint": "模型未配置提示 1440",

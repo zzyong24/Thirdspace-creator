@@ -3,7 +3,7 @@
 > 本文件由 `node orchestrator/process/pmem.mjs sync` 生成,**勿手改生成段**。
 > 人写的「定位/为什么」改 pmem.mjs 顶部常量与 SYSTEM_ARCHITECTURE.md。
 
-LAST_SYNCED: zzyong24/bugfix @ cd28ee92d
+LAST_SYNCED: zzyong24/bugfix @ a39187796
 
 ## 这是什么(定位)
 
@@ -23,6 +23,9 @@ CreatorOS —— 一个编导式的自媒体内容生产系统(非项目管理�
 
 ## 开放任务(欠债)
 
+- [open] T-1539 增量版正式发布
+- [wip] T-1540 Codex 排队验证
+- [wip] T-1538 桌面增量更新与 Windows 提速
 - [wip] T-1418 修复创作者总览筛选读取慢与等待路径
 - [wip] T-1419 简化文章工作台并恢复公众号排版风格切换
 - [wip] T-1421 理清剪辑转写与按文字剪辑入口

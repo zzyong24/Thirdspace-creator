@@ -47,10 +47,10 @@
 |ID|状态|审核|验收|文档|
 |---|---|---|---|---|
 |T-1508|✅|—|PASS:d5796751417a|[D](BACKLOG-details.md#m-609c82c2)|
-|T-1507|✅|—|PASS:27a2a4d9670f|[D](BACKLOG-details.md#m-a4fb927d)|
+|T-1507|✅|—|PASS:01c681546cc9|[D](BACKLOG-details.md#m-a4fb927d)|
 |T-1504|✅|—|PASS:151db21757c7|[D](BACKLOG-details.md#m-efa2f4b7)|
 |T-1500|✅|—|PASS:fde61d7bc1e9|[D](BACKLOG-details.md#m-9c071fcf)|
-|T-1498|✅|—|PASS:6f250a7212fb|[D](BACKLOG-details.md#m-d3a00374)|
+|T-1498|✅|—|PASS:b95cc5de8dc3|[D](BACKLOG-details.md#m-d3a00374)|
 |T-1497|✅|—|PASS:84a56bda3056|[D](BACKLOG-details.md#m-ec5a5fc5)|
 |T-1495|✅|—|PASS:68b6977457df|[D](BACKLOG-details.md#m-4876bd0d)|
 |T-1434|✅|—|PASS:f625c2a53a13|[D](BACKLOG-details.md#m-95d24df6)|
