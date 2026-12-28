@@ -2,6 +2,47 @@ use super::*;
 use flate2::read::GzDecoder;
 use std::path::Component;
 
+// current_dir 由系统解析，必须是当前应用缓存的全新子目录，不能借用上次的就绪标记。
+pub(super) fn validate_session(dir: &Path, app_data: &Path) -> Result<()> {
+    let root = app_data
+        .canonicalize()
+        .map_err(|_| DISK)?
+        .join("desktop-update-v1");
+    if dir.parent() != Some(root.as_path())
+        || !fs::symlink_metadata(&root).map_err(|_| DISK)?.is_dir()
+        || !fs::symlink_metadata(dir).map_err(|_| DISK)?.is_dir()
+        || fs::read_dir(dir).map_err(|_| DISK)?.next().is_some()
+    {
+        return Err(INVALID);
+    }
+    Ok(())
+}
+
+#[test]
+fn session_is_fresh_and_owned_by_this_app() {
+    use std::os::unix::fs::symlink;
+    let root = tempfile::tempdir().unwrap();
+    let app = root.path().canonicalize().unwrap();
+    let store = Store::open(&app).unwrap();
+    let dir = agent_dir(&store, &format!("{:032x}", 4)).unwrap();
+    fs::create_dir(&dir).unwrap();
+    validate_session(&dir, &app).unwrap();
+    assert!(agent_dir(&store, "../outside").is_err());
+    let other = tempfile::tempdir().unwrap();
+    assert!(validate_session(&dir, other.path()).is_err());
+    fs::write(dir.join("interactive"), b"1.3.0").unwrap();
+    assert!(validate_session(&dir, &app).is_err());
+    fs::remove_file(dir.join("interactive")).unwrap();
+    fs::remove_dir(&dir).unwrap();
+    symlink(other.path(), &dir).unwrap();
+    assert!(validate_session(&dir, &app).is_err());
+    fs::remove_file(&dir).unwrap();
+    fs::remove_dir(&store.0).unwrap();
+    symlink(other.path(), &store.0).unwrap();
+    fs::create_dir(&dir).unwrap();
+    assert!(validate_session(&dir, &app).is_err());
+}
+
 fn bundle(exe: &Path) -> Result<&Path> {
     let macos = exe.parent().ok_or(INVALID)?;
     let contents = macos.parent().ok_or(INVALID)?;

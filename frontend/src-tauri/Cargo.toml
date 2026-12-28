@@ -131,6 +131,8 @@ path = "src/bin/creatoros-logkeygen.rs"
 required-features = ["logtools"]
 
 [target.'cfg(target_os = "macos")'.dependencies]
+# 与 Tauri 的 app_local_data_dir 使用同一目录解析，助手启动时尚无 AppHandle。
+dirs = "6"
 # T-1008: locked NomiFun source closure for the PID-bound macOS browser host.
 nomi-browser = { path = "vendor/nomifun/crates/agent/nomi-browser" }
 nomi-browser-engine = { path = "vendor/nomifun/crates/agent/nomi-browser-engine" }

@@ -945,6 +945,7 @@ dependencies = [
  "aes-gcm",
  "base64 0.22.1",
  "blake3",
+ "dirs",
  "ed25519-dalek",
  "flate2",
  "fs2",

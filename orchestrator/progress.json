@@ -4,13 +4,83 @@
     "work_branch": "main"
   },
   "summary": {
-    "verticals": 347,
+    "verticals": 349,
     "tasks_done": 105,
-    "tasks_total": 474,
-    "tasks_pending": 369,
+    "tasks_total": 476,
+    "tasks_pending": 371,
     "verticals_complete": 44
   },
   "verticals": [
+    {
+      "id": "T-1536",
+      "archetype": [
+        "orchestration"
+      ],
+      "task_id": "T-1536",
+      "tasks": [
+        {
+          "step": "implementation",
+          "status": "pending"
+        }
+      ],
+      "blocked_reason": null,
+      "depends_on": [],
+      "step_depends_on": {},
+      "write_set": [
+        "docs/features/t1536-macos-update-signature.md",
+        "docs/verification/t1536/**",
+        "docs/engineering-notes/pitfalls.md",
+        "frontend/src-tauri/src/desktop_update/**",
+        "frontend/src-tauri/Cargo.toml",
+        "frontend/src-tauri/Cargo.lock"
+      ],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t1536-macos-update-signature.md",
+        "docs/features/t1499-desktop-auto-update.md",
+        "docs/features/t1535-native-upgrade-1.3.md",
+        "frontend/src-tauri/src/desktop_update",
+        "frontend/src-tauri/src/lib.rs"
+      ],
+      "exclusive_resources": [],
+      "step_write_set": {},
+      "step_read_set": {},
+      "step_exclusive_resources": {},
+      "commits": {}
+    },
+    {
+      "id": "T-1535",
+      "archetype": [
+        "orchestration"
+      ],
+      "task_id": "T-1535",
+      "tasks": [
+        {
+          "step": "implementation",
+          "status": "pending"
+        }
+      ],
+      "blocked_reason": null,
+      "depends_on": [],
+      "step_depends_on": {},
+      "write_set": [
+        "docs/features/t1535-native-upgrade-1.3.md",
+        "docs/verification/t1535/**",
+        ".github/workflows/desktop-release.yml"
+      ],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t1535-native-upgrade-1.3.md",
+        "docs/features/t1533-update-1.3.md",
+        "frontend/src-tauri/src/desktop_update",
+        ".github/workflows/desktop-release.yml"
+      ],
+      "exclusive_resources": [],
+      "step_write_set": {},
+      "step_read_set": {},
+      "step_exclusive_resources": {},
+      "commits": {}
+    },
     {
       "id": "T-1532",
       "archetype": [

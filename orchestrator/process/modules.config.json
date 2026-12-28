@@ -18,6 +18,59 @@
     ]
   },
   "modules": {
+    "T-1536": {
+      "task_id": "T-1536",
+      "archetype": ["orchestration"],
+      "tasks": ["implementation"],
+      "depends_on": [],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t1536-macos-update-signature.md",
+        "docs/features/t1499-desktop-auto-update.md",
+        "docs/features/t1535-native-upgrade-1.3.md",
+        "frontend/src-tauri/src/desktop_update",
+        "frontend/src-tauri/src/lib.rs"
+      ],
+      "write_set": [
+        "docs/features/t1536-macos-update-signature.md",
+        "docs/verification/t1536/**",
+        "docs/engineering-notes/pitfalls.md",
+        "frontend/src-tauri/src/desktop_update/**",
+        "frontend/src-tauri/Cargo.toml",
+        "frontend/src-tauri/Cargo.lock"
+      ],
+      "verify_commands": {
+        "implementation": [
+          "git diff --check",
+          "node tools/timeout-policy/verify.mjs",
+          "node docs/verification/t1536/verify.mjs"
+        ]
+      }
+    },
+    "T-1535": {
+      "task_id": "T-1535",
+      "archetype": ["orchestration"],
+      "tasks": ["implementation"],
+      "depends_on": [],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t1535-native-upgrade-1.3.md",
+        "docs/features/t1533-update-1.3.md",
+        "frontend/src-tauri/src/desktop_update",
+        ".github/workflows/desktop-release.yml"
+      ],
+      "write_set": [
+        "docs/features/t1535-native-upgrade-1.3.md",
+        "docs/verification/t1535/**",
+        ".github/workflows/desktop-release.yml"
+      ],
+      "verify_commands": {
+        "implementation": [
+          "git diff --check",
+          "node docs/verification/t1535/verify.mjs"
+        ]
+      }
+    },
     "T-1532": {
       "task_id": "T-1532",
       "archetype": [

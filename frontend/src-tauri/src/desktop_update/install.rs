@@ -85,15 +85,30 @@ pub(super) fn confirm(store: &Store, version: &str) -> Result<()> {
     }
     Ok(())
 }
-fn same_build(left: &Path, right: &Path) -> Result<bool> {
-    fn digest(path: &Path) -> Result<[u8; 32]> {
-        use sha2::{Digest, Sha256};
-        let mut hash = Sha256::new();
-        let mut file = File::open(path).map_err(|_| DISK)?;
-        std::io::copy(&mut file, &mut hash).map_err(|_| DISK)?;
-        Ok(hash.finalize().into())
+fn build_digest(path: &Path) -> Result<[u8; 32]> {
+    use sha2::{Digest, Sha256};
+    let mut hash = Sha256::new();
+    let mut file = File::open(path).map_err(|_| DISK)?;
+    std::io::copy(&mut file, &mut hash).map_err(|_| DISK)?;
+    Ok(hash.finalize().into())
+}
+
+#[cfg(target_os = "macos")]
+fn prepare_agent(executable: &Path, _: &Path) -> Result<PathBuf> {
+    // Developer ID 签名覆盖应用内的 Info.plist。单独复制二进制会被系统拒绝。
+    // 同一程序从原 .app 进入升级模式，工作目录仍是本次独占的交接目录。
+    Ok(executable.to_owned())
+}
+
+#[cfg(windows)]
+fn prepare_agent(executable: &Path, dir: &Path) -> Result<PathBuf> {
+    // Windows 需要释放安装目录内的程序文件锁。
+    let agent = dir.join(AGENT);
+    fs::copy(executable, &agent).map_err(|_| DISK)?;
+    if build_digest(executable)? != build_digest(&agent)? {
+        return Err(INVALID);
     }
-    Ok(digest(left)? == digest(right)?)
+    Ok(agent)
 }
 
 // 所有目录和操作参数由壳自身决定，调用方不能提供安装路径、下载地址或命令。
@@ -107,12 +122,8 @@ pub(super) fn prepare(store: &Store, trust: &Trust, expected_digest: &str) -> Re
     let id = format!("{:032x}", rand::random::<u128>());
     let dir = agent_dir(store, &id)?;
     fs::create_dir(&dir).map_err(|_| DISK)?;
-    let agent = dir.join(AGENT);
     let result = (|| {
-        fs::copy(&executable, &agent).map_err(|_| DISK)?;
-        if !same_build(&executable, &agent)? {
-            return Err(INVALID);
-        }
+        let agent = prepare_agent(&executable, &dir)?;
         let mut child = Command::new(&agent)
             .arg(MODE)
             .current_dir(&dir)
@@ -188,6 +199,11 @@ fn run() -> Result<()> {
     use std::io::Read;
     let trust = Trust::compiled()?;
     let me = std::env::current_exe().map_err(|_| DISK)?;
+    #[cfg(target_os = "macos")]
+    let session = std::env::current_dir().map_err(|_| DISK)?;
+    #[cfg(target_os = "macos")]
+    let dir = session.as_path();
+    #[cfg(windows)]
     let dir = me.parent().ok_or(INVALID)?;
     let base = dir.parent().ok_or(INVALID)?;
     let id = dir
@@ -197,16 +213,35 @@ fn run() -> Result<()> {
         .ok_or(INVALID)?;
     let store = Store(base.into());
     if base.file_name().and_then(|n| n.to_str()) != Some("desktop-update-v1")
-        || agent_dir(&store, id)?.join(AGENT) != me
+        || agent_dir(&store, id)? != dir
     {
         return Err(INVALID);
     }
+    #[cfg(windows)]
+    if dir.join(AGENT) != me {
+        return Err(INVALID);
+    }
+    #[cfg(target_os = "macos")]
+    platform::validate_session(
+        dir,
+        &dirs::data_local_dir().ok_or(DISK)?.join(&trust.identifier),
+    )?;
     let mut input = BufReader::new(std::io::stdin().take(32_768));
     let mut line = String::new();
     input.read_line(&mut line).map_err(|_| INVALID)?;
     let order: Order = serde_json::from_str(&line).map_err(|_| INVALID)?;
     let exe = &order.executable;
-    if !exe.is_absolute() || exe.starts_with(base) || !same_build(exe, &me)? {
+    if !exe.is_absolute() || exe.starts_with(base) {
+        return Err(INVALID);
+    }
+    #[cfg(target_os = "macos")]
+    if exe != &me {
+        return Err(INVALID);
+    }
+    // 固定交接时的原版身份。Mac 换包后原路径可能已指向新版，不能拿路径和自身比较。
+    let original = build_digest(&me)?;
+    #[cfg(windows)]
+    if build_digest(exe)? != original {
         return Err(INVALID);
     }
     let release = store.ready(&trust)?.ok_or(INVALID)?;
@@ -217,7 +252,7 @@ fn run() -> Result<()> {
     save(&dir.join("listening"), b"1")?;
     let mut byte = [0u8];
     if input.read_exact(&mut byte).is_err() || byte != *b"!" {
-        finish_helper(dir, &me);
+        finish_helper(dir);
         return Err(INVALID);
     }
     // 此处开始旧壳已走完正常退出路径，任何失败都必须尝试恢复原程序。
@@ -225,23 +260,42 @@ fn run() -> Result<()> {
     if result.is_err() {
         // 不让自动检查再次拉起失败版本。保留用户主动检查和重新下载入口。
         store.clear_ready();
-        if same_build(exe, &me).unwrap_or(false) {
+        if build_digest(exe).is_ok_and(|digest| digest == original) {
             let _ = save(&store.0.join(ROLLED_BACK), release.version.as_bytes());
             let _ = launch(exe, None);
         }
     }
-    finish_helper(dir, &me);
+    finish_helper(dir);
     result
 }
 
-fn finish_helper(dir: &Path, me: &Path) {
+fn finish_helper(dir: &Path) {
     let _ = fs::remove_file(dir.join("listening"));
     let _ = fs::remove_file(dir.join("interactive"));
     let _ = fs::remove_file(dir.join("progress"));
-    if fs::remove_file(me).is_err() {
+    #[cfg(windows)]
+    if fs::remove_file(dir.join(AGENT)).is_err() {
         let _ = save(&dir.join("finished"), b"1");
     }
     let _ = fs::remove_dir(dir);
+}
+
+#[cfg(all(test, target_os = "macos"))]
+#[test]
+fn mac_helper_cleanup_preserves_installed_binary() {
+    let root = tempfile::tempdir().unwrap();
+    let exe = root.path().join("CreatorOS.app/Contents/MacOS/CreatorOS");
+    fs::create_dir_all(exe.parent().unwrap()).unwrap();
+    fs::write(&exe, b"installed").unwrap();
+    let dir = root.path().join(format!("apply-{:032x}", 3));
+    fs::create_dir(&dir).unwrap();
+    fs::write(dir.join("listening"), b"1").unwrap();
+    let agent = prepare_agent(&exe, &dir).unwrap();
+    assert_eq!(agent, exe);
+    assert!(!dir.join(AGENT).exists());
+    finish_helper(&dir);
+    assert!(!dir.exists());
+    assert_eq!(fs::read(exe).as_deref().ok(), Some(&b"installed"[..]));
 }
 
 fn launch(exe: &Path, id: Option<&str>) -> Result<Child> {
