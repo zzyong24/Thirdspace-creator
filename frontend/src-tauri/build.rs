@@ -401,6 +401,33 @@ fn main() {
     println!("cargo:rustc-env=CREATOROS_SIDECAR_ENTRY_SHA256={entry_hash}");
     println!("cargo:rerun-if-changed=sidecar/frontend/server.js");
 
+    // Windows 安装器从归档内的 CLI 恢复同一份 Node。锚点仍是原 externalBin 构建输入，
+    // 正式、渠道和已签胶囊均在编译前准备 CLI；不能用缺失的文件或客户端缓存自证。
+    if target_os == "windows" && !debug_build {
+        let binary = package_text("binaryName", "CreatorOS");
+        assert!(
+            !binary.eq_ignore_ascii_case("creatoros-server")
+                && !binary.eq_ignore_ascii_case("creatoros-server.exe"),
+            "应用名与 Windows 服务进程冲突"
+        );
+        let target = std::env::var("TARGET").expect("缺少 Windows 构建目标");
+        let host = manifest_dir.join("binaries").join(format!("creatoros-server-{target}.exe"));
+        let cli = manifest_dir.join("sidecar/cli/node.exe");
+        println!("cargo:rerun-if-changed={}", host.display());
+        println!("cargo:rerun-if-changed={}", cli.display());
+        let expected = sha256_file(&host);
+        assert!(
+            !expected.is_empty() && host.symlink_metadata().is_ok_and(|m| m.is_file() && m.len() > 0),
+            "Windows 宿主输入必须是可读取的非空普通文件"
+        );
+        assert!(
+            cli.symlink_metadata().is_ok_and(|m| m.is_file() && m.len() > 0),
+            "Windows CLI 输入必须是可读取的非空普通文件"
+        );
+        assert_eq!(sha256_file(&cli), expected, "Windows 服务和 CLI 的 Node 不一致");
+        println!("cargo:rustc-env=CREATOROS_WINDOWS_NODE_SHA256={expected}");
+    }
+
     // [T-450] 完整性抽样清单：把 sidecar/ 下关键文件(.jsc + stub .js + app 路由 + native
     // dylib/dll/.node + instrumentation.js)的 SHA-256 打包成 blob,写到 $OUT_DIR/
     // integrity-manifest.bin。运行时 lib.rs 根据 machine_id+hour 派生 seed 抽 N=12 项校验。

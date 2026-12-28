@@ -12,6 +12,68 @@ const readConfig = (name) =>
   JSON.parse(readFileSync(join(process.cwd(), "src-tauri", name), "utf8"));
 
 describe("Windows sidecar runtime 打包契约", () => {
+  it("NSIS 只传一份 Node，开发和其他平台仍保留独立宿主", () => {
+    const shared = readConfig("tauri.conf.json").bundle;
+    const win = readConfig("tauri.windows.conf.json").bundle;
+    expect(shared.externalBin).toEqual(["binaries/creatoros-server"]);
+    expect(win.externalBin).toEqual([]);
+    expect(readConfig("tauri.dev.conf.json").bundle.externalBin).toEqual(shared.externalBin);
+    const hook = readFileSync(join(process.cwd(), "src-tauri", win.windows.nsis.installerHooks), "utf8");
+    const [install, uninstall] = hook.split("!macro NSIS_HOOK_POSTUNINSTALL");
+    expect(hook).not.toMatch(/^\s*File\s+.*creatoros-server/im);
+    expect(install).toContain("/M=creatoros-server.exe");
+    expect(install).not.toContain('Delete "$INSTDIR\\creatoros-server.exe"');
+    expect(uninstall).toMatch(/\$\{If\} \$UpdateMode <> 1(?:(?!\$\{EndIf\})[\s\S])*Delete "\$INSTDIR\\creatoros-server\.exe"/);
+  });
+
+  it("从原构建宿主固定 Node 摘要，安装和启动均在交付路径前完成校验", () => {
+    const src = (p) => readFileSync(join(process.cwd(), "src-tauri", p), "utf8");
+    const build = src("build.rs"), shell = src("src/lib.rs");
+    expect(build).toContain('std::env::var("TARGET")');
+    expect(build).toContain("creatoros-server-{target}.exe");
+    expect(build).toContain("CREATOROS_WINDOWS_NODE_SHA256");
+    const start = shell.indexOf("fn materialize_windows_runtime(");
+    const init = shell.indexOf("cli_access::initialize(", start);
+    const calls = [...shell.matchAll(/windows_host::prepare\(/g)].map(m => m.index);
+    expect(calls).toHaveLength(2);
+    expect(calls[0]).toBeGreaterThan(shell.indexOf("integrity_sample_verify(&staged_sidecar", start));
+    expect(calls[0]).toBeLessThan(shell.indexOf("write_windows_runtime_pointer(", start));
+    const resolve = shell.indexOf("fn resolve_sidecar_dir(");
+    const launch = shell.indexOf("match resolve_sidecar_dir(", start);
+    expect(calls[1]).toBeGreaterThan(shell.indexOf("impl SidecarRuntime {"));
+    expect(calls[1]).toBeLessThan(resolve);
+    const paths = shell.slice(resolve, launch);
+    expect(paths).toContain("Result<SidecarRuntime, String>");
+    expect(paths).toContain("SidecarRuntime::acquire(dest)");
+    expect(paths).toContain("SidecarRuntime::acquire(selected_sidecar)");
+    expect(launch).toBeGreaterThan(resolve);
+    expect(launch).toBeLessThan(init);
+    expect(shell).toContain(".command(windows_host.path())");
+    expect(shell.indexOf("drop(windows_host)", init)).toBeGreaterThan(shell.indexOf("sidecar.spawn()", init));
+  });
+
+  it("Windows 发行输入缺失、为空或不是普通文件时不能跳过 CLI 和原宿主的一致性检查", () => {
+    const build = readFileSync(join(process.cwd(), "src-tauri/build.rs"), "utf8");
+    const inputs = build.slice(build.indexOf('let host = manifest_dir.join("binaries")'),
+      build.indexOf("cargo:rustc-env=CREATOROS_WINDOWS_NODE_SHA256"));
+    for (const name of ["host", "cli"]) {
+      expect(inputs).toContain(name + ".symlink_metadata().is_ok_and(|m| m.is_file() && m.len() > 0)");
+    }
+    expect(inputs).not.toContain("if cli.try_exists()");
+    expect(inputs).toContain("assert_eq!(sha256_file(&cli), expected");
+  });
+
+  it("只有主动卸载才清理只读宿主和离线安装错误日志", () => {
+    const shell = readFileSync(join(process.cwd(), "src-tauri/src/lib.rs"), "utf8");
+    const uninstall = shell.split('arg == "--creatoros-uninstall-runtime"')[1].split('arg == "--creatoros-install-runtime"')[0];
+    expect(uninstall).toContain("windows_host::remove_readonly_host(");
+    expect(uninstall).toContain('env!("CREATOROS_WINDOWS_NODE_SHA256")');
+    const hook = readFileSync(join(process.cwd(), "src-tauri/windows/installer-hooks.nsh"), "utf8");
+    const post = hook.split("!macro NSIS_HOOK_POSTUNINSTALL")[1].split("!macroend")[0];
+    expect(post.split("$UpdateMode <> 1")[1].split("${EndIf}")[0])
+      .toContain('Delete "$INSTDIR\\creatoros-runtime-install-error.log"');
+  });
+
   it("双端只携带单个 runtime tar 与第三方声明，避免 NSIS 压缩十几万小文件", () => {
     const shared = readConfig("tauri.conf.json");
     const windows = readConfig("tauri.windows.conf.json");

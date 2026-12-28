@@ -6,6 +6,7 @@
     }
   },
   "bundle": {
+    "externalBin": ["binaries/creatoros-server"],
     "resources": ["sidecar.tar.gz", "THIRD_PARTY_NOTICES.md"]
   }
 }

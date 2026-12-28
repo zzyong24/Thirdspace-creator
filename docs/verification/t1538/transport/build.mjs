@@ -22,7 +22,9 @@ publish=false
 base64="0.22"
 ed25519-dalek="2"
 fs2="0.4"
+memchr="2"
 minisign-verify="0.2.5"
+ring="0.17"
 reqwest={version="0.12",default-features=false,features=["blocking","json","rustls-tls"]}
 semver="1"
 serde={version="1",features=["derive"]}

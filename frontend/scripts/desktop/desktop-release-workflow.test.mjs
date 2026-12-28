@@ -93,7 +93,7 @@ describe("桌面正式构建的 Runtime Image 缓存契约", () => {
     expectUnapprovedTimeoutRejected(`${workflow}\n  t1377-unapproved-job:\n    runs-on: ubuntu-latest\n    timeout-minutes: 150\n    steps:\n      - run: true\n`);
   });
 
-  it("桌面版本权威统一为 1.3.1，且不直接覆盖公共更新清单", () => {
+  it("桌面版本权威统一为 1.3.2，且不直接覆盖公共更新清单", () => {
     const frontendPackage = JSON.parse(
       readFileSync(join(process.cwd(), "package.json"), "utf8"),
     );
@@ -108,13 +108,13 @@ describe("桌面正式构建的 Runtime Image 缓存契约", () => {
       join(process.cwd(), "src-tauri", "Cargo.lock"),
       "utf8",
     );
-    expect(frontendPackage.version).toBe("1.3.1");
-    expect(tauriConfig.version).toBe("1.3.1");
+    expect(frontendPackage.version).toBe("1.3.2");
+    expect(tauriConfig.version).toBe("1.3.2");
     expect(cargoToml).toMatch(
-      /^\[package\]\r?\nname = "creatoros-desktop"\r?\nversion = "1\.3\.1"$/m,
+      /^\[package\]\r?\nname = "creatoros-desktop"\r?\nversion = "1\.3\.2"$/m,
     );
     expect(cargoLock).toMatch(
-      /^name = "creatoros-desktop"\r?\nversion = "1\.3\.1"$/m,
+      /^name = "creatoros-desktop"\r?\nversion = "1\.3\.2"$/m,
     );
     expect(workflow).not.toContain("sites/creatoros/updates/latest.json");
   });

@@ -1,3 +1,4 @@
+// @vitest-environment node
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -5,7 +6,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable, Writable } from "node:stream";
-import { test } from "node:test";
+import { test } from "vitest";
 import { gunzipSync, inflateRawSync } from "node:zlib";
 import { packStream, readBlocks } from "./sidecar-blocks.mjs";
 
@@ -14,7 +15,7 @@ const digest = (b) => createHash("sha256").update(b).digest("hex");
 
 function fixture(t) {
   const directory = mkdtempSync(join(tmpdir(), "creatoros-sidecar-blocks-"));
-  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  t.onTestFinished(() => rmSync(directory, { recursive: true, force: true }));
   return (bytes) => {
     const path = join(directory, "sidecar.tar.gz");
     writeFileSync(path, bytes);
@@ -138,7 +139,7 @@ test("输入中断、写入失败均向打包流程报告", async () => {
 test("打包脚本流式接收系统 tar，非零退出后不覆盖上次产物，不残留半成品", async (t) => {
   const { writeSidecarTar } = await import("./build-sidecar.mjs");
   const root = mkdtempSync(join(tmpdir(), "creatoros-archive-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  t.onTestFinished(() => rmSync(root, { recursive: true, force: true }));
   const src = join(root, "test runtime");
   mkdirSync(src);
   const original = sample(192 * 1024);

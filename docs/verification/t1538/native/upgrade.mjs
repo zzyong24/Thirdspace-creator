@@ -7,12 +7,12 @@ import {
   readdirSync, rmSync, writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
-import { setTimeout as pause } from "node:timers/promises";
+import { elapsed, hash, read, waitFor } from "./runner.mjs";
 import {
-  app, args, base, childEnv, commit, data, elapsed, exe, hash, install, mac, next, prior,
-  read, reportDir, state, target, userData, waitFor, work,
-} from "./runner.mjs";
-import { boot, failCandidate, installPrior, removeWindows, runtime, verifyInstalled, verifyRelaunch } from "./app.mjs";
+  boot, failCandidate, installPrior, removeWindows, runtime, session, verifyInstalled, verifyRelaunch, verifyRepair,
+} from "./app.mjs";
+const { app, args, base, childEnv, commit, data, exe, install, mac, next, prior,
+  reportDir, state, target, userData, work } = session;
 
 const write = (path, contents) => writeFileSync(path, contents, { mode: 0o600, flag: "wx" });
 const record = (name, value) => write(join(reportDir, name + ".json"), JSON.stringify(value, null, 2) + "\n");
@@ -46,6 +46,8 @@ function download(cache) {
   assert.equal(report.source.clean, true);
   assert.equal(report.summary.target, target);
   assert.equal(report.summary.mode, args.expect);
+  assert.equal(report.summary.from, prior.version);
+  assert.equal(report.summary.to, next.version);
   assert.equal(report.old.sha256, prior.offer.sha256);
   assert.equal(report.next.sha256, next.offer.sha256);
   assert.equal(report.baseline.sha256, prior.sidecar);
@@ -151,6 +153,7 @@ const status = {
   runId: process.env.GITHUB_RUN_ID, attempt: process.env.GITHUB_RUN_ATTEMPT,
   runnerImage: process.env.ImageVersion,
   from: prior.version, to: next.version, fromPackage: prior.offer.sha256, toPackage: next.offer.sha256,
+  nsis: mac ? undefined : { before: prior.nsis, after: next.nsis, previousHost: prior.host, expectedHost: next.host },
   initial: installPrior(),
 };
 if (!mac) status.initial.installedRuntime = runtime(prior, install);
@@ -163,6 +166,7 @@ status.initial.boot = await boot(prior);
 status.initial.preserved = preserved();
 cleared();
 record("initial", status.initial);
+if (!mac) record("nsis", status.nsis);
 console.log("T1538_INITIAL", target, prior.version, status.initial.boot.pageMs);
 const cache = mkdtempSync(join(dirname(data), "creatoros-t1538-cache-"));
 try {
@@ -170,12 +174,24 @@ try {
   status.rollback = await apply(cache, true);
   record("rollback", status.rollback);
   status.upgrade = await apply(cache, false);
+  record("upgrade", status.upgrade);
 } finally {
   rmSync(cache, { recursive: true, force: true, maxRetries: 3 });
 }
 if (!mac) {
+  status.repairs = [];
+  for (const scenario of ["missing", "stale"]) {
+    const recovery = await verifyRepair(scenario);
+    recovery.userDataPreserved = preserved();
+    recovery.updateCacheCleared = cleared();
+    status.repairs.push(recovery);
+    record("repair-" + scenario, recovery);
+  }
   await removeWindows();
-  status.uninstall = { cleaned: true, userDataPreserved: preserved() };
+  status.uninstall = {
+    cleaned: true, hostRemoved: true, readOnlyHost: true, installFailureLogRemoved: true,
+    processExited: true, userDataPreserved: preserved(),
+  };
 } else {
   assert.ok(existsSync(app));
 }

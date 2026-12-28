@@ -1,4 +1,5 @@
 use super::*;
+use crate::windows_host;
 use std::os::windows::fs::OpenOptionsExt;
 use std::os::windows::process::CommandExt;
 use windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ;
@@ -64,7 +65,7 @@ impl Transaction {
         let main = exe.file_name().ok_or(INVALID)?;
         for name in [
             main,
-            "creatoros-server.exe".as_ref(),
+            windows_host::HOST.as_ref(),
             "sidecar.tar.gz".as_ref(),
             "sidecar.tar.gz.sig".as_ref(),
             "THIRD_PARTY_NOTICES.md".as_ref(),
@@ -72,6 +73,15 @@ impl Transaction {
             "WebView2Loader.dll".as_ref(),
         ] {
             let file = install.join(name);
+            if name == windows_host::HOST {
+                if name == main {
+                    return Err(INVALID);
+                }
+                if windows_host::backup_host(install, &backup).map_err(|_| DISK)? {
+                    files.push(file);
+                }
+                continue;
+            }
             if !file.try_exists().map_err(|_| DISK)? && name != main {
                 continue;
             }
@@ -111,14 +121,19 @@ impl Transaction {
         }
     }
     pub(super) fn rollback(self) -> Result<()> {
+        let backup = self.dir.join("previous");
         for file in self.files.iter().rev() {
-            let saved = self
-                .dir
-                .join("previous")
-                .join(file.file_name().ok_or(INVALID)?);
+            let name = file.file_name().ok_or(INVALID)?;
+            let mut source = if name == windows_host::HOST {
+                match windows_host::restore_source(&self.install, &backup).map_err(|_| DISK)? {
+                    Some(saved) => saved,
+                    None => continue,
+                }
+            } else {
+                File::open(backup.join(name)).map_err(|_| DISK)?
+            };
             let mut temp = tempfile::NamedTempFile::new_in(&self.install).map_err(|_| DISK)?;
-            std::io::copy(&mut File::open(saved).map_err(|_| DISK)?, &mut temp)
-                .map_err(|_| DISK)?;
+            std::io::copy(&mut source, &mut temp).map_err(|_| DISK)?;
             temp.as_file().sync_all().map_err(|_| DISK)?;
             let mut attempt = 0;
             while let Err(failed) = temp.persist(file) {

@@ -9370,7 +9370,7 @@
         "new_signing_identities": 0,
         "new_production_targets": 0
       },
-      "file_sha256": "4df6e7ddf8a8afe04cfaffebe337f9005eb83c0cd2ef295309029df6d5d9d42f"
+      "file_sha256": "2d5518dcc24e03d6fdc4dff6e6f52167df75a45857fabd7d7ec90988fccde386"
     },
     {
       "task_id": "T-1538",
@@ -9394,7 +9394,7 @@
         "new_signing_identities": 0,
         "new_production_targets": 0
       },
-      "file_sha256": "894a134cdce0b1c5aaf782e5ca51b379b8a14ffd29a9ee2bf93157ad2296920d"
+      "file_sha256": "95ba08ff43802c4e37ab4e9ef8722bc78df3bd804086373d0be8229f016cb2ee"
     },
     {
       "task_id": "T-1538",
@@ -9418,7 +9418,7 @@
         "new_signing_identities": 0,
         "new_production_targets": 0
       },
-      "file_sha256": "3edde86c563a7a21cb70ae0f008fabd9dce0075fe4f65e548be1ea0afb807494"
+      "file_sha256": "ebc25ef10e6bd0c5f7ce85a998904a9fab28bff19c9f8ce9024364c9a2e0b484"
     },
     {
       "task_id": "T-1538",
@@ -9452,7 +9452,7 @@
         "os_signing"
       ],
       "disposition": "in-budget",
-      "decision": "官方桌面版本 1.3.1",
+      "decision": "官方桌面版本 1.3.2",
       "scope_source": "docs/features/t1538-desktop-delta.md",
       "reason": "除版本号外与 1.3.0 一致，保留原有签名入口。",
       "acceptance": "核对四个版本来源和正式工作流。",
@@ -9464,7 +9464,7 @@
         "new_signing_identities": 0,
         "new_production_targets": 0
       },
-      "file_sha256": "d06dc152d926665e3885d7f0876bd05760a3567094af649074e880093669bdd8"
+      "file_sha256": "f7953228939c80ac23d498df67e71ac1ebeca9bf440a62289cfc34c7d90fd28b"
     },
     {
       "task_id": "T-1538",
@@ -9476,10 +9476,10 @@
         "language_toolchain"
       ],
       "disposition": "in-budget",
-      "decision": "同步桌面版本 1.3.1",
+      "decision": "同步桌面版本 1.3.2",
       "scope_source": "docs/features/t1538-desktop-delta.md",
-      "reason": "版本以外的依赖、凭据和工具链保持原样。",
-      "acceptance": "与上一版逐字对照并使用锁文件构建。",
+      "reason": "桌面版直接复用现有依赖图中的 memchr 和 ring，锁定的第三方包、实际生效的功能、凭据和工具链不变。",
+      "acceptance": "双端用 cargo tree 比较生产和构建依赖以及功能集合，按原锁定版本构建。",
       "budget": {
         "new_persistent_mechanisms": 0,
         "new_runtime_dependencies": 0,
@@ -9488,7 +9488,7 @@
         "new_signing_identities": 0,
         "new_production_targets": 0
       },
-      "file_sha256": "2d2b9d78e26628f405ff68ec61db83d1a00e17343afa64fe5f9893dac33fdf90"
+      "file_sha256": "8ef44a53a69debd0d2e1baf00a2b0e0f2af0943436cd83b2265d38623c986bb4"
     },
     {
       "task_id": "T-1538",
@@ -9499,7 +9499,7 @@
         "ipc"
       ],
       "disposition": "in-budget",
-      "decision": "同步桌面配置 1.3.1",
+      "decision": "同步桌面配置 1.3.2",
       "scope_source": "docs/features/t1538-desktop-delta.md",
       "reason": "版本以外的协议和桌面进程权限均保持原样。",
       "acceptance": "与 1.3.0 配置逐字对照。",
@@ -9511,7 +9511,7 @@
         "new_signing_identities": 0,
         "new_production_targets": 0
       },
-      "file_sha256": "2bb6ce991173a9135dce77a26db6212801de753c3f8a7652c3ed706a51ab9442"
+      "file_sha256": "8b3c5d83d0628bdd8233eac90b40f80c7fa98ba63327dffe014a603b036a871d"
     },
     {
       "task_id": "T-1538",
@@ -9524,7 +9524,7 @@
       "disposition": "in-budget",
       "decision": "沿用 NSIS 单次写入运行库",
       "scope_source": "docs/features/t1538-desktop-delta.md",
-      "reason": "原有压缩包交同一安装器按原字节写入，保留签名文件。",
+      "reason": "压缩包按原字节写入，并在安装后从已验证的 CLI 还原独立宿主。保留所有签名和旧路径。",
       "acceptance": "核对安装目录、压缩块、启动与卸载。",
       "budget": {
         "new_persistent_mechanisms": 0,
@@ -9534,7 +9534,7 @@
         "new_signing_identities": 0,
         "new_production_targets": 0
       },
-      "file_sha256": "b1e1815f3f09661d8a561c45411447125eca7e4ef27534ed572a8267bad22a16"
+      "file_sha256": "0e5dca320590d0b0ddb3eb9df111a45c1a0a0bcb40600bb21398bd6e5dce19bf"
     },
     {
       "task_id": "T-1538",
@@ -9604,6 +9604,56 @@
         "new_production_targets": 0
       },
       "file_sha256": "2f5877333b800006587993c76e1299f78088bddb136face24efbfe21a49c7c1b"
+    },
+    {
+      "task_id": "T-1538",
+      "files": [
+        "frontend/src-tauri/build.rs"
+      ],
+      "categories": [
+        "language_toolchain"
+      ],
+      "disposition": "in-budget",
+      "decision": "固化随包 Windows Node 摘要",
+      "scope_source": "docs/features/t1538-desktop-delta.md",
+      "reason": "复用现有宿主、构建脚本及 SHA-256，原签名链和开发入口不变。",
+      "acceptance": "检查构建输入、胶囊、NSIS 及安装后两份文件摘要。",
+      "budget": {
+        "new_persistent_mechanisms": 0,
+        "new_runtime_dependencies": 0,
+        "new_credentials": 0,
+        "new_native_executables": 0,
+        "new_signing_identities": 0,
+        "new_production_targets": 0
+      },
+      "file_sha256": "bb0e0108df4afbe9635fac8602615364ad74bc59e08186b5af8cf7b8b89de12a"
+    },
+    {
+      "task_id": "T-1538",
+      "files": [
+        "frontend/src-tauri/src/lib.rs"
+      ],
+      "categories": [
+        "credential_store",
+        "installer_deploy",
+        "ipc",
+        "language_toolchain",
+        "os_signing"
+      ],
+      "disposition": "in-budget",
+      "decision": "Windows 安装时复原原有宿主",
+      "scope_source": "docs/features/t1538-desktop-delta.md",
+      "reason": "CLI 与服务名称及通信边界不变，归档中只保留一份 Node。以构建摘要校验后原子落地，异常时从已验证的同版归档恢复。",
+      "acceptance": "核对同版与跨版、安装与自修复、桌面进程、检查失败回退和临时目录清理。",
+      "budget": {
+        "new_persistent_mechanisms": 0,
+        "new_runtime_dependencies": 0,
+        "new_credentials": 0,
+        "new_native_executables": 0,
+        "new_signing_identities": 0,
+        "new_production_targets": 0
+      },
+      "file_sha256": "3b98f97b6e0dffa0ffddc65d8e37e8b6868c87d0acab97963a66336db323b434"
     }
   ],
   "historical_baselines": []

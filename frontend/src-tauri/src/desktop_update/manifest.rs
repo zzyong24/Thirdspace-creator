@@ -13,6 +13,15 @@ pub(super) const MAX_MANIFEST: u64 = 64 * 1024;
 const SCHEMA: &str = "creatoros-desktop-update/v1";
 const MAX_PACKAGE: u64 = 4 * 1024 * 1024 * 1024;
 
+pub(super) fn digest_hex(value: ring::digest::Digest) -> String {
+    use std::fmt::Write as _;
+    let mut hex = String::with_capacity(64);
+    for byte in value.as_ref() {
+        write!(hex, "{byte:02x}").expect("写入 String 不会失败");
+    }
+    hex
+}
+
 #[derive(Clone)]
 pub(super) struct Trust {
     pub package: String,
@@ -229,13 +238,13 @@ impl Trust {
         mut progress: impl FnMut(u64) -> Result<()>,
         produce: impl FnOnce(&mut dyn FnMut(&[u8]) -> Result<()>) -> Result<()>,
     ) -> Result<()> {
-        use sha2::{Digest, Sha256};
+        use ring::digest::{Context, SHA256};
         let public = String::from_utf8(decode(&self.updater_key)?).map_err(|_| INVALID)?;
         let key = minisign_verify::PublicKey::decode(&public).map_err(|_| INVALID)?;
         let signature = String::from_utf8(decode(&release.signature)?).map_err(|_| INVALID)?;
         let signature = minisign_verify::Signature::decode(&signature).map_err(|_| INVALID)?;
         let mut verifier = key.verify_stream(&signature).map_err(|_| INVALID)?;
-        let mut hash = Sha256::new();
+        let mut hash = Context::new(&SHA256);
         let mut total = 0u64;
         produce(&mut |bytes| {
             total += bytes.len() as u64;
@@ -250,7 +259,7 @@ impl Trust {
         if total != release.size {
             return Err(NETWORK);
         }
-        if format!("{:x}", hash.finalize()) != release.sha256 {
+        if digest_hex(hash.finish()) != release.sha256 {
             return Err(INVALID);
         }
         verifier.finalize().map_err(|_| INVALID)

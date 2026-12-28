@@ -17,6 +17,9 @@ for (const file of ["Cargo.lock", "Cargo.toml"]) {
     .match(/^name = "creatoros-desktop"\r?\nversion = "([^"]+)"$/m)?.[1], version);
 }
 const win = config("frontend/src-tauri/tauri.windows.conf.json").bundle;
+assert.deepEqual(win.externalBin, []);
+assert.deepEqual(config("frontend/src-tauri/tauri.dev.conf.json").bundle.externalBin,
+  config("frontend/src-tauri/tauri.conf.json").bundle.externalBin);
 assert.equal(win.windows.nsis.compression, "none");
 assert.ok(win.resources.includes("sidecar.tar.gz.sig"));
 assert.ok(!win.resources.includes("sidecar.tar.gz"));

@@ -16,6 +16,8 @@ use std::time::Duration;
 // [T-372 L2] Rust 校验门纵切:激活校验决策链(验签/防重放/防回拨/.license 放行权威)见 license.rs。
 mod license;
 mod desktop_update;
+#[cfg(any(windows, test))]
+mod windows_host;
 mod license_restore;
 mod secure_strings;
 #[cfg(not(debug_assertions))]
@@ -1308,63 +1310,57 @@ fn migrate_windows_runtime_to_app_data(
         return Err("安装目录内的运行环境不匹配，将使用随包资源".to_string());
     }
     std::fs::create_dir_all(app_data_dir).map_err(|e| format!("创建 appDataDir 失败: {e}"))?;
-    let staging = app_data_dir.join(format!(".runtime-images-migration-{}", std::process::id()));
+    // 在同卷创建本次专属目录。复制、验签或原子切换失败时，只回收本次的半份运行库。
+    let pending = tempfile::Builder::new()
+        .prefix(".runtime-images-migration-")
+        .tempdir_in(app_data_dir)
+        .map_err(|e| format!("无法准备运行环境迁移目录: {e}"))?;
+    let staging = pending.path();
     let replaced = app_data_dir.join(format!(".runtime-images-replaced-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&staging);
     let _ = std::fs::remove_dir_all(&replaced);
-    copy_runtime_tree(&legacy, &staging, &mut 0)?;
+    copy_runtime_tree(&legacy, staging, &mut 0)?;
     let pointer = staging.join("runtime-current.txt");
     let runtime_id = match std::fs::read_to_string(&pointer) {
         Ok(runtime_id) => runtime_id.trim().to_string(),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             let Some(runtime_id) =
-                find_unique_verified_windows_runtime(&staging, expected_entry_hash, archive_hash)
-                    .inspect_err(|_| {
-                    let _ = std::fs::remove_dir_all(&staging);
-                })?
+                find_unique_verified_windows_runtime(staging, expected_entry_hash, archive_hash)?
             else {
-                let _ = std::fs::remove_dir_all(&staging);
                 eprintln!(
                     "[shell] 旧 Windows runtime 缺 current 指针且无法唯一验证，保留旧副本并进入安装资源兜底"
                 );
                 return Ok(());
             };
-            write_windows_runtime_pointer(&staging, &runtime_id).inspect_err(|_| {
-                let _ = std::fs::remove_dir_all(&staging);
-            })?;
+            write_windows_runtime_pointer(staging, &runtime_id)?;
             eprintln!(
                 "[shell] 旧 Windows runtime 缺 current 指针，已从唯一完整副本恢复: {runtime_id}"
             );
             runtime_id
         }
         Err(error) => {
-            let _ = std::fs::remove_dir_all(&staging);
             return Err(format!("读取迁移副本 current 指针失败: {error}"));
         }
     };
     if !is_safe_windows_runtime_id(&runtime_id) {
-        let _ = std::fs::remove_dir_all(&staging);
         return Err("迁移副本 current 指针非法".to_string());
     }
     verify_installed_runtime(
         &staging.join(&runtime_id).join("sidecar"),
         expected_entry_hash,
         archive_hash,
-    )
-    .inspect_err(|_| {
-        let _ = std::fs::remove_dir_all(&staging);
-    })?;
+    )?;
     let had_current = current.exists();
     if had_current {
         std::fs::rename(&current, &replaced)
             .map_err(|e| format!("暂存旧 appData runtime 失败: {e}"))?;
     }
-    if let Err(error) = std::fs::rename(&staging, &current) {
+    if let Err(error) = std::fs::rename(staging, &current) {
         if had_current {
             let _ = std::fs::rename(&replaced, &current);
         }
         return Err(format!("提交 runtime 迁移失败: {error}"));
     }
+    let _ = pending.keep();
     // 安装目录与旧 appData 都只含可再生 runtime。新副本通过完整性校验并原子切换后，
     // 清理失败不再反向阻断已经可用的启动路径；用户项目、数据库、密钥和日志不在这些目录内。
     if let Err(error) = std::fs::remove_dir_all(&legacy) {
@@ -1425,6 +1421,14 @@ fn materialize_windows_runtime(install_dir: &std::path::Path) -> Result<PathBuf,
         )?;
         // 构建清单在安装器子进程里同样可用；固定 seed 只用于额外抽样，不替代入口硬校验。
         integrity_sample_verify(&staged_sidecar, "windows-installer")?;
+        // 目录切换前释放暂存树上的校验句柄，Windows 不允许重命名仍被锁定的目录。
+        #[cfg(all(windows, not(debug_assertions)))]
+        drop(windows_host::prepare(
+            install_dir,
+            &staged_sidecar,
+            env!("CREATOROS_WINDOWS_NODE_SHA256"),
+            false,
+        )?);
 
         if final_runtime.exists() {
             std::fs::remove_dir_all(&final_runtime)
@@ -1981,6 +1985,29 @@ fn splash_status(app: &AppHandle, msg: &str) {
     }
 }
 
+struct SidecarRuntime {
+    dir: PathBuf,
+    #[cfg(all(windows, not(debug_assertions)))]
+    windows_host: windows_host::VerifiedHost,
+}
+
+impl SidecarRuntime {
+    // 先验证 CLI 和服务宿主，再交出运行路径。保持校验句柄直到子进程建立。
+    fn acquire(dir: PathBuf) -> Result<Self, String> {
+        #[cfg(all(windows, not(debug_assertions)))]
+        let windows_host = {
+            let exe = std::env::current_exe().map_err(|e| format!("无法定位安装目录: {e}"))?;
+            let install = exe.parent().ok_or("无法定位安装目录")?;
+            windows_host::prepare(install, &dir, env!("CREATOROS_WINDOWS_NODE_SHA256"), true)?
+        };
+        Ok(Self {
+            dir,
+            #[cfg(all(windows, not(debug_assertions)))]
+            windows_host,
+        })
+    }
+}
+
 /// 定位 sidecar 组装目录(内含 frontend/ + backend/ + node_modules/ + lib/)。
 /// 全平台 bundle 都带单文件 tarball；Windows 安装期物化到 `$INSTDIR/runtime-images`，
 /// macOS/Linux 以及旧 Windows 包仍可在 appDataDir 原子解压。
@@ -1990,14 +2017,14 @@ fn splash_status(app: &AppHandle, msg: &str) {
 ///   ④ 兼容路径:tar → appDataDir/runtime/<version>/sidecar。
 /// [T-372 L2] 返回 Err = 入口完整性校验失败 → 上层**拒绝 spawn**(不再静默把被篡改的
 /// sidecar 跑起来)。其余路径语义不变。
-fn resolve_sidecar_dir(app: &AppHandle) -> Result<PathBuf, String> {
+fn resolve_sidecar_dir(app: &AppHandle) -> Result<SidecarRuntime, String> {
     #[cfg(debug_assertions)]
     if let Ok(dir) = std::env::var("CREATOROS_SIDECAR_DIR") {
         let p = PathBuf::from(dir);
         if p.exists() {
             // 显式覆盖(打包验证/测试用)→ 信任操作者,跳过哈希校验(有日志,不静默)。
             eprintln!("[shell] CREATOROS_SIDECAR_DIR 显式覆盖,跳过入口完整性校验");
-            return Ok(p);
+            return SidecarRuntime::acquire(p);
         }
     }
     // dev:源目录(symlink 完好)。CARGO_MANIFEST_DIR 是 src-tauri/ 的编译期绝对路径。
@@ -2009,7 +2036,7 @@ fn resolve_sidecar_dir(app: &AppHandle) -> Result<PathBuf, String> {
     {
         let dev_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("sidecar");
         if dev_dir.join("frontend").join("server.js").exists() {
-            return Ok(dev_dir);
+            return SidecarRuntime::acquire(dev_dir);
         }
     }
     #[cfg(not(debug_assertions))]
@@ -2047,12 +2074,17 @@ fn resolve_sidecar_dir(app: &AppHandle) -> Result<PathBuf, String> {
                     Ok(Some(dest)) => {
                         let machine_id = resolve_machine_id(app).unwrap_or_default();
                         integrity_sample_verify(&dest, &machine_id)?;
-                        let _ = cleanup_legacy_runtime_root(&data_dir);
-                        eprintln!(
-                            "[shell] Windows 使用包级 appDataDir runtime → {}",
-                            dest.display()
-                        );
-                        return Ok(dest);
+                        match SidecarRuntime::acquire(dest) {
+                            Ok(runtime) => {
+                                let _ = cleanup_legacy_runtime_root(&data_dir);
+                                eprintln!("[shell] Windows 使用包级 appDataDir runtime → {}", runtime.dir.display());
+                                return Ok(runtime);
+                            }
+                            Err(e) => {
+                                eprintln!("[shell] 运行程序校验失败，尝试从安装归档恢复: {e}");
+                                installed_runtime_error = Some(e);
+                            }
+                        }
                     }
                     Ok(None) => {
                         eprintln!("[shell] Windows 安装期 runtime 指针不存在，进入兼容解压路径");
@@ -2105,6 +2137,10 @@ fn resolve_sidecar_dir(app: &AppHandle) -> Result<PathBuf, String> {
         |candidate| {
             #[cfg(windows)]
             {
+                #[cfg(not(debug_assertions))]
+                if windows_host::verify_cli(candidate, env!("CREATOROS_WINDOWS_NODE_SHA256")).is_err() {
+                    return false;
+                }
                 verify_direct_sidecar_dir_with_hash(
                     candidate,
                     env!("CREATOROS_SIDECAR_ENTRY_SHA256"),
@@ -2144,7 +2180,7 @@ fn resolve_sidecar_dir(app: &AppHandle) -> Result<PathBuf, String> {
     std::thread::spawn(move || {
         cleanup_stale_runtimes(&runtime_root, &keep);
     });
-    Ok(selected_sidecar)
+    SidecarRuntime::acquire(selected_sidecar)
 }
 
 /// [T-663] 定位随包 sidecar tarball。
@@ -2268,7 +2304,17 @@ pub fn run() {
             .and_then(|p| p.parent().map(std::path::Path::to_path_buf));
         let result = install_dir
             .ok_or_else(|| "无法定位 CreatorOS 安装目录".to_string())
-            .and_then(|dir| remove_windows_installed_runtime(&dir))
+            .and_then(|dir| {
+                // 只处理可验证的只读副本。普通文件交给 NSIS，异常文件不能阻断运行库清理。
+                #[cfg(not(debug_assertions))]
+                if let Err(err) = windows_host::remove_readonly_host(
+                    &dir,
+                    env!("CREATOROS_WINDOWS_NODE_SHA256"),
+                ) {
+                    eprintln!("[uninstaller] 只读宿主保留: {err}");
+                }
+                remove_windows_installed_runtime(&dir)
+            })
             .and_then(|_| cli_access::uninstall_launcher());
         match result {
             Ok(()) => std::process::exit(0),
@@ -2527,7 +2573,11 @@ pub fn run() {
             //       ③resource 目录(bundle 兜底)。
             // [T-372 L2] 入口完整性不过 → 拒绝 spawn(eprintln 人话后 panic;此刻 logger 尚未
             // 初始化,dev/终端可见;打包态 crash 报告可见 panic message。不把被篡改的 JS 跑起来)。
-            let sidecar_dir = match resolve_sidecar_dir(&app.handle()) {
+            let SidecarRuntime {
+                dir: sidecar_dir,
+                #[cfg(all(windows, not(debug_assertions)))]
+                windows_host,
+            } = match resolve_sidecar_dir(&app.handle()) {
                 Ok(d) => d,
                 Err(e) => {
                     eprintln!("[shell] {e}");
@@ -2843,8 +2893,8 @@ pub fn run() {
             //     (mini .app,Info.plist 含 LSUIElement=true)→ LaunchServices 读到该声明 → node 不注册为
             //     GUI app、不进 Dock(解决用户看到「两个图标」)。tauri sidecar 走的是 externalBin 那份**裸**
             //     node,会被注册进 Dock,故 macOS 不用它。
-            //   · Win/Linux 保持原 `app.shell().sidecar("creatoros-server")`(externalBin)逻辑不动
-            //     (那边 Dock 图标不是问题)。[T-372 W5] Windows console 黑窗已闭环:壳自身
+            //   · Windows 发行版使用已验证宿主的绝对路径，开发版和 Linux 使用 externalBin。
+            //     [T-372 W5] Windows console 黑窗已闭环:壳自身
             //     main.rs `windows_subsystem="windows"`;sidecar node.exe 由 tauri-plugin-shell
             //     spawn,其 Command 构造恒带 CREATE_NO_WINDOW(plugin 2.3.5 process/mod.rs:173,
             //     已核实源码);sidecar 再往下的 ffmpeg/子进程由 Node 侧 spawn windowsHide 抑制。
@@ -3137,10 +3187,14 @@ pub fn run() {
                         None
                     }
                 };
+                #[cfg(all(windows, not(debug_assertions)))]
+                let sidecar = app.shell().command(windows_host.path());
+                #[cfg(any(not(windows), debug_assertions))]
                 let sidecar = app
                     .shell()
                     .sidecar("creatoros-server")
-                    .expect("sidecar `creatoros-server` 未在 tauri.conf.json externalBin 注册")
+                    .expect("无法定位 creatoros-server");
+                let sidecar = sidecar
                     // [T-562] verdict 公钥与 Next standalone 资源按 process.cwd() 解析。
                     // 快捷方式启动时 cwd 不可靠，必须固定到随包 frontend 目录。
                     .current_dir(&sidecar_frontend_dir)
@@ -3260,6 +3314,8 @@ pub fn run() {
                         panic!("启动 creatoros-server sidecar 失败: {e}");
                     }
                 };
+                #[cfg(all(windows, not(debug_assertions)))]
+                drop(windows_host);
                 #[cfg(windows)]
                 if let Some(bridge) = private_bridge {
                     let running = bridge.start(child.pid(), app_data_dir.join("workbench"));
@@ -4039,6 +4095,27 @@ mod runtime_cleanup_tests {
         assert!(install_runtime_root.exists());
         let _ = std::fs::remove_dir_all(&install_dir);
         let _ = std::fs::remove_dir_all(&app_data);
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn windows_migration_discards_partial_copy_but_keeps_both_originals() {
+        let install = tempfile::tempdir().unwrap();
+        let data = tempfile::tempdir().unwrap();
+        let source = install.path().join("runtime-images");
+        let current = data.path().join("runtime-images");
+        std::fs::create_dir(&source).unwrap();
+        std::fs::create_dir(&current).unwrap();
+        std::fs::write(source.join("bundled"), b"source").unwrap();
+        std::fs::write(current.join("previous"), b"prior").unwrap();
+        // 拷贝遇到不允许的链接。只有本次未完成的迁移目录需要被回收。
+        std::os::unix::fs::symlink(current.join("previous"), source.join("invalid")).unwrap();
+        let err = super::migrate_windows_runtime_to_app_data(install.path(), data.path(), "", "")
+            .unwrap_err();
+        assert!(err.contains("符号链接"));
+        assert_eq!(std::fs::read(source.join("bundled")).unwrap(), b"source");
+        assert_eq!(std::fs::read(current.join("previous")).unwrap(), b"prior");
+        assert_eq!(std::fs::read_dir(data.path()).unwrap().count(), 1);
     }
 
     #[test]

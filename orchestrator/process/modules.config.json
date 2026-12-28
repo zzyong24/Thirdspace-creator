@@ -18,6 +18,64 @@
     ]
   },
   "modules": {
+    "T-1539": {
+      "task_id": "T-1539",
+      "archetype": [
+        "orchestration"
+      ],
+      "tasks": [
+        "implementation"
+      ],
+      "depends_on": [
+        "T-1538"
+      ],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t1539-publish.md",
+        "docs/features/t1538-desktop-delta.md",
+        "docs/verification/t1538/README.md",
+        "docs/verification/t1537/README.md",
+        "docs/RELEASING.md",
+        "website/buy/deploy/README.md"
+      ],
+      "write_set": [
+        "docs/features/t1539-publish.md",
+        "docs/verification/t1539/**",
+        "website/buy/products/creatoros.json"
+      ],
+      "verify_commands": {
+        "implementation": [
+          "git diff --check",
+          "node docs/verification/t1539/verify.mjs",
+          "node --test website/assets.test.mjs website/pricing.test.mjs"
+        ]
+      }
+    },
+    "T-1540": {
+      "task_id": "T-1540",
+      "archetype": [
+        "orchestration"
+      ],
+      "tasks": [
+        "implementation"
+      ],
+      "depends_on": [],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t1540-fifo.md",
+        "backend/src/modules/ai-runtime/local-codex-status.service.ts"
+      ],
+      "write_set": [
+        "docs/features/t1540-fifo.md",
+        "backend/src/modules/ai-runtime/local-codex-status-handoff.public.test.ts"
+      ],
+      "verify_commands": {
+        "implementation": [
+          "git diff --check",
+          "pnpm -C backend exec vitest run src/modules/ai-runtime/local-codex-status-handoff.public.test.ts --retry=0"
+        ]
+      }
+    },
     "T-1538": {
       "task_id": "T-1538",
       "archetype": [
@@ -59,14 +117,24 @@
         "frontend/src-tauri/Cargo.toml",
         "frontend/src-tauri/Cargo.lock",
         "frontend/package.json",
-        ".github/workflows/desktop-release.yml"
+        ".github/workflows/desktop-release.yml",
+        "frontend/src-tauri/build.rs",
+        "frontend/src-tauri/src/lib.rs",
+        "frontend/src-tauri/src/windows_host.rs",
+        "frontend/src-tauri/src/windows_host_tests.rs",
+        "frontend/src-tauri/tauri.dev.conf.json",
+        "frontend/scripts/desktop/sidecar-blocks.test.mjs",
+        "frontend/scripts/desktop/desktop-update-blocks.test.mjs"
       ],
       "verify_commands": {
         "implementation": [
           "git diff --check",
-          "node --test frontend/scripts/desktop/desktop-update*.node.test.mjs frontend/scripts/desktop/sidecar-blocks.node.test.mjs docs/verification/t1538/transport/server.test.mjs",
+          "node --test frontend/scripts/desktop/release-hardening.node.test.mjs frontend/scripts/desktop/release-clean-boundary.node.test.mjs frontend/scripts/desktop/sign-sidecar.node.test.mjs docs/verification/t1538/transport/server.test.mjs docs/verification/t1538/native/guard.test.mjs",
           "TAURI_CONFIG='{\"bundle\":{\"externalBin\":[],\"resources\":[]}}' cargo test --locked --manifest-path frontend/src-tauri/Cargo.toml --lib desktop_update",
-          "node docs/verification/t1538/verify.mjs"
+          "node docs/verification/t1538/verify.mjs",
+          "pnpm -C frontend exec vitest run scripts/desktop/sidecar-blocks.test.mjs scripts/desktop/desktop-update-blocks.test.mjs scripts/desktop/desktop-update.test.mjs scripts/desktop/windows-runtime-config.test.mjs",
+          "TAURI_CONFIG='{\"bundle\":{\"externalBin\":[],\"resources\":[]}}' cargo test --locked --manifest-path frontend/src-tauri/Cargo.toml --lib windows_host",
+          "node tools/timeout-policy/verify.mjs"
         ]
       }
     },

@@ -1,11 +1,13 @@
 //! 复用已安装的运行库压缩块。索引包含偏移、长度、摘要和少量原始字节，不能指定本地路径或外部下载地址。
+#[cfg(test)]
+mod scan_tests;
 mod transfer;
-use super::manifest::{Release, Result, Trust, INVALID};
+use super::manifest::{digest_hex, Release, Result, Trust, INVALID};
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use reqwest::blocking::{Client, Response};
+use ring::digest::{digest, SHA256};
 use serde::Deserialize;
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 use std::{
     collections::HashMap,
     fs::{self, File},
@@ -58,7 +60,7 @@ pub(super) struct Plan {
 }
 
 fn checksum(data: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(data))
+    digest_hex(digest(&SHA256, data))
 }
 fn hex_digest(s: &str) -> bool {
     s.len() == 64
@@ -94,6 +96,7 @@ fn scan(file: &mut File, progress: &mut impl FnMut(u64) -> Result<()>) -> Result
     let mut used: usize = 0;
     let mut absolute = 0u64;
     let mut count = 0;
+    let marker = memchr::memmem::Finder::new(MARKER);
     loop {
         progress(0)?;
         let end = (used + 128 * 1024).min(buf.len());
@@ -101,10 +104,7 @@ fn scan(file: &mut File, progress: &mut impl FnMut(u64) -> Result<()>) -> Result
         let total = used + n;
         let mut start = 0;
         let mut scan = used.saturating_sub(MARKER.len() - 1);
-        while let Some(at) = buf[scan..total]
-            .windows(MARKER.len())
-            .position(|w| w == MARKER)
-        {
+        while let Some(at) = marker.find(&buf[scan..total]) {
             let stop = scan + at + MARKER.len();
             count += 1;
             if stop - start > MAX_BLOCK || count > MAX_COUNT {
@@ -119,6 +119,9 @@ fn scan(file: &mut File, progress: &mut impl FnMut(u64) -> Result<()>) -> Result
         }
         if n == 0 {
             if used > 0 {
+                if count == MAX_COUNT {
+                    return Err(INVALID);
+                }
                 found.insert(checksum(&buf[..used]), (absolute, used));
             }
             return Ok(found);

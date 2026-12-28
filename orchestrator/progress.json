@@ -4,13 +4,80 @@
     "work_branch": "main"
   },
   "summary": {
-    "verticals": 351,
+    "verticals": 353,
     "tasks_done": 112,
-    "tasks_total": 478,
-    "tasks_pending": 366,
+    "tasks_total": 480,
+    "tasks_pending": 368,
     "verticals_complete": 51
   },
   "verticals": [
+    {
+      "id": "T-1539",
+      "archetype": [
+        "orchestration"
+      ],
+      "task_id": "T-1539",
+      "tasks": [
+        {
+          "step": "implementation",
+          "status": "pending"
+        }
+      ],
+      "blocked_reason": null,
+      "depends_on": [
+        "T-1538"
+      ],
+      "step_depends_on": {},
+      "write_set": [
+        "docs/features/t1539-publish.md",
+        "docs/verification/t1539/**",
+        "website/buy/products/creatoros.json"
+      ],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t1539-publish.md",
+        "docs/features/t1538-desktop-delta.md",
+        "docs/verification/t1538/README.md",
+        "docs/verification/t1537/README.md",
+        "docs/RELEASING.md",
+        "website/buy/deploy/README.md"
+      ],
+      "exclusive_resources": [],
+      "step_write_set": {},
+      "step_read_set": {},
+      "step_exclusive_resources": {},
+      "commits": {}
+    },
+    {
+      "id": "T-1540",
+      "archetype": [
+        "orchestration"
+      ],
+      "task_id": "T-1540",
+      "tasks": [
+        {
+          "step": "implementation",
+          "status": "pending"
+        }
+      ],
+      "blocked_reason": null,
+      "depends_on": [],
+      "step_depends_on": {},
+      "write_set": [
+        "docs/features/t1540-fifo.md",
+        "backend/src/modules/ai-runtime/local-codex-status-handoff.public.test.ts"
+      ],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t1540-fifo.md",
+        "backend/src/modules/ai-runtime/local-codex-status.service.ts"
+      ],
+      "exclusive_resources": [],
+      "step_write_set": {},
+      "step_read_set": {},
+      "step_exclusive_resources": {},
+      "commits": {}
+    },
     {
       "id": "T-1538",
       "archetype": [
@@ -50,7 +117,14 @@
         "frontend/src-tauri/Cargo.toml",
         "frontend/src-tauri/Cargo.lock",
         "frontend/package.json",
-        ".github/workflows/desktop-release.yml"
+        ".github/workflows/desktop-release.yml",
+        "frontend/src-tauri/build.rs",
+        "frontend/src-tauri/src/lib.rs",
+        "frontend/src-tauri/src/windows_host.rs",
+        "frontend/src-tauri/src/windows_host_tests.rs",
+        "frontend/src-tauri/tauri.dev.conf.json",
+        "frontend/scripts/desktop/sidecar-blocks.test.mjs",
+        "frontend/scripts/desktop/desktop-update-blocks.test.mjs"
       ],
       "read_set": [
         "AGENTS.md",

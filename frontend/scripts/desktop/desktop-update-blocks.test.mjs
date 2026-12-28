@@ -1,3 +1,4 @@
+// @vitest-environment node
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash, generateKeyPairSync, randomBytes, sign, verify } from "node:crypto";
@@ -5,7 +6,7 @@ import { createWriteStream, existsSync, mkdirSync, mkdtempSync, readFileSync, rm
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
-import { test } from "node:test";
+import { test } from "vitest";
 import { fileURLToPath } from "node:url";
 import { constants, crc32, deflateRawSync, gunzipSync, inflateRawSync } from "node:zlib";
 import { verifyIndex } from "./desktop-update-blocks.mjs";
@@ -40,7 +41,7 @@ function segments() {
 
 function fixture(t, os = target) {
   const work = mkdtempSync(join(tmpdir(), "creatoros-delta-"));
-  t.after(() => rmSync(work, { recursive: true, force: true }));
+  t.onTestFinished(() => rmSync(work, { recursive: true, force: true }));
   const { privateKey: key, publicKey: root } = generateKeyPairSync("ed25519");
   const folder = join(work, "bundle");
   mkdirSync(folder);

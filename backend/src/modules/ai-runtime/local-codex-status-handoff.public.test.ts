@@ -22,15 +22,50 @@ async function waitUntil(fn:()=>boolean,label:string){
  throw Error('OBSERVATION_DEADLINE:'+label);
 }
 type Kind='fifo'|'authenticated'|'text-only'|'runtime-failure'|'cancel'|'cleanup-failure';
-type Event={type:string;time:number;pid:number;cwd?:string;n?:number;image?:boolean;method?:string;message?:{type:string}};
+type Event={type:string;time:number;pid:number;cwd?:string;requestId?:string;cwdRemoved?:boolean;image?:boolean;method?:string;message?:{type:string;requestId?:string}};
+const statusInput=(event:Event)=>event.type==='input'&&event.message?.type==='status';
+const resultOutput=(event:Event)=>event.type==='output'&&event.message?.type==='result';
+
+function assertFifoHandoff(log:Event[]){
+ const requests=log.filter(statusInput),replies=log.filter(resultOutput);
+ const sessions=log.filter(x=>x.type==='session');
+ assert.equal(new Set(log.map(x=>x.pid)).size,1,'复用同一个真实状态进程');
+ assert.deepEqual(requests.map(x=>x.message?.requestId?.split(':')[0]),['fifo0','fifo1','fifo2'],'三个请求按序各发送一次');
+ assert.equal(sessions.length,3,'第三个排队请求必须进入真实会话');
+ assert.equal(new Set(sessions.map(x=>x.cwd)).size,3,'每个请求使用独立目录');
+ assert.equal(log.filter(x=>x.type==='cleanup-finished').length,3);
+ assert.equal(replies.length,3);
+ // 两个槽独立释放。第三个请求只能在其中一个清理并回复后发送。
+ assert.ok(log.indexOf(replies[0]!)<log.indexOf(requests[2]!));
+ for(const request of requests){
+  const id=request.message?.requestId;
+  assert.ok(id);
+  const session=sessions.find(x=>x.requestId===id);
+  const closed=log.find(x=>x.type==='cleanup-finished'&&x.requestId===id);
+  const reply=replies.find(x=>x.message?.requestId===id);
+  assert.ok(session?.cwd&&closed&&reply);
+  assert.equal(closed.cwd,session.cwd);
+  assert.equal(reply.requestId,id);
+  assert.ok(log.indexOf(request)<log.indexOf(session)&&log.indexOf(session)<log.indexOf(closed));
+  assert.ok(log.indexOf(closed)<log.indexOf(reply),'清理完成后才能回复对应请求');
+  assert.equal(reply.cwdRemoved,true,'回复前必须删除对应会话目录');
+  assert.equal(fs.existsSync(session.cwd),false);
+ }
+}
 async function exercise(kind:Kind){
  const root=fs.mkdtempSync(path.join(tmpdir(),'creatoros-status-public-regression-'));fs.chmodSync(root,0o700);ownedRoots.push(root);
  // 仅临时目录指向本case；不覆盖HOME/CODEX_HOME。外部SDK fixture根本不访问认证文件。
  for(const key of ['TMPDIR','TEMP','TMP'])vi.stubEnv(key,root);
  const events=path.join(root,'events.ndjson'),gate=path.join(root,'release-cleanup');
- const fixture=`const fs=require('node:fs');const log=x=>fs.appendFileSync(${JSON.stringify(events)},JSON.stringify({...x,time:Date.now(),pid:process.pid})+'\\n');
- const send=process.send.bind(process);process.send=(...args)=>{log({type:'output',message:args[0]});return send(...args);};
- let wires=0;process.on('message',m=>{log({type:'input',message:m});if(m.type==='status'){const n=++wires;log({type:'wire',id:m.requestId,n});setImmediate(()=>log({type:'wire-handled',n}));}});
+ // fixture 先于 producer 注册监听器，沿真实异步调用链记录请求归属和发回结果时的目录状态。
+ const fixture=`const fs=require('node:fs');
+ const {AsyncLocalStorage}=require('node:async_hooks'),context=new AsyncLocalStorage();
+ const log=x=>fs.appendFileSync(${JSON.stringify(events)},JSON.stringify({...x,requestId:context.getStore()?.requestId,time:Date.now(),pid:process.pid})+'\\n');
+ const send=process.send.bind(process);process.send=(...args)=>{
+  const cwd=context.getStore()?.cwd;
+  log({type:'output',message:args[0],cwdRemoved:cwd&&!fs.existsSync(cwd)});return send(...args);
+ };
+ process.on('message',m=>{context.enterWith({requestId:m.requestId});log({type:'input',message:m});});
  export function createRequire(){return {resolve:()=>'/fixture/package.json'};}
  export async function readFile(){return '{"version":"0.159.3"}';}
  export async function realpath(){return 'external-protocol-fixture-not-executed';}
@@ -41,7 +76,7 @@ async function exercise(kind:Kind){
  }
  export class CodexHostError extends Error{constructor(code){super(code);this.code=code;}}
  export class CodexRpcSession{
-  constructor(binary,args,{cwd}){this.cwd=cwd;log({type:'session',cwd,image:args.includes('features.image_generation=true')});}
+  constructor(binary,args,{cwd}){this.cwd=cwd;context.getStore().cwd=cwd;log({type:'session',cwd,image:args.includes('features.image_generation=true')});}
   initialized(){}
   async request(method){
    log({type:'rpc',method});
@@ -79,13 +114,14 @@ async function exercise(kind:Kind){
  try{
   if(kind==='fifo'){
    await waitUntil(()=>rows().filter(x=>x.type==='cleanup-start').length===2,'two-owned-cleanups');
-   fs.writeFileSync(gate,'release');await waitUntil(()=>rows().some(x=>x.type==='wire-handled'&&x.n===3),'third-actual-ipc-processed');
-   assert.equal(rows().filter(x=>x.type==='session').length,3,'third queued request reaches actual producer after cleanup');
+   const blocked=rows();
+   assert.equal(blocked.filter(statusInput).length,2,'两个槽仍在清理时第三个请求必须排队');
+   assert.equal(blocked.filter(resultOutput).length,0,'清理期间不能提前回复');
+   fs.writeFileSync(gate,'release');
+   await waitUntil(()=>rows().filter(x=>x.type==='session').length>=3,'third-session-created');
    const values=await Promise.all(jobs);assert.equal(values.length,3);
    for(const value of values){assert.equal(value.loginStatus,'unauthenticated');assert.equal(value.errorCode,'CODEX_LOGIN_REQUIRED');assert.equal(value.version,'0.159.3');}
-   const log=rows();assert.equal(log.filter(x=>x.type==='wire').length,3,'no retry or duplicate status request');
-   assert.equal(log.filter(x=>x.type==='cleanup-finished').length,3);assert.equal(new Set(log.map(x=>x.pid)).size,1,'one real reused IO process');
-   for(const x of log.filter(x=>x.type==='session'))assert.equal(fs.existsSync(x.cwd!),false,'session directory removed before reply');
+   assertFifoHandoff(rows());
   }else if(kind==='cancel'){
    await waitUntil(()=>rows().filter(x=>x.type==='cleanup-start').length===2,'original-two-close-gates');controllers[0]!.abort();
    await assert.rejects(jobs[0]!,{name:'AbortError'});

@@ -39,6 +39,11 @@ SetCompress auto
     ; appData 兼容解压；原生 workflow 会把任何此类降级拦在上传产物之前。
     DetailPrint "安装期展开失败（错误码 $0），已保留离线资源，首次启动将自动修复。"
   ${Else}
+    ; 宿主由已校验的运行库生成，模板的 externalBin 大小不再包含它。
+    ${GetSize} "$INSTDIR" "/M=creatoros-server.exe /S=0K /G=0" $0 $1 $2
+    ReadRegDWORD $1 SHCTX "${UNINSTKEY}" "EstimatedSize"
+    IntOp $0 $0 + $1
+    WriteRegDWORD SHCTX "${UNINSTKEY}" "EstimatedSize" "$0"
     ; release首启签名门及主页后BLAKE3持续读取原tar与.sig，成功也必须保留。
     ; 原归档常驻约873MB；不为节省磁盘降低完整性守卫。
     DetailPrint "CreatorOS 离线运行环境准备完成。"
@@ -66,6 +71,8 @@ SetCompress auto
   ; 只有用户主动卸载才删除。
   ${If} $UpdateMode <> 1
     Delete "$INSTDIR\sidecar.tar.gz"
+    Delete "$INSTDIR\creatoros-server.exe"
+    Delete "$INSTDIR\creatoros-runtime-install-error.log"
     RMDir /r "$INSTDIR\runtime-images"
     ; 官方模板在本 hook 之前已尝试 RMDir $INSTDIR，当时 runtime-images 仍在所以不会空；
     ; 删除 runtime 后再补一次，避免主动卸载残留空安装目录。

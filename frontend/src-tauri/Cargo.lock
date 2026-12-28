@@ -940,7 +940,7 @@ dependencies = [
 
 [[package]]
 name = "creatoros-desktop"
-version = "1.3.1"
+version = "1.3.2"
 dependencies = [
  "aes-gcm",
  "base64 0.22.1",
@@ -954,6 +954,7 @@ dependencies = [
  "keyring",
  "libc",
  "machine-uid",
+ "memchr",
  "minisign-verify",
  "nomi-browser",
  "nomi-browser-engine",
@@ -961,6 +962,7 @@ dependencies = [
  "obfstr",
  "rand 0.8.6",
  "reqwest 0.12.28",
+ "ring",
  "secmem-proc",
  "secrecy",
  "semver",
