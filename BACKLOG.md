@@ -6,6 +6,7 @@
 
 |ID|任务|状态|审核|验收|文档|一句话|
 |---|---|---|---|---|---|---|
+|T-1542|桌面新版提醒|🔨|—|待验|[SPEC](docs/features/t1542-update-notice.md)|双端发现新版即提醒，可查看内容、立即更新或稍后提醒，实机验收。|
 |T-1539|增量版正式发布|✅|—|—|[SPEC](docs/features/t1539-publish.md)|双端验收后更新三处入口。|
 |T-1540|Codex 排队验证|✅|—|—|[SPEC](docs/features/t1540-fifo.md)|等待真实事件。|
 |T-1538|桌面增量更新与 Windows 提速|✅|—|—|[SPEC](docs/features/t1538-desktop-delta.md)|优先复用已安装字节，双端实测并保留完整包回退。|

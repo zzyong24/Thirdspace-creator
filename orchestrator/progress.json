@@ -4,13 +4,60 @@
     "work_branch": "main"
   },
   "summary": {
-    "verticals": 353,
-    "tasks_done": 112,
-    "tasks_total": 480,
-    "tasks_pending": 368,
-    "verticals_complete": 51
+    "verticals": 354,
+    "tasks_done": 115,
+    "tasks_total": 481,
+    "tasks_pending": 366,
+    "verticals_complete": 54
   },
   "verticals": [
+    {
+      "id": "T-1542",
+      "archetype": [
+        "orchestration"
+      ],
+      "task_id": "T-1542",
+      "tasks": [
+        {
+          "step": "implementation",
+          "status": "pending"
+        }
+      ],
+      "blocked_reason": null,
+      "depends_on": [
+        "T-1539"
+      ],
+      "step_depends_on": {},
+      "write_set": [
+        "docs/features/t1542-update-notice.md",
+        "docs/verification/t1542/**",
+        "orchestrator/DECISION_LOG.md",
+        "frontend/src/components/shell/desktop-update.tsx",
+        "frontend/src/components/shell/desktop-update.test.tsx",
+        "frontend/src/components/shell/update-notice.tsx",
+        "frontend/src/features/settings/desktop-update-controls.tsx",
+        "frontend/src/features/settings/check-update-card.test.tsx",
+        "frontend/src/lib/native-update.ts",
+        "frontend/src-tauri/src/desktop_update/mod.rs",
+        "frontend/src-tauri/src/desktop_update/protocol.rs",
+        "frontend/src-tauri/src/desktop_update/storage.rs",
+        "frontend/src-tauri/src/desktop_update/tests.rs"
+      ],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t1542-update-notice.md",
+        "docs/features/t1499-desktop-auto-update.md",
+        "docs/features/t1539-publish.md",
+        "docs/verification/t1539/README.md",
+        "frontend/src/lib/package-brand.ts",
+        "frontend/src/features/settings/settings-interactive-region.tsx"
+      ],
+      "exclusive_resources": [],
+      "step_write_set": {},
+      "step_read_set": {},
+      "step_exclusive_resources": {},
+      "commits": {}
+    },
     {
       "id": "T-1539",
       "archetype": [

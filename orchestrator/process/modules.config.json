@@ -18,6 +18,45 @@
     ]
   },
   "modules": {
+    "T-1542": {
+      "task_id": "T-1542",
+      "archetype": ["orchestration"],
+      "tasks": ["implementation"],
+      "depends_on": ["T-1539"],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t1542-update-notice.md",
+        "docs/features/t1499-desktop-auto-update.md",
+        "docs/features/t1539-publish.md",
+        "docs/verification/t1539/README.md",
+        "frontend/src/lib/package-brand.ts",
+        "frontend/src/features/settings/settings-interactive-region.tsx"
+      ],
+      "write_set": [
+        "docs/features/t1542-update-notice.md",
+        "docs/verification/t1542/**",
+        "orchestrator/DECISION_LOG.md",
+        "frontend/src/components/shell/desktop-update.tsx",
+        "frontend/src/components/shell/desktop-update.test.tsx",
+        "frontend/src/components/shell/update-notice.tsx",
+        "frontend/src/features/settings/desktop-update-controls.tsx",
+        "frontend/src/features/settings/check-update-card.test.tsx",
+        "frontend/src/lib/native-update.ts",
+        "frontend/src-tauri/src/desktop_update/mod.rs",
+        "frontend/src-tauri/src/desktop_update/protocol.rs",
+        "frontend/src-tauri/src/desktop_update/storage.rs",
+        "frontend/src-tauri/src/desktop_update/tests.rs"
+      ],
+      "verify_commands": {
+        "implementation": [
+          "git diff --check",
+          "pnpm -C frontend exec vitest run src/components/shell/desktop-update.test.tsx src/features/settings/check-update-card.test.tsx src/lib/desktop-updater.test.ts",
+          "TAURI_CONFIG='{\"bundle\":{\"externalBin\":[],\"resources\":[]}}' cargo test --locked --manifest-path frontend/src-tauri/Cargo.toml --lib desktop_update",
+          "node tools/timeout-policy/verify.mjs",
+          "node docs/verification/t1542/verify.mjs --reuse"
+        ]
+      }
+    },
     "T-1539": {
       "task_id": "T-1539",
       "archetype": [

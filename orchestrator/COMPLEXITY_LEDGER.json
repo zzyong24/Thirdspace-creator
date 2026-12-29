@@ -9677,6 +9677,29 @@
         "new_production_targets": 0
       },
       "file_sha256": "788422277b6488f0aa71768ba44f3d7a2c3936f4e98106544008d716be0e83cd"
+    },
+    {
+      "task_id": "T-1542",
+      "files": [
+        "frontend/src-tauri/src/desktop_update/tests.rs"
+      ],
+      "categories": [
+        "installer_deploy"
+      ],
+      "disposition": "in-budget",
+      "decision": "在已有原生更新测试中验证提醒指令与延后期限",
+      "scope_source": "docs/features/t1542-update-notice.md",
+      "reason": "沿用原安装回归入口。新增四项测试只在临时目录读写延后记录与检查时间，不调用安装器或改变目标。",
+      "acceptance": "使用锁定依赖验证更新器、延后回读与异常记录。",
+      "budget": {
+        "new_persistent_mechanisms": 0,
+        "new_runtime_dependencies": 0,
+        "new_credentials": 0,
+        "new_native_executables": 0,
+        "new_signing_identities": 0,
+        "new_production_targets": 0
+      },
+      "file_sha256": "6d6739637072eb663d3ce37a7de6254e09beafdf78077fa5cf2f390c8950447e"
     }
   ],
   "historical_baselines": []

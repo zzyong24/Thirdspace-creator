@@ -9,14 +9,16 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Button } from "@/components/ui/button";
+import { UpdateNotice } from "./update-notice";
 import { isDesktopRuntimeClient } from "@/lib/desktop-updater";
 import { listForegroundActivities } from "@/lib/foreground-activity";
+import { subscribeShellDecision } from "@/lib/shell-license";
 import {
   observeUpdates,
   requestUpdate,
   updateBusy,
   type UpdateAction,
+  type UpdateReminder,
   type UpdateStatus,
 } from "@/lib/native-update";
 
@@ -66,15 +68,31 @@ export function DesktopUpdateProvider({ children }: { children: ReactNode }) {
   const [installing, setInstalling] = useState(false);
   const [status, setStatus] = useState<UpdateStatus | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [later, setLater] = useState<string | null>(null);
+  const [reminder, setReminder] = useState<UpdateReminder | null>(null);
   const latest = useRef<UpdateStatus | null>(null);
   const pending = useRef(false);
   const session = useRef<symbol | null>(null);
+  const schedule = useRef<((delay: number) => void) | null>(null);
   const ready = useCallback(() => setMounted((count) => count + 1), []);
   const publish = useCallback((next: UpdateStatus) => {
     latest.current = next.supported ? next : null;
     setStatus(latest.current);
   }, []);
+
+  // 下载仍在执行时也能收起卡片。延后回执可能晚于校验或安装事件，
+  // 只采纳同一次操作的截止时间，绝不拿旧快照覆盖当前进度。
+  async function remindLater(version: string) {
+    const local = { version, untilMs: Date.now() + SIX_HOURS };
+    setReminder(local);
+    try {
+      const { reminder: saved } = await requestUpdate({ remindLater: version });
+      if (saved?.version === version) {
+        setReminder((active) => (active === local ? saved : active));
+      }
+    } catch {
+      // 较早的壳没有此动作，当前窗口仍按时提醒。
+    }
+  }
 
   const act = useCallback(
     async function perform(action: UpdateAction): Promise<void> {
@@ -102,6 +120,9 @@ export function DesktopUpdateProvider({ children }: { children: ReactNode }) {
         const next = await requestUpdate(action);
         if (session.current === epoch) {
           publish(next);
+          if (action === "automatic" || action === "check") {
+            schedule.current?.(next.checkAfterMs ?? SIX_HOURS);
+          }
           if (action === "enable" && next.enabled) await perform("automatic");
         }
       } catch {
@@ -119,16 +140,27 @@ export function DesktopUpdateProvider({ children }: { children: ReactNode }) {
     const epoch = Symbol();
     session.current = epoch;
     let dispose: (() => void) | undefined;
-    let first: number | undefined;
-    let interval: number | undefined;
+    let unsubscribe: (() => void) | null = null;
+    let timer: number | undefined;
+    let firstCheck: Promise<void> | undefined;
     const check = () => {
-      void act("automatic");
+      const checking = act("automatic");
+      firstCheck ??= checking;
+    };
+    // 检查返回后按原生剩余时间重新计时。隐藏或未收到回执时保留下一轮检查。
+    const arm = (delay: number) => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        arm(SIX_HOURS);
+        check();
+      }, Math.max(1000, Math.min(delay, SIX_HOURS)));
     };
     void (async () => {
       // 旧壳没有此命令时保留原下载页。监听不可用也能从命令取得最终结果。
       try {
         const initial = await requestUpdate("interactive");
         if (session.current !== epoch || !initial.supported) return;
+        if (initial.reminder) setReminder(initial.reminder);
         publish(initial);
         try {
           const stop = await observeUpdates((next) => {
@@ -143,50 +175,55 @@ export function DesktopUpdateProvider({ children }: { children: ReactNode }) {
           /* 稍旧的壳仍返回命令的最终状态。 */
         }
         if (session.current !== epoch) return;
-        first = window.setTimeout(check, 3000);
-        interval = window.setInterval(check, SIX_HOURS);
+        schedule.current = arm;
+        arm(3000);
         window.addEventListener("online", check);
         document.addEventListener("visibilitychange", check);
+        // 启动许可可能比首次检查晚。只听现有判定，等首次请求释放锁后再补查，
+        // 不主动调用授权服务，下载中或已经有结果时也不重复检查。
+        const stop = await subscribeShellDecision(async (decision) => {
+          if (!firstCheck || !decision.licensed || decision.revoked || decision.updatesBlocked) return;
+          await firstCheck;
+          const current = latest.current;
+          if (session.current === epoch && current &&
+              ["idle", "installed", "rolledBack"].includes(current.phase)) check();
+        });
+        if (session.current === epoch) unsubscribe = stop;
+        else stop?.();
       } catch {
         /* 旧版只支持手动检查。 */
       }
     })();
     return () => {
       session.current = null;
+      schedule.current = null;
       dispose?.();
-      window.clearTimeout(first);
-      window.clearInterval(interval);
+      unsubscribe?.();
+      window.clearTimeout(timer);
       window.removeEventListener("online", check);
       document.removeEventListener("visibilitychange", check);
     };
   }, [act, mounted, publish]);
 
-  const prepared = status?.phase === "ready" && status.version && status.version !== later;
+  useEffect(() => {
+    if (!reminder) return;
+    const timeout = window.setTimeout(() => {
+      setReminder(null);
+      // 手动安装平台重开后可能还没有可用的版本信息。沿用原生节流和权限校验。
+      const current = latest.current;
+      if (current && (!current.version || current.phase === "installed")) void act("automatic");
+    }, Math.max(0, Math.min(SIX_HOURS, reminder.untilMs - Date.now())));
+    return () => window.clearTimeout(timeout);
+  }, [act, reminder]);
+
   return (
     <ReadyContext.Provider value={ready}>
       <Context.Provider value={status ? { status, act, notice } : null}>
         {children}
-        {(installing || status?.phase === "installing") && <InstallPending />}
-        {prepared && (
-          <aside
-            role="status"
-            aria-label="软件更新"
-            data-slot="update-notice"
-            className="fixed right-4 bottom-4 z-40 w-80 max-w-[calc(100%-2rem)] rounded-xl border bg-popover p-4 text-sm text-popover-foreground shadow-lg"
-          >
-            <p className="font-semibold">新版 {status.version} 已准备好</p>
-            <p className="mt-1 text-muted-foreground">
-              {notice ?? status.message ?? "可先保存作品，稍后在设置里安装。"}
-            </p>
-            <div className="mt-3 flex flex-wrap justify-end gap-2">
-              <Button size="sm" variant="ghost" onClick={() => setLater(status.version)}>
-                稍后
-              </Button>
-              <Button size="sm" onClick={() => void act("install")}>
-                安装并重启
-              </Button>
-            </div>
-          </aside>
+        {installing || status?.phase === "installing" ? (
+          <InstallPending />
+        ) : status?.version && reminder?.version !== status.version && (
+          <UpdateNotice key={status.version} status={status} notice={notice} act={act} later={remindLater} />
         )}
       </Context.Provider>
     </ReadyContext.Provider>

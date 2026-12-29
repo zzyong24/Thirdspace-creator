@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { useDesktopUpdate } from "@/components/shell/desktop-update";
 import { PACKAGE_DOWNLOAD_URL } from "@/lib/desktop-updater";
-import { type UpdateStatus } from "@/lib/native-update";
+import { type UpdateStatus, updateDownloadUrl } from "@/lib/native-update";
 
 function description({ phase, version, total, downloaded, enabled }: UpdateStatus, hasLink: boolean) {
   switch (phase) {
@@ -40,7 +40,7 @@ function description({ phase, version, total, downloaded, enabled }: UpdateStatu
 }
 
 export function DesktopUpdateControls({ channelDownloadUrl }: { channelDownloadUrl?: string | null }) {
-  const downloadUrl = PACKAGE_DOWNLOAD_URL ?? channelDownloadUrl;
+  const downloadUrl = updateDownloadUrl(PACKAGE_DOWNLOAD_URL, channelDownloadUrl);
   const controls = useDesktopUpdate();
   if (!controls) return null;
   const { status, act, notice } = controls;

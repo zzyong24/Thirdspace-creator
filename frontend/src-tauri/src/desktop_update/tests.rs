@@ -3,6 +3,105 @@ use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use ed25519_dalek::{Signer, SigningKey};
 use serde_json::{json, Value};
 
+#[test]
+fn automatic_check_reports_only_the_remaining_cooldown_across_restarts() {
+    use super::{storage::Store, Status};
+    use std::time::{Duration, SystemTime};
+
+    let root = tempfile::tempdir().unwrap();
+    let cache = Store::open(root.path()).unwrap();
+    cache.mark_check().unwrap();
+    let file = std::fs::OpenOptions::new()
+        .write(true)
+        .open(cache.0.join("checked"))
+        .unwrap();
+    file.set_modified(SystemTime::now() - Duration::from_secs(5 * 3600))
+        .unwrap();
+    let resumed = Store::open(root.path()).unwrap();
+    let wait = resumed.check_after_ms().unwrap();
+    assert!((3_590_000..=3_601_000).contains(&wait));
+    let ack = Status {
+        check_after_ms: Some(wait),
+        ..Status::default()
+    };
+    assert_eq!(json!(ack)["checkAfterMs"], wait);
+    assert!(json!(Status::default()).get("checkAfterMs").is_none());
+    file.set_modified(SystemTime::now() - Duration::from_secs(7 * 3600))
+        .unwrap();
+    assert_eq!(resumed.check_after_ms(), None);
+}
+
+#[test]
+fn reminder_command_requires_an_explicit_version_not_download_instructions() {
+    use super::Action;
+    let valid = serde_json::from_value::<Action>(json!({"remindLater":"1.3.2"}));
+    assert!(valid.is_ok(), "延后必须绑定正在显示的版本");
+    for value in [
+        json!("remindLater"),
+        json!({"remindLater":null}),
+        json!({"remindLater":{"url":"https://example.org/"}}),
+        json!({"remindLater":"1.3.2", "install":true}),
+    ] {
+        assert!(serde_json::from_value::<Action>(value).is_err());
+    }
+}
+
+#[test]
+fn only_the_offered_version_can_be_deferred_and_the_deadline_survives_reopen() {
+    use super::{storage::Store, Phase, Status};
+    let root = tempfile::tempdir().unwrap();
+    let store = Store::open(root.path()).unwrap();
+    let offer = Status {
+        phase: Phase::Downloading,
+        version: Some("1.3.2".into()),
+        ..Status::default()
+    };
+    for invalid in ["", "1.3.1", "https://example.org/", "../ready.json"] {
+        assert!(offer.clone().remind_later(&store, invalid).is_err());
+    }
+    for phase in [
+        Phase::Installed,
+        Phase::RolledBack,
+        Phase::Installing,
+        Phase::Idle,
+    ] {
+        let other = Status {
+            phase,
+            ..offer.clone()
+        };
+        assert!(other.remind_later(&store, "1.3.2").is_err());
+    }
+    assert!(store.reminder().is_none());
+    let before = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap();
+    let receipt = offer
+        .remind_later(&store, "1.3.2")
+        .unwrap()
+        .reminder
+        .unwrap();
+    let reopened = Store::open(root.path()).unwrap();
+    let saved = reopened.reminder().unwrap();
+    assert_eq!(saved.version, "1.3.2");
+    assert_eq!(saved.until_ms, receipt.until_ms);
+    assert!(saved.until_ms >= before.as_millis() as u64 + 21_600_000);
+    assert!(reopened.enabled() && reopened.check_after_ms().is_none());
+    let path = reopened.0.join("reminder.json");
+    for record in [
+        json!({"version":"1.3.2","untilMs":1}),
+        json!({"version":"1.3.2","untilMs":u64::MAX}),
+        json!({"version":"broken","untilMs":saved.until_ms}),
+    ] {
+        std::fs::write(&path, record.to_string()).unwrap();
+        assert!(reopened.reminder().is_none());
+    }
+    for bytes in [b"{".to_vec(), vec![0; 257]] {
+        std::fs::write(&path, bytes).unwrap();
+        assert!(reopened.reminder().is_none());
+    }
+    assert!(reopened.enabled() && reopened.check_after_ms().is_none());
+}
+
 fn test_key() -> SigningKey {
     SigningKey::from_bytes(&rand::random())
 }
@@ -112,13 +211,13 @@ fn tauri_and_node_signatures_survive_reopen_and_detect_modified_cache() {
     let (trust, manifest, content) = cli_fixture();
     let dir = tempfile::tempdir().unwrap();
     let store = Store::open(dir.path()).unwrap();
-    assert!(store.due());
+    assert_eq!(store.check_after_ms(), None);
     store.mark_check().unwrap();
-    assert!(!store.due());
+    assert!(store.check_after_ms().is_some());
     store.set_enabled(false).unwrap();
     assert!(!Store::open(dir.path()).unwrap().enabled());
     store.set_enabled(true).unwrap();
-    assert!(store.due());
+    assert_eq!(store.check_after_ms(), None);
     let mut received = 0;
     let r = store
         .stage(&trust, &manifest, &content[..], |n| {

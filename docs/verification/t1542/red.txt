@@ -1,0 +1,30 @@
+2026-12-29，Mac arm64 修复前的失败记录（从当次日志截取，无自动重试）。
+初版有 7 个新增场景和 2 项旧断言失败。后续时序问题分两次补测。
+Vitest 运行桌面更新组件、设置卡片和下载地址测试。
+
+未加入新版提醒
+FAIL  src/components/shell/desktop-update.test.tsx > 实际页面挂载之前不报告就绪，挂载后可稍后安装，卸载时释放监听
+FAIL  src/components/shell/desktop-update.test.tsx > 设置里能关掉自动检查、手动下载、读到进度，且只能在校验通过后安装
+FAIL  src/components/shell/desktop-update.test.tsx > 未提供平台制品时主动展示手动入口，只能跟随固定下载页，说明仅作文本
+FAIL  src/components/shell/desktop-update.test.tsx > 不替渠道重写下载地址，无可用入口不借用官网
+FAIL  src/components/shell/desktop-update.test.tsx > 手动检查发现匹配制品可立即更新，下载或校验中不提前安装
+FAIL  src/components/shell/desktop-update.test.tsx > 自动下载刚开始就显示，延后不等待传输，迟到的回执不覆盖就绪或另一版
+FAIL  src/components/shell/desktop-update.test.tsx > 恢复已延后的同版提醒，到期后只恢复提示，不重新下载安装
+FAIL  src/components/shell/desktop-update.test.tsx > 重开时没有缓存制品，延后到期能触发已有自动检查
+FAIL  src/components/shell/desktop-update.test.tsx > 不把无新版、回退和没有版本号的错误当成新版本，下载失败可主动重查
+Tests  9 failed | 34 passed (43)
+
+常开窗口首次冷却
+FAIL  src/components/shell/desktop-update.test.tsx > 持续打开工作台时，第二次检查等到原生检查的六小时冷却结束
+Tests  1 failed | 43 passed (44)
+
+异步授权和重开时的剩余检查时间
+FAIL  src/components/shell/desktop-update.test.tsx > 首次检查期间才通过授权，也能及时发现新版
+FAIL  src/components/shell/desktop-update.test.tsx > 首次检查之后才通过授权，也能及时发现新版
+FAIL  src/components/shell/desktop-update.test.tsx > 重开后延后到期仍在手动检查冷却期，按剩余时间补查，避免再等六小时
+Tests  3 failed | 44 passed (47)
+
+原生动作协议刚增加测试时，尚不支持按版本延后。
+---- desktop_update::tests::reminder_command_requires_an_explicit_version_not_download_instructions stdout ----
+延后必须绑定正在显示的版本
+test result: FAILED. 21 passed; 1 failed; 3 ignored; 0 measured; 337 filtered out; finished in 2.04s

@@ -12,9 +12,26 @@ const INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
 const MANIFEST: &str = "ready.json";
 const DISABLED: &str = "disabled";
 const LAST_CHECK: &str = "checked";
+const REMINDER: &str = "reminder.json";
 pub(super) const CANCELLED: &str = "已停止自动下载。";
 pub(super) const CONFIRMED: &str = "confirmed";
 pub(super) const ROLLED_BACK: &str = "rolled-back";
+
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct Reminder {
+    pub version: String,
+    pub until_ms: u64,
+}
+
+fn now_ms() -> Option<u64> {
+    SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .ok()?
+        .as_millis()
+        .try_into()
+        .ok()
+}
 
 pub(super) fn limited(path: &Path, max: u64) -> Result<Vec<u8>> {
     let meta = fs::symlink_metadata(path).map_err(|_| DISK)?;
@@ -103,16 +120,44 @@ impl Store {
     pub fn rejected(&self, version: &str) -> bool {
         limited(&self.0.join(ROLLED_BACK), 128).is_ok_and(|v| v == version.as_bytes())
     }
-    pub fn due(&self) -> bool {
-        self.enabled()
-            && fs::metadata(self.0.join(LAST_CHECK))
-                .and_then(|m| m.modified())
-                .ok()
-                .and_then(|time| SystemTime::now().duration_since(time).ok())
-                .is_none_or(|d| d >= INTERVAL)
+    pub fn check_after_ms(&self) -> Option<u64> {
+        let last = fs::metadata(self.0.join(LAST_CHECK))
+            .ok()?
+            .modified()
+            .ok()?;
+        let remaining = INTERVAL.checked_sub(last.elapsed().ok()?)?;
+        (!remaining.is_zero()).then(|| remaining.as_millis().max(1) as u64)
     }
     pub fn mark_check(&self) -> Result<()> {
         save(&self.0.join(LAST_CHECK), b"1")
+    }
+
+    // 提醒不改检查时间、自动更新开关或已校验安装包。重启可能更换本地端口，
+    // 因此使用与更新开关相同的包私有目录，不依赖 WebView 的来源存储。
+    pub fn remind_later(&self, version: &str) -> Result<Reminder> {
+        let reminder = Reminder {
+            version: version.to_owned(),
+            until_ms: now_ms()
+                .and_then(|now| now.checked_add(INTERVAL.as_millis() as u64))
+                .ok_or(DISK)?,
+        };
+        save(
+            &self.0.join(REMINDER),
+            &serde_json::to_vec(&reminder).map_err(|_| DISK)?,
+        )?;
+        Ok(reminder)
+    }
+
+    pub fn reminder(&self) -> Option<Reminder> {
+        let data = limited(&self.0.join(REMINDER), 256).ok()?;
+        let reminder: Reminder = serde_json::from_slice(&data).ok()?;
+        let remaining = reminder.until_ms.checked_sub(now_ms()?)?;
+        if !(1..=INTERVAL.as_millis() as u64).contains(&remaining)
+            || semver::Version::parse(&reminder.version).is_err()
+        {
+            return None;
+        }
+        Some(reminder)
     }
 
     pub fn package(&self, release: &Release) -> PathBuf {

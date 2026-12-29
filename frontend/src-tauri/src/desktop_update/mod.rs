@@ -3,12 +3,14 @@ mod delta;
 #[cfg(any(target_os = "macos", windows))]
 pub(crate) mod install;
 mod manifest;
+mod protocol;
 mod storage;
 #[cfg(test)]
 mod tests;
 
-use manifest::{Offer, Release, Result, Trust, DISK, INVALID};
-use serde::{Deserialize, Serialize};
+use manifest::{Offer, Result, Trust, DISK, INVALID};
+use protocol::Phase;
+pub use protocol::{Action, Status};
 use std::{
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -24,65 +26,6 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 const EVENT: &str = "creatoros://desktop-update";
 const BUSY: &str = "还有任务正在运行，请等任务完成后再安装。";
 const NOT_READY: &str = "暂时无法确认应用是否空闲，请稍后再安装。";
-
-#[derive(Clone, Copy, Deserialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub enum Action {
-    Interactive,
-    Automatic,
-    Check,
-    Download,
-    Install,
-    Enable,
-    Disable,
-    Status,
-}
-
-#[derive(Clone, Default, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-enum Phase {
-    #[default]
-    Idle,
-    Checking,
-    Current,
-    Manual,
-    Available,
-    Downloading,
-    Verifying,
-    Ready,
-    Installing,
-    Installed,
-    RolledBack,
-    Error,
-}
-
-#[derive(Clone, Default, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Status {
-    phase: Phase,
-    enabled: bool,
-    supported: bool,
-    version: Option<String>,
-    notes: Option<String>,
-    #[serde(skip)]
-    digest: Option<String>,
-    downloaded: u64,
-    total: u64,
-    message: Option<&'static str>,
-}
-
-impl Status {
-    fn from_release(phase: Phase, release: &Release) -> Self {
-        Self {
-            phase,
-            version: Some(release.version.clone()),
-            notes: release.notes.clone(),
-            digest: Some(release.sha256.clone()),
-            total: release.size,
-            ..Self::default()
-        }
-    }
-}
 
 #[derive(Default)]
 pub struct Updates {
@@ -231,8 +174,17 @@ impl Updates {
                 },
             ));
         }
-        if matches!(action, Action::Interactive | Action::Status) {
+        if action == Action::Interactive {
+            let mut response = self.current();
+            response.reminder = cache.reminder();
+            return Ok(response);
+        }
+        if action == Action::Status {
             return Ok(self.current());
+        }
+        // 允许传输期间延后，不能等待下载锁，不能重新发布较早的进度快照。
+        if let Action::RemindLater(version) = &action {
+            return self.current().remind_later(&cache, version);
         }
         if matches!(action, Action::Enable | Action::Disable) {
             let enabled = action == Action::Enable;
@@ -258,6 +210,7 @@ impl Updates {
             _ => return Ok(self.current()),
         };
         match result {
+            Ok(status) if status.check_after_ms.is_some() => Ok(status),
             Ok(status) => Ok(self.publish(app, status)),
             Err(CANCELLED) => Ok(self.publish(app, Status::default())),
             Err(message) => {
@@ -289,17 +242,27 @@ impl Updates {
         }
         if automatic && current.phase == Phase::Idle {
             if let Ok(Some(release)) = cache.ready(trust) {
-                self.publish(app, Status::from_release(Phase::Verifying, &release));
-                if !cache.rejected(&release.version) && cache.verified(trust).is_ok() {
-                    return Ok(Status::from_release(Phase::Ready, &release));
+                if !cache.rejected(&release.version) {
+                    self.publish(app, Status::from_release(Phase::Verifying, &release));
+                    if cache.verified(trust).is_ok() {
+                        return Ok(Status::from_release(Phase::Ready, &release));
+                    }
                 }
                 cache.clear_ready();
             }
         }
-        if automatic && !cache.due() {
-            return Ok(current);
+        if automatic {
+            if !cache.enabled() {
+                return Ok(current);
+            }
+            if let Some(delay) = cache.check_after_ms() {
+                return Ok(Status {
+                    check_after_ms: Some(delay),
+                    ..current
+                });
+            }
         }
-        cache.mark_check()?;
+        // 先清掉上次已安装或回退的版本。即使记录检查时间失败也不能误报新版。
         self.publish(
             app,
             Status {
@@ -308,6 +271,7 @@ impl Updates {
             },
         );
         *self.available.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        cache.mark_check()?;
         let client = storage::client()?;
         let (offer, manifest) = cache.read_offer(trust, &client)?;
         match offer {
@@ -315,14 +279,7 @@ impl Updates {
                 phase: Phase::Current,
                 ..Status::default()
             }),
-            Offer::Manual(version) => Ok(Status {
-                phase: Phase::Manual,
-                version: Some(version),
-                notes: serde_json::from_slice(&manifest)
-                    .ok()
-                    .and_then(|doc| manifest::notes(&doc)),
-                ..Status::default()
-            }),
+            Offer::Manual(version) => Ok(Status::manual(version, &manifest)),
             Offer::Signed(release) => {
                 if automatic && cache.rejected(&release.version) {
                     return Ok(Status::from_release(Phase::RolledBack, &release));
