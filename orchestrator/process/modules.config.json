@@ -18,6 +18,39 @@
     ]
   },
   "modules": {
+    "T-1545": {
+      "task_id": "T-1545",
+      "archetype": [
+        "orchestration"
+      ],
+      "tasks": [
+        "implementation"
+      ],
+      "depends_on": [
+        "T-1543"
+      ],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t1545-release-pin.md",
+        "docs/features/t1544-release.md",
+        "frontend/package.json",
+        "frontend/src-tauri/tauri.conf.json",
+        "frontend/src-tauri/Cargo.toml",
+        "frontend/src-tauri/Cargo.lock",
+        ".github/workflows/desktop-release.yml"
+      ],
+      "write_set": [
+        "docs/features/t1545-release-pin.md",
+        "frontend/scripts/desktop/desktop-release-workflow.test.mjs",
+        "docs/RELEASING.md"
+      ],
+      "verify_commands": {
+        "implementation": [
+          "git diff --check",
+          "pnpm -C frontend exec vitest run scripts/desktop/package-local.test.mjs scripts/desktop/desktop-release-workflow.test.mjs scripts/desktop/notarize.test.mjs scripts/desktop/tauri-signing-config.test.mjs"
+        ]
+      }
+    },
     "T-1544": {
       "task_id": "T-1544",
       "archetype": [

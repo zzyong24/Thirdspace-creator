@@ -8,7 +8,7 @@
 | 官方桌面构建 | [desktop-release.yml](../.github/workflows/desktop-release.yml) | 核对输入提交、目标平台、版本、制品及签名。分别记录构建、分发和更新源的结果。 |
 | 渠道构建 | [渠道打包流程](../.agents/skills/packaging-creatoros-channel/SKILL.md)和 [channel-package.yml](../.github/workflows/channel-package.yml) | 核对渠道身份、固定下载页和本包独立的更新配置。 |
 
-版本随受测提交变化。对照 [前端清单](../frontend/package.json)、[桌面配置](../frontend/src-tauri/tauri.conf.json)、[Cargo 清单](../frontend/src-tauri/Cargo.toml)与 [Cargo 锁文件](../frontend/src-tauri/Cargo.lock)。发布范围以当前委托为准。密钥只使用已有受控来源，构建日志和交接记录中仅留公开验证信息。
+冻结前先在独立提交中将[版本预检](../frontend/scripts/desktop/desktop-release-workflow.test.mjs)的精确版本基准同步到本次发行版本。保留四项独立断言和公共清单保护。对照 [前端清单](../frontend/package.json)、[桌面配置](../frontend/src-tauri/tauri.conf.json)、[Cargo 清单](../frontend/src-tauri/Cargo.toml)与 [Cargo 锁文件](../frontend/src-tauri/Cargo.lock)。发布范围以当前委托为准。密钥只使用已有受控来源，构建日志和交接记录中仅留公开验证信息。
 
 ## 验证自动更新
 

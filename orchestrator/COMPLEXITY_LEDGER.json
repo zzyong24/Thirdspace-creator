@@ -9839,6 +9839,52 @@
         "new_production_targets": 0
       },
       "file_sha256": "7198a17d00d4e67503f7b7aa88d3705b1a2eba554395375f91eb86e154e48f6d"
+    },
+    {
+      "task_id": "T-1545",
+      "files": [
+        "docs/features/t1545-release-pin.md"
+      ],
+      "categories": [
+        "language_toolchain"
+      ],
+      "disposition": "in-budget",
+      "decision": "记录现有桌面发行版本核对步骤",
+      "scope_source": "docs/features/t1545-release-pin.md",
+      "reason": "文档只说明已有清单与预检，不引入工具链、构建目标、依赖或签名变更。",
+      "acceptance": "实际运行四组预检，并用六个反例验证原约束。",
+      "budget": {
+        "new_persistent_mechanisms": 0,
+        "new_runtime_dependencies": 0,
+        "new_credentials": 0,
+        "new_native_executables": 0,
+        "new_signing_identities": 0,
+        "new_production_targets": 0
+      },
+      "file_sha256": "9ac61171a42e79dabf97cf1ceaea1d2b446d3e686d1a12dfab069bad761ae8ec"
+    },
+    {
+      "task_id": "T-1545",
+      "files": [
+        "docs/RELEASING.md"
+      ],
+      "categories": [
+        "language_toolchain"
+      ],
+      "disposition": "in-budget",
+      "decision": "记录现有桌面发行版本核对步骤",
+      "scope_source": "docs/features/t1545-release-pin.md",
+      "reason": "文档只说明已有清单与预检，不引入工具链、构建目标、依赖或签名变更。",
+      "acceptance": "实际运行四组预检，并用六个反例验证原约束。",
+      "budget": {
+        "new_persistent_mechanisms": 0,
+        "new_runtime_dependencies": 0,
+        "new_credentials": 0,
+        "new_native_executables": 0,
+        "new_signing_identities": 0,
+        "new_production_targets": 0
+      },
+      "file_sha256": "945838704c7977bdba199e5a0248e40eb22b668a48e127cd8d0543b65d40fb8d"
     }
   ],
   "historical_baselines": []

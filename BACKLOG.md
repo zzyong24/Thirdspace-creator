@@ -6,7 +6,8 @@
 
 |ID|任务|状态|审核|验收|文档|一句话|
 |---|---|---|---|---|---|---|
-|T-1544|桌面 1.3.3 正式发布|🔨|—|—|[SPEC](docs/features/t1544-release.md)|核验两端正式安装包，更新购买页、飞书两页及 Windows 更新源并在本机安装。|
+|T-1545|桌面版本预检基准|🔨|—|—|[SPEC](docs/features/t1545-release-pin.md)|在打包前独立核准 1.3.3 的四项版本断言，保留线上清单保护。|
+|T-1544|桌面 1.3.3 正式发布|⏸️|—|—|[SPEC](docs/features/t1544-release.md)|核验两端正式安装包，更新购买页、飞书两页及 Windows 更新源并在本机安装。|
 |T-1543|更新包损坏后的检查恢复|✅|—|—|[SPEC](docs/features/t1543-update-cache.md)|缓存失效时结束校验，保留手动检查和自动检查的原冷却时间。|
 |T-1542|桌面新版提醒|✅|—|PASS:b320f33c6d7f|[SPEC](docs/features/t1542-update-notice.md)|双端发现新版即提醒，可查看内容、立即更新或稍后提醒，实机验收。|
 |T-1539|增量版正式发布|✅|—|—|[SPEC](docs/features/t1539-publish.md)|双端验收后更新三处入口。|

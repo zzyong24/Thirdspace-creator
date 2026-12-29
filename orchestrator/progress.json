@@ -4,13 +4,51 @@
     "work_branch": "main"
   },
   "summary": {
-    "verticals": 356,
+    "verticals": 357,
     "tasks_done": 117,
-    "tasks_total": 483,
-    "tasks_pending": 366,
+    "tasks_total": 484,
+    "tasks_pending": 367,
     "verticals_complete": 56
   },
   "verticals": [
+    {
+      "id": "T-1545",
+      "archetype": [
+        "orchestration"
+      ],
+      "task_id": "T-1545",
+      "tasks": [
+        {
+          "step": "implementation",
+          "status": "pending"
+        }
+      ],
+      "blocked_reason": null,
+      "depends_on": [
+        "T-1543"
+      ],
+      "step_depends_on": {},
+      "write_set": [
+        "docs/features/t1545-release-pin.md",
+        "frontend/scripts/desktop/desktop-release-workflow.test.mjs",
+        "docs/RELEASING.md"
+      ],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t1545-release-pin.md",
+        "docs/features/t1544-release.md",
+        "frontend/package.json",
+        "frontend/src-tauri/tauri.conf.json",
+        "frontend/src-tauri/Cargo.toml",
+        "frontend/src-tauri/Cargo.lock",
+        ".github/workflows/desktop-release.yml"
+      ],
+      "exclusive_resources": [],
+      "step_write_set": {},
+      "step_read_set": {},
+      "step_exclusive_resources": {},
+      "commits": {}
+    },
     {
       "id": "T-1544",
       "archetype": [
