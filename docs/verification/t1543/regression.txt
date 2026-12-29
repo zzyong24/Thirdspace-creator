@@ -1,0 +1,104 @@
+2026 年 12 月 29 日，本机 Apple M2 Pro、macOS 26.2，Node 25.9.0，Rust 1.98.0。
+源码 0f752bd27，以下各类套件范围重合，不累加。
+
+更新器默认测试
+test desktop_update::tests::missing_cache_exits_verification_during_cooldown ... ok
+test desktop_update::tests::damaged_cache_exits_verification_during_cooldown ... ok
+test result: ok. 26 passed; 0 failed; 3 ignored; 0 measured; 337 filtered out; finished in 1.82s
+
+原生库默认测试，另行执行其中三项更新测试。
+test result: ok. 350 passed; 0 failed; 16 ignored; 0 measured; 0 filtered out; finished in 111.81s
+
+隔离 HTTPS 和原生安装试运行
+已验 HTTPS、无凭据请求、双签名、取消、302、503、超长清单、截断、超长制品、篡改和原缓存重开
+test desktop_update::tests::isolated_https_release_smoke ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 365 filtered out; finished in 0.52s
+安装验收 crash：1.2.0 → 1.2.0，原文件一致
+安装验收 wrong：1.2.0 → 1.2.0，原文件一致
+安装验收 tamper：1.2.0 → 1.2.0，原文件一致
+安装验收 stalled：1.2.0 → 1.2.0，原文件一致
+安装验收 progress：1.2.0 → 1.3.1，原文件一致
+安装验收 pass：1.2.0 → 1.3.1，原文件一致
+test desktop_update::tests::native_installer_smoke ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 365 filtered out; finished in 12.61s
+
+实际完整发行制品，与日用安装隔离
+Mac 1.3.2 d5905d8a8365ad9210414e841cd6462b0dc0aba962c4f6befb0a9deca402e6f2 909858146
+完整更新制品 1.3.2 909858146 字节，双签名和流式落盘耗时 15.642128333s
+完整 .app 解包、代码签名、临时切换与还原通过
+test desktop_update::install::isolated_full_package ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 365 filtered out; finished in 26.21s
+
+更新、超时与发行回读。超时策略中的 Windows 命令行专属测试在 Mac 上跳过。
+Tests 47 passed (47)
+﹣ Windows真实cmd入口保留固定pnpm参数与退出码 (0.047375ms) # SKIP
+ℹ pass 14
+ℹ fail 0
+ℹ skipped 1
+Tests 5 passed (5)
+Tests 40 passed (40)
+Tests 42 passed (42)
+Tests 72 passed (72)
+Tests 28 passed (28)
+ℹ pass 5
+ℹ fail 0
+ℹ skipped 0
+双端更新提醒回读通过，8 次原生窗口启动，19 处可见文案。
+版本、签名、官网、两页四份附件、Windows 整包与增量实测一致。
+✓ 无新增违规(剩余 5 条在基线内,随重构消减)。
+
+隔离设置页组件补充回放，关闭重试。
+Tests 1 passed (1)
+
+Mac 独立原生窗口，模拟检查发生在五小时前。正常窗口测试只改一个字节的完整包副本，小窗口测试缺少安装包。
+corrupt macos 21623.1.14.11.9 ['interactive', 'automatic', {'published': 'verifying'}, {'published': 'idle'}, 'automatic', 'check', {'published': 'manual'}] ['idle', 'verifying', 'idle', 'manual'] None
+复查剩余时间 3574919 3574873 ms，已清除测试包且保留检查时间
+missing macos 21623.1.14.11.9 ['interactive', 'automatic', {'published': 'verifying'}, {'published': 'idle'}, 'automatic', 'check', {'published': 'manual'}] ['idle', 'manual'] None
+复查剩余时间 3595763 3595734 ms，已清除测试包且保留检查时间
+两种异常均恢复手动入口，原文件摘要一致
+
+Mac 原生窗口，写入检查时间失败。
+installed ['interactive', 'check', 'check'] ['installed', 'checking', 'error', 'checking', 'error'] None
+rolledBack ['interactive', 'check', 'check'] ['rolledBack', 'checking', 'error', 'checking', 'error'] None
+两种来源状态各两次写入失败，均无新版提示或安装入口
+
+Windows，GitHub 托管 Windows Server 2025 x64。原生测试可执行文件的独立副本包含 Tauri 的系统控件清单。
+2026-12-29T05:05:54.6996800Z Microsoft Windows Server 2025
+2026-12-29T05:06:57.1488180Z rustc 1.100.1 (20ddd0171 2026-11-25)
+2026-12-29T05:07:39.2457072Z Microsoft Windows Server 2025 Datacenter 10.0.26100 64-bit
+2026-12-29T05:07:47.1877294Z  Test Files  3 passed (3)
+2026-12-29T05:07:47.1878328Z       Tests  47 passed (47)
+2026-12-29T05:07:47.1882453Z    Duration  6.65s (transform 2.55s, setup 923ms, import 4.11s, tests 3.12s, environment 3.02s)
+2026-12-29T05:11:47.0573652Z normal first windows 158.0.4370.61 ready [ 'interactive', 'automatic', 'later' ]
+2026-12-29T05:12:01.6910793Z normal reopen windows 158.0.4370.61 ready [ 'interactive', 'automatic' ]
+2026-12-29T05:12:15.4543852Z small first windows 158.0.4370.61 ready [ 'interactive', 'check', 'download', 'later' ]
+2026-12-29T05:12:29.5916831Z small reopen windows 158.0.4370.61 ready [ 'interactive', 'automatic' ]
+2026-12-29T05:15:24.4332560Z test desktop_update::tests::damaged_cache_exits_verification_during_cooldown ... ok
+2026-12-29T05:15:25.1526723Z test desktop_update::tests::missing_cache_exits_verification_during_cooldown ... ok
+2026-12-29T05:15:25.8713535Z test result: ok. 24 passed; 0 failed; 3 ignored; 0 measured; 262 filtered out; finished in 1.62s
+2026-12-29T05:15:27.5188247Z 已验 HTTPS、无凭据请求、双签名、取消、302、503、超长清单、截断、超长制品、篡改和原缓存重开
+2026-12-29T05:15:27.5213140Z test desktop_update::tests::isolated_https_release_smoke ... ok
+2026-12-29T05:15:27.5214177Z test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 288 filtered out; finished in 0.22s
+2026-12-29T05:15:41.5795837Z 安装验收 crash：1.2.0 → 1.2.0，原文件一致
+2026-12-29T05:15:43.8965610Z 安装验收 wrong：1.2.0 → 1.2.0，原文件一致
+2026-12-29T05:15:43.9158202Z 安装验收 tamper：1.2.0 → 1.2.0，原文件一致
+2026-12-29T05:15:46.2305417Z 安装验收 stalled：1.2.0 → 1.2.0，原文件一致
+2026-12-29T05:15:49.7444161Z 安装验收 progress：1.2.0 → 1.3.1，原文件一致
+2026-12-29T05:15:50.2508565Z 安装验收 pass：1.2.0 → 1.3.1，原文件一致
+2026-12-29T05:15:50.2519197Z test desktop_update::tests::native_installer_smoke ... ok
+2026-12-29T05:15:50.2520443Z test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 288 filtered out; finished in 9.19s
+2026-12-29T05:16:20.6326244Z 完整更新制品 1.3.2 901254780 字节，双签名和流式落盘耗时 19.5091572s
+2026-12-29T05:16:40.8201433Z 完整 NSIS 重验、备份和还原通过
+2026-12-29T05:16:40.9517418Z test desktop_update::install::isolated_full_package ... ok
+2026-12-29T05:16:40.9518031Z test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 288 filtered out; finished in 39.84s
+
+Windows WebView2 四次启动原始回读，时间单位为 Unix 毫秒
+GitHub Actions 52453270109，运行分支 096e611a956104a4805a8181929734f1d3374a7e
+windows-notice-receipt 归档 SHA256 cf0d013bbb16253722f8d58372b6bbab1e51886acf518421e04f93891353800e
+observations.json SHA256 3ff9a6daa5810082746de28164b16431d79aa69282e7b0860be4c42005c8c2f3
+对照初次四份回读，仅以下时间值变动。视口、版本、进度阶段、可见内容、控件位置、操作、完整包大小和延后记录版本均相同。
+窗口宽 模式 observedMs reminder.untilMs
+1440 first 1798521107029 1798542696150
+1440 reopen 1798521121660 1798542696150
+800 first 1798521135423 1798542735347
+800 reopen 1798521149570 1798542735347

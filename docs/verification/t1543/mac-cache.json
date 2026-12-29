@@ -1,0 +1,140 @@
+{
+  "sourceVersion": "1.3.2",
+  "sourceSize": 909858146,
+  "sourceSha256": "d5905d8a8365ad9210414e841cd6462b0dc0aba962c4f6befb0a9deca402e6f2",
+  "originalIntact": true,
+  "observations": [
+    {
+      "kind": "corrupt",
+      "receipt": {
+        "actions": [
+          "interactive",
+          "automatic",
+          {
+            "published": "verifying"
+          },
+          {
+            "published": "idle"
+          },
+          "automatic",
+          "check",
+          {
+            "published": "manual"
+          }
+        ],
+        "arch": "aarch64",
+        "bytes": 0,
+        "observedMs": 1798521002771,
+        "phase": "manual",
+        "platform": "macos",
+        "reminder": null,
+        "runtime": "21623.1.14.11.9",
+        "version": "1.3.2",
+        "view": {
+          "checkpoints": [
+            {
+              "card": null,
+              "id": "invalid",
+              "settings": "自动检查并下载更新\n\n在后台下载新版，安装前会先征求你的确认。"
+            },
+            {
+              "card": null,
+              "id": "returned",
+              "settings": "自动检查并下载更新\n\n在后台下载新版，安装前会先征求你的确认。"
+            },
+            {
+              "bounds": [
+                1040,
+                730,
+                384,
+                154
+              ],
+              "card": "发现新版 1.3.2\n请下载新版安装包，退出软件后覆盖安装。\n查看更新内容\n稍后提醒\n前往下载页",
+              "id": "manual",
+              "settings": "自动检查并下载更新\n\n发现新版 1.3.2，请前往下载页安装。\nWindows 新增增量更新。首次从 1.3.0 或更旧版本升级仍需下载完整包。以后符合条件时只下载变化的部分。 请保存工作，等任务结束后再确认「安装并重启」。如果下载太慢或只有下载入口，请完全退出软件，从下方页面前往飞书，下载 Windows x64 版并安装到原目录。 Mac 请手动升级。完全退出软件后打开新版 DMG，把 CreatorOS 拖到「应用程序」并选择「替换」。已有有效授权无需重新购买。 https://buy.aitongban.cloud/creatoros/#download\n前往下载页\n"
+            }
+          ],
+          "firstDelay": 3574919,
+          "height": 900,
+          "mode": "first",
+          "phases": [
+            "idle",
+            "verifying",
+            "idle",
+            "manual"
+          ],
+          "secondDelay": 3574873,
+          "visible": "visible",
+          "width": 1440
+        }
+      },
+      "cacheCleared": true,
+      "checkTimePreserved": true
+    },
+    {
+      "kind": "missing",
+      "receipt": {
+        "actions": [
+          "interactive",
+          "automatic",
+          {
+            "published": "verifying"
+          },
+          {
+            "published": "idle"
+          },
+          "automatic",
+          "check",
+          {
+            "published": "manual"
+          }
+        ],
+        "arch": "aarch64",
+        "bytes": 0,
+        "observedMs": 1798521007325,
+        "phase": "manual",
+        "platform": "macos",
+        "reminder": null,
+        "runtime": "21623.1.14.11.9",
+        "version": "1.3.2",
+        "view": {
+          "checkpoints": [
+            {
+              "card": null,
+              "id": "invalid",
+              "settings": "自动检查并下载更新\n\n在后台下载新版，安装前会先征求你的确认。"
+            },
+            {
+              "card": null,
+              "id": "returned",
+              "settings": "自动检查并下载更新\n\n在后台下载新版，安装前会先征求你的确认。"
+            },
+            {
+              "bounds": [
+                400,
+                430,
+                384,
+                154
+              ],
+              "card": "发现新版 1.3.2\n请下载新版安装包，退出软件后覆盖安装。\n查看更新内容\n稍后提醒\n前往下载页",
+              "id": "manual",
+              "settings": "自动检查并下载更新\n\n发现新版 1.3.2，请前往下载页安装。\nWindows 新增增量更新。首次从 1.3.0 或更旧版本升级仍需下载完整包。以后符合条件时只下载变化的部分。 请保存工作，等任务结束后再确认「安装并重启」。如果下载太慢或只有下载入口，请完全退出软件，从下方页面前往飞书，下载 Windows x64 版并安装到原目录。 Mac 请手动升级。完全退出软件后打开新版 DMG，把 CreatorOS 拖到「应用程序」并选择「替换」。已有有效授权无需重新购买。 https://buy.aitongban.cloud/creatoros/#download\n前往下载页\n"
+            }
+          ],
+          "firstDelay": 3595763,
+          "height": 600,
+          "mode": "first",
+          "phases": [
+            "idle",
+            "manual"
+          ],
+          "secondDelay": 3595734,
+          "visible": "visible",
+          "width": 800
+        }
+      },
+      "cacheCleared": true,
+      "checkTimePreserved": true
+    }
+  ]
+}

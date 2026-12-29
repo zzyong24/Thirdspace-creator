@@ -1,7 +1,7 @@
 {
   "schema": "frontend-visible-copy/v1",
   "task_id": "T-1542",
-  "commit_sha": "8c7a3b334bb104b64c03a60b44f4953b818a2736",
+  "commit_sha": "0f752bd270e42ede27c6cd6e01edc7a698fbb477",
   "captures": [
     {
       "checkpoint": "Mac 1440 发现新版",

@@ -23,9 +23,9 @@ flowchart LR
 | 工作保护 | 组件回归与独立安装测试 | 任务运行、未保存编辑均阻止安装命令 |
 | 窗口可见检查点 | 8 处 | 11 处 |
 
-[Windows 回读](windows.json)来自 [GitHub 托管测试](https://github.com/zzyong24/Thirdspace-creator/actions/runs/52450563097)，Windows Server 2025 x64、WebView2 158.0.4370.61。配对的 Windows Orca 服务未响应，未在那台用户电脑复验。两端各两次初始启动和两次重新启动，均使用真实系统渲染器。Windows 首次 1440 × 900 请求被系统限制为 1028 × 779，修改测试窗口的最小和最大尺寸后按原标准复测。结果以渲染器返回的实际尺寸为准。
+[Windows 回读](windows.json)来自 [GitHub 托管测试](https://github.com/zzyong24/Thirdspace-creator/actions/runs/52453270109)，Windows Server 2025 x64、WebView2 158.0.4370.61。配对的 Windows Orca 服务未响应，未在那台用户电脑复验。两端各两次初始启动和两次重新启动，均使用真实系统渲染器。Windows 首次 1440 × 900 请求被系统限制为 1028 × 779，修改测试窗口的最小和最大尺寸后按原标准复测。结果以渲染器返回的实际尺寸为准。
 
-正式安装包来自[原构建](https://github.com/zzyong24/Thirdspace-creator/actions/runs/52281815455)，Windows x64 为 901,254,780 字节。Windows 托管测试的前端、Rust 更新模块和验收代码与提交 `8c7a3b334` 逐文件一致。测试分支仅手动运行，未合入其临时工作流。[回归摘要](regression.txt)、[变更前的失败](red.txt)、[可见内容](visible-copy.json)和[验收报告](frontend-report.md)可单独复核。
+正式安装包来自[原构建](https://github.com/zzyong24/Thirdspace-creator/actions/runs/52281815455)，Windows x64 为 901,254,780 字节。Windows 托管测试的前端、Rust 更新模块和验收代码与提交 `0f752bd27` 逐文件一致。测试分支仅手动运行，未合入其临时工作流。[首轮回归](regression.txt)、[缓存修复与最终回归](../t1543/README.md)、[变更前的失败](red.txt)、[可见内容](visible-copy.json)和[验收报告](frontend-report.md)可单独复核。
 
 ## 验收范围
 

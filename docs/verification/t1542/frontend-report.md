@@ -2,16 +2,16 @@
 
 使用[实际发行清单](../t1539/latest.json)和 Windows 原始签名包，在 Mac 本机 WebKit 与托管 Windows 的 WebView2 里各启动四次。1440×900 走首次自动检查，800×600 走手动检查。每组延后后重开，设置始终保留有效入口。两端共 19 处可见内容。
 
-[回归记录](regression.txt)和[复验方法](README.md)列明独立窗口、联网、工作保护及安装回退的测试边界。未操作个人 Windows 电脑或替换日用软件。
+[首轮回归](regression.txt)、[修复后回归](../t1543/regression.txt)和[复验方法](README.md)列明独立窗口、联网、工作保护及安装回退的测试边界。未操作个人 Windows 电脑或替换日用软件。
 
 ```frontend-validation
 {
   "schema": "frontend-validation/v1",
   "task_id": "T-1542",
   "contract_path": "docs/features/t1542-update-notice.md",
-  "commit_sha": "8c7a3b334bb104b64c03a60b44f4953b818a2736",
+  "commit_sha": "0f752bd270e42ede27c6cd6e01edc7a698fbb477",
   "contract_sha": "b354a197c92c",
-  "observed_at": "2026-12-29T04:46:31.088Z",
+  "observed_at": "2026-12-29T05:22:06.316Z",
   "run": {
     "verify_key": "t1542-update-notice:e2e",
     "command": "node docs/verification/t1542/verify.mjs --reuse",
@@ -50,7 +50,7 @@
   "levels": {
     "logic": {
       "status": "pass",
-      "evidence_ref": "docs/verification/t1542/regression.txt"
+      "evidence_ref": "docs/verification/t1543/regression.txt"
     },
     "surface": {
       "status": "pass",
@@ -121,7 +121,7 @@
   ],
   "visible_copy": {
     "artifact_path": "docs/verification/t1542/visible-copy.json",
-    "artifact_sha256": "d18d0093ce3ac6685009d59de0dd1a5c31cfc706d02c5aeaa041685a351dd657"
+    "artifact_sha256": "fe3db4bd48646503b26565fcd4f1ca8b34ddc5ebd74113975f2e0ad3fdc914ba"
   },
   "tdd_red_ref": "docs/verification/t1542/red.txt",
   "open_defects": [],

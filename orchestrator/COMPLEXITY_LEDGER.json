@@ -9321,7 +9321,7 @@
         "new_signing_identities": 0,
         "new_production_targets": 0
       },
-      "file_sha256": "968ad885e7e6891bf33b53937e610fc7e29622ab74783c3fd0a1e03d736f8217"
+      "file_sha256": "8dfc7c7515bd99b5da043c586a17b2b2fafa8c7cece3e4bc9d27d80a972c096b"
     },
     {
       "task_id": "T-1538",
@@ -9699,7 +9699,7 @@
         "new_signing_identities": 0,
         "new_production_targets": 0
       },
-      "file_sha256": "6d6739637072eb663d3ce37a7de6254e09beafdf78077fa5cf2f390c8950447e"
+      "file_sha256": "01be04432bb12bc59cc3685f1e3123f1c36b6efab2d356234b41211ca4d697cc"
     },
     {
       "task_id": "T-1542",
@@ -9722,7 +9722,7 @@
         "new_signing_identities": 0,
         "new_production_targets": 0
       },
-      "file_sha256": "38edcc0884a0b7ee4caf6f03c946b140c8c8b57cc1d0520047159f32fdca2ceb"
+      "file_sha256": "b856057dfa4489e284f0b151b764839ed0ddbe7261f764ac4b165b7a681b720f"
     },
     {
       "task_id": "T-1543",
@@ -9746,6 +9746,29 @@
         "new_production_targets": 0
       },
       "file_sha256": "01be04432bb12bc59cc3685f1e3123f1c36b6efab2d356234b41211ca4d697cc"
+    },
+    {
+      "task_id": "T-1543",
+      "files": [
+        "docs/verification/t1543/README.md"
+      ],
+      "categories": [
+        "language_toolchain"
+      ],
+      "disposition": "in-budget",
+      "decision": "记录已使用的桌面回归命令与平台差异",
+      "scope_source": "docs/features/t1543-update-cache.md",
+      "reason": "沿用项目既有 Rust 和前端依赖与锁文件，未新增工具链、安装目标或持久服务。",
+      "acceptance": "从仓库运行现有验证命令，核对两端检查、隔离安装和恢复结果。",
+      "budget": {
+        "new_persistent_mechanisms": 0,
+        "new_runtime_dependencies": 0,
+        "new_credentials": 0,
+        "new_native_executables": 0,
+        "new_signing_identities": 0,
+        "new_production_targets": 0
+      },
+      "file_sha256": "2e77f43b4bf6fdd85b91731c8ec8f581ec9b7179a1cc6568b435604b9cb07128"
     }
   ],
   "historical_baselines": []
