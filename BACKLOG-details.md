@@ -18175,3 +18175,123 @@ T-1014仅迁移看板原说明，状态和验收未改：
   ]
 }
 ```
+
+<a id="t-1539"></a>
+
+<a id="m-72859201"></a>
+```backlog-task-metadata
+{
+  "schema": "backlog-task-metadata/v1",
+  "id": "T-1539",
+  "title": "增量版正式发布",
+  "narrative": "双端验收后更新三处入口。",
+  "documents": "[SPEC](docs/features/t1539-publish.md)",
+  "source_line": "|T-1539|增量版正式发布|✅|—|—|[SPEC](docs/features/t1539-publish.md)|双端验收后更新三处入口。|",
+  "source_sha256": "22807b982f94c79bf2f49af16a60460470790e5f87e6c94bc3b6a36670206bb1",
+  "source_columns": [
+    "ID",
+    "任务",
+    "状态",
+    "审核",
+    "验收",
+    "文档",
+    "一句话"
+  ]
+}
+```
+
+<a id="t-1540"></a>
+
+<a id="m-163268ea"></a>
+```backlog-task-metadata
+{
+  "schema": "backlog-task-metadata/v1",
+  "id": "T-1540",
+  "title": "Codex 排队验证",
+  "narrative": "等待真实事件。",
+  "documents": "[SPEC](docs/features/t1540-fifo.md)",
+  "source_line": "|T-1540|Codex 排队验证|✅|—|—|[SPEC](docs/features/t1540-fifo.md)|等待真实事件。|",
+  "source_sha256": "5f5ec905200a4cb26121ef4687dd3ed555b9927f5c6586cad6bfa83ea234bddd",
+  "source_columns": [
+    "ID",
+    "任务",
+    "状态",
+    "审核",
+    "验收",
+    "文档",
+    "一句话"
+  ]
+}
+```
+
+<a id="t-1538"></a>
+
+<a id="m-175211f0"></a>
+```backlog-task-metadata
+{
+  "schema": "backlog-task-metadata/v1",
+  "id": "T-1538",
+  "title": "桌面增量更新与 Windows 提速",
+  "narrative": "优先复用已安装字节，双端实测并保留完整包回退。",
+  "documents": "[SPEC](docs/features/t1538-desktop-delta.md)",
+  "source_line": "|T-1538|桌面增量更新与 Windows 提速|✅|—|—|[SPEC](docs/features/t1538-desktop-delta.md)|优先复用已安装字节，双端实测并保留完整包回退。|",
+  "source_sha256": "862679d932d8313e81ed3fcc32c1c03b9f13d8ca1edd5aef2a5a0b2673bf6692",
+  "source_columns": [
+    "ID",
+    "任务",
+    "状态",
+    "审核",
+    "验收",
+    "文档",
+    "一句话"
+  ]
+}
+```
+
+<a id="t-1517"></a>
+
+<a id="m-a522f986"></a>
+```backlog-task-metadata
+{
+  "schema": "backlog-task-metadata/v1",
+  "id": "T-1517",
+  "title": "改善全应用中文排版和助手的阅读与输入",
+  "narrative": "按可用空间、阅读距离与文字层级改善全应用 UI，保留适配和创作尺寸。",
+  "documents": "[SPEC](docs/features/t1517-typography.md)",
+  "source_line": "|T-1517|改善全应用中文排版和助手的阅读与输入|✅|—|PASS:19162f6e760f|[SPEC](docs/features/t1517-typography.md)|按可用空间、阅读距离与文字层级改善全应用 UI，保留适配和创作尺寸。|",
+  "source_sha256": "72bb8cc32fc9230b4cad2e51602035bd1ddee0a93c5970c28498ca6776ece524",
+  "source_columns": [
+    "ID",
+    "任务",
+    "状态",
+    "审核",
+    "验收",
+    "文档",
+    "一句话"
+  ]
+}
+```
+
+<a id="t-1519"></a>
+
+<a id="m-04e8180c"></a>
+```backlog-task-metadata
+{
+  "schema": "backlog-task-metadata/v1",
+  "id": "T-1519",
+  "title": "归档过时指引和移除已证实的废弃代码",
+  "narrative": "依据生产引用、发布装配和验证入口清理历史噪声，保留可回溯依据。",
+  "documents": "[SPEC](docs/features/t1519-cleanup.md)",
+  "source_line": "|T-1519|归档过时指引和移除已证实的废弃代码|✅|—|—|[SPEC](docs/features/t1519-cleanup.md)|依据生产引用、发布装配和验证入口清理历史噪声，保留可回溯依据。|",
+  "source_sha256": "8875d04dbf60dc0ce0af8718a2996b703c1baf5c0e3ad2172f49401a64964029",
+  "source_columns": [
+    "ID",
+    "任务",
+    "状态",
+    "审核",
+    "验收",
+    "文档",
+    "一句话"
+  ]
+}
+```
