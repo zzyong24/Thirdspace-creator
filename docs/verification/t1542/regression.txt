@@ -1,0 +1,85 @@
+2026-12-29 桌面更新提醒回归
+各轮命令分别记录，覆盖有重合，不合计。默认回归中的忽略项和另行执行的安装场景分开核实。
+
+Mac 本机，Apple M2 Pro，macOS 26.2，Node 25.9.0，pnpm 10.32.1，rustc 1.98.0。
+组件测试，连续三轮单独运行，每轮 --retry=0
+Round 1
+Tests  47 passed (47)
+Round 2
+Tests  47 passed (47)
+Round 3
+Tests  47 passed (47)
+前端 tsc --noEmit、所改文件 ESLint、原生文件 rustfmt --check、git diff --check 通过。
+界面性能、超时策略和边界检查
+Tests  301 passed (301)
+﹣ Windows真实cmd入口保留固定pnpm参数与退出码 (0.04475ms) # SKIP
+ℹ tests 15
+ℹ pass 14
+ℹ fail 0
+ℹ skipped 1
+Tests  5 passed (5)
+Tests  40 passed (40)
+Tests  42 passed (42)
+Tests  72 passed (72)
+Tests  28 passed (28)
+ℹ tests 5
+ℹ pass 5
+ℹ fail 0
+ℹ skipped 0
+✓ 无新增违规(剩余 5 条在基线内,随重构消减)。
+
+更新器与安装回归
+test result: ok. 24 passed; 0 failed; 3 ignored; 0 measured; 337 filtered out; finished in 2.09s
+已验 HTTPS、无凭据请求、双签名、取消、302、503、超长清单、截断、超长制品、篡改和原缓存重开
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 363 filtered out; finished in 0.16s
+安装验收 crash：1.2.0 → 1.2.0，原文件一致
+安装验收 wrong：1.2.0 → 1.2.0，原文件一致
+安装验收 tamper：1.2.0 → 1.2.0，原文件一致
+安装验收 stalled：1.2.0 → 1.2.0，原文件一致
+安装验收 progress：1.2.0 → 1.3.1，原文件一致
+安装验收 pass：1.2.0 → 1.3.1，原文件一致
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 363 filtered out; finished in 9.99s
+完整更新制品 1.3.2 909858146 字节，双签名和流式落盘耗时 13.801448792s
+完整 .app 解包、代码签名、临时切换与还原通过
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 363 filtered out; finished in 25.65s
+Mac 原生库默认套件，含其他模块
+test result: ok. 348 passed; 0 failed; 16 ignored; 0 measured; 0 filtered out; finished in 87.75s
+首次隔离路径过长，16 项套接字测试失败。使用同卷短路径、相同测试可执行文件和隔离目录重新运行。
+首次独立试安装测试在 2 秒的测试启动窗口内未找到启动标记。同一包复跑和两轮重新生成的测试包均通过，未延长测试时限。生产空闲超时仍为 5 分钟。
+Mac 桌面发布与增量回归
+ℹ tests 26
+ℹ pass 26
+ℹ fail 0
+Tests  279 passed (279)
+桌面模式 Next.js 16.2.9 standalone 生产构建通过，已核对 server.js 和唯一包含提醒指令、说明、延后、安装与固定下载入口的客户端模块。
+Turbopack build encountered 6 warnings:
+✓ Compiled successfully in 36.6s
+✓ Generating static pages using 11 workers (33/33) in 223ms
+构建的六条警告涉及既有浏览器、视频与动态文件追踪。未跳过类型检查。
+
+Mac 从线上只读获取的清单。来源头仅用于检查跨域响应，耗时不是模型或用户界面延迟。
+{"observedAt":"2026-12-29T04:36:40.481Z","origin":"tauri://localhost","status":200,"cache":"no-cache","cors":"*","ms":256,"sha":"c22c2e004c94a9f1118b32c2f8b2bb6f0a57e99da596dcbe62671cb839ce3fe9","size":2365}
+Mac manual 1.3.2 Windows 1.3.2 901254780 46c9ae1ba763dfbe3aa3843e9d516881da68a869ed22eaf5453862e4410885e8
+{"observedAt":"2026-12-29T04:36:40.623Z","origin":"https://tauri.localhost","status":200,"cache":"no-cache","cors":"*","ms":112,"sha":"c22c2e004c94a9f1118b32c2f8b2bb6f0a57e99da596dcbe62671cb839ce3fe9","size":2365}
+Mac manual 1.3.2 Windows 1.3.2 901254780 46c9ae1ba763dfbe3aa3843e9d516881da68a869ed22eaf5453862e4410885e8
+
+Windows Server 2025 x64，WebView2 158.0.4370.61，Node 25.9.0，pnpm 10.32.1。
+测试使用 1.3.2 正式 Windows x64 制品和发布清单。下载来源是流水线归档，验收窗口中不调用安装器。
+2026-12-29T04:41:58.6159272Z rustc 1.100.1 (20ddd0171 2026-11-25)
+2026-12-29T04:42:40.3412211Z Microsoft Windows Server 2025 Datacenter 10.0.26100 64-bit
+2026-12-29T04:42:47.1492310Z  Test Files  3 passed (3)
+2026-12-29T04:42:47.1494592Z       Tests  47 passed (47)
+2026-12-29T04:42:47.1496265Z    Duration  5.74s (transform 2.24s, setup 914ms, import 3.66s, tests 2.63s, environment 2.55s)
+2026-12-29T04:45:53.7535354Z normal first windows 158.0.4370.61 ready [ 'interactive', 'automatic', 'later' ]
+2026-12-29T04:46:06.7718039Z normal reopen windows 158.0.4370.61 ready [ 'interactive', 'automatic' ]
+2026-12-29T04:46:17.9524466Z small first windows 158.0.4370.61 ready [ 'interactive', 'check', 'download', 'later' ]
+2026-12-29T04:46:31.1039079Z small reopen windows 158.0.4370.61 ready [ 'interactive', 'automatic' ]
+2026-12-29T04:48:51.8880492Z test desktop_update::tests::automatic_check_reports_only_the_remaining_cooldown_across_restarts ... ok
+2026-12-29T04:48:52.4330331Z test desktop_update::tests::only_the_offered_version_can_be_deferred_and_the_deadline_survives_reopen ... ok
+2026-12-29T04:48:52.4335382Z test desktop_update::tests::reminder_command_requires_an_explicit_version_not_download_instructions ... ok
+2026-12-29T04:48:53.5058632Z test result: ok. 22 passed; 0 failed; 3 ignored; 0 measured; 262 filtered out; finished in 1.67s
+Windows 环境准备先后遇到仓库长路径、自动转换换行、库测试程序缺少 Common Controls 清单和窗口尺寸受限。
+分别沿用长路径配置、原始字节、带 Tauri 原生清单的测试副本及固定验收窗口尺寸，保留清单校验值与视口断言。
+
+验收工具采用内置的原生 WebView，未操作系统浏览器或用户授权。Windows 配对机未连接。桌面更新源、官网、飞书及用户日用安装均未改动。
+项目复核采用 quick 只读对账，另行执行所改路径测试。看板大小超出软限制。未将此项当作全项目 full 对账。

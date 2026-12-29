@@ -9321,7 +9321,7 @@
         "new_signing_identities": 0,
         "new_production_targets": 0
       },
-      "file_sha256": "97eadebcdffcdd7fc54c85d40eca7102cedbacbf9858122e51aa4071c55e9864"
+      "file_sha256": "968ad885e7e6891bf33b53937e610fc7e29622ab74783c3fd0a1e03d736f8217"
     },
     {
       "task_id": "T-1538",
@@ -9700,6 +9700,29 @@
         "new_production_targets": 0
       },
       "file_sha256": "6d6739637072eb663d3ce37a7de6254e09beafdf78077fa5cf2f390c8950447e"
+    },
+    {
+      "task_id": "T-1542",
+      "files": [
+        "docs/verification/t1542/README.md"
+      ],
+      "categories": [
+        "language_toolchain"
+      ],
+      "disposition": "in-budget",
+      "decision": "说明现有桌面更新器的原生复测命令",
+      "scope_source": "docs/features/t1542-update-notice.md",
+      "reason": "只引用仓库已有的编译工具和依赖锁，未新增技术栈或生产程序。",
+      "acceptance": "按文档核对原生应用回执和更新器回归。",
+      "budget": {
+        "new_persistent_mechanisms": 0,
+        "new_runtime_dependencies": 0,
+        "new_credentials": 0,
+        "new_native_executables": 0,
+        "new_signing_identities": 0,
+        "new_production_targets": 0
+      },
+      "file_sha256": "38edcc0884a0b7ee4caf6f03c946b140c8c8b57cc1d0520047159f32fdca2ceb"
     }
   ],
   "historical_baselines": []

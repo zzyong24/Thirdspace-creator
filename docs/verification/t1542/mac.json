@@ -1,0 +1,184 @@
+[
+  {
+    "actions": [
+      "interactive",
+      "automatic",
+      "later"
+    ],
+    "arch": "aarch64",
+    "bytes": 0,
+    "observedMs": 1798519325419,
+    "phase": "manual",
+    "platform": "macos",
+    "reminder": {
+      "untilMs": 1798540925210,
+      "version": "1.3.2"
+    },
+    "runtime": "21623.1.14.11.9",
+    "version": "1.3.2",
+    "view": {
+      "checkpoints": [
+        {
+          "bounds": [
+            1040,
+            730,
+            384,
+            154
+          ],
+          "card": "发现新版 1.3.2\n请下载新版安装包，退出软件后覆盖安装。\n查看更新内容\n稍后提醒\n前往下载页",
+          "id": "offer",
+          "settings": "自动检查并下载更新\n\n发现新版 1.3.2，请前往下载页安装。\nWindows 新增增量更新。首次从 1.3.0 或更旧版本升级仍需下载完整包。以后符合条件时只下载变化的部分。 请保存工作，等任务结束后再确认「安装并重启」。如果下载太慢或只有下载入口，请完全退出软件，从下方页面前往飞书，下载 Windows x64 版并安装到原目录。 Mac 请手动升级。完全退出软件后打开新版 DMG，把 CreatorOS 拖到「应用程序」并选择「替换」。已有有效授权无需重新购买。 https://buy.aitongban.cloud/creatoros/#download\n前往下载页\n"
+        },
+        {
+          "bounds": [
+            1040,
+            542,
+            384,
+            342
+          ],
+          "card": "发现新版 1.3.2\n请下载新版安装包，退出软件后覆盖安装。\n查看更新内容\nWindows 新增增量更新。首次从 1.3.0 或更旧版本升级仍需下载完整包。以后符合条件时只下载变化的部分。\n请保存工作，等任务结束后再确认「安装并重启」。如果下载太慢或只有下载入口，请完全退出软件，从下方页面前往飞书，下载 Windows x64 版并安装到原目录。\nMac 请手动升级。完全退出软件后打开新版 DMG，把 CreatorOS 拖到「应用程序」并选择「替换」。已有有效授权无需重新购买。\nhttps://buy.aitongban.cloud/creatoros/#download\n稍后提醒\n前往下载页",
+          "id": "details",
+          "settings": "自动检查并下载更新\n\n发现新版 1.3.2，请前往下载页安装。\nWindows 新增增量更新。首次从 1.3.0 或更旧版本升级仍需下载完整包。以后符合条件时只下载变化的部分。 请保存工作，等任务结束后再确认「安装并重启」。如果下载太慢或只有下载入口，请完全退出软件，从下方页面前往飞书，下载 Windows x64 版并安装到原目录。 Mac 请手动升级。完全退出软件后打开新版 DMG，把 CreatorOS 拖到「应用程序」并选择「替换」。已有有效授权无需重新购买。 https://buy.aitongban.cloud/creatoros/#download\n前往下载页\n"
+        },
+        {
+          "card": null,
+          "id": "later",
+          "settings": "自动检查并下载更新\n\n发现新版 1.3.2，请前往下载页安装。\nWindows 新增增量更新。首次从 1.3.0 或更旧版本升级仍需下载完整包。以后符合条件时只下载变化的部分。 请保存工作，等任务结束后再确认「安装并重启」。如果下载太慢或只有下载入口，请完全退出软件，从下方页面前往飞书，下载 Windows x64 版并安装到原目录。 Mac 请手动升级。完全退出软件后打开新版 DMG，把 CreatorOS 拖到「应用程序」并选择「替换」。已有有效授权无需重新购买。 https://buy.aitongban.cloud/creatoros/#download\n前往下载页"
+        }
+      ],
+      "height": 900,
+      "mode": "first",
+      "phases": [
+        "idle",
+        "manual"
+      ],
+      "visible": "visible",
+      "width": 1440
+    }
+  },
+  {
+    "actions": [
+      "interactive",
+      "automatic"
+    ],
+    "arch": "aarch64",
+    "bytes": 0,
+    "observedMs": 1798519329020,
+    "phase": "manual",
+    "platform": "macos",
+    "reminder": {
+      "untilMs": 1798540925210,
+      "version": "1.3.2"
+    },
+    "runtime": "21623.1.14.11.9",
+    "version": "1.3.2",
+    "view": {
+      "checkpoints": [
+        {
+          "card": null,
+          "id": "reopen",
+          "settings": "自动检查并下载更新\n\n发现新版 1.3.2，请前往下载页安装。\nWindows 新增增量更新。首次从 1.3.0 或更旧版本升级仍需下载完整包。以后符合条件时只下载变化的部分。 请保存工作，等任务结束后再确认「安装并重启」。如果下载太慢或只有下载入口，请完全退出软件，从下方页面前往飞书，下载 Windows x64 版并安装到原目录。 Mac 请手动升级。完全退出软件后打开新版 DMG，把 CreatorOS 拖到「应用程序」并选择「替换」。已有有效授权无需重新购买。 https://buy.aitongban.cloud/creatoros/#download\n前往下载页"
+        }
+      ],
+      "height": 900,
+      "mode": "reopen",
+      "phases": [
+        "idle",
+        "manual"
+      ],
+      "visible": "visible",
+      "width": 1440
+    }
+  },
+  {
+    "actions": [
+      "interactive",
+      "check",
+      "later"
+    ],
+    "arch": "aarch64",
+    "bytes": 0,
+    "observedMs": 1798519329839,
+    "phase": "manual",
+    "platform": "macos",
+    "reminder": {
+      "untilMs": 1798540929714,
+      "version": "1.3.2"
+    },
+    "runtime": "21623.1.14.11.9",
+    "version": "1.3.2",
+    "view": {
+      "checkpoints": [
+        {
+          "bounds": [
+            400,
+            430,
+            384,
+            154
+          ],
+          "card": "发现新版 1.3.2\n请下载新版安装包，退出软件后覆盖安装。\n查看更新内容\n稍后提醒\n前往下载页",
+          "id": "offer",
+          "settings": "自动检查并下载更新\n\n发现新版 1.3.2，请前往下载页安装。\nWindows 新增增量更新。首次从 1.3.0 或更旧版本升级仍需下载完整包。以后符合条件时只下载变化的部分。 请保存工作，等任务结束后再确认「安装并重启」。如果下载太慢或只有下载入口，请完全退出软件，从下方页面前往飞书，下载 Windows x64 版并安装到原目录。 Mac 请手动升级。完全退出软件后打开新版 DMG，把 CreatorOS 拖到「应用程序」并选择「替换」。已有有效授权无需重新购买。 https://buy.aitongban.cloud/creatoros/#download\n前往下载页\n"
+        },
+        {
+          "bounds": [
+            400,
+            242,
+            384,
+            342
+          ],
+          "card": "发现新版 1.3.2\n请下载新版安装包，退出软件后覆盖安装。\n查看更新内容\nWindows 新增增量更新。首次从 1.3.0 或更旧版本升级仍需下载完整包。以后符合条件时只下载变化的部分。\n请保存工作，等任务结束后再确认「安装并重启」。如果下载太慢或只有下载入口，请完全退出软件，从下方页面前往飞书，下载 Windows x64 版并安装到原目录。\nMac 请手动升级。完全退出软件后打开新版 DMG，把 CreatorOS 拖到「应用程序」并选择「替换」。已有有效授权无需重新购买。\nhttps://buy.aitongban.cloud/creatoros/#download\n稍后提醒\n前往下载页",
+          "id": "details",
+          "settings": "自动检查并下载更新\n\n发现新版 1.3.2，请前往下载页安装。\nWindows 新增增量更新。首次从 1.3.0 或更旧版本升级仍需下载完整包。以后符合条件时只下载变化的部分。 请保存工作，等任务结束后再确认「安装并重启」。如果下载太慢或只有下载入口，请完全退出软件，从下方页面前往飞书，下载 Windows x64 版并安装到原目录。 Mac 请手动升级。完全退出软件后打开新版 DMG，把 CreatorOS 拖到「应用程序」并选择「替换」。已有有效授权无需重新购买。 https://buy.aitongban.cloud/creatoros/#download\n前往下载页\n"
+        },
+        {
+          "card": null,
+          "id": "later",
+          "settings": "自动检查并下载更新\n\n发现新版 1.3.2，请前往下载页安装。\nWindows 新增增量更新。首次从 1.3.0 或更旧版本升级仍需下载完整包。以后符合条件时只下载变化的部分。 请保存工作，等任务结束后再确认「安装并重启」。如果下载太慢或只有下载入口，请完全退出软件，从下方页面前往飞书，下载 Windows x64 版并安装到原目录。 Mac 请手动升级。完全退出软件后打开新版 DMG，把 CreatorOS 拖到「应用程序」并选择「替换」。已有有效授权无需重新购买。 https://buy.aitongban.cloud/creatoros/#download\n前往下载页"
+        }
+      ],
+      "height": 600,
+      "mode": "first",
+      "phases": [
+        "idle",
+        "manual"
+      ],
+      "visible": "visible",
+      "width": 800
+    }
+  },
+  {
+    "actions": [
+      "interactive",
+      "automatic"
+    ],
+    "arch": "aarch64",
+    "bytes": 0,
+    "observedMs": 1798519333401,
+    "phase": "manual",
+    "platform": "macos",
+    "reminder": {
+      "untilMs": 1798540929714,
+      "version": "1.3.2"
+    },
+    "runtime": "21623.1.14.11.9",
+    "version": "1.3.2",
+    "view": {
+      "checkpoints": [
+        {
+          "card": null,
+          "id": "reopen",
+          "settings": "自动检查并下载更新\n\n发现新版 1.3.2，请前往下载页安装。\nWindows 新增增量更新。首次从 1.3.0 或更旧版本升级仍需下载完整包。以后符合条件时只下载变化的部分。 请保存工作，等任务结束后再确认「安装并重启」。如果下载太慢或只有下载入口，请完全退出软件，从下方页面前往飞书，下载 Windows x64 版并安装到原目录。 Mac 请手动升级。完全退出软件后打开新版 DMG，把 CreatorOS 拖到「应用程序」并选择「替换」。已有有效授权无需重新购买。 https://buy.aitongban.cloud/creatoros/#download\n前往下载页"
+        }
+      ],
+      "height": 600,
+      "mode": "reopen",
+      "phases": [
+        "idle",
+        "manual"
+      ],
+      "visible": "visible",
+      "width": 800
+    }
+  }
+]
