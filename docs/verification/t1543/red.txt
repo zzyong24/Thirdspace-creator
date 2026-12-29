@@ -1,0 +1,19 @@
+2026 年 12 月 29 日，Mac 本机。先原样运行更新器，再将本地检查分支提取为可观察的函数。
+未改变原有状态处理时加入两个独立测试，唯一新增失败均为校验中状态未结束。
+
+test result: ok. 24 passed; 0 failed; 3 ignored; 0 measured; 337 filtered out; finished in 3.01s
+
+assertion `left == right` failed: missing=true
+left: String("verifying")
+right: "idle"
+test desktop_update::tests::missing_cache_exits_verification_during_cooldown ... FAILED
+assertion `left == right` failed: missing=false
+left: String("verifying")
+right: "idle"
+test desktop_update::tests::damaged_cache_exits_verification_during_cooldown ... FAILED
+test result: FAILED. 24 passed; 2 failed; 3 ignored; 0 measured; 337 filtered out; finished in 2.19s
+
+补充检查，用设置页和更新提醒组件重放旧状态顺序。切回窗口后，检查更新按钮仍被禁用。
+Error: expect(element).toBeEnabled()
+Received element is not enabled:
+Tests  1 failed (1)

@@ -9723,6 +9723,29 @@
         "new_production_targets": 0
       },
       "file_sha256": "38edcc0884a0b7ee4caf6f03c946b140c8c8b57cc1d0520047159f32fdca2ceb"
+    },
+    {
+      "task_id": "T-1543",
+      "files": [
+        "frontend/src-tauri/src/desktop_update/tests.rs"
+      ],
+      "categories": [
+        "installer_deploy"
+      ],
+      "disposition": "in-budget",
+      "decision": "验证缓存损坏后结束校验并保留下一次检查时刻",
+      "scope_source": "docs/features/t1543-update-cache.md",
+      "reason": "沿用原更新模块和签名样例。两种异常仅破坏本轮临时目录中的副本，不请求安装或访问真实缓存。",
+      "acceptance": "双端确认冷却期间清除临时校验状态，重开保留延后记录，冷却到期允许联网，有效缓存通过重验。",
+      "budget": {
+        "new_persistent_mechanisms": 0,
+        "new_runtime_dependencies": 0,
+        "new_credentials": 0,
+        "new_native_executables": 0,
+        "new_signing_identities": 0,
+        "new_production_targets": 0
+      },
+      "file_sha256": "01be04432bb12bc59cc3685f1e3123f1c36b6efab2d356234b41211ca4d697cc"
     }
   ],
   "historical_baselines": []

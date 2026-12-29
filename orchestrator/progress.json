@@ -4,13 +4,51 @@
     "work_branch": "main"
   },
   "summary": {
-    "verticals": 354,
-    "tasks_done": 115,
-    "tasks_total": 481,
+    "verticals": 355,
+    "tasks_done": 116,
+    "tasks_total": 482,
     "tasks_pending": 366,
-    "verticals_complete": 54
+    "verticals_complete": 55
   },
   "verticals": [
+    {
+      "id": "T-1543",
+      "archetype": [
+        "orchestration"
+      ],
+      "task_id": "T-1543",
+      "tasks": [
+        {
+          "step": "implementation",
+          "status": "pending"
+        }
+      ],
+      "blocked_reason": null,
+      "depends_on": [
+        "T-1542"
+      ],
+      "step_depends_on": {},
+      "write_set": [
+        "docs/features/t1543-update-cache.md",
+        "docs/verification/t1543/**",
+        "frontend/src-tauri/src/desktop_update/mod.rs",
+        "frontend/src-tauri/src/desktop_update/tests.rs"
+      ],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t1543-update-cache.md",
+        "docs/features/t1542-update-notice.md",
+        "docs/verification/t1542/README.md",
+        "frontend/src-tauri/src/desktop_update/storage.rs",
+        "frontend/src-tauri/src/desktop_update/protocol.rs",
+        "frontend/src/components/shell/desktop-update.tsx"
+      ],
+      "exclusive_resources": [],
+      "step_write_set": {},
+      "step_read_set": {},
+      "step_exclusive_resources": {},
+      "commits": {}
+    },
     {
       "id": "T-1542",
       "archetype": [

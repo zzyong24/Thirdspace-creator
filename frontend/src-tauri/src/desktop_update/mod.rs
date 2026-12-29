@@ -229,6 +229,35 @@ impl Updates {
         }
     }
 
+    // 只有自动检查会尝试复用已下载的包或等待冷却。返回 None 时继续联网。
+    fn local_check(
+        cache: &Store,
+        trust: &Trust,
+        current: Status,
+        mut publish: impl FnMut(Status),
+    ) -> Option<Status> {
+        if current.phase == Phase::Idle {
+            if let Ok(Some(release)) = cache.ready(trust) {
+                if !cache.rejected(&release.version) {
+                    publish(Status::from_release(Phase::Verifying, &release));
+                    if cache.verified(trust).is_ok() {
+                        return Some(Status::from_release(Phase::Ready, &release));
+                    }
+                    // 冷却回执不会发布状态。先结束校验，避免下次读取仍处于忙碌中。
+                    publish(current.clone());
+                }
+                cache.clear_ready();
+            }
+        }
+        if !cache.enabled() {
+            return Some(current);
+        }
+        cache.check_after_ms().map(|delay| Status {
+            check_after_ms: Some(delay),
+            ..current
+        })
+    }
+
     fn check(
         &self,
         app: &AppHandle,
@@ -236,30 +265,15 @@ impl Updates {
         trust: &Trust,
         automatic: bool,
     ) -> Result<Status> {
-        let current = self.current();
-        if automatic && (!current.enabled || !allowed(app) || current.phase == Phase::Ready) {
-            return Ok(current);
-        }
-        if automatic && current.phase == Phase::Idle {
-            if let Ok(Some(release)) = cache.ready(trust) {
-                if !cache.rejected(&release.version) {
-                    self.publish(app, Status::from_release(Phase::Verifying, &release));
-                    if cache.verified(trust).is_ok() {
-                        return Ok(Status::from_release(Phase::Ready, &release));
-                    }
-                }
-                cache.clear_ready();
-            }
-        }
         if automatic {
-            if !cache.enabled() {
+            let current = self.current();
+            if !current.enabled || !allowed(app) || current.phase == Phase::Ready {
                 return Ok(current);
             }
-            if let Some(delay) = cache.check_after_ms() {
-                return Ok(Status {
-                    check_after_ms: Some(delay),
-                    ..current
-                });
+            if let Some(status) = Self::local_check(cache, trust, current, |state| {
+                self.publish(app, state);
+            }) {
+                return Ok(status);
             }
         }
         // 先清掉上次已安装或回退的版本。即使记录检查时间失败也不能误报新版。

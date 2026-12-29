@@ -205,6 +205,81 @@ fn cli_fixture() -> (Trust, Vec<u8>, Vec<u8>) {
     let data = f["content"].as_str().unwrap().as_bytes().to_vec();
     (trust, serde_json::to_vec(&f["latest"]).unwrap(), data)
 }
+
+#[test]
+fn damaged_cache_exits_verification_during_cooldown() {
+    check_invalid_cache(false);
+}
+
+#[test]
+fn missing_cache_exits_verification_during_cooldown() {
+    check_invalid_cache(true);
+}
+
+fn check_invalid_cache(missing: bool) {
+    use super::{storage::Store, Phase, Status, Updates};
+    use std::time::{Duration, SystemTime};
+
+    let (trust, manifest, content) = cli_fixture();
+    let dir = tempfile::tempdir().unwrap();
+    let cache = Store::open(dir.path()).unwrap();
+    let release = cache
+        .stage(&trust, &manifest, &content[..], |_| Ok(()))
+        .unwrap();
+    let file = cache.package(&release);
+    let reminder = cache.remind_later(&release.version).unwrap();
+    cache.mark_check().unwrap();
+    let clock = std::fs::OpenOptions::new()
+        .write(true)
+        .open(cache.0.join("checked"))
+        .unwrap();
+    clock
+        .set_modified(SystemTime::now() - Duration::from_secs(5 * 3600))
+        .unwrap();
+    if missing {
+        std::fs::remove_file(&file).unwrap();
+    } else {
+        let mut damaged = content.clone();
+        damaged[0] ^= 1;
+        std::fs::write(&file, damaged).unwrap();
+    }
+    let reopened = Store::open(dir.path()).unwrap();
+    let mut visible = Status {
+        enabled: true,
+        supported: true,
+        ..Status::default()
+    };
+    let mut seen = vec![];
+    // 冷却时间只出现在命令回执，不会再发一次事件。切回窗口时读到的是最后发布的状态。
+    for _ in 0..2 {
+        let reply = Updates::local_check(&reopened, &trust, visible.clone(), |state| {
+            seen.push(json!(state)["phase"].clone());
+            visible = state;
+        })
+        .unwrap();
+        assert!((3_590_000..=3_601_000).contains(&reply.check_after_ms.unwrap()));
+        assert!(reply.phase == Phase::Idle);
+        assert_eq!(json!(visible)["phase"], "idle", "missing={missing}");
+        assert!(visible.check_after_ms.is_none() && visible.version.is_none());
+    }
+    assert_eq!(seen, ["verifying", "idle"]);
+    assert!(reopened.ready(&trust).unwrap().is_none() && !file.exists());
+    assert_eq!(reopened.reminder().unwrap().until_ms, reminder.until_ms);
+    assert!(reopened.enabled());
+    clock
+        .set_modified(SystemTime::now() - Duration::from_secs(7 * 3600))
+        .unwrap();
+    assert!(Updates::local_check(&reopened, &trust, visible.clone(), |_| panic!()).is_none());
+    reopened
+        .stage(&trust, &manifest, &content[..], |_| Ok(()))
+        .unwrap();
+    let good = Updates::local_check(&reopened, &trust, visible, |s| {
+        assert!(s.phase == Phase::Verifying);
+    })
+    .unwrap();
+    assert!(good.phase == Phase::Ready && good.check_after_ms.is_none());
+}
+
 #[test]
 fn tauri_and_node_signatures_survive_reopen_and_detect_modified_cache() {
     use super::storage::*;
