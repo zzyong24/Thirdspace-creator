@@ -9321,7 +9321,7 @@
         "new_signing_identities": 0,
         "new_production_targets": 0
       },
-      "file_sha256": "76e1f927fba582a8729df80fcc676b5cf8a2725fb357682a765eb99db08aaabf"
+      "file_sha256": "1383a460f98b1cb42c2b0d9d9979fb36370d5c95901c6f3f0154957ad6235f7e"
     },
     {
       "task_id": "T-1538",
@@ -9885,6 +9885,29 @@
         "new_production_targets": 0
       },
       "file_sha256": "945838704c7977bdba199e5a0248e40eb22b668a48e127cd8d0543b65d40fb8d"
+    },
+    {
+      "task_id": "T-1544",
+      "files": [
+        "docs/verification/t1544/README.md"
+      ],
+      "categories": [
+        "os_signing"
+      ],
+      "disposition": "in-budget",
+      "decision": "归档正式版 1.3.3 的 Mac 公证、Windows 签名边界和实测结果",
+      "scope_source": "docs/features/t1544-release.md",
+      "reason": "本文件仅记录沿用原有身份与信任根的发行证据。安装方式、签名主体、凭据和渠道不变。",
+      "acceptance": "核对正式构建 52527154656、原生升级回退 52534740789 和 Windows 公网验签 52547726621。复验官网与飞书四份附件及本机安装。",
+      "budget": {
+        "new_persistent_mechanisms": 0,
+        "new_runtime_dependencies": 0,
+        "new_credentials": 0,
+        "new_native_executables": 0,
+        "new_signing_identities": 0,
+        "new_production_targets": 0
+      },
+      "file_sha256": "c378cd77bb4b1b146be05210dbe7d177436688dbde4f376fbec1f5c8968dfb8f"
     }
   ],
   "historical_baselines": []

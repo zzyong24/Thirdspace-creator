@@ -1,0 +1,836 @@
+{
+  "version": "1.3.3",
+  "commit": "f386ab3ac831c2f93202dc1d363c85b0f0dec291",
+  "run": 52527154656,
+  "packages": {
+    "mac": {
+      "file": "CreatorOS_1.3.3_aarch64.dmg",
+      "size": 910449044,
+      "sha256": "3c990c86561bd54de5a65a330e5d889d139279d7247653835b9cf8ae851f7918"
+    },
+    "win": {
+      "file": "CreatorOS_1.3.3_x64-setup.exe",
+      "size": 901261719,
+      "sha256": "10c09645319d4330f98fd52428fa18b3848cb0109a9538aa9e684a29bd4015bc"
+    }
+  },
+  "build": {
+    "mac": {
+      "job": 162511918150,
+      "platform": "build (macos-latest, darwin-aarch64)",
+      "installed": true,
+      "developerId": true,
+      "ticket": true,
+      "gatekeeper": true,
+      "notarized": true,
+      "boot": true
+    },
+    "win": {
+      "job": 162511918147,
+      "platform": "build (windows-latest, windows-x86_64)",
+      "bootMs": 50528,
+      "upgradeRuntimeReplaced": true,
+      "installed": true,
+      "uninstalled": true,
+      "authenticode": false,
+      "size": 901261719,
+      "firstLaunchWarning": true
+    },
+    "windowsComparison": [
+      {
+        "version": "1.3.2",
+        "commit": "cebeaf2a511544cac02857c3fa6525fc168b174c",
+        "artifact": 18047735085,
+        "zip": "sha256:3557ee27c431b58f1db302f6865f28c4191437a6d61b87a42288aa0acf00486b",
+        "run": 52281815455,
+        "setupBytes": 901254780,
+        "installMilliseconds": 26224,
+        "firstLaunchMilliseconds": 55486,
+        "runtimeFiles": 12712,
+        "runtimeBytes": 2273247391.0,
+        "linksOrReparsePoints": 0,
+        "mainPageLoadFinished": true,
+        "cliHelpVerified": true
+      },
+      {
+        "version": "1.3.3",
+        "commit": "f386ab3ac831c2f93202dc1d363c85b0f0dec291",
+        "artifact": 18147762255,
+        "zip": "sha256:be2e7fca10b0717754e2a4c82565acd90b5740d8bd42139fcc366a4a4c13dc27",
+        "run": 52527154656,
+        "setupBytes": 901261719,
+        "installMilliseconds": 23413,
+        "firstLaunchMilliseconds": 50527,
+        "runtimeFiles": 12713,
+        "runtimeBytes": 2273299893.0,
+        "linksOrReparsePoints": 0,
+        "mainPageLoadFinished": true,
+        "cliHelpVerified": true
+      }
+    ],
+    "main": {
+      "run": 52527144093,
+      "commit": "f386ab3ac831c2f93202dc1d363c85b0f0dec291",
+      "success": 29,
+      "jobs": [
+        [
+          162510973556,
+          "frontend 生产构建"
+        ],
+        [
+          162510974052,
+          "lint + typecheck + boundary"
+        ],
+        [
+          162510974418,
+          "单测 backend (5/16)"
+        ],
+        [
+          162510974551,
+          "单测 backend (15/16)"
+        ],
+        [
+          162510974639,
+          "单测 contract (1/1)"
+        ],
+        [
+          162510974650,
+          "单测 backend (7/16)"
+        ],
+        [
+          162510974699,
+          "单测 backend (3/16)"
+        ],
+        [
+          162510974707,
+          "单测 backend (6/16)"
+        ],
+        [
+          162510974743,
+          "单测 mcp-server (1/1)"
+        ],
+        [
+          162510974756,
+          "单测 frontend (6/8)"
+        ],
+        [
+          162510974760,
+          "单测 ai-worker (1/1)"
+        ],
+        [
+          162510974762,
+          "单测 backend (11/16)"
+        ],
+        [
+          162510974788,
+          "单测 frontend (3/8)"
+        ],
+        [
+          162510974805,
+          "单测 backend (13/16)"
+        ],
+        [
+          162510974820,
+          "单测 backend (10/16)"
+        ],
+        [
+          162510974826,
+          "单测 frontend (5/8)"
+        ],
+        [
+          162510974862,
+          "单测 backend (8/16)"
+        ],
+        [
+          162510974874,
+          "单测 backend (4/16)"
+        ],
+        [
+          162510974875,
+          "单测 backend (1/16)"
+        ],
+        [
+          162510974884,
+          "单测 backend (14/16)"
+        ],
+        [
+          162510974938,
+          "单测 backend (16/16)"
+        ],
+        [
+          162510974956,
+          "单测 backend (2/16)"
+        ],
+        [
+          162510974975,
+          "单测 frontend (8/8)"
+        ],
+        [
+          162510974977,
+          "单测 frontend (4/8)"
+        ],
+        [
+          162510974994,
+          "单测 frontend (1/8)"
+        ],
+        [
+          162510975040,
+          "单测 backend (12/16)"
+        ],
+        [
+          162510975050,
+          "单测 frontend (7/8)"
+        ],
+        [
+          162510975109,
+          "单测 backend (9/16)"
+        ],
+        [
+          162510975212,
+          "单测 frontend (2/8)"
+        ]
+      ]
+    },
+    "signed": "sha256:1b1159f2c90a9707c0fe34583dd7b59cf261e3de3a9d9d8e3802b8cc632de3ce",
+    "index": [
+      {
+        "target": "windows-x86_64",
+        "version": "1.3.3",
+        "size": 901261719,
+        "sha256": "10c09645319d4330f98fd52428fa18b3848cb0109a9538aa9e684a29bd4015bc",
+        "indexSize": 721168,
+        "indexSha256": "fed864a4bfd3163934316bb8f227d6d5e02dbe5e5292ac99fe11e640e4ddbf26",
+        "blocks": 6463,
+        "inline": 515
+      },
+      {
+        "target": "darwin-aarch64",
+        "version": "1.3.3",
+        "size": 909860988,
+        "sha256": "3311e9dcfd69e3a1be03dfbaf9e7d245a795c310970c8c2fd33ec5fcaf0103c0",
+        "indexSize": 853818,
+        "indexSha256": "960f2cf3870e6abd80272a520c678198e7b54a08f31a66abc67fd991b73f6c0d",
+        "blocks": 6752,
+        "inline": 631
+      }
+    ],
+    "macArchive": {
+      "size": 909860988,
+      "sha256": "3311e9dcfd69e3a1be03dfbaf9e7d245a795c310970c8c2fd33ec5fcaf0103c0",
+      "index": {
+        "size": 853818,
+        "sha256": "960f2cf3870e6abd80272a520c678198e7b54a08f31a66abc67fd991b73f6c0d"
+      },
+      "path": "desktop/1.3.3/darwin-aarch64.app.tar.gz"
+    }
+  },
+  "native": {
+    "run": 52534740789,
+    "commit": "eae94a382e2ce6045564297b16f3fa0f0c16e03c",
+    "source": "cebeaf2a511544cac02857c3fa6525fc168b174c",
+    "full": {
+      "from": "1.3.0",
+      "to": "1.3.3",
+      "fromPackage": "920bd340895d2302009b2ba77853845654a63925a4e5038bdd0d9d2e02c2c900",
+      "toPackage": "10c09645319d4330f98fd52428fa18b3848cb0109a9538aa9e684a29bd4015bc",
+      "initialMs": 57528,
+      "initialMain": "b0f4cb06aece3728f66c4ea6a5f348ec087d79c5d39d7f80e7f167c3fa541697",
+      "rollback": {
+        "exit": 42,
+        "preserved": true,
+        "cacheCleared": true,
+        "sessionCleaned": true,
+        "aliveAfterHelper": true,
+        "applyMs": 38638,
+        "main": "b0f4cb06aece3728f66c4ea6a5f348ec087d79c5d39d7f80e7f167c3fa541697",
+        "version": "1.3.0",
+        "reopenMs": 16039
+      },
+      "upgrade": {
+        "exit": 0,
+        "preserved": true,
+        "cacheCleared": true,
+        "sessionCleaned": true,
+        "aliveAfterHelper": true,
+        "applyMs": 89159,
+        "main": "af04680a37c3dc8c122f3d5aee45c6985199eda71c5790c7df4af761b1c195f5",
+        "version": "1.3.3",
+        "reopenMs": 16110
+      },
+      "uninstall": {
+        "cleaned": true,
+        "hostRemoved": true,
+        "readOnlyHost": true,
+        "installFailureLogRemoved": true,
+        "processExited": true,
+        "userDataPreserved": true
+      },
+      "repairs": [
+        {
+          "scenario": "missing",
+          "userDataPreserved": true,
+          "updateCacheCleared": true,
+          "recoveredSha256": "98843732431bad6c2c165908bb7dde6fe2a221ddbc491a955d548a2e6ab9ebff"
+        },
+        {
+          "scenario": "stale",
+          "userDataPreserved": true,
+          "updateCacheCleared": true,
+          "recoveredSha256": "98843732431bad6c2c165908bb7dde6fe2a221ddbc491a955d548a2e6ab9ebff"
+        }
+      ],
+      "transport": {
+        "target": "windows-x86_64",
+        "from": "1.3.0",
+        "to": "1.3.3",
+        "mode": "full",
+        "fullBytes": 901265198,
+        "measuredBytes": 901265198,
+        "savedBytes": 0,
+        "savedPercent": 0,
+        "fullMs": 3595,
+        "measuredMs": 6497,
+        "ranges": 0,
+        "sha256": "10c09645319d4330f98fd52428fa18b3848cb0109a9538aa9e684a29bd4015bc"
+      },
+      "compiled": "1.3.0"
+    },
+    "delta": {
+      "from": "1.3.2",
+      "to": "1.3.3",
+      "fromPackage": "46c9ae1ba763dfbe3aa3843e9d516881da68a869ed22eaf5453862e4410885e8",
+      "toPackage": "10c09645319d4330f98fd52428fa18b3848cb0109a9538aa9e684a29bd4015bc",
+      "initialMs": 64263,
+      "initialMain": "a40c82b45630128fee210dceea9e455beb78378ed077d0e09e5adc8efed339c5",
+      "rollback": {
+        "exit": 42,
+        "preserved": true,
+        "cacheCleared": true,
+        "sessionCleaned": true,
+        "aliveAfterHelper": true,
+        "applyMs": 64439,
+        "main": "a40c82b45630128fee210dceea9e455beb78378ed077d0e09e5adc8efed339c5",
+        "version": "1.3.2",
+        "reopenMs": 15741
+      },
+      "upgrade": {
+        "exit": 0,
+        "preserved": true,
+        "cacheCleared": true,
+        "sessionCleaned": true,
+        "aliveAfterHelper": true,
+        "applyMs": 99261,
+        "main": "af04680a37c3dc8c122f3d5aee45c6985199eda71c5790c7df4af761b1c195f5",
+        "version": "1.3.3",
+        "reopenMs": 15746
+      },
+      "uninstall": {
+        "cleaned": true,
+        "hostRemoved": true,
+        "readOnlyHost": true,
+        "installFailureLogRemoved": true,
+        "processExited": true,
+        "userDataPreserved": true
+      },
+      "repairs": [
+        {
+          "scenario": "missing",
+          "userDataPreserved": true,
+          "updateCacheCleared": true,
+          "recoveredSha256": "98843732431bad6c2c165908bb7dde6fe2a221ddbc491a955d548a2e6ab9ebff"
+        },
+        {
+          "scenario": "stale",
+          "userDataPreserved": true,
+          "updateCacheCleared": true,
+          "recoveredSha256": "98843732431bad6c2c165908bb7dde6fe2a221ddbc491a955d548a2e6ab9ebff"
+        }
+      ],
+      "transport": {
+        "target": "windows-x86_64",
+        "from": "1.3.2",
+        "to": "1.3.3",
+        "mode": "delta",
+        "fullBytes": 901265198,
+        "measuredBytes": 37885984,
+        "savedBytes": 863379214,
+        "savedPercent": 95.796,
+        "fullMs": 4381,
+        "measuredMs": 8611,
+        "ranges": 128,
+        "sha256": "10c09645319d4330f98fd52428fa18b3848cb0109a9538aa9e684a29bd4015bc"
+      },
+      "compiled": "1.3.2"
+    },
+    "manual": {
+      "from": "1.3.2",
+      "to": "1.3.3",
+      "fromDmg": "69cdc024a18cf769ad49ff312c0f69293825a42808b8131941767000ec572d67",
+      "toDmg": "3c990c86561bd54de5a65a330e5d889d139279d7247653835b9cf8ae851f7918",
+      "method": "dmg-replacement",
+      "stapledContainer": "dmg",
+      "stapled": true,
+      "autoDisabled": true,
+      "gatekeeper": true,
+      "applicationGatekeeper": true,
+      "sentinel": true,
+      "previousIntact": true,
+      "replaceMs": 5184,
+      "beforeMs": 42782,
+      "afterMs": 39087,
+      "main": "db6efedc828cae9869568dc6ccb47a8ffc6090c55b559e6f91e1429a9eaaf6f6",
+      "sidecar": "7fecfb792e0667e2ebf2454dd493ff1532c85418a95fad4e0d5da9c5b6b0c135"
+    }
+  },
+  "regression": {
+    "led047": {
+      "files": 8,
+      "passed": 301
+    },
+    "led053": {
+      "passed": 206,
+      "skipped": 1
+    },
+    "windowsCmd": [
+      {
+        "run": 52534740789,
+        "job": 162536991141,
+        "at": "2026-12-29T13:51:36.3446322Z",
+        "passed": true,
+        "name": "Windows真实cmd入口保留固定pnpm参数与退出码"
+      },
+      {
+        "run": 52534740789,
+        "job": 162536991277,
+        "at": "2026-12-29T13:51:38.0221028Z",
+        "passed": true,
+        "name": "Windows真实cmd入口保留固定pnpm参数与退出码"
+      }
+    ],
+    "logSha256": "7dfe273f5db9dcc9412e869c15cfa5d6f7b27f630eab3fe7519685352d982a8e"
+  },
+  "installed": {
+    "fromVersion": "1.2.0",
+    "toVersion": "1.3.3",
+    "checked": 1798553117,
+    "macOS": "26.2",
+    "arch": "arm64",
+    "restoredBackup": true,
+    "atomicSwap": true,
+    "launch": {
+      "mainPageLoaded": true,
+      "stillRunning": true,
+      "background": true,
+      "sidecar": true,
+      "executableMatchesArchive": true,
+      "signedServer": true,
+      "loopbackListener": true,
+      "observedMs": null
+    },
+    "main": "db6efedc828cae9869568dc6ccb47a8ffc6090c55b559e6f91e1429a9eaaf6f6",
+    "sidecar": "7fecfb792e0667e2ebf2454dd493ff1532c85418a95fad4e0d5da9c5b6b0c135",
+    "dmg": "3c990c86561bd54de5a65a330e5d889d139279d7247653835b9cf8ae851f7918"
+  },
+  "pages": {
+    "buyer": {
+      "before": 332,
+      "after": 343,
+      "retainedAttachments": 21,
+      "contentSha256": "45a59789a1fef988be4955478805655aa00957daba90effd2f21a5cd21434e3b",
+      "sameDocument": true,
+      "referencesPreserved": true,
+      "originalBlocks": 133,
+      "unchangedBlocks": 131,
+      "newBlocks": 19,
+      "historicalTextVerified": true,
+      "downloads": {
+        "mac": {
+          "file": "CreatorOS_1.3.3_aarch64.dmg",
+          "size": 910449044,
+          "sha256": "3c990c86561bd54de5a65a330e5d889d139279d7247653835b9cf8ae851f7918",
+          "ms": 206113,
+          "method": "Ego Lite · 附件预览下载"
+        },
+        "win": {
+          "file": "CreatorOS_1.3.3_x64-setup.exe",
+          "size": 901261719,
+          "sha256": "10c09645319d4330f98fd52428fa18b3848cb0109a9538aa9e684a29bd4015bc",
+          "ms": 661658,
+          "method": "Ego Lite · 附件预览下载"
+        }
+      }
+    },
+    "trial": {
+      "before": 237,
+      "after": 247,
+      "retainedAttachments": 12,
+      "contentSha256": "e936450c7fea76c9bfe4a2d2fd01c1ba48ec8d3534d1ebabdb8efb5da72378fe",
+      "sameDocument": true,
+      "referencesPreserved": true,
+      "originalBlocks": 151,
+      "unchangedBlocks": 149,
+      "newBlocks": 19,
+      "historicalTextVerified": true,
+      "downloads": {
+        "mac": {
+          "file": "CreatorOS_1.3.3_aarch64.dmg",
+          "size": 910449044,
+          "sha256": "3c990c86561bd54de5a65a330e5d889d139279d7247653835b9cf8ae851f7918",
+          "ms": 46924,
+          "method": "Ego Lite · 附件预览下载"
+        },
+        "win": {
+          "file": "CreatorOS_1.3.3_x64-setup.exe",
+          "size": 901261719,
+          "sha256": "10c09645319d4330f98fd52428fa18b3848cb0109a9538aa9e684a29bd4015bc",
+          "ms": 689513,
+          "method": "Ego Lite · 附件预览下载"
+        }
+      }
+    }
+  },
+  "siteChecks": {
+    "buy": "https://buy.aitongban.cloud/creatoros/#download",
+    "links": [
+      {
+        "href": "https://creatoros.aitongban.cloud/updates/CreatorOS_1.3.3_f386ab3ac_macos-arm64.dmg",
+        "buttonLabel": "下载 Mac 版 v1.3.3"
+      },
+      {
+        "href": "https://my.feishu.cn/wiki/GaHrwmGHHiU8MQkovQZcNjxMnpe?from=from_copylink",
+        "buttonLabel": "前往飞书下载 v1.3.3"
+      }
+    ],
+    "oldWindowsHref": "https://my.feishu.cn/wiki/GaHrwmGHHiU8MQkovQZcNjxMnpe?from=from_copylink",
+    "widths": [
+      320,
+      321,
+      350,
+      360,
+      361,
+      375,
+      390,
+      412,
+      430,
+      600,
+      680,
+      681,
+      720,
+      768,
+      900,
+      901,
+      912,
+      960,
+      992,
+      1024,
+      1034,
+      1080,
+      1099,
+      1100,
+      1101,
+      1170,
+      1280,
+      1366,
+      1440,
+      1536,
+      1920,
+      2560,
+      3440
+    ],
+    "buySha256": "9aaee99d7f6ed1fd0ec0a222a9f9edeac3580bac0cf1eef7366e798a93169c74",
+    "reportSha256": "2a291f0ba275a704d7b497be581d27ced9ec98344cae1782efdb6018d90d0e12",
+    "staticUnchanged": true,
+    "windowsClick": {
+      "button": "前往飞书下载 v1.3.3",
+      "title": "当前安装包｜CreatorOS v1.3.3（体验与正式版通用）",
+      "files": [
+        "CreatorOS_1.3.3_aarch64.dmg",
+        "CreatorOS_1.3.3_x64-setup.exe"
+      ],
+      "preview": true,
+      "at": "2026-12-29T15:03:54.392Z"
+    }
+  },
+  "delivery": {
+    "files": {
+      "mac": {
+        "size": 910449044,
+        "status": 200,
+        "sha256": "3c990c86561bd54de5a65a330e5d889d139279d7247653835b9cf8ae851f7918",
+        "ms": 2733647,
+        "firstMs": 2056
+      },
+      "win": {
+        "size": 901261719,
+        "status": 200,
+        "sha256": "10c09645319d4330f98fd52428fa18b3848cb0109a9538aa9e684a29bd4015bc",
+        "ms": 3153979,
+        "firstMs": 183
+      },
+      "index": {
+        "size": 721168,
+        "status": 200,
+        "sha256": "fed864a4bfd3163934316bb8f227d6d5e02dbe5e5292ac99fe11e640e4ddbf26",
+        "ms": 17446,
+        "firstMs": 1644
+      },
+      "buy": {
+        "size": 11765,
+        "status": 200,
+        "sha256": "9aaee99d7f6ed1fd0ec0a222a9f9edeac3580bac0cf1eef7366e798a93169c74",
+        "ms": 174,
+        "firstMs": 174
+      },
+      "latest": {
+        "size": 2430,
+        "status": 200,
+        "sha256": "379659204717e9d1b743125bea5994c70b5a628bccb3d54e23175b8e550495b9",
+        "ms": 107,
+        "firstMs": 106
+      }
+    },
+    "origins": [
+      {
+        "origin": "tauri://localhost",
+        "status": 200,
+        "cors": "*",
+        "cache": "no-cache",
+        "size": 2430,
+        "sha256": "379659204717e9d1b743125bea5994c70b5a628bccb3d54e23175b8e550495b9"
+      },
+      {
+        "origin": "https://tauri.localhost",
+        "status": 200,
+        "cors": "*",
+        "cache": "no-cache",
+        "size": 2430,
+        "sha256": "379659204717e9d1b743125bea5994c70b5a628bccb3d54e23175b8e550495b9"
+      }
+    ],
+    "previous": [
+      {
+        "name": "CreatorOS_1.3.0_6802b5c59_macos-arm64.dmg",
+        "url": "https://creatoros.aitongban.cloud/updates/CreatorOS_1.3.0_6802b5c59_macos-arm64.dmg",
+        "size": 887527740,
+        "firstKiB": "5c9efc8116e9a081701799027d3eba48e3daef28ff4bacd6c9b6e344cfe58405",
+        "status": 206
+      },
+      {
+        "name": "windows-x86_64-setup.exe",
+        "url": "https://creatoros.aitongban.cloud/updates/desktop/1.3.0/windows-x86_64-setup.exe",
+        "size": 913129565,
+        "firstKiB": "a7e1fc4ce41765a30007032caeaf42a3333842b67e73163b3e4677c57ae8bc02",
+        "status": 206
+      },
+      {
+        "name": "darwin-aarch64.app.tar.gz",
+        "url": "https://creatoros.aitongban.cloud/updates/desktop/1.3.0/darwin-aarch64.app.tar.gz",
+        "size": 883805831,
+        "firstKiB": "d257a08545d42b4592dfd60c14abe97e85443a8a0cf272bfb979a588f5edf75a",
+        "status": 206
+      },
+      {
+        "name": "CreatorOS_1.3.2_cebeaf2a5_macos-arm64.dmg",
+        "url": "https://creatoros.aitongban.cloud/updates/CreatorOS_1.3.2_cebeaf2a5_macos-arm64.dmg",
+        "size": 910436603,
+        "firstKiB": "9df0f83ef683d8e6ad42396d59b9fdd8bdf249e60454f260e134d4e42033149f",
+        "status": 206
+      },
+      {
+        "name": "windows-x86_64-setup.exe",
+        "url": "https://creatoros.aitongban.cloud/updates/desktop/1.3.2/windows-x86_64-setup.exe",
+        "size": 901254780,
+        "firstKiB": "e2880c1bdb257a75506d89e4c7cd225a9de2aaca573cf71c40290140a6d0687f",
+        "status": 206
+      },
+      {
+        "name": "windows-x86_64-setup.exe.blocks",
+        "url": "https://creatoros.aitongban.cloud/updates/desktop/1.3.2/windows-x86_64-setup.exe.blocks",
+        "size": 721151,
+        "firstKiB": "bfe63cd851882d496ac362448aa634e64f47ebc083d97c0c2b7604da72a8c965",
+        "status": 206
+      }
+    ],
+    "pointers": [
+      {
+        "action": "stage",
+        "time": 1798553153,
+        "previous": {
+          "buy": "d6d449899483a4b63f03b5be281a2b1e0479b74a6f0aff9fd3283fcf2699800b",
+          "latest": "c22c2e004c94a9f1118b32c2f8b2bb6f0a57e99da596dcbe62671cb839ce3fe9"
+        },
+        "current": {
+          "buy": "d6d449899483a4b63f03b5be281a2b1e0479b74a6f0aff9fd3283fcf2699800b",
+          "latest": "c22c2e004c94a9f1118b32c2f8b2bb6f0a57e99da596dcbe62671cb839ce3fe9"
+        }
+      },
+      {
+        "action": "buy",
+        "time": 1798556391,
+        "previous": {
+          "buy": "d6d449899483a4b63f03b5be281a2b1e0479b74a6f0aff9fd3283fcf2699800b",
+          "latest": "c22c2e004c94a9f1118b32c2f8b2bb6f0a57e99da596dcbe62671cb839ce3fe9"
+        },
+        "current": {
+          "buy": "9aaee99d7f6ed1fd0ec0a222a9f9edeac3580bac0cf1eef7366e798a93169c74",
+          "latest": "c22c2e004c94a9f1118b32c2f8b2bb6f0a57e99da596dcbe62671cb839ce3fe9"
+        }
+      },
+      {
+        "action": "latest",
+        "time": 1798556501,
+        "previous": {
+          "buy": "9aaee99d7f6ed1fd0ec0a222a9f9edeac3580bac0cf1eef7366e798a93169c74",
+          "latest": "c22c2e004c94a9f1118b32c2f8b2bb6f0a57e99da596dcbe62671cb839ce3fe9"
+        },
+        "current": {
+          "buy": "9aaee99d7f6ed1fd0ec0a222a9f9edeac3580bac0cf1eef7366e798a93169c74",
+          "latest": "379659204717e9d1b743125bea5994c70b5a628bccb3d54e23175b8e550495b9"
+        }
+      },
+      {
+        "action": "verify",
+        "time": 1798556588,
+        "previous": {
+          "buy": "9aaee99d7f6ed1fd0ec0a222a9f9edeac3580bac0cf1eef7366e798a93169c74",
+          "latest": "379659204717e9d1b743125bea5994c70b5a628bccb3d54e23175b8e550495b9"
+        },
+        "current": {
+          "buy": "9aaee99d7f6ed1fd0ec0a222a9f9edeac3580bac0cf1eef7366e798a93169c74",
+          "latest": "379659204717e9d1b743125bea5994c70b5a628bccb3d54e23175b8e550495b9"
+        }
+      }
+    ],
+    "partial": [
+      {
+        "file": "creatoros/updates/desktop/1.3.3/windows-x86_64-setup.exe",
+        "bytes": 1024,
+        "sha256": "e2880c1bdb257a75506d89e4c7cd225a9de2aaca573cf71c40290140a6d0687f",
+        "etag": "\"6b33b6af-35b82997\"",
+        "span": [
+          0,
+          1023
+        ],
+        "status": 206,
+        "firstMs": 103,
+        "ms": 103,
+        "mbps": 0.0099
+      },
+      {
+        "file": "creatoros/updates/desktop/1.3.3/windows-x86_64-setup.exe",
+        "bytes": 1024,
+        "sha256": "e18cda348f49b644a29f7309b41c3e1d2c8b65d1a996e527de03df5fb82461ea",
+        "etag": "\"6b33b6af-35b82997\"",
+        "span": [
+          1310720,
+          1311743
+        ],
+        "status": 206,
+        "firstMs": 268,
+        "ms": 269,
+        "mbps": 0.0038
+      },
+      {
+        "file": "creatoros/updates/desktop/1.3.3/windows-x86_64-setup.exe",
+        "bytes": 2048,
+        "sha256": "e80eb0495a4f4ddd9912e3c3007d3200d1c6bd70cf914ae642263f1829b34d85",
+        "etag": "\"6b33b6af-35b82997\"",
+        "span": [
+          901259671,
+          901261718
+        ],
+        "status": 206,
+        "firstMs": 290,
+        "ms": 290,
+        "mbps": 0.0071
+      }
+    ],
+    "legacy": [
+      {
+        "channel": "buy",
+        "commit": "e3151ce89b2dfa6be5d5743965d11b486982f9e3",
+        "version": "1.2.0",
+        "offered": "1.3.3",
+        "result": "available",
+        "requests": 1,
+        "downloadPage": "https://creatoros.aitongban.cloud/"
+      },
+      {
+        "channel": "feishu",
+        "commit": "b9b016d77b421e1a13cec4796baaeefde6fd2a9a",
+        "version": "1.2.0",
+        "offered": "1.3.3",
+        "result": "available",
+        "requests": 1,
+        "downloadPage": "https://creatoros.aitongban.cloud/"
+      }
+    ]
+  },
+  "windows": {
+    "run": "52547726621",
+    "validator": "9d0cfc773c4e29e115ba6d2bbc934b57c02e5c4c",
+    "replay": {
+      "ms": 64770,
+      "bytes": 37884935,
+      "ranges": 128
+    },
+    "parts": {
+      "previousSha256": "46c9ae1ba763dfbe3aa3843e9d516881da68a869ed22eaf5453862e4410885e8",
+      "indexSha256": "fed864a4bfd3163934316bb8f227d6d5e02dbe5e5292ac99fe11e640e4ddbf26",
+      "local": {
+        "blocks": 5266,
+        "bytes": 864013592
+      },
+      "inline": {
+        "blocks": 475,
+        "bytes": 86790
+      },
+      "network": {
+        "ranges": 128,
+        "bytes": 37161337
+      },
+      "size": 901261719,
+      "sha256": "10c09645319d4330f98fd52428fa18b3848cb0109a9538aa9e684a29bd4015bc"
+    },
+    "delta": {
+      "start": 1798556682912,
+      "checkDownloadAndVerifyMs": 101402,
+      "downloadAndVerifyMs": 100462,
+      "from": "1.3.2",
+      "manifestSha256": "379659204717e9d1b743125bea5994c70b5a628bccb3d54e23175b8e550495b9",
+      "reconstructedBytes": 901261719,
+      "reopenAndVerifyMs": 1569,
+      "reopened": true,
+      "sameVersion": true,
+      "sha256": "10c09645319d4330f98fd52428fa18b3848cb0109a9538aa9e684a29bd4015bc",
+      "size": 901261719,
+      "target": "windows-x86_64",
+      "to": "1.3.3",
+      "usedBaseArgument": true,
+      "verifiedPreviousSha256": "46c9ae1ba763dfbe3aa3843e9d516881da68a869ed22eaf5453862e4410885e8",
+      "ranges": 128,
+      "bytes": 37884935,
+      "sameVersionBytes": 2430
+    },
+    "full": {
+      "start": 1798556788411,
+      "checkDownloadAndVerifyMs": 1551688,
+      "downloadAndVerifyMs": 1550840,
+      "from": "1.3.2",
+      "manifestSha256": "379659204717e9d1b743125bea5994c70b5a628bccb3d54e23175b8e550495b9",
+      "reconstructedBytes": 901261719,
+      "reopenAndVerifyMs": 1472,
+      "reopened": true,
+      "sameVersion": true,
+      "sha256": "10c09645319d4330f98fd52428fa18b3848cb0109a9538aa9e684a29bd4015bc",
+      "size": 901261719,
+      "target": "windows-x86_64",
+      "to": "1.3.3",
+      "usedBaseArgument": false,
+      "verifiedPreviousSha256": null,
+      "ranges": 0,
+      "bytes": 901264149,
+      "sameVersionBytes": 2430
+    }
+  }
+}

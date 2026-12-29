@@ -1,0 +1,17 @@
+{
+  "version": "1.3.3",
+  "notes": "安装 1.3.3 后，新版可用时会在桌面内提醒。可查看更新内容，或选择 6 小时后再提醒。安装前请保存工作，等当前任务结束后再确认重启。\nWindows 从 1.3.2 升级时，符合条件即可只下载变化的部分。从 1.3.0 或更早版本升级仍需下载一次整包。下载慢时可退出软件，从下方页面前往飞书，下载 Windows x64 安装包并安装到原目录。\nMac 请完全退出软件，打开新版 DMG，把 CreatorOS 拖到「应用程序」并选择「替换」。已有有效授权无需重新购买。\nhttps://buy.aitongban.cloud/creatoros/#download",
+  "desktop": {
+    "schema": "creatoros-desktop-update/v1",
+    "platforms": {
+      "windows-x86_64": {
+        "payload": "eyJzY2hlbWEiOiJjcmVhdG9yb3MtZGVza3RvcC11cGRhdGUvdjEiLCJwYWNrYWdlUmVmIjoiY3JlYXRvcm9zLW9mZmljaWFsIiwiY2hhbm5lbFJlZiI6Im9mZmljaWFsIiwiYXBwSWRlbnRpZmllciI6ImNsb3VkLmFpdG9uZ2Jhbi5jcmVhdG9yb3MiLCJ2ZXJzaW9uIjoiMS4zLjMiLCJ0YXJnZXQiOiJ3aW5kb3dzLXg4Nl82NCIsInVybCI6Imh0dHBzOi8vY3JlYXRvcm9zLmFpdG9uZ2Jhbi5jbG91ZC91cGRhdGVzL2Rlc2t0b3AvMS4zLjMvd2luZG93cy14ODZfNjQtc2V0dXAuZXhlIiwic2hhMjU2IjoiMTBjMDk2NDUzMTlkNDMzMGY5OGZkNTI0MjhmYTE4YjM4NDhjYjAxMDlhOTUzOGFhOWU2ODRhMjliZDQwMTViYyIsInNpemUiOjkwMTI2MTcxOSwic2lnbmF0dXJlIjoiZFc1MGNuVnpkR1ZrSUdOdmJXMWxiblE2SUhOcFoyNWhkSFZ5WlNCbWNtOXRJSFJoZFhKcElITmxZM0psZENCclpYa0tVbFZSVG5ONlpHOUdTVTFNVGt4VGFsRldlbUpIV25Ga2R6UjNhR1JPZVUxQlduZG9jbWM1TkN0Qk4ya3dhbTVDUzJWUlEwSkNibVJXWTNSb2FWTk1ZWGcyWTNsSVpVeFBPRmhPSzNjd2FGSTFSMkpKU0cxWU0wOXhPU3RVVGtSU2EyZEJQUXAwY25WemRHVmtJR052YlcxbGJuUTZJSFJwYldWemRHRnRjRG94TnprNE5UVXdOalV5Q1dacGJHVTZabWx1WVd3dGMyVjBkWEF1WlhobENsSlZhRFJIU0V4T1duZ3JUekV5V2pjcksxaDRXRGhOTTFGdGN6Vm9MMWR3YTIxbFIxRnJjRFY1UW1KRU16SlJUSFJQY2xWMFJXdEJiWEYzVWtackx6UndTbGRGUm1WS1IxTkRRVmh2YWpSbVNsQjBkVUozUFQwSyJ9",
+        "signature": "o5jgEGfYcq9WzGu2L20A9U88s/WS4exSHNKHIeYL59ZQyGDdWybg6F687TlYF/5E2/8bAENXzhyJr4AZuKq1Bw==",
+        "delta": {
+          "payload": "eyJzY2hlbWEiOiJjcmVhdG9yb3MtZGVza3RvcC1ibG9ja3MvdjEiLCJhcnRpZmFjdFNoYTI1NiI6IjEwYzA5NjQ1MzE5ZDQzMzBmOThmZDUyNDI4ZmExOGIzODQ4Y2IwMTA5YTk1MzhhYTllNjg0YTI5YmQ0MDE1YmMiLCJzaXplIjo3MjExNjgsInNoYTI1NiI6ImZlZDg2NGE0YmZkMzE2MzkzNDMxNmJiOGYyMjdkNmQ1ZTAyZGJlNWU1MjkyYWM5OWZlMTFlNjQwZTRkZGJmMjYifQ==",
+          "signature": "Ul1UEfCJPE/97+QnGvs+ZbuxXE9b45tP1InKImudReb+ZDIodjjwIZhq2hJ9Vncm8NueTID75eAG4YBy0RBZDw=="
+        }
+      }
+    }
+  }
+}
