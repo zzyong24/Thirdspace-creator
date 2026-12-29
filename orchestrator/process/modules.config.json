@@ -18,6 +18,45 @@
     ]
   },
   "modules": {
+    "T-1544": {
+      "task_id": "T-1544",
+      "archetype": [
+        "orchestration"
+      ],
+      "tasks": [
+        "implementation"
+      ],
+      "depends_on": [
+        "T-1543"
+      ],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t1544-release.md",
+        "docs/RELEASING.md",
+        "docs/features/t1539-publish.md",
+        "docs/verification/t1539/README.md",
+        "docs/verification/t1543/README.md",
+        ".agents/skills/packaging-creatoros-release/SKILL.md",
+        "website/buy/deploy/README.md"
+      ],
+      "write_set": [
+        "docs/features/t1544-release.md",
+        "docs/verification/t1544/**",
+        "frontend/package.json",
+        "frontend/src-tauri/tauri.conf.json",
+        "frontend/src-tauri/Cargo.toml",
+        "frontend/src-tauri/Cargo.lock",
+        "website/buy/products/creatoros.json"
+      ],
+      "verify_commands": {
+        "implementation": [
+          "git diff --check",
+          "pnpm -C frontend exec vitest run scripts/desktop/package-local.test.mjs scripts/desktop/desktop-release-workflow.test.mjs scripts/desktop/notarize.test.mjs scripts/desktop/tauri-signing-config.test.mjs",
+          "node docs/verification/t1544/verify.mjs",
+          "node --test website/assets.test.mjs website/pricing.test.mjs"
+        ]
+      }
+    },
     "T-1543": {
       "task_id": "T-1543",
       "archetype": [

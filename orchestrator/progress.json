@@ -4,13 +4,55 @@
     "work_branch": "main"
   },
   "summary": {
-    "verticals": 355,
-    "tasks_done": 116,
-    "tasks_total": 482,
+    "verticals": 356,
+    "tasks_done": 117,
+    "tasks_total": 483,
     "tasks_pending": 366,
-    "verticals_complete": 55
+    "verticals_complete": 56
   },
   "verticals": [
+    {
+      "id": "T-1544",
+      "archetype": [
+        "orchestration"
+      ],
+      "task_id": "T-1544",
+      "tasks": [
+        {
+          "step": "implementation",
+          "status": "pending"
+        }
+      ],
+      "blocked_reason": null,
+      "depends_on": [
+        "T-1543"
+      ],
+      "step_depends_on": {},
+      "write_set": [
+        "docs/features/t1544-release.md",
+        "docs/verification/t1544/**",
+        "frontend/package.json",
+        "frontend/src-tauri/tauri.conf.json",
+        "frontend/src-tauri/Cargo.toml",
+        "frontend/src-tauri/Cargo.lock",
+        "website/buy/products/creatoros.json"
+      ],
+      "read_set": [
+        "AGENTS.md",
+        "docs/features/t1544-release.md",
+        "docs/RELEASING.md",
+        "docs/features/t1539-publish.md",
+        "docs/verification/t1539/README.md",
+        "docs/verification/t1543/README.md",
+        ".agents/skills/packaging-creatoros-release/SKILL.md",
+        "website/buy/deploy/README.md"
+      ],
+      "exclusive_resources": [],
+      "step_write_set": {},
+      "step_read_set": {},
+      "step_exclusive_resources": {},
+      "commits": {}
+    },
     {
       "id": "T-1543",
       "archetype": [

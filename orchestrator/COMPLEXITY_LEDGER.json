@@ -9769,6 +9769,76 @@
         "new_production_targets": 0
       },
       "file_sha256": "2e77f43b4bf6fdd85b91731c8ec8f581ec9b7179a1cc6568b435604b9cb07128"
+    },
+    {
+      "task_id": "T-1544",
+      "files": [
+        "frontend/package.json"
+      ],
+      "categories": [
+        "os_signing"
+      ],
+      "disposition": "in-budget",
+      "decision": "正式版 1.3.3 递增补丁版本",
+      "scope_source": "docs/features/t1544-release.md",
+      "reason": "对照 1.3.2 仅改应用版本号，签名、权限、依赖和安装身份保持不变。",
+      "acceptance": "比对冻结提交四处版本，核验官方双端签名流程、安装与启动。",
+      "budget": {
+        "new_persistent_mechanisms": 0,
+        "new_runtime_dependencies": 0,
+        "new_credentials": 0,
+        "new_native_executables": 0,
+        "new_signing_identities": 0,
+        "new_production_targets": 0
+      },
+      "file_sha256": "da2c12e2043cd24b27aa5b997ba105484169d35816c41f5fe8a0b95030932d9f"
+    },
+    {
+      "task_id": "T-1544",
+      "files": [
+        "frontend/src-tauri/tauri.conf.json"
+      ],
+      "categories": [
+        "ipc"
+      ],
+      "disposition": "in-budget",
+      "decision": "正式版 1.3.3 递增补丁版本",
+      "scope_source": "docs/features/t1544-release.md",
+      "reason": "对照 1.3.2 仅改应用版本号，签名、权限、依赖和安装身份保持不变。",
+      "acceptance": "比对冻结提交四处版本，核验官方双端签名流程、安装与启动。",
+      "budget": {
+        "new_persistent_mechanisms": 0,
+        "new_runtime_dependencies": 0,
+        "new_credentials": 0,
+        "new_native_executables": 0,
+        "new_signing_identities": 0,
+        "new_production_targets": 0
+      },
+      "file_sha256": "342a356e177d28bbb5a73f9a539a27e9e54ccc586c8419e6d377e86091f4bf4c"
+    },
+    {
+      "task_id": "T-1544",
+      "files": [
+        "frontend/src-tauri/Cargo.toml"
+      ],
+      "categories": [
+        "credential_store",
+        "language_toolchain"
+      ],
+      "disposition": "in-budget",
+      "decision": "正式版 1.3.3 递增补丁版本",
+      "scope_source": "docs/features/t1544-release.md",
+      "reason": "对照 1.3.2 仅改应用版本号，签名、权限、依赖和安装身份保持不变。",
+      "acceptance": "比对冻结提交四处版本，核验官方双端签名流程、安装与启动。",
+      "budget": {
+        "new_persistent_mechanisms": 0,
+        "new_runtime_dependencies": 0,
+        "new_credentials": 0,
+        "new_native_executables": 0,
+        "new_signing_identities": 0,
+        "new_production_targets": 0
+      },
+      "file_sha256": "7198a17d00d4e67503f7b7aa88d3705b1a2eba554395375f91eb86e154e48f6d"
     }
   ],
   "historical_baselines": []
