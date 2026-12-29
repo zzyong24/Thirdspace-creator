@@ -1,0 +1,29 @@
+{
+  "version": "1.3.3",
+  "commit": "f386ab3ac831c2f93202dc1d363c85b0f0dec291",
+  "run": "52527154656",
+  "buy": {
+    "header": "OFFICIAL STORE · v1.3.3",
+    "oldHash": "d6d449899483a4b63f03b5be281a2b1e0479b74a6f0aff9fd3283fcf2699800b",
+    "nextHash": "9aaee99d7f6ed1fd0ec0a222a9f9edeac3580bac0cf1eef7366e798a93169c74",
+    "subtitle": "CreatorOS v1.3.3 · 新版可用时，桌面端会主动提醒。Windows 支持增量更新，Mac 请手动覆盖安装。已有有效授权无需重新购买。",
+    "downloads": [
+      {
+        "platform": "MACOS · APPLE SILICON",
+        "title": "Apple 芯片 Mac",
+        "copy": "适用于 macOS 13.5 及以上的 Apple 芯片 Mac。打开 DMG，把 CreatorOS 拖到「应用程序」。升级时选择「替换」。暂不支持 Intel Mac。",
+        "href": "https://creatoros.aitongban.cloud/updates/CreatorOS_1.3.3_f386ab3ac_macos-arm64.dmg",
+        "buttonLabel": "下载 Mac 版 v1.3.3",
+        "unavailableLabel": "正式下载准备中"
+      },
+      {
+        "platform": "WINDOWS · X64",
+        "title": "Windows 10/11 x64",
+        "copy": "飞书快速上手页提供通用的 Windows x64 安装包。已购用户请使用正式授权。安装包未做 Windows 代码签名，安装前请核对 SHA-256。",
+        "href": "https://my.feishu.cn/wiki/GaHrwmGHHiU8MQkovQZcNjxMnpe?from=from_copylink",
+        "buttonLabel": "前往飞书下载 v1.3.3",
+        "unavailableLabel": "正式下载准备中"
+      }
+    ]
+  }
+}
